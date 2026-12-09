@@ -1,0 +1,19 @@
+# OS and editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Node (for future tests)
+node_modules/
+
+# Large CAD exports: keep scripts in git, publish big STEP files as release assets
+*.step.zip
+cad/out*/

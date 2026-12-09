@@ -1,0 +1,100 @@
+/* Wire Bender: machine tests. Guided moves with measurements you take by hand (or with the feed wheel), which
+   fit steps/mm, show backlash, check homing repeatability and find a safe top speed per axis, then write the
+   GRBL settings ($100-$103, $110-$113) after you confirm. Results are kept in wirecam.mtest. */
+(()=>{
+'use strict';
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const fx=(v,d=3)=>{let s=(+v).toFixed(d);if(s.includes('.'))s=s.replace(/0+$/,'').replace(/\.$/,'');return s};
+const I=()=>window.WBControl&&WBControl._int,sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const msg=(t,o)=>window.WBMsg?WBMsg(t,o):alert(t);
+const AX=[{k:'X',i:0,u:'mm',name:'Feed',dist:200,what:'wire out of the nozzle (free wire you can measure; it is cut off afterwards)'},
+  {k:'Y',i:1,u:'mm',name:'Pin lift',dist:10,what:'how far the pins rose (calipers on the carriage or a pin)'},
+  {k:'Z',i:2,u:'°',name:'Bend disc',dist:360,what:'how far the disc really turned (mark the disc and the head; 360 means the marks line up again)'},
+  {k:'A',i:3,u:'°',name:'Head rotation',dist:360,what:'how far the head really turned (mark the quill and the housing)'}];
+const RES=LS.get('wirecam.mtest')||{};const keep=()=>LS.set('wirecam.mtest',RES);
+
+/* wait for the machine to finish everything sent so far */
+async function idle(t=120000){const G=I().G,t0=Date.now();await sleep(250);for(;;){if(G.st==='Alarm')throw new Error('The machine went into alarm.');
+  if(G.st==='Idle'&&!G.inflight.length&&!G.queue.length&&Date.now()-G.lastStatus<400)return;if(Date.now()-t0>t)throw new Error('The machine did not finish in time.');await sleep(120)}}
+function sendAll(lines){const C=I();for(const l of lines)C.send(l,{quiet:true})}
+function ready(){const G=I()&&I().G;if(!G||!G.connected){msg('Connect the bender first.',{pop:1});return false}if(G.job&&(G.job.state==='run'||G.job.state==='paused')){msg('A program is running.',{pop:1});return false}
+  if(G.st!=='Idle'){msg(`The machine is ${G.st}. It must be idle (home or unlock first).`,{pop:1});return false}return true}
+const setv=n=>{const G=I().G;return G.settings&&G.settings[n]!=null?+G.settings[n]:null};
+async function write(pairs){const G=I().G;const txt=pairs.map(([n,v])=>`$${n}=${fx(v,3)} (was ${G.settings[n]??'?'})`).join('\n');
+  if(!await WBAsk({title:'Write GRBL settings',text:'Write these settings to the board?\n\n'+txt,ok:'Write'}))return false;try{await idle()}catch(e){msg(e.message,{pop:1});return false}for(const [n,v] of pairs)I().send(`$${n}=${fx(v,3)}`);await idle();I().send('$$',{quiet:true});msg('Settings written.');return true}
+
+/* ---------- 1. steps per mm / per degree ---------- */
+async function runSteps(a){if(!ready())return;const G=I().G,dist=+$('#mtD'+a.k).value||a.dist;
+  if(a.k==='X'&&!await WBAsk({title:'Feed test',text:`The feed moves ${dist} mm forward. Is there free wire in the machine, and is the bending area clear?`,ok:'Go'}))return;
+  const f0=window.WBFeed&&WBFeed.connected?WBFeed.fed():null;
+  sendAll(['G91',`G1${a.k}${dist}F${a.k==='Y'?300:a.k==='X'?1500:1800}`,'G90']);try{await idle()}catch(e){return msg(e.message,{pop:1})}
+  if(a.k==='Z'||a.k==='A'||a.k==='Y'){/* bring it back so the next test starts from the same place */}
+  const inp=$('#mtM'+a.k);if(f0!=null&&a.k==='X'){await sleep(300);inp.value=fx(WBFeed.fed()-f0,2);$('#mtN'+a.k).textContent='Measured by the feed wheel (check its counts per mm first).'}
+  else{inp.focus();$('#mtN'+a.k).textContent=`Now measure ${a.what} and type it in.`}
+  if(a.k!=='X'){$('#mtB'+a.k).hidden=false}renderSteps()}
+function renderSteps(){for(const a of AX){const m=+String($('#mtM'+a.k).value).replace(',','.'),d=+$('#mtD'+a.k).value||a.dist,old=setv(100+a.i),o=$('#mtO'+a.k);
+  if(!(m>0)||!old){o.textContent='';$('#mtW'+a.k).disabled=true;continue}const nv=old*d/m,err=(m/d-1)*100;
+  o.innerHTML=`${fx(err,2)} % ${err>=0?'too far':'too short'} → $${100+a.i} ${fx(old,3)} → <b>${fx(nv,3)}</b>`;$('#mtW'+a.k).disabled=Math.abs(err)<0.05;$('#mtW'+a.k).dataset.v=nv}}
+async function backSteps(a){if(!ready())return;const d=+$('#mtD'+a.k).value||a.dist;sendAll(['G91',`G1${a.k}${-d}F${a.k==='Y'?300:1800}`,'G90']);try{await idle()}catch(e){msg(e.message,{pop:1})}$('#mtB'+a.k).hidden=true}
+
+/* ---------- 2. backlash: come to the same angle from both sides ---------- */
+async function runLash(k){if(!ready())return;const step=k==='Z'?10:10,F=1200;const G=I().G,p=(G.mpos[k==='Z'?2:3]||0)-(G.wco[k==='Z'?2:3]||0);
+  sendAll(['G90',`G1${k}${fx(p+step)}F${F}`,`G1${k}${fx(p)}F${F}`]);try{await idle()}catch(e){return msg(e.message,{pop:1})}
+  await WBAsk({title:'Backlash, step 1 of 2',text:`The ${k==='Z'?'disc':'head'} came to its position from the + side. Zero your dial indicator (or note the angle gauge), then press OK.`,cancel:''});
+  sendAll([`G1${k}${fx(p-step)}F${F}`,`G1${k}${fx(p)}F${F}`]);try{await idle()}catch(e){return msg(e.message,{pop:1})}
+  $('#mtL'+k).focus();$('#mtLN'+k).textContent='Step 2 of 2: it came back from the − side. Type the difference you read (degrees; at the pin circle 1 mm ≈ '+fx(180/Math.PI/25,2)+'°).'}
+function renderLash(){for(const k of ['Z','A']){const v=+String($('#mtL'+k).value).replace(',','.'),o=$('#mtLO'+k);if(!(v>=0)||$('#mtL'+k).value===''){o.textContent='';continue}
+  RES['lash'+k]={v,t:Date.now()};keep();o.innerHTML=v<=0.1?'<span class="c ok">Fine.</span>':v<=0.3?'<span class="c warn">Noticeable.</span> '+(k==='Z'?'The springback calibration absorbs it for bends made in one direction.':'Head angles can be off by this much; check the belt tension and the gearbox.'):'<span class="c err">Large.</span> '+(k==='Z'?'Check the disc shaft key, the gearbox output and the coupling.':'Tension the belt (eccentric idler) and check the 72T pulley on the quill.')}}
+
+/* ---------- 3. homing repeatability ---------- */
+async function runHome(){if(!ready())return;const G=I().G;if(G.settings[22]!=='1')return msg('Homing is off on the board ($22=0).',{pop:1});const n=+$('#mtHN').value||5,ref=$('#mtHRef').value.trim()||'Y5 Z0 A0';const list=$('#mtHL');list.innerHTML='';
+  for(let i=0;i<n;i++){sendAll(['$H']);try{await idle(60000)}catch(e){return msg(e.message,{pop:1})}sendAll(['G90','G1 '+ref+' F1500']);try{await idle()}catch(e){return msg(e.message,{pop:1})}
+    const v=await WBAsk({title:`Homing ${i+1} of ${n}`,text:'Read your dial indicator (or the mark) at the reference position and type the reading.',input:'',ok:i+1<n?'Next homing':'Done',cancel:'Stop'});if(v===null)break;
+    const x=+String(v).replace(',','.');if(isFinite(x))list.insertAdjacentHTML('beforeend',`<li>${fx(x,3)}</li>`)}
+  const vals=[...list.querySelectorAll('li')].map(l=>+l.textContent);if(vals.length<2)return;const spread=Math.max(...vals)-Math.min(...vals);RES.home={spread,n:vals.length,t:Date.now()};keep();
+  $('#mtHO').innerHTML=`Spread ${fx(spread,3)} over ${vals.length} homings: `+(spread<=0.02?'<span class="c ok">very good.</span>':spread<=0.05?'<span class="c ok">good.</span>':spread<=0.15?'<span class="c warn">usable; check the switch mounting and lower $24 (homing feed).</span>':'<span class="c err">poor; check the switches, their wiring and $24/$25.</span>')}
+
+/* ---------- 4. top speed per axis ---------- */
+let SP=null;
+async function runSpeed(){if(!ready())return;const a=AX.find(x=>x.k===$('#mtSA').value),G=I().G,n=110+a.i,old=setv(n);if(!old)return msg('Read the board settings first ($$).',{pop:1});
+  if(a.k==='X'&&!await WBAsk({title:'Top speed: feed',text:'The X test feeds wire forward (about 300 mm in all). Is there free wire in the machine?',ok:'Go'}))return;
+  SP={a,n,old,steps:[0.6,0.8,1,1.2,1.4,1.6].map(f=>Math.round(old*f/50)*50),k:0,pass:0};$('#mtSO').textContent='';await speedStep()}
+async function speedStep(){const s=SP;if(!s)return;const rate=s.steps[s.k],a=s.a,d=a.k==='X'?50:a.k==='Y'?8:a.k==='Z'?180:180;
+  sendAll([`$${s.n}=${rate}`,'G91',...(a.k==='X'?[`G1X${d}F${rate}`]:[`G1${a.k}${d}F${rate}`,`G1${a.k}${-d}F${rate}`,`G1${a.k}${d}F${rate}`,`G1${a.k}${-d}F${rate}`]),'G90']);
+  const f0=window.WBFeed&&WBFeed.connected?WBFeed.fed():null;try{await idle()}catch(e){await restore();return msg(e.message,{pop:1})}
+  let auto='';if(a.k==='X'&&f0!=null){await sleep(300);const m=WBFeed.fed()-f0,e=d-m;auto=` The wheel measured ${fx(m,2)} of ${d} mm`+(Math.abs(e)>Math.max(0.3,d*0.01)?' — it slipped.':'.')}
+  $('#mtSQ').innerHTML=`<p>${a.name} at <b>${rate} ${a.u}/min</b> (${Math.round(rate/s.old*100)} % of now).${esc(auto)} Did it run smoothly, without a stall, a skipped step, a driver alarm (closed-loop motors flash) or a bang?</p><div class="row"><button class="btn pri" id="mtSY">Yes, smooth</button><button class="btn" id="mtSN">No</button></div>`;$('#mtSQ').hidden=false}
+async function speedAnswer(ok){const s=SP;$('#mtSQ').hidden=true;if(ok){s.pass=s.steps[s.k];s.k++;if(s.k<s.steps.length)return speedStep()}await restore();
+  const rec=Math.round((s.pass||s.steps[0]*0.8)*0.8/50)*50;RES['speed'+s.a.k]={pass:s.pass,rec,t:Date.now()};keep();
+  $('#mtSO').innerHTML=s.pass?`Fastest smooth run: ${s.pass} ${s.a.u}/min. With a 20 % margin: <b>$${s.n}=${rec}</b> (now ${s.old}). <button class="btn sm" id="mtSW">Write it</button>`:'It did not run smoothly even at 60 %. Check the motor current, the mechanics and the acceleration ($120-$123) before raising speeds.';
+  const w=$('#mtSW');if(w)w.onclick=()=>write([[s.n,rec]]);SP=null}
+async function restore(){const s=SP;if(!s)return;try{await idle()}catch(e){}I().send(`$${s.n}=${s.old}`,{quiet:true})}
+
+/* ---------- window ---------- */
+function open(){let ov=$('#mtOv');if(!ov){ov=document.createElement('div');ov.id='mtOv';ov.className='srchov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-labelledby','mtT');document.body.appendChild(ov);build(ov)}
+  ov.hidden=false;renderSteps();renderLash()}
+function build(ov){ov.innerHTML=`<div class="srchbox mtbox"><div class="mhead"><h3 id="mtT">Machine tests</h3><button class="btn" id="mtX">Close</button></div>
+  <p class="hint">Home the machine first. Each test moves one axis while you watch, then asks for a measurement. Settings are only written after you confirm.</p>
+  <details open><summary><b>1. Steps per mm and per degree</b></summary><p class="hint">Move an axis a known amount, measure how far it really went, and the right $100-$103 follows.</p>
+    ${AX.map(a=>`<div class="mtrow"><b>${a.k} ${a.name}</b><label class="f">Move (${a.u})<input class="ti" id="mtD${a.k}" type="number" value="${a.dist}"></label><button class="btn" data-mts="${a.k}">Move</button><button class="btn" id="mtB${a.k}" data-mtb="${a.k}" hidden>Move back</button>
+      <label class="f">Measured (${a.u})<input class="ti" id="mtM${a.k}" inputmode="decimal"></label><button class="btn" id="mtW${a.k}" data-mtw="${a.k}" disabled>Write</button><span class="hint" id="mtO${a.k}"></span><span class="hint mtn" id="mtN${a.k}"></span></div>`).join('')}</details>
+  <details><summary><b>2. Backlash of the disc (Z) and the head (A)</b></summary><p class="hint">The axis comes to the same angle from both sides; the difference you read is the play in the drive. Put a dial indicator against a pin (Z) or the head plate (A).</p>
+    ${['Z','A'].map(k=>`<div class="mtrow"><b>${k} ${k==='Z'?'Bend disc':'Head'}</b><button class="btn" data-mtl="${k}">Run</button><label class="f">Difference (°)<input class="ti" id="mtL${k}" inputmode="decimal" value="${RES['lash'+k]?RES['lash'+k].v:''}"></label><span class="hint" id="mtLO${k}"></span><span class="hint mtn" id="mtLN${k}"></span></div>`).join('')}</details>
+  <details><summary><b>3. Homing repeatability</b></summary><p class="hint">Homes several times and goes to the same reference position each time; you read a dial indicator there. A small spread means the switches are reliable.</p>
+    <div class="mtrow"><label class="f">Homings<input class="ti" id="mtHN" type="number" min="2" max="20" value="5"></label><label class="f">Reference position<input class="ti" id="mtHRef" value="Y5 Z0 A0"></label><button class="btn" id="mtH">Run</button></div><ol class="mtl" id="mtHL"></ol><p class="hint" id="mtHO">${RES.home?`Last time: spread ${fx(RES.home.spread,3)} over ${RES.home.n} homings.`:''}</p></details>
+  <details><summary><b>4. Top speed per axis</b></summary><p class="hint">Runs the axis at rising speeds (60 % to 160 % of its $110-$113). Stop at the first rough run; the app suggests 80 % of the fastest smooth one. The old value is put back after the test.</p>
+    <div class="mtrow"><label class="f">Axis<select class="ti" id="mtSA">${AX.map(a=>`<option value="${a.k}">${a.k} ${a.name}</option>`).join('')}</select></label><button class="btn" id="mtS">Run</button></div><div id="mtSQ" class="mtq" hidden></div><p class="hint" id="mtSO"></p></details></div>`;
+  $('#mtX').onclick=()=>{ov.hidden=true};ov.addEventListener('keydown',e=>{if(e.key==='Escape')ov.hidden=true});
+  ov.addEventListener('click',e=>{const t=e.target;let b;
+    if((b=t.closest('[data-mts]')))runSteps(AX.find(a=>a.k===b.dataset.mts));
+    else if((b=t.closest('[data-mtb]')))backSteps(AX.find(a=>a.k===b.dataset.mtb));
+    else if((b=t.closest('[data-mtw]'))){const a=AX.find(x=>x.k===b.dataset.mtw);write([[100+a.i,+b.dataset.v]]).then(ok=>{if(ok){RES['steps'+a.k]={v:+b.dataset.v,t:Date.now()};keep()}})}
+    else if((b=t.closest('[data-mtl]')))runLash(b.dataset.mtl);
+    else if(t.id==='mtH')runHome();else if(t.id==='mtS')runSpeed();else if(t.id==='mtSY')speedAnswer(true);else if(t.id==='mtSN')speedAnswer(false)});
+  ov.addEventListener('input',e=>{if(/^mtM/.test(e.target.id))renderSteps();if(/^mtL[ZA]$/.test(e.target.id))renderLash()})}
+window.WBTests={open,RES};
+/* a button in Control's Actions card */
+const boot=()=>{const c=$('#cAct');if(!c||!I()){setTimeout(boot,300);return}if($('#aTests'))return;const b=document.createElement('button');b.className='btn';b.id='aTests';b.textContent='Machine tests…';b.title='Steps/mm, backlash, homing repeatability, top speed';
+  const row=c.querySelector('.grid2,.row,.acts')||c;row.appendChild(b);b.onclick=open};boot();
+})();

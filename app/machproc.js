@@ -1,0 +1,92 @@
+/* Wire Bender: turn a machine STEP (meshes from occt-import-js) into simulation parts.
+   For each solid: name, triangle mesh, bounding box, a group guess, and collision boxes from a voxel fill
+   (scan-line inside test along X, then greedy merging of voxels into boxes). Runs in a worker and in Node. */
+(function(root){
+'use strict';
+function flat(a,T){return a instanceof T?a:T.from(a)}
+/* walk the hierarchy for readable names: node path for each mesh */
+const junk=s=>!s||/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(s)||/^(open cascade|step translator|product|part|body|solid)\b/i.test(s);
+function meshNames(res){const names=[];const walk=(n,path)=>{const nm=(n.name||'').trim();const p=junk(nm)?path:[...path,nm];
+    for(const i of n.meshes||[]){const own=(res.meshes[i].name||'').trim();const parts=junk(own)||p.includes(own)?p:[...p,own];names[i]=parts.slice(-2).join(' / ')||('Part '+(i+1))}
+    for(const c of n.children||[])walk(c,p)};if(res.root)walk(res.root,[]);return names}
+function bbox(pos){const mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];for(let i=0;i<pos.length;i+=3)for(let k=0;k<3;k++){const v=pos[i+k];if(v<mn[k])mn[k]=v;if(v>mx[k])mx[k]=v}return {min:mn,max:mx}}
+function volume(pos,idx){let v=0;for(let t=0;t<idx.length;t+=3){const a=idx[t]*3,b=idx[t+1]*3,c=idx[t+2]*3;
+  v+=pos[a]*(pos[b+1]*pos[c+2]-pos[b+2]*pos[c+1])-pos[a+1]*(pos[b]*pos[c+2]-pos[b+2]*pos[c])+pos[a+2]*(pos[b]*pos[c+1]-pos[b+1]*pos[c])}return Math.abs(v)/6}
+/* voxel fill: inside test by ray parity along +X for each (y,z) row of voxel centres */
+function voxelBoxes(pos,idx,bb,vox){const nx=Math.max(1,Math.ceil((bb.max[0]-bb.min[0])/vox)),ny=Math.max(1,Math.ceil((bb.max[1]-bb.min[1])/vox)),nz=Math.max(1,Math.ceil((bb.max[2]-bb.min[2])/vox));
+  if(nx*ny*nz>4e6)return null;const occ=new Uint8Array(nx*ny*nz),ox=bb.min[0],oy=bb.min[1],oz=bb.min[2];
+  /* bin triangles by their yz extent so each row only tests nearby triangles */
+  const rows=new Array(ny*nz);for(let t=0;t<idx.length;t+=3){const a=idx[t]*3,b=idx[t+1]*3,c=idx[t+2]*3;
+    const y0=Math.min(pos[a+1],pos[b+1],pos[c+1]),y1=Math.max(pos[a+1],pos[b+1],pos[c+1]),z0=Math.min(pos[a+2],pos[b+2],pos[c+2]),z1=Math.max(pos[a+2],pos[b+2],pos[c+2]);
+    const j0=Math.max(0,Math.floor((y0-oy)/vox-0.5)),j1=Math.min(ny-1,Math.ceil((y1-oy)/vox-0.5)),k0=Math.max(0,Math.floor((z0-oz)/vox-0.5)),k1=Math.min(nz-1,Math.ceil((z1-oz)/vox-0.5));
+    for(let k=k0;k<=k1;k++)for(let j=j0;j<=j1;j++){const r=k*ny+j;(rows[r]||(rows[r]=[])).push(t)}}
+  for(let k=0;k<nz;k++)for(let j=0;j<ny;j++){const list=rows[k*ny+j];if(!list)continue;const y=oy+(j+0.5)*vox+1.3e-4*vox,z=oz+(k+0.5)*vox+0.7e-4*vox,xs=[];
+    for(const t of list){const a=idx[t]*3,b=idx[t+1]*3,c=idx[t+2]*3;const ay=pos[a+1],az=pos[a+2],by=pos[b+1],bz=pos[b+2],cy=pos[c+1],cz=pos[c+2];
+      const d=(by-ay)*(cz-az)-(cy-ay)*(bz-az);if(Math.abs(d)<1e-14)continue;const u=((y-ay)*(cz-az)-(cy-ay)*(z-az))/d,v=((by-ay)*(z-az)-(y-ay)*(bz-az))/d;
+      if(u<0||v<0||u+v>1)continue;xs.push(pos[a]+u*(pos[b]-pos[a])+v*(pos[c]-pos[a]))}
+    if(xs.length<2)continue;xs.sort((p,q)=>p-q);
+    for(let m=0;m+1<xs.length;m+=2){const i0=Math.max(0,Math.ceil((xs[m]-ox)/vox-0.5)),i1=Math.min(nx-1,Math.floor((xs[m+1]-ox)/vox-0.5));for(let i=i0;i<=i1;i++)occ[(k*ny+j)*nx+i]=1}}
+  /* greedy merge: runs along x, grow along y, then along z */
+  const used=new Uint8Array(occ.length),boxes=[],at=(i,j,k)=>(k*ny+j)*nx+i;
+  for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){if(!occ[at(i,j,k)]||used[at(i,j,k)])continue;
+    let i1=i;while(i1+1<nx&&occ[at(i1+1,j,k)]&&!used[at(i1+1,j,k)])i1++;
+    let j1=j;grow:while(j1+1<ny){for(let q=i;q<=i1;q++)if(!occ[at(q,j1+1,k)]||used[at(q,j1+1,k)])break grow;j1++}
+    let k1=k;growz:while(k1+1<nz){for(let r=j;r<=j1;r++)for(let q=i;q<=i1;q++)if(!occ[at(q,r,k1+1)]||used[at(q,r,k1+1)])break growz;k1++}
+    for(let kk=k;kk<=k1;kk++)for(let r=j;r<=j1;r++)for(let q=i;q<=i1;q++)used[at(q,r,kk)]=1;
+    /* grow by half a voxel (so the boxes cover the surface between voxel centres), clipped to the part's bounding box */
+    const h=vox/2,mn=[ox+i*vox-h,oy+j*vox-h,oz+k*vox-h],mx=[ox+(i1+1)*vox+h,oy+(j1+1)*vox+h,oz+(k1+1)*vox+h];
+    boxes.push({min:mn.map((v,q)=>Math.max(v,bb.min[q])),max:mx.map((v,q)=>Math.min(v,bb.max[q]))})}
+  return boxes}
+/* collision boxes for one solid: a single box when it fills its bounding box, else a voxel fill coarse enough to stay under maxBoxes */
+function partBoxes(pos,idx,bb,vol,maxBoxes,opt){const sz=[0,1,2].map(k=>bb.max[k]-bb.min[k]),bv=sz[0]*sz[1]*sz[2];
+  if(bv<=0)return [];if(vol>=0.97*bv||Math.max(...sz)<4)return [{min:bb.min.slice(),max:bb.max.slice()}];
+  /* parts near the bend zone get fine voxels: they are what the wire passes closest to */
+  const dO=Math.hypot(...[0,1,2].map(k=>Math.max(0,bb.min[k],-bb.max[k]))),near=dO<(opt&&opt.near!=null?opt.near:120);
+  const minD=Math.max(0.5,Math.min(...sz.filter(v=>v>0)));let vox=near?Math.max(0.6,Math.min(minD/8,1)):Math.max(1,Math.min(minD/3,Math.max(...sz)/10));
+  if(near)maxBoxes=Math.max(maxBoxes,400);
+  for(let tries=0;tries<8;tries++){const b=voxelBoxes(pos,idx,bb,vox);if(b&&b.length&&b.length<=maxBoxes)return b;if(b&&!b.length)break;vox*=1.45}
+  return [{min:bb.min.slice(),max:bb.max.slice()}]}
+/* the wire itself (a reference wire drawn in the CAD) is never part of the machine:
+   by name (REF_wire_5mm, wire, Draht, wire_2mm, dummy wire …) or by shape (a thin straight rod on the wire axis) */
+function isWire(name,bb){const n=String(name||'').toLowerCase();
+  const core=n.replace(/(^|[^a-z])(ref|reference|referenz|dummy|sample|demo|muster|feed|stock|straight|solid|body|mm|copy|part)(?=[^a-z]|$)/g,'$1').replace(/[^a-z]/g,'');
+  if(core==='wire'||core==='draht')return true;
+  if(/wire|draht/.test(n)&&/(^|[^a-z])(ref|reference|referenz|dummy|sample|demo|muster)([^a-z]|$)/.test(n)&&!/bender|biege|guide|roll|tube|spool|straighten|cutter|clamp/.test(n))return true;
+  if(!bb)return false;const sx=bb.max[0]-bb.min[0],sy=bb.max[1]-bb.min[1],sz=bb.max[2]-bb.min[2],t=Math.max(sy,sz),cy=(bb.min[1]+bb.max[1])/2,cz=(bb.min[2]+bb.max[2])/2;
+  return t>0.3&&t<=6.5&&Math.abs(sy-sz)<0.6&&sx>=20&&sx>=4*t&&Math.abs(cy)<0.8&&Math.abs(cz)<0.8}
+const bboxOf=pos=>{const mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];for(let i=0;i<pos.length;i+=3)for(let k=0;k<3;k++){const v=pos[i+k];if(v<mn[k])mn[k]=v;if(v>mx[k])mx[k]=v}return {min:mn,max:mx}};
+/* collision-model entries that belong to a wire, grouped by part */
+function wireEntries(model){const by=new Map();for(const q of model||[]){if(q.t!=='box'||q.gen)continue;const k=q.part!=null?'p'+q.part:'n'+q.n;let g=by.get(k);if(!g)by.set(k,g={n:q.n,min:q.min.slice(),max:q.max.slice()});else for(let i=0;i<3;i++){g.min[i]=Math.min(g.min[i],q.min[i]);g.max[i]=Math.max(g.max[i],q.max[i])}}
+  const bad=new Set();for(const [k,g] of by)if(isWire(g.n,g))bad.add(k);return bad}
+function dropWire(model){const bad=wireEntries(model);if(!bad.size)return model;return model.filter(q=>!(q.t==='box'&&!q.gen&&bad.has(q.part!=null?'p'+q.part:'n'+q.n)))}
+/* group guess in the machine frame (+X feed, nozzle exit at 0, wire on the X axis, Z up at A0) */
+function guessGroup(name,bb){const n=name.toLowerCase(),c=[0,1,2].map(k=>(bb.min[k]+bb.max[k])/2);
+  if(isWire(name,bb))return 'ignore';
+  const inDiscZ=bb.min[2]>-40&&bb.max[2]<14,small=Math.max(bb.max[0]-bb.min[0],bb.max[1]-bb.min[1])<80;
+  const nearDisc=inDiscZ&&small&&(Math.hypot(c[0],c[1])<8||(c[0]>15&&c[0]<35&&Math.abs(Math.abs(c[1])-8)<5&&bb.max[0]-bb.min[0]<20));
+  if(/\bdisc|disk|\bpin\b|pin.?set|pins\b/.test(n)||nearDisc)return 'ignore';
+  const bush=bb.max[0]<=1.5&&bb.min[0]>-25&&Math.max(Math.abs(bb.min[1]),Math.abs(bb.max[1]),Math.abs(bb.min[2]),Math.abs(bb.max[2]))<6.5;
+  if(/bushing|buchse/.test(n)||bush)return 'ignore';
+  if(bb.max[0]<-185)return 'fixed';
+  if(/quill.?hous|housing.?tube|bulkhead|cabinet|enclosure|frame|lid|tray|deck|support|table/.test(n))return 'fixed';
+  if(bb.min[0]<-190&&!(Math.abs(c[1])<60&&Math.abs(c[2])<60))return 'fixed';
+  const rad=Math.max(Math.hypot(bb.max[1],bb.max[2]),Math.hypot(bb.min[1],bb.min[2]),Math.hypot(bb.max[1],bb.min[2]),Math.hypot(bb.min[1],bb.max[2]));
+  if(rad>340)return 'fixed';
+  if(/bend|gear|ryg23.?g20|carriage|lift.?block|w.?block|nut.?block|shaft|bearing/.test(n)&&!/quill/.test(n))return 'lift';
+  return 'head'}
+/* full conversion */
+function convert(res,opt={}){if(!res||!res.success)return {ok:false,reason:'The STEP file could not be read.'};
+  const names=meshNames(res),maxBoxes=opt.maxBoxes||60,parts=[];
+  res.meshes.forEach((m,i)=>{const pos=flat(m.attributes.position.array,Float32Array),idx=flat(m.index.array,Uint32Array);if(!idx.length)return;
+    const bb=bbox(pos),vol=volume(pos,idx),nm=names[i]||m.name||('Part '+(i+1));
+    const near=Math.max(0,bb.min[0]-1.5,-bb.max[0]-25);const nearExit=bb.min[0]<=1.5&&Math.hypot(Math.max(0,bb.min[1],-bb.max[1]),Math.max(0,bb.min[2],-bb.max[2]))<1&&bb.max[0]>-30;
+    parts.push({id:i,name:String(nm).slice(0,60),bb,vol,tris:idx.length/3,group:guessGroup(nm,bb),wire:isWire(nm,bb),die:nearExit&&near===0,boxes:partBoxes(pos,idx,bb,vol,maxBoxes),pos,idx,color:m.color||null})});
+  return {ok:true,parts,tris:parts.reduce((a,p)=>a+p.tris,0)}}
+/* model entries for the simulator from the parts and their chosen groups (lift parts measured with the pins down move up by lift) */
+function toModel(parts,opt={}){const out=[],lift=opt.liftOffset||0;
+  for(const p of parts){if(p.group==='ignore'||p.wire||isWire(p.name,p.bb))continue;const dz=p.group==='lift'?lift:0;
+    for(const b of p.boxes)out.push({n:p.name,g:p.group,t:'box',min:[b.min[0],b.min[1],b.min[2]+dz],max:[b.max[0],b.max[1],b.max[2]+dz],part:p.id,...(p.die?{die:true}:{})})}
+  return out}
+const API={convert,toModel,guessGroup,isWire,dropWire,bboxOf,voxelBoxes,partBoxes,bbox,volume};
+if(typeof module!=='undefined'&&module.exports)module.exports=API;else root.WBMach=API;
+})(typeof self!=='undefined'?self:typeof window!=='undefined'?window:globalThis);

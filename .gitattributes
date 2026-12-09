@@ -1,0 +1,7 @@
+* text=auto
+*.wasm binary
+*.stl binary
+*.step -diff
+*.stp -diff
+app/machine/*.mesh.txt -diff linguist-generated
+app/occt-import-js.* linguist-vendored
