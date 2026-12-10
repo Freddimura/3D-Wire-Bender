@@ -40,6 +40,10 @@
           <circle cx="12" cy="12" r="8.5" />
           <path d="M12 11v5M12 7.5v1" />
         </symbol>
+        <symbol id="i-warn" viewBox="0 0 24 24">
+          <polygon points="12,3 22,20 2,20" />
+          <path d="M12 9.5v5M12 16.5v1" />
+        </symbol>
         <symbol id="i-search" viewBox="0 0 24 24">
           <circle cx="11" cy="11" r="6.5" />
           <path d="M16 16l4.5 4.5" />
@@ -615,6 +619,51 @@
               ><option value="10">Snap 10</option></select
             ></div
           >
+          <div class="dwarn" id="dWarn" hidden>
+            <div class="dwarn-pop" id="dWarnPop" hidden role="region" aria-label="Design issues">
+              <div class="dwarn-hd">
+                <span class="dwarn-ht">ISSUES <b class="mono" id="dWarnPopN">0</b></span>
+                <div class="dwarn-ha">
+                  <button class="btn sm" id="fixAll" type="button" hidden>Fix all</button>
+                  <button
+                    class="btn sm dwarn-x"
+                    id="dWarnClose"
+                    type="button"
+                    hidden
+                    aria-label="Close issues"
+                    title="Close"
+                    ><svg class="ic" aria-hidden="true"><use href="#i-x" /></svg
+                  ></button>
+                </div>
+              </div>
+              <div class="dwarn-bd">
+                <ul class="iss dwarn-list" id="iss"></ul>
+              </div>
+            </div>
+            <button
+              class="dwarn-btn"
+              id="dWarnBtn"
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="dWarnPop"
+              aria-label="Design issues"
+              title="Design issues"
+            >
+              <svg class="dwarn-tri" viewBox="0 0 36 32" aria-hidden="true">
+                <defs>
+                  <clipPath id="dWarnClip">
+                    <polygon points="18,2 34,30 2,30" />
+                  </clipPath>
+                </defs>
+                <polygon class="dwarn-poly" points="18,2 34,30 2,30" />
+                <polygon class="dwarn-inner" points="18,2 34,30 2,30" clip-path="url(#dWarnClip)" />
+                <line class="dwarn-bang" x1="18" y1="12" x2="18" y2="20.5" />
+                <rect class="dwarn-dot" x="16.9" y="23" width="2.2" height="2.2" />
+              </svg>
+              <span class="dwarn-cnt mono" id="dWarnCnt">0</span>
+            </button>
+          </div>
           <div class="fbb" id="fbb" role="toolbar" aria-label="Bends, in wire order"
             ><span class="fbbh">BENDS</span><div class="fbbs" id="fbbS"></div
             ><span class="fbbt" id="fbbT"></span
@@ -686,11 +735,8 @@
             /></label>
             <div class="winfo" id="wInfo"></div>
           </div>
-          <nav class="tabs" role="tablist">
+          <nav class="tabs" id="dTabs" role="tablist" hidden>
             <button role="tab" aria-selected="true" data-tab="shape">Shape</button>
-            <button role="tab" aria-selected="false" data-tab="check"
-              >Checks<span class="badge z" id="badge">0</span></button
-            >
             <button role="tab" aria-selected="false" data-tab="lib">Library</button>
           </nav>
 
@@ -859,37 +905,6 @@
                 ><button class="btn sm" data-tool="rall">Set all bends</button>
               </div>
             </details>
-          </div>
-
-          <div class="pane" id="p-check">
-            <div class="blk"><div class="kv" id="kv"></div></div>
-            <div class="blk"
-              ><h3
-                >Issues
-                <span
-                  class="tip"
-                  tabindex="0"
-                  role="button"
-                  aria-label="Help"
-                  data-tip="Each issue says what to change. Fix makes that change; Fix all works through every fixable issue in turn, as one step you can undo. Lengthening a middle straight moves the rest of the part along; bends that are too big are opened to the limit, which turns the part after them. Issues also show as markers in the 3D view: click one to see and fix it there."
-                  >?</span
-                >
-                <button class="btn sm pri" id="fixAll" hidden>Fix all</button></h3
-              ><ul class="iss" id="iss"></ul
-            ></div>
-            <div class="blk"
-              ><h3
-                >Bend sequence
-                <span
-                  class="tip"
-                  tabindex="0"
-                  role="button"
-                  aria-label="Help"
-                  data-tip="Feed is the straight wire before each bend. Rotate turns the wire about its axis relative to the previous bend plane. A negative bend means the pin bends from the other side (only used when two-sided bending is on)."
-                  >?</span
-                ></h3
-              ><div class="scroll"><table id="seq"></table></div
-            ></div>
           </div>
 
           <div class="pane" id="p-mach">

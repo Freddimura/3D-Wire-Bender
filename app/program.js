@@ -263,7 +263,7 @@
   gLift.add(gDisc);
   gLift.add(gTrail);
   scene.add(gFixed, gHead, gWire, gMark, gGhost, gFloor, gCue);
-  const VOID = 0xefe9dc;
+  const VOID = 0xfaf4e1;
   scene.background = new THREE.Color(VOID);
   scene.fog = new THREE.Fog(VOID, 2600, 6500);
   function buildFloor(Pr) {
@@ -283,9 +283,11 @@
     for (let y = ys; y <= y1 + 1e-6; y += step)
       (y % 250 === 0 ? major : minor).push(x0, y, z, x1, y, z);
     if (x1 < 1500) major.push(x1, y0, z, x1, y1, z);
-    for (const [arr, op] of [
-      [minor, 0.28],
-      [major, 0.6],
+    const cMinor = TH.gridMinor || lin(LOOK.floor),
+      cMajor = TH.gridMajor || lin(LOOK.floor);
+    for (const [arr, col] of [
+      [minor, cMinor],
+      [major, cMajor],
     ]) {
       if (!arr.length) continue;
       const g = new THREE.BufferGeometry();
@@ -293,9 +295,8 @@
       const l = new THREE.LineSegments(
         g,
         new THREE.LineBasicMaterial({
-          color: lin(LOOK.floor),
-          transparent: true,
-          opacity: op,
+          color: col,
+          toneMapped: false,
           depthWrite: false,
         }),
       );
@@ -311,40 +312,42 @@
     return raw ? c : c.convertSRGBToLinear();
   };
   let TH = {};
-  /* monochrome warm-stone drafting look for the 3D view, light or dark: subtle machine, hairline floor, high-contrast wire */
+  /* calibrated drafting look for the Program 3D view (v1.1): subtle machine, calibrated floor grid, purple wire */
   const LOOKS = {
     light: {
-      fixed: 0xd9d1c2,
-      head: 0xc2b9a8,
-      lift: 0xaca392,
-      disc: 0x8a8172,
-      tool: 0x524c42,
-      die: 0x3b362e,
+      fixed: 0xd9d2c3,
+      head: 0xc5bdb0,
+      lift: 0xb1a89a,
+      disc: 0x948b7c,
+      tool: 0x585248,
+      die: 0x3e3932,
       edge: 0x524c42,
-      edgeOp: 0.45,
-      floor: 0x8a8172,
+      edgeOp: 0.42,
+      floor: 0xcfc5ac,
     },
     dark: {
-      fixed: 0x24221e,
-      head: 0x34312b,
-      lift: 0x454039,
-      disc: 0x5e584e,
+      fixed: 0x383632,
+      head: 0x48453f,
+      lift: 0x58544c,
+      disc: 0x6b655c,
       tool: 0xa8a091,
-      die: 0x2f2c27,
+      die: 0x32302c,
       edge: 0xa8a091,
-      edgeOp: 0.34,
-      floor: 0x5e584e,
+      edgeOp: 0.32,
+      floor: 0x424242,
     },
   };
   let LOOK = LOOKS.light;
   function theme() {
     TH = {
-      err: css('--err'),
-      warn: css('--warn'),
+      err: css('--collision'),
+      warn: css('--warn-bg'),
       ok: css('--ok'),
-      acc: css('--acc'),
-      vp: css('--vp', 1),
-      wire: css('--wire'),
+      acc: css('--accent'),
+      vp: css('--viewport-bg', 1),
+      gridMinor: css('--viewport-grid-minor'),
+      gridMajor: css('--viewport-grid-major'),
+      wire: css('--wire-program'),
       mute: css('--mute'),
       ink: css('--ink'),
     };
@@ -551,18 +554,18 @@
     return g;
   }
   const wireMat = new THREE.MeshStandardMaterial({
-    color: lin(0x000000),
-    metalness: 0.05,
-    roughness: 0.72,
-    envMapIntensity: 0.2,
+    color: lin(0x6b2fa0),
+    metalness: 0.1,
+    roughness: 0.42,
+    envMapIntensity: 0.3,
   });
-  /* high-contrast monochrome wire (--ink) when clear; semantic --err when colliding or invalid (always paired with text) */
-  const WIRE_OK = lin(0x000000),
-    WIRE_BAD = lin(0xb31b2c),
+  /* Program simulation wire: Studio Plum purple (--wire-program) when clear; red (--collision) on collisions/errors */
+  const WIRE_OK = lin(0x6b2fa0),
+    WIRE_BAD = lin(0xc92a2a),
     WE_BASE = new THREE.Color(),
-    WE_HIT = lin(0xb31b2c);
+    WE_HIT = lin(0xc92a2a);
   const haloMat = new THREE.MeshBasicMaterial({
-    color: lin(0x000000),
+    color: lin(0x6b2fa0),
     transparent: true,
     opacity: 0.22,
     depthWrite: false,
@@ -581,12 +584,13 @@
   };
   function wireTint() {
     const bad = !!(R && (R.errors.length || R.coll)),
+      dark = !!(TH.vp && TH.vp.r + TH.vp.g + TH.vp.b < 1.2),
       okCol = TH.wire || WIRE_OK,
       errCol = TH.err || WIRE_BAD,
       c = bad ? errCol : okCol;
     WE_HIT.copy(errCol);
     wireMat.color.copy(c);
-    WE_BASE.copy(c).multiplyScalar(bad ? 0.25 : 0.08);
+    WE_BASE.copy(c).multiplyScalar(bad ? 0.25 : dark ? 0.18 : 0.12);
     wireMat.emissive.copy(WE_BASE);
     haloMat.color.copy(c);
     dirty = true;
@@ -4575,6 +4579,24 @@
     },
     moveName(k) {
       return R && R.moves[k] ? S.moveName(R.moves[k], R) : '';
+    },
+    sceneColors() {
+      const hex = (c) => '#' + c.getHexString().toUpperCase();
+      const srgb = (c) => {
+        const k = c.clone().convertLinearToSRGB();
+        const h = (v) =>
+          Math.min(255, Math.max(0, Math.round(v * 255)))
+            .toString(16)
+            .padStart(2, '0');
+        return ('#' + h(k.r) + h(k.g) + h(k.b)).toUpperCase();
+      };
+      return {
+        bg: scene.background ? hex(scene.background) : '',
+        gridMinor: TH.gridMinor ? srgb(TH.gridMinor) : '',
+        gridMajor: TH.gridMajor ? srgb(TH.gridMajor) : '',
+        wire: srgb(wireMat.color),
+        collision: TH.err ? srgb(TH.err) : '',
+      };
     },
   };
 

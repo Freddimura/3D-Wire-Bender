@@ -51,7 +51,7 @@ function rgbContrast(rgbFg, rgbBg) {
 }
 
 test(
-  'Visual Style Rules v1.0: Light/Dark tokens, square geometry, outlined buttons, layout clearances, persistence, and clean rendering',
+  'Visual Style Rules v1.1: Light/Dark tokens, 3D scene/wire colors, Design issues triangle/popover, layout clearances, persistence, and clean rendering',
   { timeout: 90_000 },
   async () => {
     const profile = await mkdtemp(join(tmpdir(), 'wire-bender-theme-'));
@@ -77,10 +77,11 @@ test(
       await page.waitForLoadState('load');
       await page.waitForFunction(() => Boolean(window.WB && window.WBProgram && window.WBControl));
 
-      // 1. Fresh profile defaults to Light Mode (Warm Stone) with exact Style Rules v1.0 tokens
+      // 1. Fresh profile defaults to Light Mode (Warm Stone) with exact Style Rules v1.1 tokens & 3D colors
       const lightCheck = await page.evaluate(() => {
         const root = document.documentElement;
         const rs = getComputedStyle(root);
+        const get = (k) => rs.getPropertyValue(k).trim().toUpperCase();
         const bs = getComputedStyle(document.body);
         const save = getComputedStyle(document.getElementById('bSave'));
         const pname = getComputedStyle(document.getElementById('pname'));
@@ -91,12 +92,27 @@ test(
           theme: root.dataset.theme,
           pressed: document.getElementById('bTheme').getAttribute('aria-pressed'),
           tokens: {
-            bg: rs.getPropertyValue('--bg').trim().toUpperCase(),
-            ink: rs.getPropertyValue('--ink').trim().toUpperCase(),
-            muted: rs.getPropertyValue('--muted').trim().toUpperCase(),
-            rule: rs.getPropertyValue('--rule').trim().toUpperCase(),
-            accent: rs.getPropertyValue('--accent').trim().toUpperCase(),
+            bg: get('--bg'),
+            ink: get('--ink'),
+            muted: get('--muted'),
+            rule: get('--rule'),
+            accent: get('--accent'),
+            danger: get('--danger'),
+            viewportBg: get('--viewport-bg'),
+            viewportGridMinor: get('--viewport-grid-minor'),
+            viewportGridMajor: get('--viewport-grid-major'),
+            wireDesign: get('--wire-design'),
+            wireProgram: get('--wire-program'),
+            collision: get('--collision'),
+            warnBg: get('--warn-bg'),
+            warnIcon: get('--warn-icon'),
+            warnInk: get('--warn-ink'),
           },
+          designScene: window.WB.sceneColors(),
+          hasChecksTab: Boolean(document.querySelector('.dside [data-tab="check"]')),
+          hasChecksPane: Boolean(document.getElementById('p-check')),
+          dTabsHidden: Boolean(document.getElementById('dTabs').hidden),
+          dWarnHidden: Boolean(document.getElementById('dWarn').hidden),
           bodyBg: bs.backgroundColor,
           bodyInk: bs.color,
           saveBtn: {
@@ -125,7 +141,28 @@ test(
         muted: '#524C42',
         rule: '#8A8172',
         accent: '#642B8F',
+        danger: '#B42318',
+        viewportBg: '#FAF4E1',
+        viewportGridMinor: '#E6DEC8',
+        viewportGridMajor: '#CFC5AC',
+        wireDesign: '#383633',
+        wireProgram: '#6B2FA0',
+        collision: '#C92A2A',
+        warnBg: '#D9A426',
+        warnIcon: '#000000',
+        warnInk: '#7A5600',
       });
+      assert.deepEqual(lightCheck.designScene, {
+        bg: '#FAF4E1',
+        gridMinor: '#E6DEC8',
+        gridMajor: '#CFC5AC',
+        wire: '#383633',
+        accent: '#642B8F',
+      });
+      assert.equal(lightCheck.hasChecksTab, false, 'Design right Inspector must not have a Checks tab');
+      assert.equal(lightCheck.hasChecksPane, false, 'Design right Inspector must not have #p-check pane');
+      assert.equal(lightCheck.dTabsHidden, true, 'redundant Design Inspector tab bar should stay hidden on Shape');
+      assert.equal(lightCheck.dWarnHidden, true, 'warning triangle must stay hidden when Design issue count is 0');
       assert.equal(lightCheck.bodyBg, 'rgb(239, 233, 220)');
       assert.equal(lightCheck.bodyInk, 'rgb(0, 0, 0)');
       assert.equal(lightCheck.saveBtn.bg, 'rgba(0, 0, 0, 0)');
@@ -144,6 +181,14 @@ test(
         tourCard: '0px',
         tourRing: '0px',
       });
+
+      // Clicking ribbon Checks when 0 issues exist keeps the warning triangle hidden
+      await page.locator('#rChk').click();
+      assert.equal(
+        await page.evaluate(() => document.getElementById('dWarn').hidden),
+        true,
+        'warning triangle must remain hidden after clicking Checks with 0 issues',
+      );
 
       // 2. Resting vs hovered button applies 3px inward border (inset 2px box-shadow) with zero layout shift
       const saveBtn = page.locator('#bSave');
@@ -236,10 +281,114 @@ test(
         `#tabHint is clipped at bottom of Design inspector: hint=${JSON.stringify(designLayout.tabHintRect)} pane=${JSON.stringify(designLayout.paneRect)}`,
       );
 
-      // 5. Visit Program in Light mode: verify (i) button does not overlap any Program bend row or sidebar
+      // 4b. Design 3D warning triangle & issues popover lifecycle (trigger real geometry issues, then restore)
+      const savedPts = await page.evaluate(() => window.WB.part().pts.map((p) => ({ ...p })));
+      await page.evaluate(() => {
+        window.WB.setPts([
+          { x: 0, y: 0, z: 0, r: 6 },
+          { x: 60, y: 0, z: 0, r: 3 },
+          { x: 60, y: 9, z: 0, r: 6 },
+          { x: 18, y: 12, z: 0, r: 6 },
+          { x: 18, y: 75, z: 0, r: 6 },
+        ]);
+      });
+      await page.locator('#dWarn').waitFor({ state: 'visible', timeout: 10_000 });
+      await page.locator('#ptab tr td.ix').nth(2).click();
+      await page.locator('#vp .insbar').waitFor({ state: 'visible', timeout: 10_000 });
+
+      const warnTrigger = await page.evaluate(() => {
+        const btn = document.getElementById('dWarnBtn');
+        const cnt = document.getElementById('dWarnCnt');
+        const pop = document.getElementById('dWarnPop');
+        const rect = btn.getBoundingClientRect().toJSON();
+        const insbar = document.querySelector('#vp .insbar').getBoundingClientRect().toJSON();
+        const bs = getComputedStyle(btn);
+        return {
+          count: Number(cnt.textContent.trim()),
+          popHidden: pop.hidden,
+          ariaExpanded: btn.getAttribute('aria-expanded'),
+          rect,
+          insbar,
+          radius: bs.borderRadius,
+        };
+      });
+      assert.ok(warnTrigger.count >= 1, `expected >= 1 Design issue, got ${warnTrigger.count}`);
+      assert.equal(warnTrigger.popHidden, true);
+      assert.equal(warnTrigger.ariaExpanded, 'false');
+      assert.equal(warnTrigger.radius, '0px');
+      assert.ok(
+        warnTrigger.rect.width >= 36 && warnTrigger.rect.height >= 36,
+        `warning triangle hit target must be >= 36x36px, got ${warnTrigger.rect.width}x${warnTrigger.rect.height}`,
+      );
+      assert.equal(
+        rectsOverlap(warnTrigger.rect, warnTrigger.insbar),
+        false,
+        'warning triangle must not overlap visible .insbar',
+      );
+
+      // Hover opens popover without pinning; moving away closes after hover delay
+      await page.locator('#dWarnBtn').hover();
+      await page.locator('#dWarnPop').waitFor({ state: 'visible', timeout: 5_000 });
+      assert.equal(await page.locator('#dWarnBtn').getAttribute('aria-expanded'), 'false');
+      await page.mouse.move(10, 10);
+      await page.locator('#dWarnPop').waitFor({ state: 'hidden', timeout: 5_000 });
+
+      // Click pins popover open; verify flat styling, readable issues, and zero overlap with .insbar
+      await page.locator('#dWarnBtn').click();
+      await page.locator('#dWarnPop').waitFor({ state: 'visible', timeout: 5_000 });
+      const popInfo = await page.evaluate(() => {
+        const btn = document.getElementById('dWarnBtn');
+        const pop = document.getElementById('dWarnPop');
+        const closeBtn = document.getElementById('dWarnClose');
+        const ps = getComputedStyle(pop);
+        const vp = document.getElementById('vp').getBoundingClientRect().toJSON();
+        const popRect = pop.getBoundingClientRect().toJSON();
+        const insbar = document.querySelector('#vp .insbar').getBoundingClientRect().toJSON();
+        const items = [...document.querySelectorAll('#iss .ic')].map((el) => el.textContent.trim());
+        return {
+          ariaExpanded: btn.getAttribute('aria-expanded'),
+          closeHidden: closeBtn.hidden,
+          radius: ps.borderRadius,
+          shadow: ps.boxShadow,
+          vp,
+          popRect,
+          insbar,
+          items,
+        };
+      });
+      assert.equal(popInfo.ariaExpanded, 'true');
+      assert.equal(popInfo.closeHidden, false);
+      assert.equal(popInfo.radius, '0px');
+      assert.equal(popInfo.shadow, 'none');
+      assert.ok(popInfo.items.length >= 1, 'expected readable issue items inside popover');
+      assert.ok(popInfo.popRect.top >= popInfo.vp.top - 1, 'popover clipped above Design viewport');
+      assert.equal(
+        rectsOverlap(popInfo.popRect, popInfo.insbar),
+        false,
+        'pinned issues popover must not overlap visible .insbar',
+      );
+
+      // Escape closes pinned popover
+      await page.keyboard.press('Escape');
+      await page.locator('#dWarnPop').waitFor({ state: 'hidden', timeout: 5_000 });
+      assert.equal(await page.locator('#dWarnBtn').getAttribute('aria-expanded'), 'false');
+
+      // Click pins again, outside click closes popover
+      await page.locator('#dWarnBtn').click();
+      await page.locator('#dWarnPop').waitFor({ state: 'visible', timeout: 5_000 });
+      await page.locator('header.top').click({ position: { x: 40, y: 12 } });
+      await page.locator('#dWarnPop').waitFor({ state: 'hidden', timeout: 5_000 });
+      assert.equal(await page.locator('#dWarnBtn').getAttribute('aria-expanded'), 'false');
+
+      // Restore original clean sample part -> triangle hides again
+      await page.evaluate((pts) => window.WB.setPts(pts), savedPts);
+      await page.locator('#dWarn').waitFor({ state: 'hidden', timeout: 10_000 });
+      await page.locator('#ptab tr td.ix').nth(3).click();
+
+      // 5. Visit Program in Light mode: verify v1.1 Program 3D colors (purple wire) & (i) button clearance
       await page.locator('[data-wsbtn="program"]').click();
       await page.waitForFunction(() => document.body.classList.contains('ws-program') && Boolean(window.WBProgram?.plan()));
-      const progOverlap = await page.evaluate(() => {
+      const progLight = await page.evaluate(() => {
         const infoBtn = document.querySelector('#sline .slb').getBoundingClientRect().toJSON();
         const pside = document.querySelector('.pside').getBoundingClientRect().toJSON();
         const pane = document.getElementById('pp-plan').getBoundingClientRect().toJSON();
@@ -252,21 +401,28 @@ test(
             return { x: r.left, y: top, width: r.width, height: bottom - top };
           })
           .filter(Boolean);
-        return { infoBtn, pside, rows };
+        return { infoBtn, pside, rows, scene: window.WBProgram.sceneColors() };
       });
-      assert.ok(progOverlap.rows.length > 0, 'expected visible Program bend rows');
+      assert.deepEqual(progLight.scene, {
+        bg: '#FAF4E1',
+        gridMinor: '#E6DEC8',
+        gridMajor: '#CFC5AC',
+        wire: '#6B2FA0',
+        collision: '#C92A2A',
+      });
+      assert.ok(progLight.rows.length > 0, 'expected visible Program bend rows');
       assert.ok(
-        progOverlap.pside.bottom <= progOverlap.infoBtn.y + 1,
-        `Program sidebar (${progOverlap.pside.bottom}) must end above (i) button (${progOverlap.infoBtn.y})`,
+        progLight.pside.bottom <= progLight.infoBtn.y + 1,
+        `Program sidebar (${progLight.pside.bottom}) must end above (i) button (${progLight.infoBtn.y})`,
       );
       assert.equal(
-        rectsOverlap(progOverlap.infoBtn, progOverlap.pside),
+        rectsOverlap(progLight.infoBtn, progLight.pside),
         false,
         '(i) button must not overlap the Program right sidebar',
       );
-      for (const row of progOverlap.rows) {
+      for (const row of progLight.rows) {
         assert.equal(
-          rectsOverlap(progOverlap.infoBtn, row),
+          rectsOverlap(progLight.infoBtn, row),
           false,
           '(i) button must not overlap any visible Program bend row',
         );
@@ -280,11 +436,18 @@ test(
         () => !document.body.classList.contains('ws-program') && !document.body.classList.contains('ws-control'),
       );
 
-      // 7. Toggle to Dark Mode (Exact Inversion) via #bTheme and verify contrast of Delete selected (#pDel)
+      // 7. Toggle to Dark Mode (Exact Inversion) via #bTheme and verify v1.1 tokens, 3D colors & #pDel contrast
       await page.locator('#bTheme').click();
+      await page.waitForFunction(
+        () =>
+          document.documentElement.dataset.theme === 'dark' &&
+          !document.getElementById('pDel').disabled &&
+          getComputedStyle(document.getElementById('pDel')).color === 'rgb(240, 113, 103)',
+      );
       const darkCheck = await page.evaluate(() => {
         const root = document.documentElement;
         const rs = getComputedStyle(root);
+        const get = (k) => rs.getPropertyValue(k).trim().toUpperCase();
         const bs = getComputedStyle(document.body);
         const pDel = getComputedStyle(document.getElementById('pDel'));
         const stored = JSON.parse(window.localStorage.getItem('wirecam.app') || '{}');
@@ -293,12 +456,23 @@ test(
           pressed: document.getElementById('bTheme').getAttribute('aria-pressed'),
           storedTheme: stored.theme,
           tokens: {
-            bg: rs.getPropertyValue('--bg').trim().toUpperCase(),
-            ink: rs.getPropertyValue('--ink').trim().toUpperCase(),
-            muted: rs.getPropertyValue('--muted').trim().toUpperCase(),
-            rule: rs.getPropertyValue('--rule').trim().toUpperCase(),
-            accent: rs.getPropertyValue('--accent').trim().toUpperCase(),
+            bg: get('--bg'),
+            ink: get('--ink'),
+            muted: get('--muted'),
+            rule: get('--rule'),
+            accent: get('--accent'),
+            danger: get('--danger'),
+            viewportBg: get('--viewport-bg'),
+            viewportGridMinor: get('--viewport-grid-minor'),
+            viewportGridMajor: get('--viewport-grid-major'),
+            wireDesign: get('--wire-design'),
+            wireProgram: get('--wire-program'),
+            collision: get('--collision'),
+            warnBg: get('--warn-bg'),
+            warnIcon: get('--warn-icon'),
+            warnInk: get('--warn-ink'),
           },
+          designScene: window.WB.sceneColors(),
           bodyBg: bs.backgroundColor,
           bodyInk: bs.color,
           pDelColor: pDel.color,
@@ -314,6 +488,23 @@ test(
         muted: '#A8A091',
         rule: '#5E584E',
         accent: '#B68AD9',
+        danger: '#F07167',
+        viewportBg: '#222222',
+        viewportGridMinor: '#303030',
+        viewportGridMajor: '#424242',
+        wireDesign: '#F2EBDC',
+        wireProgram: '#C28FF0',
+        collision: '#FF5C5C',
+        warnBg: '#E2B23B',
+        warnIcon: '#000000',
+        warnInk: '#E2B23B',
+      });
+      assert.deepEqual(darkCheck.designScene, {
+        bg: '#222222',
+        gridMinor: '#303030',
+        gridMajor: '#424242',
+        wire: '#F2EBDC',
+        accent: '#B68AD9',
       });
       assert.equal(darkCheck.bodyBg, 'rgb(0, 0, 0)');
       assert.equal(darkCheck.bodyInk, 'rgb(239, 233, 220)');
@@ -323,9 +514,17 @@ test(
         `expected dark-mode Delete selected contrast >= 4.5:1, got ${delContrast.toFixed(2)}:1 (${darkCheck.pDelColor} on ${darkCheck.bodyBg})`,
       );
 
-      // 8. Visit Program and Control in Dark mode cleanly
+      // 8. Visit Program and Control in Dark mode and verify Dark Program 3D purple wire & dark canvas
       await page.locator('[data-wsbtn="program"]').click();
       await page.waitForFunction(() => document.body.classList.contains('ws-program'));
+      const progDarkScene = await page.evaluate(() => window.WBProgram.sceneColors());
+      assert.deepEqual(progDarkScene, {
+        bg: '#222222',
+        gridMinor: '#303030',
+        gridMajor: '#424242',
+        wire: '#C28FF0',
+        collision: '#FF5C5C',
+      });
       await page.locator('[data-wsbtn="control"]').click();
       await page.waitForFunction(() => document.body.classList.contains('ws-control'));
 

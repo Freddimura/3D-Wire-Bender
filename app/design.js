@@ -1574,16 +1574,18 @@
   let TH = {};
   function theme() {
     TH = {
-      vp: css('--vp', 1),
+      vp: css('--viewport-bg', 1),
+      gridMinor: css('--viewport-grid-minor'),
+      gridMajor: css('--viewport-grid-major'),
       line: css('--line'),
       mute: css('--mute'),
-      acc: css('--acc'),
-      err: css('--err'),
-      warn: css('--warn'),
+      acc: css('--accent'),
+      err: css('--collision'),
+      warn: css('--warn-bg'),
       ok: css('--ok'),
       ink: css('--ink'),
       steel: css('--steel'),
-      wire: css('--wire'),
+      wire: css('--wire-design'),
       panel: css('--panel'),
     };
     scene.background = TH.vp;
@@ -1597,10 +1599,13 @@
     if (mode === 'draw') drawPreview();
   }
   // Geometry and vertex colors change on edits. Keep the viewport's wire shader alive.
-  const wireMaterial = new THREE.MeshBasicMaterial({
+  // Moderate roughness (~0.45) preserves crisp cylindrical shading on #383633 (light) and #F2EBDC (dark).
+  const wireMaterial = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
-    toneMapped: false,
+    metalness: 0.12,
+    roughness: 0.45,
+    envMapIntensity: 0.35,
   });
   const disposeG = (g) => {
     for (const o of [...g.children]) {
@@ -1821,7 +1826,7 @@
       g.material.depthWrite = false;
       return g;
     };
-    G.grid.add(mk(size / 10, TH.line, 0.24), mk(size / 50, TH.line, 0.56));
+    G.grid.add(mk(size / 10, TH.gridMinor, 1), mk(size / 50, TH.gridMajor, 1));
     const L = Math.max(20, size * 0.12);
     [
       [1, 0, 0, TH.ink],
@@ -3875,71 +3880,129 @@
     setTimeout(commit, 0);
   });
 
-  function renderChecks() {
-    const { iss } = C,
-      ne = iss.filter((x) => x.lvl === 'err').length,
-      nw = iss.filter((x) => x.lvl === 'warn').length,
-      b = $('#badge');
-    b.textContent = ne || nw || 0;
-    b.className = 'badge' + (ne ? '' : nw ? ' w' : ' z');
-    const kv = [
-      ['Developed length', fmt(C.dev, 1) + ' mm'],
-      ['Bends', C.bends],
-      ['Largest bend', fmt(C.maxB, 1) + '°'],
-      ['Shortest inner straight', isFinite(C.minS) ? fmt(C.minS, 1) + ' mm' : '—'],
-      ['Max total rotation', fmt(C.maxCum, 1) + '°'],
-      ['Wire', fmt(part.wireD) + ' mm ' + (part.material || '')],
-    ];
-    $('#kv').innerHTML = kv
-      .map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`)
-      .join('');
-    const nfix = iss.filter((x) => x.fix && !x.fix.opt).length;
-    $('#fixAll').hidden = !nfix;
-    $('#fixAll').textContent = `Fix all (${nfix})`;
-    $('#iss').innerHTML = iss.length
-      ? iss
-          .map(
-            (x, j) =>
-              `<li class="${x.lvl}" data-j="${j}">${esc(x.msg)}<br><small>${x.lvl === 'err' ? 'Error: cannot bend as drawn' : x.lvl === 'warn' ? 'Warning' : 'Note'}</small>${x.rec ? `<div class="rec"><span>${esc(x.rec)}</span>${x.fix ? `<button class="btn sm" data-fix="${j}">${esc(x.fixLbl || 'Fix')}</button>` : ''}</div>` : ''}</li>`,
-          )
-          .join('')
-      : '<li class="info" style="border-left-color:var(--ok)">No problems found for this machine.</li>';
-    const rows = [];
-    let k = 0;
-    C.V.forEach((v, i) => {
-      if (i > 0 && i < C.n - 1 && v.theta > EPS) {
-        k++;
-        rows.push(
-          `<tr><td class="ix">${k}<span class="hint"> pt ${i}</span></td><td>${fmt(C.S[i - 1].straight, 2)}</td><td>${fmt(v.R, 1)}</td><td>${fmt(v.A, 1)}</td><td>${fmt(v.r)}</td><td>${fmt(v.r * v.theta, 2)}</td></tr>`,
-        );
-      }
-    });
-    if (C.n >= 2)
-      rows.push(
-        `<tr><td class="ix">tail</td><td>${fmt(C.S[C.n - 2].straight, 2)}</td><td colspan="4" class="na" style="text-align:left">feed out</td></tr>`,
-      );
-    $('#seq').innerHTML =
-      '<thead><tr><th>Bend</th><th>Feed mm</th><th>Rotate °</th><th>Bend °</th><th>R mm</th><th>Arc mm</th></tr></thead><tbody>' +
-      rows.join('') +
-      '</tbody>';
+  /* ---------- Design 3D issues warning triangle & popover (v1.1) ---------- */
+  const dWarnEl = $('#dWarn'),
+    dWarnBtn = $('#dWarnBtn'),
+    dWarnPop = $('#dWarnPop'),
+    dWarnClose = $('#dWarnClose'),
+    dWarnCnt = $('#dWarnCnt'),
+    dWarnPopN = $('#dWarnPopN');
+  let dWarnPinned = false,
+    dWarnTimer = 0;
+  function dWarnSet(open, pinned) {
+    clearTimeout(dWarnTimer);
+    if (pinned != null) dWarnPinned = !!pinned;
+    if (!open) dWarnPinned = false;
+    const show = !!open && !!dWarnEl && !dWarnEl.hidden;
+    if (dWarnPop) dWarnPop.hidden = !show;
+    if (dWarnBtn) {
+      dWarnBtn.setAttribute('aria-expanded', String(show && dWarnPinned));
+      dWarnBtn.classList.toggle('pinned', show && dWarnPinned);
+    }
+    if (dWarnClose) dWarnClose.hidden = !(show && dWarnPinned);
   }
-  $('#fixAll').onclick = fixAll;
-  $('#iss').addEventListener('click', (e) => {
-    const fb = e.target.closest('[data-fix]');
-    if (fb) {
-      e.stopPropagation();
-      fixOne(+fb.dataset.fix);
+  function openIssuesPopover(opt = {}) {
+    if (!C || !C.iss || !C.iss.length) {
+      dWarnSet(false, false);
+      const tr = (s) => (window.WBI18N && typeof window.WBI18N.t === 'function' ? window.WBI18N.t(s) : s);
+      toast(tr('No issues found for this machine.'));
       return;
     }
-    const li = e.target.closest('[data-j]');
-    if (!li) return;
-    const x = C.iss[+li.dataset.j];
-    const i = x.v != null ? x.v : x.s != null ? x.s : -1;
-    if (i >= 0) {
-      select(i);
-      fit();
+    if (opt.toggle && dWarnPinned && dWarnPop && !dWarnPop.hidden) {
+      dWarnSet(false, false);
+      return;
     }
-  });
+    dWarnSet(true, true);
+  }
+  if (dWarnEl && dWarnBtn && dWarnPop) {
+    dWarnEl.addEventListener('pointerenter', () => {
+      clearTimeout(dWarnTimer);
+      if (!dWarnEl.hidden) dWarnSet(true);
+    });
+    dWarnEl.addEventListener('pointerleave', () => {
+      if (dWarnPinned) return;
+      clearTimeout(dWarnTimer);
+      dWarnTimer = setTimeout(() => {
+        if (!dWarnPinned) dWarnSet(false, false);
+      }, 150);
+    });
+    dWarnBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (dWarnPinned) dWarnSet(false, false);
+      else dWarnSet(true, true);
+    });
+    if (dWarnClose) {
+      dWarnClose.addEventListener('click', (e) => {
+        e.stopPropagation();
+        dWarnSet(false, false);
+        dWarnBtn.focus();
+      });
+    }
+    document.addEventListener('pointerdown', (e) => {
+      if (dWarnPop.hidden) return;
+      if (dWarnEl.contains(e.target) || e.target.closest('#rChk')) return;
+      dWarnSet(false, false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !dWarnPop.hidden) {
+        e.stopPropagation();
+        dWarnSet(false, false);
+        dWarnBtn.focus();
+      }
+    });
+  }
+
+  function renderChecks() {
+    const { iss } = C,
+      n = iss.length,
+      tr = (s) => (window.WBI18N && typeof window.WBI18N.t === 'function' ? window.WBI18N.t(s) : s);
+    if (dWarnEl) dWarnEl.hidden = n === 0;
+    if (dWarnCnt) dWarnCnt.textContent = String(n);
+    if (dWarnPopN) dWarnPopN.textContent = String(n);
+    if (dWarnBtn) {
+      const lbl = `${tr('Design issues')} (${n})`;
+      dWarnBtn.setAttribute('aria-label', lbl);
+      dWarnBtn.setAttribute('title', lbl);
+    }
+    if (!n) dWarnSet(false, false);
+    const nfix = iss.filter((x) => x.fix && !x.fix.opt).length;
+    const fixBtn = $('#fixAll');
+    if (fixBtn) {
+      fixBtn.hidden = !nfix;
+      fixBtn.textContent = `Fix all (${nfix})`;
+    }
+    const issEl = $('#iss');
+    if (issEl) {
+      issEl.innerHTML = iss.length
+        ? iss
+            .map((x, j) => {
+              const sev = x.lvl === 'err' ? tr('Error') : x.lvl === 'warn' ? tr('Warning') : tr('Note');
+              const ico = x.lvl === 'info' ? '#i-info' : '#i-warn';
+              return `<li class="${x.lvl}" data-j="${j}"><div class="dwarn-sev"><svg class="ic" aria-hidden="true"><use href="${ico}"/></svg><span>${esc(sev)}</span></div><span class="dwarn-msg">${esc(x.msg)}</span>${x.rec ? `<div class="rec"><span>${esc(x.rec)}</span>${x.fix ? `<button class="btn sm" type="button" data-fix="${j}">${esc(x.fixLbl || 'Fix')}</button>` : ''}</div>` : ''}</li>`;
+            })
+            .join('')
+        : '';
+    }
+  }
+  if ($('#fixAll')) $('#fixAll').onclick = fixAll;
+  if ($('#iss')) {
+    $('#iss').addEventListener('click', (e) => {
+      const fb = e.target.closest('[data-fix]');
+      if (fb) {
+        e.stopPropagation();
+        fixOne(+fb.dataset.fix);
+        return;
+      }
+      const li = e.target.closest('[data-j]');
+      if (!li) return;
+      const x = C.iss[+li.dataset.j];
+      const i = x.v != null ? x.v : x.s != null ? x.s : -1;
+      if (i >= 0) {
+        select(i);
+        fit();
+      }
+    });
+  }
 
   function renderFoot() {
     const ne = C.iss.filter((x) => x.lvl === 'err').length,
@@ -9697,11 +9760,13 @@
   };
 
   /* ---------- wiring ---------- */
-  $$('.tabs button').forEach(
+  $$('#dTabs button').forEach(
     (b) =>
       (b.onclick = () => {
-        $$('.tabs button').forEach((x) => x.setAttribute('aria-selected', x === b));
-        $$('.pane').forEach((p) => p.classList.toggle('act', p.id === 'p-' + b.dataset.tab));
+        $$('#dTabs button').forEach((x) => x.setAttribute('aria-selected', x === b));
+        $$('.dside .pane').forEach((p) => p.classList.toggle('act', p.id === 'p-' + b.dataset.tab));
+        const nav = $('#dTabs');
+        if (nav) nav.hidden = b.dataset.tab !== 'lib';
       }),
   );
   $$('[data-view]').forEach(
@@ -9921,9 +9986,15 @@
     }
   }
   function showTab(t) {
+    if (t === 'check') {
+      openIssuesPopover();
+      return;
+    }
     document.body.classList.remove('noinsp');
     LS.set('wirecam.ui', { ...uiS(), insp: true });
-    const b = document.querySelector(`.tabs [data-tab="${t}"]`);
+    const nav = $('#dTabs');
+    if (nav) nav.hidden = t !== 'lib';
+    const b = document.querySelector(`#dTabs [data-tab="${t}"]`);
     if (b) b.click();
   }
   var uiS = () => LS.get('wirecam.ui') || {};
@@ -10001,7 +10072,7 @@
       if (!(part.params || []).length) $('#parAdd').click();
     }, 50);
   };
-  $('#rChk').onclick = () => showTab('check');
+  $('#rChk').onclick = () => openIssuesPopover({ toggle: true });
   $('#rDrw').onclick = () => $('#bDrawing').click();
   $('#rImp').onclick = () => $('#imp').click();
   $('#rLib').onclick = () => showTab('lib');
@@ -10920,6 +10991,24 @@
     fixCancel: () => fxAutoCancel(),
     fixState: () => FXA,
     fixApply: (k) => fxAutoApply(k),
+    sceneColors() {
+      const hex = (c) => '#' + c.getHexString().toUpperCase();
+      const srgb = (c) => {
+        const k = c.clone().convertLinearToSRGB();
+        const h = (v) =>
+          Math.min(255, Math.max(0, Math.round(v * 255)))
+            .toString(16)
+            .padStart(2, '0');
+        return ('#' + h(k.r) + h(k.g) + h(k.b)).toUpperCase();
+      };
+      return {
+        bg: scene.background ? hex(scene.background) : '',
+        gridMinor: TH.gridMinor ? srgb(TH.gridMinor) : '',
+        gridMajor: TH.gridMajor ? srgb(TH.gridMajor) : '',
+        wire: TH.wire ? srgb(TH.wire) : '',
+        accent: TH.acc ? srgb(TH.acc) : '',
+      };
+    },
     goDesign(i) {
       location.hash = 'design';
       if (i != null && i >= 0 && i < part.pts.length) {

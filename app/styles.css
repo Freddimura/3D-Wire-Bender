@@ -1,7 +1,8 @@
-/* 3D Wire Bender — Visual Style Rules v1.0
+/* 3D Wire Bender — Visual Style Rules v1.1
    Aesthetic: Open, flat industrial-drafting surfaces separated by sparse 1px hairline dividers,
    uniform 1px monoline wireframe icons, sharp square containers, outlined controls with 3px
-   inward hover borders, Warm Stone & Black monochrome inversion, and restrained Studio Plum accents. */
+   inward hover borders, Warm Stone & Black monochrome inversion, restrained Studio Plum accents,
+   calibrated drafting 3D viewports, and an industrial mustard warning triangle for Design issues. */
 :root {
   color-scheme: light;
   --bg: #EFE9DC;
@@ -9,18 +10,29 @@
   --muted: #524C42;
   --rule: #8A8172;
   --accent: #642B8F;
-  /* Semantic aliases onto the v1.0 palette */
+  --danger: #B42318;
+  /* 3D Viewports, Wires & Issues Indicator (v1.1) */
+  --viewport-bg: #FAF4E1;
+  --viewport-grid-minor: #E6DEC8;
+  --viewport-grid-major: #CFC5AC;
+  --wire-design: #383633;
+  --wire-program: #6B2FA0;
+  --collision: #C92A2A;
+  --warn-bg: #D9A426;
+  --warn-icon: #000000;
+  --warn-ink: #7A5600;
+  /* Semantic aliases onto the v1.1 palette */
   --panel: var(--bg);
   --field: var(--bg);
-  --vp: var(--bg);
+  --vp: var(--viewport-bg);
   --mute: var(--muted);
   --line: var(--rule);
   --acc: var(--accent);
   --steel: var(--rule);
-  --wire: var(--ink);
+  --wire: var(--wire-design);
   /* High-contrast status colors (always paired with text or 1px wireframe iconography) */
-  --err: #B31B2C;
-  --warn: #7A4E00;
+  --err: var(--danger);
+  --warn: var(--warn-ink);
   --ok: #165E40;
   /* Typography (100% offline local & vendored stacks) */
   --font-sans: 'Inter', 'Helvetica Neue', 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
@@ -40,8 +52,16 @@
   --muted: #A8A091;
   --rule: #5E584E;
   --accent: #B68AD9;
-  --err: #FF8592;
-  --warn: #F2B94B;
+  --danger: #F07167;
+  --viewport-bg: #222222;
+  --viewport-grid-minor: #303030;
+  --viewport-grid-major: #424242;
+  --wire-design: #F2EBDC;
+  --wire-program: #C28FF0;
+  --collision: #FF5C5C;
+  --warn-bg: #E2B23B;
+  --warn-icon: #000000;
+  --warn-ink: #E2B23B;
   --ok: #56D49B;
 }
 * {
@@ -1742,8 +1762,16 @@ body .setmain .blk,
   --muted: #A8A091;
   --rule: #A8A091;
   --accent: #B68AD9;
-  --err: #FF8592;
-  --warn: #F2B94B;
+  --danger: #F07167;
+  --viewport-bg: #222222;
+  --viewport-grid-minor: #303030;
+  --viewport-grid-major: #424242;
+  --wire-design: #F2EBDC;
+  --wire-program: #C28FF0;
+  --collision: #FF5C5C;
+  --warn-bg: #E2B23B;
+  --warn-icon: #000000;
+  --warn-ink: #E2B23B;
   --ok: #56D49B;
   --t-s: 14px;
   --t-m: 15px;
@@ -2617,6 +2645,9 @@ body.pstale .pvp canvas {
 .side.dside {
   grid-template-rows: auto auto minmax(0, 1fr);
 }
+.side.dside:has(> .tabs[hidden]) {
+  grid-template-rows: auto minmax(0, 1fr);
+}
 .wbar {
   padding: 12px 14px 10px;
   border-bottom: 1px solid var(--line);
@@ -2772,7 +2803,7 @@ body.pstale .pvp canvas {
   overflow-x: auto;
 }
 .scroll:has(#ptab) {
-  max-height: clamp(160px, 38vh, 340px);
+  max-height: clamp(180px, 44vh, 420px);
   overflow-y: auto;
 }
 table {
@@ -6712,7 +6743,226 @@ input[type='range']:not(.ptlin)::-moz-range-thumb {
   color: var(--muted);
   font-weight: 400;
 }
+/* ---------- Design 3D Issues Indicator & Popover (v1.1) ---------- */
+.dwarn {
+  position: absolute;
+  right: 12px;
+  bottom: 62px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+body.expert #vp .dwarn {
+  bottom: 106px;
+}
+#vp:has(> .dwarn:not([hidden])) .insbar {
+  max-width: calc(100% - 140px);
+}
+#vp:has(.dwarn-pop:not([hidden])) .insbar {
+  left: 12px;
+  right: auto;
+  transform: none;
+  justify-content: flex-start;
+  max-width: calc(100% - 372px);
+}
+.dwarn-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 40px;
+  padding: 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.dwarn-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.dwarn-tri {
+  width: 36px;
+  height: 32px;
+  display: block;
+  overflow: visible;
+}
+.dwarn-poly {
+  fill: var(--warn-bg);
+  stroke: var(--ink);
+  stroke-width: 1;
+  stroke-linejoin: miter;
+  stroke-miterlimit: 10;
+  vector-effect: non-scaling-stroke;
+}
+.dwarn-inner {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 5.5;
+  stroke-linejoin: miter;
+  stroke-miterlimit: 10;
+  opacity: 0;
+  pointer-events: none;
+}
+.dwarn-btn:hover .dwarn-inner,
+.dwarn-btn.pinned .dwarn-inner {
+  opacity: 1;
+}
+.dwarn-bang {
+  stroke: var(--warn-icon);
+  stroke-width: 2.2;
+  stroke-linecap: square;
+}
+.dwarn-dot {
+  fill: var(--warn-icon);
+  stroke: none;
+}
+.dwarn-cnt {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--warn-bg);
+  color: var(--warn-icon);
+  font:
+    500 11px/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.dwarn-pop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: min(336px, calc(100vw - 32px));
+  max-height: min(380px, calc(100vh - 240px));
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  color: var(--ink);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.dwarn-pop::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 10px;
+}
+.dwarn-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--ink);
+  flex: none;
+}
+.dwarn-ht {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font:
+    500 11px/1 var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+}
+.dwarn-ht b {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.dwarn-ha {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dwarn-x {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+}
+.dwarn-x .ic {
+  width: 14px;
+  height: 14px;
+}
+.dwarn-bd {
+  overflow-y: auto;
+  min-height: 0;
+}
+.dwarn-list {
+  display: grid;
+  gap: 0;
+}
+body .dwarn-list li {
+  border: 0;
+  border-left: 2px solid var(--warn-bg);
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  padding: 9px 10px;
+  cursor: pointer;
+  color: var(--ink);
+  font-size: var(--t-m);
+}
+body .dwarn-list li:last-child {
+  border-bottom: 0;
+}
+body .dwarn-list li.err {
+  border-left-color: var(--danger);
+}
+body .dwarn-list li.info {
+  border-left-color: var(--rule);
+}
+.dwarn-sev {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font:
+    500 11px/1 var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--warn-ink);
+  margin-bottom: 4px;
+}
+.dwarn-sev .ic {
+  width: 14px;
+  height: 14px;
+  vertical-align: 0;
+}
+body .dwarn-list li.err .dwarn-sev {
+  color: var(--danger);
+}
+body .dwarn-list li.info .dwarn-sev {
+  color: var(--muted);
+}
+.dwarn-msg {
+  display: block;
+  color: var(--ink);
+  line-height: 1.35;
+}
+body .dwarn-list .rec {
+  border-top: 1px solid var(--rule);
+  margin-top: 7px;
+  padding-top: 7px;
+  color: var(--muted);
+  font-size: var(--t-s);
+}
 @media (forced-colors: active) {
+  .dwarn-btn:hover,
+  .dwarn-btn.pinned {
+    outline: 3px solid ButtonText;
+    outline-offset: -3px;
+  }
   .btn:hover:not(:disabled),
   .frb:hover:not(:disabled),
   .fnb:hover:not(:disabled),
