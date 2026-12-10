@@ -735,12 +735,13 @@
         continue;
       }
       // Commas or spaces in the first field identify a legacy bend row.
-      // A lone number with one text comment can also be a legacy tail.
-      // Empty or numeric second fields and longer rows use semicolon syntax.
+      // A lone number followed only by text segments is a legacy tail with a comment.
+      // An empty or numeric segment makes it a bend candidate. Invalid candidates
+      // are skipped without falling back to the leading number as a tail.
       const semicolonRow =
         fields.length > 1 &&
         Number.isFinite(Number(l)) &&
-        (fields.length > 2 || !Number.isNaN(Number(fields[1])) || /^nan$/i.test(fields[1]));
+        fields.slice(1).some((field) => !Number.isNaN(Number(field)) || /^nan$/i.test(field));
       if (semicolonRow && (fields.length < 3 || fields.length > 5 || fields.includes(''))) continue;
       const columns = semicolonRow ? fields : l.split(/[\s,]+/);
       const v = columns.map(Number);
