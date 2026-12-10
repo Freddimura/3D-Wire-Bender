@@ -34,7 +34,7 @@
   sl.id = 'sline';
   sl.innerHTML =
     '<button class="slb" type="button" aria-label="Recent messages" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg><span class="slt" role="status" aria-live="polite"></span></button><div class="slh" hidden><div class="slhh">Recent messages</div><ol></ol></div>';
-  document.body.appendChild(sl);
+  (document.getElementById('sbar') || document.body).appendChild(sl);
   const hist = [];
   let slT = 0,
     popT = 0;

@@ -6268,15 +6268,12 @@
     if (tb) {
       const dark = activeTheme === 'dark';
       const tr = (s) => (window.WBI18N && typeof window.WBI18N.t === 'function' ? window.WBI18N.t(s) : s);
-      const label = tr(dark ? 'Light' : 'Dark');
       const tip = tr(dark ? 'Switch to Light mode' : 'Switch to Dark mode');
       tb.setAttribute('aria-pressed', String(dark));
       tb.setAttribute('title', tip);
       tb.setAttribute('aria-label', tip);
       const use = tb.querySelector('use');
       if (use) use.setAttribute('href', dark ? '#i-sun' : '#i-moon');
-      const span = tb.querySelector('.theme-lbl');
-      if (span) span.textContent = label;
     }
     const selTheme = document.querySelector('[data-app="theme"]');
     if (selTheme && selTheme.value !== (APP.theme || 'light')) {
@@ -9847,7 +9844,6 @@
   });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     if (APP.theme === 'system') appApply();
-    theme();
   });
 
   /* ---------- Fusion-style shell: ribbon menus, browser tree, timeline, nav bar, command dialog, context menu ---------- */

@@ -1,6 +1,16 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, screen, shell } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  Menu,
+  dialog,
+  ipcMain,
+  nativeTheme,
+  protocol,
+  screen,
+  shell,
+} = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { DiskStore } = require('./store');
@@ -248,7 +258,14 @@ function captureWindowBounds(win) {
 function windowBgFromAppValue(raw) {
   try {
     const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    if (parsed && (parsed.shop || parsed.theme === 'dark')) return '#000000';
+    if (
+      parsed &&
+      (parsed.shop ||
+        parsed.theme === 'dark' ||
+        (parsed.theme === 'system' && nativeTheme.shouldUseDarkColors))
+    ) {
+      return '#000000';
+    }
   } catch (_) {}
   return '#EFE9DC';
 }
