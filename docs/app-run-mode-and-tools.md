@@ -10,6 +10,8 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 
 ## Round 31: Electron smoke test and workspace files (2026-12-10)
 
+- PDF drawings preserve Western European accents in labels.
+
 - Added a Playwright smoke test that homes the simulator, plans the L bracket, and runs it through the setup and cut prompts.
 - Moved Design and its styles out of the HTML. Split the Control reference tables and run charts, and the Program worker pool and photo measurement, into their own scripts.
 - Fixed a duplicate element ID so the run screen displays the bend count.
