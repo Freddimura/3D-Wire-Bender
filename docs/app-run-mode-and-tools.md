@@ -10,6 +10,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 
 ## Round 31: Electron smoke test and workspace files (2026-12-10)
 
+- `.lra` import accepts semicolon-delimited bend tables with optional radii and explicit tails such as `tail;20`.
 - PDF drawings preserve Western European accents in labels.
 
 - Added a Playwright smoke test that homes the simulator, plans the L bracket, and runs it through the setup and cut prompts.

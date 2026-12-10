@@ -49,6 +49,43 @@ test('LRA: no bend rows is refused with a reason', () => {
   assert.match(r.reason, /No bend rows/);
 });
 
+test('LRA: semicolon-delimited bends and tail match comma-delimited values', () => {
+  const expected = I.lra('40,0,90,3\n25,30,-45\ntail,20');
+  assert.equal(expected.ok, true);
+  assert.deepEqual(I.lra('40; 0; 90; 3\n25;30;-45\ntail;20'), expected);
+  assert.deepEqual(I.lra('1;40;0;90;3 # indexed row\n25;30;-45\nTAIL;0 // flush'), I.lra('1,40,0,90,3\n25,30,-45\ntail,0'));
+});
+
+test('LRA: legacy semicolon comments work after bend rows and tails', () => {
+  const expected = I.lra('40 0 90\n25,30,-45\ntail 20');
+  assert.equal(expected.ok, true);
+  assert.deepEqual(
+    I.lra('; comment\n40 0 90; first; bend\n25,30,-45; second bend\n20; end'),
+    expected,
+  );
+  assert.deepEqual(I.lra('40 0 90\n25,30,-45\ntail 20; end'), expected);
+  assert.deepEqual(I.lra('40 0 90\n25,30,-45\ntail,20; end'), expected);
+});
+
+test('LRA: a bare tail accepts a semicolon comment with multiple text segments', () => {
+  const expected = I.lra('40,0,90\ntail 20');
+  assert.equal(expected.ok, true);
+  assert.deepEqual(I.lra('40,0,90\n20; tail length; verified'), expected);
+});
+
+test('LRA: malformed semicolon rows leave geometry and tail unchanged', () => {
+  const valid = '40;0;90\ntail;20';
+  const expected = I.lra(valid);
+  assert.equal(expected.ok, true);
+  for (const row of ['50;10', '50;', '50;;90', ';0;90', '50;0;', '50;0;90;',
+    '50;NaN', '50;Infinity', '50;bad;90', '50;0;bad', '50;bad;', '50;bad;NaN',
+    '50;0;90;bad', '50;0;90;3;4;5', '50.5;0;90;3;4',
+    'tail;', 'tail;bad', 'tail;30mm', 'tail;30;40']) {
+    assert.deepEqual(I.lra(`${valid}\n${row}`), expected, row);
+    assert.equal(I.lra(row).ok, false, row);
+  }
+});
+
 test('STEP: text that is not a STEP file gives a clear failure, not an exception', () => {
   const r = STEP.findWire('not a step file');
   assert.equal(r.ok, false);
