@@ -15,15 +15,17 @@ developed against built-in GRBL and Pico simulators.
 ```sh
 npm install                 # Node 22+
 npm start                   # run the desktop app (Electron)
-npm run check               # lint + all tests: run this before you call a change done
+npm run check               # lint + headless tests: run this before you call a change done
 npm test                    # node --test "tests/*.test.js" (~25 s, no browser, no Electron)
+npm run test:e2e             # launch Electron and run an example on the built-in simulator
 npm run lint                # ESLint, correctness rules only
 npm run test:golden:update  # regenerate tests/golden/ after an INTENDED planner change
 npm run dist:win            # build the installer (dist:mac on a Mac)
 ```
 
 CI (`.github/workflows/ci.yml`) runs `lint` and `test` on Ubuntu and Windows for every push to `main`
-and every pull request. `build.yml` builds installers on `v*` tags only.
+and every pull request. The Electron smoke test runs in a separate Ubuntu job using Xvfb.
+`build.yml` builds installers on `v*` tags only.
 
 If `npm install` leaves Electron without its binary (npm 11 can skip install scripts:
 "Electron failed to install correctly"), run `node node_modules/electron/install.js`.
@@ -44,8 +46,8 @@ If `npm install` leaves Electron without its binary (npm 11 can skip install scr
   files when the G-code, collisions, closest approach or cycle time move. If the change is intended, run
   `npm run test:golden:update` and summarise the `tests/golden/` diff for the user; never update the
   golden files just to make a failing test pass.
-- **Match the existing code style** in a file you edit (it is compact on purpose). Do not reformat
-  files or lines you are not changing: it buries the real diff.
+- **Match the existing code style.** Keep formatting changes outside behaviour diffs.
+  Use `git blame --ignore-revs-file .git-blame-ignore-revs` to skip the one-time JavaScript formatting commit.
 - Commit or push only when asked. One topic per pull request.
 
 ## Layout
@@ -54,7 +56,7 @@ If `npm install` leaves Electron without its binary (npm 11 can skip install scr
 |---|---|
 | `desktop/` | Electron shell: `main.js` (window, `app://` protocol, menus, IPC), `preload.js` (exposes `window.WBHost`), `serial.js` (native serialport), `store.js` (atomic disk storage). CommonJS. |
 | `app/` | The whole UI and engine, loaded by `app/index.html`. |
-| `tests/` | Node test suite (`node:test`, no dependencies) and `tests/golden/` planner snapshots. |
+| `tests/` | Node tests and planner snapshots in `tests/golden/`. The Playwright Electron smoke test lives in `tests/electron/`. |
 | `firmware/pico/main.py` | MicroPython feed monitor (encoder counts, buttons, driver alarms, lid). |
 | `docs/` | Design notes, dated. **Later notes win where they disagree with earlier ones** (e.g. `app-plan.md` sections for CAD v1.5 are history; "CAD v2.8 status" wins). |
 | `cad/` | Machine CAD, not added yet. |
@@ -73,15 +75,22 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `stepwire.js` | `WBStep` | STEP → bend points, radii, wire diameter | **yes** |
 | `importers.js` | `WBImp` | DXF, SVG (browser only), LRA import | **yes** (not SVG) |
 | `drawing.js` | `WBDraw` | 2D drawings (SVG/PDF) | no |
-| `index.html` inline scripts | `WB`, `WBNotify`, `WBToast` | Page markup, styles and the whole **Design** workspace (incl. `EXAMPLES`) | no |
+| `index.html`, `styles.css` | – | Page markup and styles | n/a |
+| `decimal-input.js` | – | Accepts a decimal comma in number fields | no |
+| `design-examples.js` | `WBExamples` | Starter parts shared with the planner tests | **yes** |
+| `design.js` | `WB`, `WBNotify`, `WBToast` | **Design** workspace | no |
 | `i18n.js` | `WBI18N` | German translation table | no |
 | `grblsim.js` | `WBGrblSim` | Virtual GRBL 1.1, 4 axes (Control › *Try the simulator*) | **yes** |
+| `control-reference.js` | `WBControlReference` | GRBL error, alarm and settings descriptions | no |
+| `control-charts.js` | `WBControlCharts` | Run history charts | no |
 | `control.js` | `WBControl`, `WBHome`, `WBRun` | **Control** workspace: GRBL sender, homing, run screen, queue, run log | no |
 | `feed.js` | `WBFeed*` | Pico feed monitor, Pico simulator (`SimFeed`), rod changes, closed-loop length, interlocks | no |
 | `mtest.js` | `WBTests` | Machine tests (steps/mm, backlash, homing repeatability, speed) | no |
 | `setup.js` | `WBSetup` | Automatic first setup of a new board (`$` settings) | no |
 | `sim.js` | `WBSim` | **Planner and simulator**: bend sequence, collision check, springback, G-code | **yes** |
 | `machproc.js` | `WBMach` | Machine STEP import (uses `occt-import-js` in `machworker.js`) | partly |
+| `program-workers.js` | `WBProgramWorkers` | Planning worker pool and local fallback | no |
+| `program-photo.js` | `WBProgramPhoto` | Bend-angle measurement from a photo | no |
 | `program.js` | `WBProgram`, `WBTool` | **Program** workspace: CAM UI, 3D playback, G-code export | no |
 | `planworker.js` | – | Web worker that runs `sim.js` plans off the page | worker |
 | `machine/wb2.json`, `wb2.mesh.txt` | – | Built-in machine model for the collision check | data |
@@ -120,10 +129,11 @@ function that reads it (`cleanProfile`, `cleanC`, …), because users' existing 
 ## Testing a change
 
 1. `npm run check` (lint + tests).
-2. For UI or Control changes also run the app (`npm start`), check the DevTools console for errors, then
-   Control › *Try the simulator*: connect, home, run an example part from Program.
-3. Not covered automatically yet: the Design/Program/Control UI, SVG import, the Pico simulator
-   (`SimFeed` in `feed.js`), firmware, and anything on real hardware.
+2. For UI or Control changes run `npm run test:e2e`. It connects to the built-in simulator, homes it,
+   plans the L bracket and runs it through the on-screen prompts. The test uses a temporary Electron profile
+   with native serial disabled. On Linux without a display, use `xvfb-run --auto-servernum npm run test:e2e`.
+3. Use `npm start` to exercise UI changes outside that workflow. Other coverage gaps include SVG import,
+   the Pico simulator (`SimFeed` in `feed.js`), firmware, and real hardware.
 
 ## Docs to keep in step
 

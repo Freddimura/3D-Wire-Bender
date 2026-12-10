@@ -17,6 +17,7 @@ The app (`app/`) is plain HTML and JavaScript with no build step. It runs inside
 npm install
 npm start          # run the app
 npm run check      # lint + tests (run before every pull request)
+npm run test:e2e   # Electron smoke test (requires a display or Xvfb on Linux)
 ```
 
 AI coding agents: read [CLAUDE.md](CLAUDE.md) first.
@@ -27,12 +28,15 @@ Where things live (in `app/` unless noted):
 |---|---|
 | `../desktop/` | Electron shell: window, native serial, disk storage, file dialogs |
 | `host.js` | Mirrors settings to disk through the desktop shell |
-| `index.html` | Page markup, styles and the **Design** workspace |
+| `index.html`, `styles.css` | Page markup and styles |
+| `design.js`, `design-examples.js` | **Design** workspace and starter parts |
 | `sim.js` | Bend planner and simulator (no DOM, also runs in Node) |
 | `program.js` | **Program** workspace (CAM UI, 3D playback, G-code) |
-| `planworker.js` | Runs `sim.js` in a web worker |
+| `program-workers.js`, `planworker.js` | Worker pool and off-page planning |
+| `program-photo.js` | Bend-angle measurement from photos |
 | `grblsim.js` | Built-in GRBL simulator (no DOM, also runs in Node) |
 | `control.js` | **Control** workspace (GRBL sender, jog, homing) |
+| `control-reference.js`, `control-charts.js` | GRBL descriptions and run history charts |
 | `feed.js` | Feed monitor (Pico), rod changes, closed-loop length |
 | `setup.js` | Automatic first setup of a new board |
 | `mtest.js` | Machine tests (steps/mm, backlash, homing repeatability, top speed) |
@@ -45,12 +49,12 @@ Where things live (in `app/` unless noted):
 Before you open a pull request:
 
 1. Run `npm run check` (ESLint + the Node test suite in `tests/`). CI runs the same on every pull request.
-2. Run the app (`npm start`) and check the DevTools console for errors.
-3. Try the change in the simulator (Control › *Try the simulator*): connect, home, run a part from Program.
+2. Run `npm run test:e2e` for UI or Control changes. This opens a temporary Electron profile, homes the simulator, and plans and runs the L bracket.
+3. Try any UI changes outside that workflow in the app (`npm start`) and check the DevTools console for errors.
 4. If you touch `sim.js`, the golden tests compare every example part (Design › Shapes › Examples) with `tests/golden/`: collisions, closest approach, cycle time and G-code. If the change is intended, run `npm run test:golden:update` and explain the `tests/golden/` diff in the pull request.
-5. Keep `app/` runnable straight from the folder (no bundler, no new CDN hosts without a good reason).
+5. Keep `app/` offline and runnable straight from the folder without a bundler.
 
-The tests cover the planner (`sim.js`), the GRBL simulator (`grblsim.js`), the importers and static checks on `index.html`. The UI itself is not tested automatically yet; end-to-end tests are a welcome contribution.
+The headless tests cover the planner (`sim.js`), the GRBL simulator (`grblsim.js`), the importers and static checks on `index.html`. CI runs the Electron smoke test in a separate job.
 
 ## Safety
 

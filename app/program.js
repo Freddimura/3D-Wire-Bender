@@ -171,8 +171,7 @@
         boxes: j.model.length,
       };
       S.setBuiltinModel(j.model);
-      builtinModel = j.model;
-      POOL.ws.forEach((w) => w.postMessage({ t: 'model', model: j.model }));
+      planningWorkers.setModel(j.model);
       if (!P.machine && !(P.model && P.model.length)) {
         invalidate();
         if (R) buildMachine(R.M);
@@ -1583,7 +1582,7 @@
         if (b) b.style.width = p + '%';
       };
     /* the collision maths runs in a worker; the page replays the recorded results to get the full plan in milliseconds */
-    if (POOL.ok) {
+    if (planningWorkers.available) {
       const me = {};
       running = me;
       const job = planJob(part, P, { ...opt, record: true }, prog);
@@ -1952,162 +1951,9 @@
     preset: 'starting guess',
     none: 'no values',
   };
-  /* ---------- automatic plan search ---------- */
-  /* ---------- planning workers: searches, the geometry helper and the coil check run in parallel off the page ---------- */
-  var builtinModel = null;
-  var POOL = {
-    ws: [],
-    q: [],
-    n: Math.max(
-      1,
-      Math.min(6, ((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2) - 1),
-    ),
-    id: 0,
-    ok: typeof Worker !== 'undefined',
-  };
-  function poolWorker() {
-    const w = new Worker('planworker.js');
-    w.busy = null;
-    if (builtinModel) w.postMessage({ t: 'model', model: builtinModel });
-    w.onmessage = (e) => {
-      const m = e.data,
-        j = w.busy;
-      if (!j || j.id !== m.id) return;
-      j.seen = Date.now();
-      if (m.t === 'prog') {
-        if (j.onp) j.onp(m.f);
-        return;
-      }
-      w.busy = null;
-      if (m.t === 'done') j.res(m.res);
-      else if (m.t === 'cancelled') j.res(null);
-      else j.rej(new Error(m.msg));
-      poolNext();
-    };
-    w.onerror = (e) => {
-      e.preventDefault && e.preventDefault();
-      const j = w.busy;
-      w.busy = null;
-      POOL.ws = POOL.ws.filter((x) => x !== w);
-      try {
-        w.terminate();
-      } catch (_) {}
-      POOL.ok = false;
-      if (j) j.fallback();
-      poolNext();
-    };
-    return w;
-  }
-  setInterval(() => {
-    const now = Date.now();
-    for (const w of POOL.ws) {
-      const j = w.busy;
-      if (j && now - (j.seen || j.sent || now) > 20000) {
-        POOL.ws = POOL.ws.filter((x) => x !== w);
-        try {
-          w.terminate();
-        } catch (_) {}
-        POOL.ok = false;
-        w.busy = null;
-        j.fallback();
-        poolNext();
-      }
-    }
-  }, 5000);
-  /* background jobs (the automatic geometry fixes) wait behind the page's own plans and use at most half the workers,
-   so the simulation and the 3D view keep their CPU */
-  function poolTake() {
-    const fi = POOL.q.findIndex((j) => !j.bg);
-    if (fi >= 0) return POOL.q.splice(fi, 1)[0];
-    const bgMax = Math.max(1, Math.floor(POOL.n / 2)),
-      bgBusy = POOL.ws.filter((w) => w.busy && w.busy.bg).length;
-    return bgBusy < bgMax ? POOL.q.shift() : null;
-  }
-  function poolNext() {
-    while (POOL.q.length) {
-      if (!POOL.ok) {
-        const j = POOL.q.shift();
-        j.fallback();
-        continue;
-      }
-      if (
-        !POOL.q.some((j) => !j.bg) &&
-        POOL.ws.filter((w) => w.busy && w.busy.bg).length >= Math.max(1, Math.floor(POOL.n / 2))
-      )
-        break;
-      let w = POOL.ws.find((x) => !x.busy);
-      if (!w && POOL.ws.length < POOL.n) {
-        try {
-          w = poolWorker();
-          POOL.ws.push(w);
-        } catch (e) {
-          POOL.ok = false;
-          continue;
-        }
-      }
-      if (!w) break;
-      const j = poolTake();
-      if (!j) break;
-      if (j.cancelled) {
-        j.res(null);
-        continue;
-      }
-      w.busy = j;
-      j.w = w;
-      j.sent = Date.now();
-      w.postMessage({ t: 'plan', id: j.id, part: j.part, P: j.P, opt: j.opt });
-    }
-  }
-  /* plan in a worker; resolves to the plan summary (null when cancelled); the promise has .cancel(). Runs on the page if workers are blocked. */
-  function planJob(part, PP, opt, onp) {
-    const bg = !!(opt && opt.bg);
-    if (bg) {
-      opt = { ...opt };
-      delete opt.bg;
-    }
-    const j = {
-      id: ++POOL.id,
-      bg,
-      part: JSON.parse(JSON.stringify(part)),
-      P: JSON.parse(JSON.stringify(PP)),
-      opt: opt || {},
-      onp,
-    };
-    const pr = new Promise((res, rej) => {
-      j.res = res;
-      j.rej = rej;
-    });
-    j.fallback = () => {
-      if (j.cancelled) return j.res(null);
-      const a = planAsync(j.part, j.P, j.opt, j.onp);
-      j.local = a;
-      a.then((r) => {
-        if (!r) return j.res(null);
-        const sm = S.summarize(r);
-        if (r.trace) sm.trace = r.trace;
-        if (j.opt.insight)
-          try {
-            sm.ins = S.insight(r);
-          } catch (e) {}
-        j.res(sm);
-      }, j.rej);
-    };
-    pr.cancel = () => {
-      j.cancelled = true;
-      if (j.local) j.local.cancel();
-      else if (j.w && j.w.busy === j) j.w.postMessage({ t: 'cancel', id: j.id });
-      else {
-        POOL.q = POOL.q.filter((x) => x !== j);
-        j.res(null);
-      }
-    };
-    modelReadyP.then(() => {
-      if (j.cancelled) return;
-      POOL.q.push(j);
-      poolNext();
-    });
-    return pr;
-  }
+  const planningWorkers = window.WBProgramWorkers({ S, modelReadyP, planAsync });
+  const { planJob } = planningWorkers;
+
   /* ---------- hardware insights: what the wire hits across parts, and machine changes tried on those parts ---------- */
   const HW_KEY = 'wirecam.hwstats';
   function hwLoad() {
@@ -2190,7 +2036,7 @@
     { id: 't10', label: 'Tower decks 10 mm lower', tower: 10 },
   ];
   function hwModel(v) {
-    const base = P.model && P.model.length ? P.model : builtinModel;
+    const base = P.model && P.model.length ? P.model : planningWorkers.model;
     if (!base) return null;
     const X0 = -20;
     const out = base.map((q) => JSON.parse(JSON.stringify(q)));
@@ -2310,7 +2156,7 @@
         await t();
       }
     };
-    await Promise.all([...Array(Math.max(1, POOL.ok ? POOL.n : 1))].map(lane));
+    await Promise.all([...Array(planningWorkers.parallelism)].map(lane));
     if (hwRun !== me) return;
     d.last = {
       t: Date.now(),
@@ -3782,249 +3628,17 @@
     renderRod();
     $('#rodMsg').textContent = 'Using the calibration as it is.';
   };
-  /* ---------- measure from a photo: sheet corners give a perspective correction; three clicks per bend give its angle ---------- */
-  let PH = null;
-  function homography(src, dst) {
-    const A = [],
-      b = [];
-    for (let i = 0; i < 4; i++) {
-      const [x, y] = src[i],
-        [u, v] = dst[i];
-      A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]);
-      b.push(u);
-      A.push([0, 0, 0, x, y, 1, -v * x, -v * y]);
-      b.push(v);
-    }
-    for (let c = 0; c < 8; c++) {
-      let p = c;
-      for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
-      [A[c], A[p]] = [A[p], A[c]];
-      [b[c], b[p]] = [b[p], b[c]];
-      if (Math.abs(A[c][c]) < 1e-12) return null;
-      for (let r = 0; r < 8; r++) {
-        if (r === c) continue;
-        const f = A[r][c] / A[c][c];
-        for (let k = c; k < 8; k++) A[r][k] -= f * A[c][k];
-        b[r] -= f * b[c];
-      }
-    }
-    const h = b.map((v, i) => v / A[i][i]);
-    return [
-      [h[0], h[1], h[2]],
-      [h[3], h[4], h[5]],
-      [h[6], h[7], 1],
-    ];
-  }
-  const hApply = (H, [x, y]) => {
-    const w = H[2][0] * x + H[2][1] * y + H[2][2];
-    return [(H[0][0] * x + H[0][1] * y + H[0][2]) / w, (H[1][0] * x + H[1][1] * y + H[1][2]) / w];
-  };
-  function phOpen() {
-    if (!R || !bendGroups.length) return toast('Simulate a part first');
-    let ov = $('#phOv');
-    if (!ov) {
-      ov = document.createElement('div');
-      ov.id = 'phOv';
-      ov.className = 'phov';
-      ov.setAttribute('role', 'dialog');
-      ov.setAttribute('aria-modal', 'true');
-      ov.setAttribute('aria-labelledby', 'phT');
-      ov.innerHTML = `<div class="phbox"><div class="phhd"><h3 id="phT">Measure from a photo</h3><label class="btn sm" for="phFile">Choose photo…</label><input type="file" id="phFile" accept="image/*" capture="environment" hidden><button class="btn sm" id="phClose">Close</button></div>
-      <div class="phstep" id="phStep" aria-live="polite"></div><div class="phcv" id="phCv"><canvas id="phC"></canvas></div>
-      <div class="phft"><label>Sheet <select class="ti" id="phSheet"><option value="297x210">A4 landscape 297 × 210</option><option value="210x297">A4 portrait 210 × 297</option><option value="420x297">A3 landscape 420 × 297</option><option value="custom">Other…</option></select></label>
-        <input class="ti" id="phW" type="number" value="297" aria-label="Sheet width mm"> × <input class="ti" id="phH" type="number" value="210" aria-label="Sheet height mm"> mm<span class="sp"></span>
-        <button class="btn sm" id="phUndo">Undo click</button><button class="btn sm" id="phSkip">Skip this bend</button><button class="btn sm pri" id="phDone" disabled>Use the angles</button></div></div>`;
-      document.body.appendChild(ov);
-      $('#phClose').onclick = () => {
-        ov.hidden = true;
-        PH = null;
-      };
-      $('#phFile').onchange = (e) => {
-        const f = e.target.files[0];
-        if (!f) return;
-        const img = new Image();
-        img.onload = () => {
-          PH.img = img;
-          PH.corners = [];
-          PH.clicks = [];
-          PH.k = 0;
-          PH.res = {};
-          phDraw();
-          phStepText();
-        };
-        img.src = URL.createObjectURL(f);
-      };
-      $('#phSheet').onchange = (e) => {
-        const v = e.target.value;
-        if (v !== 'custom') {
-          const [w, hh] = v.split('x');
-          $('#phW').value = w;
-          $('#phH').value = hh;
-        }
-      };
-      $('#phUndo').onclick = () => {
-        if (!PH) return;
-        if (PH.clicks.length) PH.clicks.pop();
-        else if (PH.k > 0 && PH.corners.length === 4) {
-          PH.k--;
-          delete PH.res[PH.list[PH.k].pt];
-        } else PH.corners.pop();
-        phDraw();
-        phStepText();
-      };
-      $('#phSkip').onclick = () => {
-        if (!PH || PH.corners.length < 4) return;
-        PH.clicks = [];
-        PH.k++;
-        phDraw();
-        phStepText();
-      };
-      $('#phDone').onclick = () => {
-        if (!PH) return;
-        let n = 0;
-        for (const pt in PH.res) {
-          meas[pt] = +PH.res[pt].toFixed(1);
-          n++;
-        }
-        $('#mInside').checked = false;
-        ov.hidden = true;
-        PH = null;
-        renderMeasure();
-        $('#mMsg').textContent =
-          `${n} angle${n > 1 ? 's' : ''} from the photo. Check them, then Apply corrections.`;
-      };
-      const cv = $('#phCv');
-      cv.addEventListener('pointerdown', (e) => {
-        if (!PH || !PH.img) return;
-        const r = cv.getBoundingClientRect(),
-          x = (e.clientX - r.left - PH.ox) / PH.sc,
-          y = (e.clientY - r.top - PH.oy) / PH.sc;
-        if (PH.corners.length < 4) {
-          PH.corners.push([x, y]);
-          if (PH.corners.length === 4) phH();
-        } else if (PH.k < PH.list.length) {
-          PH.clicks.push([x, y]);
-          if (PH.clicks.length === 3) {
-            phAngle();
-            PH.clicks = [];
-            PH.k++;
-          }
-        }
-        phDraw();
-        phStepText();
-      });
-      new ResizeObserver(() => {
-        if (PH) phDraw();
-      }).observe(cv);
-    }
-    PH = { img: null, corners: [], clicks: [], k: 0, res: {}, list: bendGroups.slice(), H: null };
-    ov.hidden = false;
-    phDraw();
-    phStepText();
-    setTimeout(() => $('#phFile').click(), 50);
-  }
-  function phH() {
-    const W = +$('#phW').value || 297,
-      Hh = +$('#phH').value || 210;
-    PH.H = homography(PH.corners, [
-      [0, 0],
-      [W, 0],
-      [W, Hh],
-      [0, Hh],
-    ]);
-  }
-  function phAngle() {
-    if (!PH.H) phH();
-    const [a, c, b] = PH.clicks.map((p) => hApply(PH.H, p)),
-      u = [a[0] - c[0], a[1] - c[1]],
-      v = [b[0] - c[0], b[1] - c[1]];
-    const inner =
-      (Math.acos(
-        Math.max(
-          -1,
-          Math.min(1, (u[0] * v[0] + u[1] * v[1]) / Math.hypot(...u) / Math.hypot(...v)),
-        ),
-      ) *
-        180) /
-      Math.PI;
-    PH.res[PH.list[PH.k].pt] = 180 - inner;
-  }
-  function phStepText() {
-    const e = $('#phStep');
-    if (!e || !PH) return;
-    const done = Object.keys(PH.res).length;
-    $('#phDone').disabled = !done;
-    if (!PH.img) {
-      e.textContent =
-        'Lay the part flat on a sheet of paper, photograph it from above with the whole sheet in view, and choose the photo.';
-      return;
-    }
-    if (PH.corners.length < 4) {
-      e.textContent = `Click the sheet's corners: ${['top left', 'top right', 'bottom right', 'bottom left'][PH.corners.length]} (${PH.corners.length + 1} of 4). Corners in this order give the perspective correction.`;
-      return;
-    }
-    if (PH.k >= PH.list.length) {
-      e.textContent = `Done: ${done} of ${PH.list.length} bends measured. Use the angles, or Undo to redo one.`;
-      return;
-    }
-    const g = PH.list[PH.k];
-    e.textContent =
-      `Bend ${g.dn} (point ${g.pt}, drawn ${fx(g.theta, 1)}°): click a point on the leg before it, then the corner, then a point on the leg after it (${PH.clicks.length + 1} of 3). Skip bends that don't lie flat on the sheet.` +
-      (done ? ` · ${done} measured` : '');
-  }
-  function phDraw() {
-    const cv = $('#phC'),
-      box = $('#phCv');
-    if (!cv || !PH) return;
-    const r = box.getBoundingClientRect(),
-      dpr = window.devicePixelRatio || 1;
-    cv.width = r.width * dpr;
-    cv.height = r.height * dpr;
-    const x = cv.getContext('2d');
-    x.setTransform(dpr, 0, 0, dpr, 0, 0);
-    x.clearRect(0, 0, r.width, r.height);
-    if (!PH.img) return;
-    const sc = Math.min(r.width / PH.img.width, r.height / PH.img.height);
-    PH.sc = sc;
-    PH.ox = (r.width - PH.img.width * sc) / 2;
-    PH.oy = (r.height - PH.img.height * sc) / 2;
-    x.drawImage(PH.img, PH.ox, PH.oy, PH.img.width * sc, PH.img.height * sc);
-    const T = (p) => [PH.ox + p[0] * sc, PH.oy + p[1] * sc],
-      dot = (p, c, rr = 5) => {
-        const [a, b] = T(p);
-        x.beginPath();
-        x.arc(a, b, rr, 0, 7);
-        x.fillStyle = c;
-        x.fill();
-        x.lineWidth = 2;
-        x.strokeStyle = '#fff';
-        x.stroke();
-      };
-    if (PH.corners.length) {
-      x.beginPath();
-      PH.corners.forEach((p, i) => {
-        const [a, b] = T(p);
-        i ? x.lineTo(a, b) : x.moveTo(a, b);
-      });
-      if (PH.corners.length === 4) x.closePath();
-      x.strokeStyle = '#2f6fe0';
-      x.lineWidth = 2;
-      x.stroke();
-      PH.corners.forEach((p) => dot(p, '#2f6fe0'));
-    }
-    if (PH.clicks.length) {
-      x.beginPath();
-      PH.clicks.forEach((p, i) => {
-        const [a, b] = T(p);
-        i ? x.lineTo(a, b) : x.moveTo(a, b);
-      });
-      x.strokeStyle = '#2f63d8';
-      x.lineWidth = 2;
-      x.stroke();
-      PH.clicks.forEach((p) => dot(p, '#2f63d8'));
-    }
-  }
-  $('#mPhoto').onclick = phOpen;
+  $('#mPhoto').onclick = window.WBProgramPhoto({
+    $,
+    esc,
+    fx,
+    toast,
+    getBendGroups: () => (R ? bendGroups : []),
+    saveAngle: (point, angle) => {
+      meas[point] = angle;
+    },
+    renderMeasure,
+  });
   /* learning per bend: the first measurement corrects fully; later ones move the correction 60 % of the way, so one
    odd part doesn't throw it off and repeated runs settle on the right value */
   /* Learning springback from every measured part: each single bend becomes a point [disc command, measured, time, batch]
@@ -4784,7 +4398,7 @@
       };
     },
     /* how many plans can run at once (workers) */
-    par: () => (POOL.ok ? POOL.n : 1),
+    par: () => planningWorkers.parallelism,
     /* resume at design bend dn; x = where the machine last reported X (if known). Returns the text and the first move index. */
     resume(dn, x) {
       if (!R) return null;
