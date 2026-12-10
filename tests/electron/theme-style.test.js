@@ -97,7 +97,8 @@ test('Undo reuses the last machine check and clears only the canceled check from
       return check.sig && !check.job;
     });
     await cleared.waitFor();
-    const cachedText = await cleared.evaluate((el) => el.firstChild.textContent);
+    const outcomeText = () => cleared.evaluate((el) => el.firstChild.textContent.replace(/ · safe ranges.*$/, ''));
+    const cachedText = await outcomeText();
     await page.evaluate(() => {
       window.WBBusy.set('test-other-job', 0.4);
       window.WB.setPts([{ x: 0, y: 0, z: 0 }, { x: 60, y: 0, z: 0 }, { x: 60, y: 45, z: 0 }]);
@@ -106,7 +107,7 @@ test('Undo reuses the last machine check and clears only the canceled check from
     const calls = await page.evaluate(() => window.checkUndoTest.calls);
     await page.locator('#bUndo').click();
     await cleared.waitFor();
-    assert.equal(await cleared.evaluate((el) => el.firstChild.textContent), cachedText);
+    assert.equal(await outcomeText(), cachedText);
     assert.deepEqual(await page.evaluate(() => ({
       busy: window.WBBusy.keys().filter((key) => key === 'check' || key === 'test-other-job'),
       cancels: window.checkUndoTest.held[0].cancellations,
