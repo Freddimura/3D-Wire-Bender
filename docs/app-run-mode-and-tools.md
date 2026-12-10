@@ -4,6 +4,10 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Design viewport (2026-12-10)
+
+- Design reuses the wire shader when rebuilding the wire after edits, so changes appear sooner.
+
 ## Program bend navigation (2026-12-10)
 
 - Numbered buttons in Program › Bends jump to the corresponding simulation step with a mouse or keyboard. The current bend is highlighted and exposed as the current step to assistive technology.
