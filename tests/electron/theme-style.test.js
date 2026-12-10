@@ -36,6 +36,126 @@ function rectsOverlap(a, b) {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
+test('Design 3D readouts stay within the canvas and clear of the bottom toolbars', { timeout: 60_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'wire-bender-readouts-'));
+  let app;
+  try {
+    await seedDismissedTour(profile);
+    app = await launch(profile);
+    const page = await app.firstWindow();
+    await page.waitForFunction(() => Boolean(window.WB));
+    const evidence = join(__dirname, '../../test-results/design-readouts/live-resize');
+    await mkdir(evidence, { recursive: true });
+
+    for (const [width, height] of [
+      [1200, 800],
+      [900, 600],
+    ]) {
+      const bounds = await app.evaluate(
+        async ({ BrowserWindow }, { width, height }) => {
+          const win = BrowserWindow.getAllWindows()[0];
+          win.setSize(width, height);
+          let last = win.getBounds();
+          for (let attempt = 0; attempt < 20; attempt++) {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            const current = win.getBounds();
+            // Fractional display scaling can round a requested dimension by one DIP.
+            if (
+              Math.abs(current.width - width) <= 1 &&
+              Math.abs(current.height - height) <= 1 &&
+              current.width === last.width &&
+              current.height === last.height
+            ) {
+              return current;
+            }
+            last = current;
+          }
+          throw new Error(`Window did not settle near ${width}×${height}: ${last.width}×${last.height}`);
+        },
+        { width, height },
+      );
+      const size = `${bounds.width}x${bounds.height}`;
+      if (width === 1200) {
+        await page.evaluate(() => {
+          window.WB.setPts([
+            { x: 0, y: 0, z: 0 },
+            { x: 60, y: 0, z: 0 },
+            { x: 60, y: 40, z: 0 },
+          ]);
+        });
+        const { x, y, width: w, height: h } = await page.locator('#gl canvas').boundingBox();
+        const pan = async (delta) => {
+          await page.mouse.move(x + w * 0.53, y + h * 0.29);
+          await page.mouse.down({ button: 'right' });
+          await page.mouse.move(x + w * 0.53, y + h * (0.29 + delta), { steps: 8 });
+          await page.mouse.up({ button: 'right' });
+          await page.mouse.move(x + 12, y + 12);
+          // Wait for OrbitControls damping to settle before picking points or measuring the layout.
+          await page.evaluate(async () => {
+            for (let frame = 0; frame < 60; frame++) {
+              await new Promise((resolve) => window.requestAnimationFrame(resolve));
+            }
+          });
+        };
+        // Bring the bend clear of the toolbar so it can be picked with the Measure tool.
+        await pan(-0.08);
+        await page.keyboard.press('m');
+        await page.locator('#msBar').waitFor({ state: 'visible' });
+        await page.locator('#msKind [data-mk="ang"]').press('Enter');
+        for (const point of [0, 1, 2]) {
+          const target = await page.evaluate((i) => window.WB.ptXY(i), point);
+          await page.mouse.click(target.x, target.y);
+        }
+        await page.locator('#labels .lbl.ms').waitFor({ state: 'visible', timeout: 5000 });
+        await page.keyboard.press('m');
+        await page.evaluate(() => window.WB.pick(-1));
+        // Move the readouts toward the bottom toolbars, then keep this scene for the next resize.
+        await pan(0.19);
+      }
+
+      for (const theme of ['light', 'dark']) {
+        if ((await page.locator('html').getAttribute('data-theme')) !== theme) {
+          await page.locator('#bTheme').click();
+        }
+        await page.waitForFunction((name) => document.documentElement.dataset.theme === name, theme);
+        const layout = await page.evaluate(() => {
+          const rect = (el) => el.getBoundingClientRect().toJSON();
+          return {
+            canvas: rect(document.querySelector('#gl canvas')),
+            toolbars: ['#vp .fnav', '#fbb'].map((selector) => rect(document.querySelector(selector))),
+            labels: [...document.querySelectorAll('#labels [data-edit], #labels .lbl.ms')]
+              .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+              .map((el) => ({ id: el.dataset.edit || el.textContent.trim(), rect: rect(el) })),
+          };
+        });
+        assert.deepEqual(
+          layout.labels.map(({ id }) => id).sort(),
+          ['90°', 'A:1', 'L:1', 'L:2'],
+          `${size} ${theme} must show the measurement, both lengths and the bend angle`,
+        );
+        for (const { id, rect } of layout.labels) {
+          const info = `${size} ${theme} ${id}`;
+          assert.ok(
+            rect.left >= layout.canvas.left &&
+              rect.right <= layout.canvas.right &&
+              rect.top >= layout.canvas.top &&
+              rect.bottom <= layout.canvas.bottom,
+            `${info} must fit inside the canvas`,
+          );
+          assert.ok(
+            layout.toolbars.every((toolbar) => !rectsOverlap(rect, toolbar)),
+            `${info} overlaps a bottom toolbar`,
+          );
+        }
+        await page.locator('#vp').screenshot({ path: join(evidence, `${size}-${theme}.png`) });
+      }
+    }
+  } finally {
+    if (app) await app.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
 function rgbContrast(rgbFg, rgbBg) {
   const parse = (s) => s.match(/\d+/g).slice(0, 3).map(Number);
   const lum = (rgb) => {
