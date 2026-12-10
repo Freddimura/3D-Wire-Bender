@@ -4,6 +4,10 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Design 3D readout clearance (2026-12-10)
+
+- Kept length, bend-angle and measurement labels within the Design 3D canvas and clear of the floating View toolbar and Bends bar.
+
 ## Visual Style Rules v1.2 (Monochrome chrome, shared purple wire, and safety-yellow issues trigger) (2026-12-10)
 
 - Removed Studio Plum from all UI chrome, step tabs, `NEXT` button, toolbar/panel toggles, inspector tab rules, selected `POINTS` rows and `BENDS` pills, the Control feed-correction switch, `:focus-visible` outlines, ViewCube hover, and Design 3D markers/labels — leaving strictly monochrome Warm Stone (`#EFE9DC`) & Black (`#000000`) chrome with proper `aria-current`, `aria-selected`, and `aria-pressed` semantics and Forced Colors hover+focus fallbacks.

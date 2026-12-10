@@ -2146,7 +2146,9 @@
     el.style.cursor = i >= 0 && mode === 'select' ? 'grab' : '';
   }
 
-  const labEl = $('#labels');
+  const labEl = $('#labels'),
+    labelNav = vp.querySelector('.fnav'),
+    labelBends = $('#fbb');
   let labDivs = [];
   function buildLabels() {
     labEl.textContent = '';
@@ -2264,6 +2266,17 @@
     const w = vp.clientWidth,
       h = vp.clientHeight,
       items = [];
+    const canvas = labEl.getBoundingClientRect(),
+      navRect = labelNav.getBoundingClientRect(),
+      nav = {
+        left: navRect.left - canvas.left,
+        right: navRect.right - canvas.left,
+        top: navRect.top - canvas.top,
+        bottom: navRect.bottom - canvas.top,
+      },
+      bends = labelBends.getBoundingClientRect(),
+      edge = 4,
+      bottom = bends.height ? Math.min(h, bends.top - canvas.top) : h;
     labelData.forEach((d, i) => {
       const e = labDivs[i];
       if (!e) return;
@@ -2280,11 +2293,12 @@
         e.style.display = '';
         e._w = 0;
       }
-      if (!e._w) {
+      const readout = d.edit || e.classList.contains('ms');
+      if (readout || !e._w) {
         e._w = e.offsetWidth || 20;
         e._h = e.offsetHeight || 14;
       }
-      items.push({ d, e, ax: s.x + (d.dx || 0), ay: s.y + (d.dy || 0) });
+      items.push({ d, e, readout, ax: s.x + (d.dx || 0), ay: s.y + (d.dy || 0) });
     });
     const dots = [];
     if (C && C.P)
@@ -2293,9 +2307,11 @@
         if (s.ok) dots.push(s);
       }
     const key =
-      items.map((t) => (t.ax | 0) + ',' + (t.ay | 0) + ',' + t.e._w).join(';') +
+      items.map((t) => [t.ax | 0, t.ay | 0, t.e._w, t.e._h].join(',')).join(';') +
       '|' +
       dots.map((s) => (s.x | 0) + ',' + (s.y | 0)).join(';') +
+      '|' +
+      [w, h, bottom, nav.left, nav.right, nav.top, nav.bottom].join(',') +
       '|' +
       (edit ? edit.k + edit.i : '');
     if (key === labKey) return;
@@ -2337,13 +2353,37 @@
       const W = t.e._w,
         H = t.e._h,
         ix = t.e.classList.contains('ix');
+      // Keep anchors that are well outside the view offscreen when panning or zooming.
+      if (t.readout && (t.ax < -W || t.ax > w + W || t.ay < -H || t.ay > h + H)) {
+        t.e.style.visibility = 'hidden';
+        continue;
+      }
+      const candidate = (ox, oy) => {
+        let x = t.ax + ox,
+          y = t.ay + oy;
+        if (t.readout) {
+          x = clamp(x, edge + W / 2, w - edge - W / 2);
+          y = clamp(y, edge + H / 2, bottom - edge - H / 2);
+          if (
+            navRect.height &&
+            x + W / 2 + edge > nav.left &&
+            x - W / 2 - edge < nav.right &&
+            y + H / 2 + edge > nav.top &&
+            y - H / 2 - edge < nav.bottom
+          ) {
+            y = nav.top - edge - H / 2;
+          }
+        }
+        return [x, y];
+      };
       let best = null;
       if (t.d.keep && !t.d.edit) {
-        best = [0, 0];
+        best = candidate(0, 0);
       } else
         for (const [ox, oy] of ix ? ring.slice(0, 17) : ring) {
-          if (!hit(t.ax + ox, t.ay + oy, W, H)) {
-            best = [ox, oy];
+          const pos = candidate(ox, oy);
+          if (!hit(...pos, W, H)) {
+            best = pos;
             break;
           }
         }
@@ -2355,13 +2395,12 @@
         /* nowhere free: the spot that covers the least (issue badges count most, then dots) */
         let bs = Infinity;
         for (const [ox, oy] of ring) {
-          const x = t.ax + ox,
-            y = t.ay + oy,
+          const [x, y] = candidate(ox, oy),
             x0 = x - W / 2,
             x1 = x + W / 2,
             y0 = y - H / 2,
             y1 = y + H / 2;
-          let sc = Math.hypot(ox, oy) * 0.5;
+          let sc = Math.hypot(x - t.ax, y - t.ay) * 0.5;
           for (const r of placed) {
             const ow = Math.min(x1, r[2]) - Math.max(x0, r[0]),
               oh = Math.min(y1, r[3]) - Math.max(y0, r[1]);
@@ -2374,17 +2413,17 @@
           }
           if (sc < bs) {
             bs = sc;
-            best = [ox, oy];
+            best = [x, y];
           }
         }
       }
       t.e.style.visibility = '';
-      const x = t.ax + best[0],
-        y = t.ay + best[1];
+      const [x, y] = best,
+        moved = !ix && Math.hypot(x - t.ax, y - t.ay) > 15;
       placed.push([x - W / 2, y - H / 2, x + W / 2, y + H / 2, t.d.keep ? 1 : 0]);
       t.e.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px) translate(-50%,-50%)`;
-      t.e.classList.toggle('moved', Math.hypot(best[0], best[1]) > 15 && !ix);
-      if (!ix && Math.hypot(best[0], best[1]) > 15) {
+      t.e.classList.toggle('moved', moved);
+      if (moved) {
         const ex = Math.max(x - W / 2, Math.min(t.ax, x + W / 2)),
           ey = Math.max(y - H / 2, Math.min(t.ay, y + H / 2));
         lines.push(
