@@ -4,6 +4,10 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Design safe-range loading (2026-12-10)
+
+- Added a grey segmented ring around the selected bend while its safe ranges are pending. The emphasis moves around the ring one segment at a time, and the ring stays still with reduced motion enabled.
+
 ## Design 3D readout clearance (2026-12-10)
 
 - Kept length, bend-angle and measurement labels within the Design 3D canvas and clear of the floating View toolbar and Bends bar.

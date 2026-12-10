@@ -36,6 +36,130 @@ function rectsOverlap(a, b) {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
+test('Design safe-range ring follows pending work for the selected bend', { timeout: 60_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'wire-bender-ranges-'));
+  let app;
+  try {
+    await seedDismissedTour(profile);
+    app = await launch(profile);
+    const page = await app.firstWindow();
+    await page.waitForFunction(() => Boolean(window.WB && window.WBProgram));
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.evaluate(() => {
+      const toggle = document.getElementById('tRng');
+      if (toggle.getAttribute('aria-pressed') === 'true') toggle.click();
+      // Gate the background probes so slow/fast machines see the same UI states.
+      const check = window.WBProgram.check;
+      const held = new Set();
+      window.rangeTest = { held, outcome: 'hold' };
+      window.WBProgram.check = (...args) => {
+        if (!args[2]?.quick || window.rangeTest.outcome === 'run') return check(...args);
+        if (window.rangeTest.outcome === 'error') return Promise.reject(new Error('Probe failed'));
+        let release;
+        const job = new Promise((resolve, reject) => {
+          release = (outcome) => {
+            held.delete(release);
+            if (outcome === 'error') reject(new Error('Probe failed'));
+            else resolve(outcome === 'run' ? check(...args) : null);
+          };
+          held.add(release);
+        });
+        job.cancel = () => release('cancel');
+        return job;
+      };
+      window.WB.setPts([
+        { x: 0, y: 0, z: 0 },
+        { x: 60, y: 0, z: 0 },
+        { x: 60, y: 40, z: 0 },
+      ]);
+      window.WB.pick(1);
+    });
+    const ring = page.locator('#rSpin');
+    await page.locator('#dMach:is(.ok, .warn)').waitFor();
+    await ring.waitFor({ state: 'hidden' });
+    await page.locator('#dMach').click();
+    const toggle = page.locator('[data-dm="rng"]');
+    await toggle.click();
+    await page.locator('#dMach').click();
+    await toggle.waitFor({ state: 'hidden' });
+    await ring.waitFor({ state: 'visible' });
+
+    const evidence = process.env.WB_RANGE_EVIDENCE;
+    if (evidence) {
+      await mkdir(evidence, { recursive: true });
+      const { x, y, width, height } = await page.locator('#gl canvas').boundingBox();
+      await page.mouse.move(x + width * 0.53, y + height * 0.29);
+      await page.mouse.down({ button: 'right' });
+      await page.mouse.move(x + width * 0.53, y + height * 0.13, { steps: 8 });
+      await page.mouse.up({ button: 'right' });
+    }
+    for (const theme of ['light', 'dark']) {
+      if ((await page.locator('html').getAttribute('data-theme')) !== theme)
+        await page.locator('#bTheme').click();
+      await page.waitForFunction((name) => document.documentElement.dataset.theme === name, theme);
+      assert.equal(await ring.evaluate((el) => getComputedStyle(el).stroke), 'rgb(128, 128, 128)');
+      assert.equal(await ring.evaluate((el) => el.getAnimations({ subtree: true })
+        .filter((animation) => animation.playState === 'running').length), 8);
+      for (let i = 0; i < 8; i++) {
+        const emphasized = await ring.evaluate((el, segment) => {
+          el.getAnimations({ subtree: true }).forEach((animation) => {
+            animation.pause();
+            animation.currentTime = 70 + segment * 140;
+          });
+          return [...el.querySelectorAll('path')]
+            .map((path, index) => new window.DOMMatrix(getComputedStyle(path).transform).a > 1.01 ? index : -1)
+            .filter((index) => index >= 0);
+        }, i);
+        assert.deepEqual(emphasized, [i]);
+        if (evidence) {
+          const { x, y, width, height } = await ring.boundingBox();
+          await page.screenshot({
+            path: join(evidence, `${theme}-${i}.png`),
+            clip: { x: x - 65, y: y - 65, width: width + 130, height: height + 130 },
+          });
+        }
+      }
+      await ring.evaluate((el) => {
+        el.getAnimations({ subtree: true }).forEach((animation) => animation.play());
+      });
+    }
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await page.evaluate(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches), true);
+    assert.equal(await ring.locator('path').first().evaluate((el) => getComputedStyle(el).animationName), 'none');
+    assert.equal(await ring.isVisible(), true);
+    await page.evaluate(() => window.WB.pick(0));
+    await ring.waitFor({ state: 'hidden' });
+    await page.evaluate(() => window.WB.pick(1));
+    await ring.waitFor({ state: 'visible' });
+
+    const toggleRanges = () => page.locator('#tRng').evaluate((button) => button.click());
+    await toggleRanges();
+    await ring.waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(() => window.rangeTest.held.size), 0);
+    await toggleRanges();
+    await ring.waitFor({ state: 'visible' });
+    await page.evaluate(() => {
+      window.rangeTest.outcome = 'error';
+      for (const release of window.rangeTest.held) release('error');
+    });
+    await ring.waitFor({ state: 'hidden' });
+    await toggleRanges();
+    await page.evaluate(() => { window.rangeTest.outcome = 'hold'; });
+    await toggleRanges();
+    await ring.waitFor({ state: 'visible' });
+    await page.evaluate(() => {
+      window.rangeTest.outcome = 'run';
+      for (const release of window.rangeTest.held) release('run');
+    });
+    await ring.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => window.WB.insDbg().rng.keys.includes('A:1'));
+  } finally {
+    if (app) await app.close();
+    await rm(profile, { recursive: true, force: true });
+  }
+});
+
 test('Design 3D readouts stay within the canvas and clear of the bottom toolbars', { timeout: 60_000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'wire-bender-readouts-'));
   let app;
