@@ -1,0 +1,299 @@
+'use strict';
+
+const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, screen, shell } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+const { DiskStore } = require('./store');
+const { SerialManager } = require('./serial');
+
+const APP_DIR = path.resolve(__dirname, '..', 'app');
+const ICON_PATH = path.resolve(__dirname, '..', 'build', 'icon.png');
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.wasm': 'application/wasm',
+};
+
+// Must be called before app 'ready'
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'app',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true,
+    },
+  },
+]);
+
+let mainWindow = null;
+let store = null;
+const serial = new SerialManager();
+let lastSaveDir = '';
+
+// Single instance lock so two instances don't fight over the same USB serial port
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (!mainWindow.isVisible()) mainWindow.show();
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+}
+
+function registerAppProtocol() {
+  protocol.handle('app', async (req) => {
+    const url = new URL(req.url);
+    let pathname = decodeURIComponent(url.pathname);
+    if (pathname === '/' || pathname === '') pathname = '/index.html';
+
+    // Prevent path traversal outside APP_DIR
+    const filePath = path.resolve(APP_DIR, '.' + pathname);
+    const rel = path.relative(APP_DIR, filePath);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+      return new Response('Forbidden', { status: 403 });
+    }
+
+    try {
+      const data = await fs.promises.readFile(filePath);
+      const ext = path.extname(filePath).toLowerCase();
+      return new Response(data, {
+        status: 200,
+        headers: { 'content-type': MIME_TYPES[ext] || 'application/octet-stream' },
+      });
+    } catch (err) {
+      return new Response('Not Found', { status: 404 });
+    }
+  });
+}
+
+function filtersForFile(filename) {
+  const ext = path.extname(filename || '').toLowerCase().replace(/^\./, '');
+  const map = {
+    nc: [{ name: 'G-code', extensions: ['nc', 'gcode', 'gc', 'tap'] }],
+    gcode: [{ name: 'G-code', extensions: ['gcode', 'nc', 'gc'] }],
+    pdf: [{ name: 'PDF Drawing', extensions: ['pdf'] }],
+    svg: [{ name: 'SVG Vector Drawing', extensions: ['svg'] }],
+    json: [{ name: 'JSON', extensions: ['json'] }],
+    csv: [{ name: 'CSV Spreadsheet', extensions: ['csv'] }],
+    dxf: [{ name: 'DXF Drawing', extensions: ['dxf'] }],
+    stl: [{ name: 'STL 3D Mesh', extensions: ['stl'] }],
+    txt: [{ name: 'Text File', extensions: ['txt'] }],
+  };
+  return (map[ext] || []).concat([{ name: 'All Files', extensions: ['*'] }]);
+}
+
+function registerIPC() {
+  ipcMain.on('store:loadSync', (ev) => {
+    ev.returnValue = store.getAllKV();
+  });
+
+  ipcMain.on('app:infoSync', (ev) => {
+    ev.returnValue = {
+      platform: process.platform,
+      version: app.getVersion(),
+      dataDir: store.dataDir,
+    };
+  });
+
+  ipcMain.on('store:setKV', (_ev, key, val) => store.setKV(key, val));
+  ipcMain.on('store:delKV', (_ev, key) => store.deleteKV(key));
+
+  ipcMain.handle('store:listParts', () => store.listParts());
+  ipcMain.handle('store:savePart', (_ev, id, rec) => store.savePart(id, rec));
+  ipcMain.handle('store:deletePart', (_ev, id) => store.deletePart(id));
+
+  ipcMain.handle('serial:list', () => serial.list());
+  ipcMain.handle('serial:open', (ev, opts) => serial.open(ev.sender, opts));
+  ipcMain.on('serial:write', (_ev, id, bytes) => serial.write(id, bytes));
+  ipcMain.handle('serial:close', (_ev, id) => serial.close(id));
+
+  ipcMain.handle('dialog:saveFile', async (ev, opts) => {
+    const win = BrowserWindow.fromWebContents(ev.sender) || mainWindow;
+    const filename = String((opts && opts.filename) || 'export.txt');
+    const defaultDir = lastSaveDir || app.getPath('documents');
+    const result = await dialog.showSaveDialog(win, {
+      defaultPath: path.join(defaultDir, filename),
+      filters: filtersForFile(filename),
+    });
+    if (result.canceled || !result.filePath) {
+      return { canceled: true };
+    }
+    lastSaveDir = path.dirname(result.filePath);
+    const data = opts && opts.data != null ? opts.data : '';
+    const encoding = (opts && opts.encoding) || 'utf8';
+    await fs.promises.writeFile(result.filePath, data, encoding);
+    return { canceled: false, filePath: result.filePath, basename: path.basename(result.filePath) };
+  });
+
+  ipcMain.handle('app:openDataDir', async () => {
+    await shell.openPath(store.dataDir);
+    return store.dataDir;
+  });
+}
+
+function buildMenu() {
+  const isMac = process.platform === 'darwin';
+  const template = [
+    ...(isMac ? [{
+      label: app.name,
+      submenu: [
+        { role: 'about' },
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        { role: 'quit' },
+      ],
+    }] : []),
+    {
+      label: 'File',
+      submenu: [
+        {
+          label: 'Open Data Folder',
+          click: () => shell.openPath(store.dataDir),
+        },
+        { type: 'separator' },
+        isMac ? { role: 'close' } : { role: 'quit' },
+      ],
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'selectAll' },
+      ],
+    },
+    {
+      label: 'View',
+      submenu: [
+        { role: 'reload' },
+        { role: 'forceReload' },
+        { role: 'toggleDevTools' },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+      ],
+    },
+    {
+      label: 'Window',
+      submenu: [
+        { role: 'minimize' },
+        { role: 'zoom' },
+        ...(isMac ? [{ type: 'separator' }, { role: 'front' }] : [{ role: 'close' }]),
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+function createWindow() {
+  const ws = store.getWindowState();
+  const width = Math.max(960, Number(ws.width) || 1440);
+  const height = Math.max(640, Number(ws.height) || 900);
+  let x = Number.isFinite(ws.x) ? ws.x : undefined;
+  let y = Number.isFinite(ws.y) ? ws.y : undefined;
+  // Ensure saved window position is still on a connected display
+  if (x !== undefined && y !== undefined) {
+    const visible = screen.getAllDisplays().some((d) => {
+      const a = d.workArea;
+      return x + 100 > a.x && x < a.x + a.width - 100 && y + 60 > a.y && y < a.y + a.height - 60;
+    });
+    if (!visible) { x = undefined; y = undefined; }
+  }
+  mainWindow = new BrowserWindow({
+    width,
+    height,
+    x,
+    y,
+    minWidth: 900,
+    minHeight: 600,
+    title: 'Wire Bender',
+    backgroundColor: '#15191c',
+    ...(fs.existsSync(ICON_PATH) ? { icon: ICON_PATH } : {}),
+    show: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  if (ws.maximized) mainWindow.maximize();
+
+  const saveBounds = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const maximized = mainWindow.isMaximized();
+    const bounds = maximized ? mainWindow.getNormalBounds() : mainWindow.getBounds();
+    store.saveWindowState({ ...bounds, maximized });
+  };
+  mainWindow.on('resize', saveBounds);
+  mainWindow.on('move', saveBounds);
+  mainWindow.on('close', saveBounds);
+
+  // Release any open serial ports if the renderer reloads or closes
+  mainWindow.webContents.on('did-start-navigation', (_ev, _url, isInPlace) => {
+    if (!isInPlace) serial.closeForWebContents(mainWindow.webContents);
+  });
+  mainWindow.webContents.on('render-process-gone', () => {
+    serial.closeForWebContents(mainWindow.webContents);
+  });
+
+  // Open external links in the OS browser instead of spawning Electron windows
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+
+  mainWindow.on('closed', () => { mainWindow = null; });
+
+  mainWindow.loadURL('app://wire-bender/index.html');
+}
+
+app.whenReady().then(() => {
+  store = new DiskStore(app.getPath('userData'));
+  registerAppProtocol();
+  registerIPC();
+  buildMenu();
+  createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('before-quit', () => {
+  if (store) store.flushSync();
+  serial.closeAll().catch(() => {});
+});

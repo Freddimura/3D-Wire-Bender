@@ -15,28 +15,40 @@ A DIY CNC 3D wire bending machine and the software to drive it: draw a wire part
 
 | Folder | What's in it | License |
 |---|---|---|
-| [`app/`](app) | The Wire Bender app (plain HTML + JavaScript, no build step) | GPL-3.0-or-later |
+| [`desktop/`](desktop) | Standalone Electron desktop shell (native USB serial, disk storage, file dialogs) | GPL-3.0-or-later |
+| [`app/`](app) | The Wire Bender UI, 3D CAD, CAM simulator, and GRBL controller (100% offline, vendored Three.js & fonts) | GPL-3.0-or-later |
 | [`firmware/pico/`](firmware/pico) | MicroPython feed-monitor firmware for the Raspberry Pi Pico | GPL-3.0-or-later |
 | [`docs/`](docs) | Design notes: machine, CAM, feed control, wiring, straightener, references | CERN-OHL-S-2.0 |
 | [`cad/`](cad) | Machine CAD (CadQuery scripts, STEP). *Coming later.* | CERN-OHL-S-2.0 |
 
-## Run the app
+## Run the desktop app
 
-No install or build is needed. The app has to be served over `http://localhost` (not opened as a file), because it uses web workers and loads its machine model with `fetch`.
+Wire Bender is a standalone desktop application for **Windows** and **macOS** (100% offline — Three.js, OpenCascade WASM, and IBM Plex fonts are bundled locally).
+
+### From source (development)
+
+Requires Node.js 20+:
 
 ```sh
-cd app
-python3 -m http.server 8000
+npm install
+npm start
 ```
 
-Then open <http://localhost:8000> in **Chrome or Edge**.
+### Build installers
 
-- Try it without hardware: Control › *Try the simulator* runs a built-in GRBL simulator (and a Pico simulator for the feed monitor).
-- Connect the real machine: Control › Connect with **Web Serial** (Chrome/Edge, works on `localhost` or HTTPS). Baud rate 115200.
-- Your parts, settings and calibration are stored in the browser (localStorage). Use File › *Export library* / *Import library* to move them between computers.
-- three.js 0.147 and the IBM Plex fonts load from public CDNs, so the first load needs internet.
+```sh
+# Windows installer (.exe)
+npm run dist:win
 
-The app was developed as a Claude artifact. When it runs inside Claude it also uses Claude's shared database, file downloads and the desktop app's serial bridge and CAD-folder watch; outside Claude those features are simply absent and the app falls back to the browser.
+# macOS disk image (.dmg, Apple Silicon + Intel)
+npm run dist:mac
+```
+
+GitHub Actions (`.github/workflows/build.yml`) also builds both the Windows `.exe` and macOS `.dmg` automatically on `v*` release tags or manual workflow runs.
+
+- **Try it without hardware:** Control › *Try the simulator* runs the built-in 4-axis GRBL simulator and Pico feed-monitor simulator.
+- **Connect the real machine:** Control › *Connect* uses native USB serial (115200 baud, with DTR/RTS control so the ESP32 Rabbit Board does not reset and the Pico USB CDC streams cleanly).
+- **Local storage:** Your parts library (`data/parts/*.json`), settings, calibration, and GRBL backups (`data/settings.json`) are saved directly to disk in your OS app-data folder (accessible via **File › Open Data Folder** or **Settings › App › Open data folder**).
 
 ## Feed-monitor firmware
 

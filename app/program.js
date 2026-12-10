@@ -7,7 +7,6 @@ const S=window.WBSim;
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const use=n=>window.claude&&window.claude.use?Promise.resolve(window.claude.use(n)).catch(()=>null):Promise.resolve(null);
 let toastT;const toast=(t,o)=>{if(window.WBMsg)return window.WBMsg(t,o);const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>e.hidden=true,2800)};
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const DEG=Math.PI/180;
@@ -21,11 +20,8 @@ const MATS=Object.keys(S.MATERIALS);
 
 /* ---------- settings ---------- */
 const WM=window.WBMach;let P=S.cleanProfile(LS.get('wirecam.program'));
-let db=null,saveT,dl=null;
 let PUNDO=[],pLast=JSON.stringify(P),pUT=0;
-function saveP(){const now=JSON.stringify(P);if(now!==pLast){if(Date.now()-pUT>800){PUNDO.push(pLast);if(PUNDO.length>50)PUNDO.shift()}pUT=Date.now();pLast=now}LS.set('wirecam.program',P);clearTimeout(saveT);saveT=setTimeout(()=>{if(db)db.doc('config/program').set({...JSON.parse(JSON.stringify(P)),updated:Date.now()}).catch(()=>{})},800)}
-use('db').then(async d=>{db=d;if(!db)return;try{const s=await db.doc('config/program').get();if(s.exists){P=S.cleanProfile(s.data());LS.set('wirecam.program',P);renderSettings();invalidate();if(R)buildMachine(R.M)}else saveP()}catch(e){}});
-use('downloads').then(x=>dl=x);
+function saveP(){const now=JSON.stringify(P);if(now!==pLast){if(Date.now()-pUT>800){PUNDO.push(pLast);if(PUNDO.length>50)PUNDO.shift()}pUT=Date.now();pLast=now}LS.set('wirecam.program',P)}
 
 /* ---------- machine meshes (kept in this browser; the collision boxes travel with the profile) ---------- */
 const IDB={open(){return new Promise((res,rej)=>{try{const r=indexedDB.open('wirecam',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})},
@@ -749,9 +745,9 @@ $('#mCal').onclick=()=>{if(!R)return;const T=R.T,byDn={};for(const g of bendGrou
 
 /* ---------- machine from CAD ---------- */
 let mImport=null,mWorker=null;
-function renderMachineTab(){try{renderHW()}catch(e){console.warn(e)}try{renderSource()}catch(e){console.warn(e)}const st=$('#mStat');if(!st)return;$('#mRemove').hidden=!P.machine;$('#mBoxes').classList.toggle('on',showBoxes);
+function renderMachineTab(){try{renderHW()}catch(e){console.warn(e)}const st=$('#mStat');if(!st)return;$('#mRemove').hidden=!P.machine;$('#mBoxes').classList.toggle('on',showBoxes);
   if(mImport&&mImport.busy){st.innerHTML=`<b>${esc(mImport.name)}</b><br>${esc(mImport.msg)}`;return}
-  if(P.machine)st.innerHTML=`<b>Using the machine from CAD</b>: ${esc(P.machine.name)}<br>${P.machine.parts} parts · ${P.machine.boxes} collision boxes · loaded ${new Date(P.machine.date).toLocaleDateString()}${machMesh?'':'<br><span class="hint">The real shapes are kept in the browser where the file was loaded; here the collision boxes are drawn instead.</span>'}`;
+  if(P.machine)st.innerHTML=`<b>Using the machine from CAD</b>: ${esc(P.machine.name)}<br>${P.machine.parts} parts · ${P.machine.boxes} collision boxes · loaded ${new Date(P.machine.date).toLocaleDateString()}`;
   else if(builtin&&!P.simpleModel&&!(P.model&&P.model.length))st.innerHTML=`<b>Using the built-in machine</b>: ${esc(builtin.name)}<br>${builtin.parts.length} parts · ${builtin.boxes} collision boxes. Bend head outline from the design doc (CAD v2.1: cone nose, head plate, tower cover), rotation module in full detail, the enclosure simplified, feed, frame and electronics left out (they sit inside the closed cabinet). The disc, pins and nozzle bushing follow the wire size.${builtin.proxies.length?`<br><small>Envelope stand-ins until the vendor model is added: ${esc(builtin.proxies.map(n=>n.replace(/_/g,' ')).join(', '))}</small>`:''}`;
   else st.innerHTML=P.simpleModel?'Using the simple model (boxes and cylinders estimated from the CAD notes).':'Loading the built-in machine…';
   $('#mSimple').checked=!!P.simpleModel;$('#mSimpleRow').hidden=!!P.machine||!builtin}
@@ -769,155 +765,27 @@ $('#mFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f
   mWorker.postMessage({buffer:buf},[buf])};
 $('#mUse').onclick=async()=>{if(!mImport||!mImport.parts||!window.WBMach)return;const lift=$('#mDown').checked?P.lift:0,model=window.WBMach.toModel(mImport.parts,{liftOffset:lift});
   if(!model.length)return toast('No parts left to use');const imp=mImport;
-  /* a reviewed machine becomes the latest one for every device (when the app may store files here) */
-  let pub=null;if(P.machSource==='latest'&&!imp.step&&imp.stepFrom&&db&&ML.doc&&ML.doc.stepId===imp.stepFrom){try{const doc={...ML.doc,groups:Object.fromEntries(imp.parts.map(p=>[p.name,p.group])),liftDown:!!lift};await db.doc('machine/latest').set(doc);await db.doc('machines/'+doc.stepId).set(doc);ML.doc=doc;pub=doc}catch(e){}}
-  if(P.machSource==='latest'&&imp.step&&assets&&db){mImport={...imp,busy:true,msg:'Sharing it with your other devices…'};renderMachineTab();try{pub=await mlPublish(imp.step,{name:imp.name,groups:Object.fromEntries(imp.parts.map(p=>[p.name,p.group])),liftDown:!!lift,source:imp.source||'Loaded by hand',mtime:imp.mtime||0})}catch(e){toast('In use here, but it could not be shared: '+(e.code||e.message||e))}}
-  await useParts(imp.parts,{name:imp.name,date:pub?pub.date:Date.now(),tris:imp.tris,liftDown:!!lift,stepId:pub?pub.stepId:'',source:imp.source||'Loaded by hand'});
-  mImport=null;$('#mReview').hidden=true;toast(pub?'Machine in use, and shared as the latest machine':'Machine from CAD in use')};
+  await useParts(imp.parts,{name:imp.name,date:Date.now(),tris:imp.tris,liftDown:!!lift,source:'Loaded from STEP'});
+  mImport=null;$('#mReview').hidden=true;toast('Machine from CAD in use')};
 $('#mCancel').onclick=()=>{mImport=null;$('#mReview').hidden=true;renderMachineTab()};
-$('#mRemove').onclick=async()=>{P.model=null;P.machine=null;machMesh=null;try{await IDB.del('machine')}catch(e){}if(P.machSource==='latest'&&ML.doc)P.machSource='local';saveP();renderSettings();invalidate();renderMachineTab();toast(builtin?'Back to the built-in machine':'Back to the simple model')};
+$('#mRemove').onclick=async()=>{P.model=null;P.machine=null;machMesh=null;try{await IDB.del('machine')}catch(e){}saveP();renderSettings();invalidate();renderMachineTab();toast(builtin?'Back to the built-in machine':'Back to the simple model')};
 
-/* ---------- the latest machine for every device: one shared STEP, read on each device and cached ----------
-   db 'machine/latest' = {name, date, stepId, bytes, groups:{part name: head|lift|fixed|ignore}, liftDown, source, mtime}
-   'machines/<stepId>' keeps every published version. The STEP is stored as an asset of type text/plain:
-   'WB-STEP-GZ1' + newline + base64(gzip(STEP)). A device whose cached machine has another stepId reads and converts it. */
-let assets=null,desk=null;const ML={doc:null,busy:null,msg:'',hist:null};const MAGIC='WB-STEP-GZ1\n';
-use('assets').then(a=>{assets=a;renderMachineTab()});
-async function gzip(u8,de){const st=new Blob([u8]).stream().pipeThrough(de?new DecompressionStream('gzip'):new CompressionStream('gzip'));return new Uint8Array(await new Response(st).arrayBuffer())}
-const b64e=u8=>{let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)};
-const b64d=t=>{const s=atob(t),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u};
-function stepParts(u8,onmsg){return new Promise((res,rej)=>{let w;try{w=new Worker('machworker.js')}catch(e){return rej(new Error('this browser blocked the STEP reader'))}
-  w.onerror=ev=>{w.terminate();rej(new Error(ev.message||'the STEP reader could not start'))};
-  w.onmessage=ev=>{const d=ev.data;if(d.type==='progress')onmsg&&onmsg(d.msg);else if(d.type==='error'){w.terminate();rej(new Error(d.msg))}else if(d.type==='done'){w.terminate();res({parts:d.parts,tris:d.tris})}};
-  const b=u8.slice().buffer;w.postMessage({buffer:b},[b])})}
-/* the groups chosen before are kept by part name; parts that are new get the reader's guess */
-function applyGroups(parts,groups){const known=Object.assign({},LS.get('wirecam.machgroups')||{},groups||{}),nw=[];for(const p of parts){if(p.wire||WM.isWire(p.name,p.bb)){p.wire=true;p.group='ignore';continue}if(known[p.name])p.group=known[p.name];else nw.push(p.name)}return nw}
-/* leave the wire out of every machine: shapes kept in this browser, the built-in one and the saved collision boxes */
+/* leave the wire out of every machine: shapes kept locally, the built-in one and the saved collision boxes */
 function noWireParts(parts){let n=0;for(const p of parts||[]){if(p.group==='ignore')continue;if(p.wire||WM.isWire(p.name,p.bb||(p.pos?WM.bboxOf(p.pos):null))){p.wire=true;p.group='ignore';n++}}return n}
 function noWireModel(){if(!P.model||!P.model.length)return false;const m=WM.dropWire(P.model);if(m.length===P.model.length)return false;P.model=m;if(P.machine)P.machine.boxes=m.length;saveP();return true}
 async function useParts(parts,m){noWireParts(parts);const lift=m.liftDown?P.lift:0,model=window.WBMach.toModel(parts,{liftOffset:lift});if(!model.length)throw new Error('no parts left to use');
-  P.model=S.cleanModel(model);P.machine={name:m.name,date:m.date||Date.now(),parts:parts.filter(p=>p.group!=='ignore').length,tris:m.tris||0,boxes:P.model.length,liftDown:!!m.liftDown,stepId:m.stepId||'',source:m.source||''};
-  machMesh={parts:parts.map(p=>({id:p.id,name:p.name,group:p.group,pos:p.pos,idx:p.idx,tris:p.tris})),liftOffset:lift,stepId:m.stepId||''};
+  P.model=S.cleanModel(model);P.machine={name:m.name,date:m.date||Date.now(),parts:parts.filter(p=>p.group!=='ignore').length,tris:m.tris||0,boxes:P.model.length,liftDown:!!m.liftDown,source:m.source||''};
+  machMesh={parts:parts.map(p=>({id:p.id,name:p.name,group:p.group,pos:p.pos,idx:p.idx,tris:p.tris})),liftOffset:lift};
   LS.set('wirecam.machgroups',Object.assign(LS.get('wirecam.machgroups')||{},Object.fromEntries(parts.map(p=>[p.name,p.group]))));
-  try{await IDB.set('machine',machMesh)}catch(err){toast('The shapes could not be stored in this browser; the collision boxes are saved')}
+  try{await IDB.set('machine',machMesh)}catch(err){toast('The shapes could not be cached; the collision boxes are saved')}
   saveP();renderSettings();invalidate();if(R)buildMachine(S.buildModel(P,R.T));renderMachineTab()}
-async function mlPublish(u8,m){if(!assets||!db)throw new Error('sharing needs the app opened by its owner, signed in');let txt;
-  try{txt=MAGIC+b64e(await gzip(u8))}catch(e){txt=new TextDecoder().decode(u8)}if(txt.length>20e6)throw new Error('the STEP is too large to share (over 20 MB packed)');
-  const up=await assets.upload(new Blob([txt],{type:'text/plain'}),{type:'text/plain'});
-  const doc={name:String(m.name).slice(0,120),date:Date.now(),stepId:up.id,bytes:u8.length,groups:m.groups||{},liftDown:!!m.liftDown,source:String(m.source||'').slice(0,120),mtime:+m.mtime||0};
-  await db.doc('machines/'+up.id).set(doc);await db.doc('machine/latest').set(doc);ML.doc=doc;ML.hist=null;return doc}
-function mlMsg(t){ML.msg=t;renderMachineTab()}
-async function mlFetch(id){const r=await fetch('/_blob/'+encodeURIComponent(id));if(!r.ok)throw new Error('download failed ('+r.status+')');const t=await r.text();
-  return t.startsWith(MAGIC)?await gzip(b64d(t.slice(MAGIC.length).trim()),true):new TextEncoder().encode(t)}
-async function mlCheck(force){if(!db||P.machSource!=='latest'){renderMachineTab();return}let d=null;try{const s=await db.doc('machine/latest').get();d=s.exists?s.data():null}catch(e){renderMachineTab();return}ML.doc=d;
-  /* the shared machine was withdrawn: a machine that came from it gives way to the built-in one */
-  if(!d||!d.stepId){if(P.machine&&P.machine.stepId){P.model=null;P.machine=null;machMesh=null;try{await IDB.del('machine')}catch(e){}saveP();renderSettings();invalidate();if(R)buildMachine(S.buildModel(P,R.T));toast(builtin?'Back to the built-in machine':'Back to the simple machine model')}renderMachineTab();return}const have=machMesh&&machMesh.stepId===d.stepId&&P.machine&&P.machine.stepId===d.stepId;if((have&&!force)||ML.busy)return renderMachineTab();
-  await mlLoad(d)}
-async function mlLoad(d,why){ML.busy=d.stepId;mlMsg(`Getting “${d.name}”…`);
-  try{const u8=await mlFetch(d.stepId);const res=await stepParts(u8,m=>mlMsg(m));const nw=applyGroups(res.parts,d.groups);
-    await useParts(res.parts,{name:d.name,date:d.date,tris:res.tris,liftDown:d.liftDown,stepId:d.stepId,source:d.source});
-    const T=window.WBToast;if(T)T(`Machine updated: ${d.name}`+(nw.length?` · ${nw.length} new part${nw.length>1?'s':''} to check`:''),nw.length?{label:'Check groups',fn:()=>mlReview(res,d)}:null);else toast('Machine updated: '+d.name);
-    if(window.WBNotify&&why!=='quiet')WBNotify('Machine updated',d.name)}
-  catch(e){ML.msg='The latest machine could not be loaded: '+(e.message||e)+'. The previous machine stays in use.'}finally{ML.busy=null;if(!/could not/.test(ML.msg))ML.msg='';renderMachineTab()}}
-function mlReview(res,d){mImport={name:d.name,busy:false,parts:res.parts,tris:res.tris,source:d.source,mtime:d.mtime,stepFrom:d.stepId};location.hash='program';
-  if(document.body.classList.contains('simple')&&window.setOpen)setOpen('machine');else document.querySelector('[data-ptab="model"]')?.click();$('#mReview').hidden=false;$('#mDown').checked=!!d.liftDown;renderPartsReview();renderMachineTab()}
-Promise.all([use('db'),IDB.get('machine').catch(()=>null)]).then(()=>setTimeout(()=>mlCheck(),300));
-addEventListener('focus',()=>{if(Date.now()-(ML.lastFocus||0)>60000){ML.lastFocus=Date.now();mlCheck()}});
-
-/* ---------- desktop app: watch a CAD export folder; the newest STEP in it becomes the latest machine ---------- */
-const MF=Object.assign({path:'',pattern:'*.step, *.stp',sub:true,on:false},LS.get('wirecam.machfolder')||{});let mfInfo={msg:''},mfBusy=false;
-const mfSave=()=>LS.set('wirecam.machfolder',MF);
-const TCC='macOS is blocking the app from this folder. Open System Settings › Privacy & Security › Files and Folders, and allow Claude to use the folder (Downloads, Desktop or Documents). Or keep the CAD export somewhere outside those three folders.';
-const fsErr=e=>{const m=(e&&e.message)||String(e);return /ENOENT/.test(m)?'That folder does not exist any more. Choose it again.':/EPERM|EACCES|not permitted/i.test(m)?TCC:'The folder could not be read: '+m};
-const globRe=pat=>new RegExp('^('+pat.split(/[,;]\s*/).filter(Boolean).map(g=>g.trim().replace(/[.+^${}()|[\]\\]/g,'\\$&').replace(/\*/g,'.*').replace(/\?/g,'.')).join('|')+')$','i');
-async function mfScan(){const fs=desk&&desk.fs;if(!fs||!MF.path)return null;const re=globRe(MF.pattern||'*.step, *.stp'),hits=[];
-  const walk=async(dir,depth)=>{let ents;try{ents=await fs.readdir(dir)}catch(e){if(depth===0)throw e;return}
-    for(const e of ents){if(e.name.startsWith('.')||e.name==='node_modules')continue;const pth=dir.replace(/\/$/,'')+'/'+e.name;
-      if(e.isDirectory&&MF.sub&&depth<3)await walk(pth,depth+1);else if(e.isFile&&re.test(e.name)){try{const st=await fs.stat(pth);hits.push({path:pth,name:e.name,mtimeMs:st.mtimeMs,size:st.size})}catch(er){}}}};
-  await walk(MF.path,0);hits.sort((a,b)=>b.mtimeMs-a.mtimeMs);return {newest:hits[0]||null,count:hits.length}}
-async function mfCheck(manual){if(!desk||!desk.fs||!MF.on||!MF.path||mfBusy)return;let st='prompt';try{st=await desk.permissions.state('full-access')}catch(e){}
-  if(st!=='granted'){mfInfo={msg:st==='denied'?'File access was turned off for this app. Turn it on in the app\u2019s Permissions to watch the folder.':'Press “Watch this folder” to allow the app to read it.'};return renderMachineTab()}
-  mfBusy=true;try{const r=await mfScan();if(!r||!r.newest){mfInfo={msg:r?`No files matching “${MF.pattern}” in the folder yet.`:'Folder not set.'};return}const f=r.newest,key=f.path+'|'+f.mtimeMs+'|'+f.size;
-    mfInfo={msg:`Newest: ${f.name} · ${new Date(f.mtimeMs).toLocaleString()} · ${(f.size/1048576).toFixed(1)} MB (${r.count} file${r.count>1?'s':''} found)`};
-    const cur=ML.doc,same=MF.seen===key||(cur&&cur.mtime===f.mtimeMs&&cur.bytes===f.size);if(same&&(!manual||(P.machine&&cur&&P.machine.stepId===cur.stepId))){if(manual)mfInfo.msg+=' · already in use';return}
-    mlMsg(`Reading ${f.name} from the folder…`);const u8=await desk.fs.readFile(f.path);const res=await stepParts(u8,m=>mlMsg(m));const nw=applyGroups(res.parts,cur&&cur.groups);
-    const host=await desk.os.hostname().catch(()=>'this computer'),meta={name:f.name,groups:Object.fromEntries(res.parts.map(p=>[p.name,p.group])),liftDown:!!(cur&&cur.liftDown),source:'Folder on '+host,mtime:f.mtimeMs};
-    let pub=null;if(P.machSource==='latest')try{pub=await mlPublish(u8,meta)}catch(e){mfInfo.msg+=' · not shared: '+(e.code||e.message)}
-    await useParts(res.parts,{...meta,date:pub?pub.date:Date.now(),tris:res.tris,stepId:pub?pub.stepId:''});MF.seen=key;mfSave();
-    const T=window.WBToast;if(T)T(`Machine updated from the folder: ${f.name}`+(nw.length?` · ${nw.length} new part${nw.length>1?'s':''} to check`:''),nw.length?{label:'Check groups',fn:()=>mlReview(res,pub||{...meta,stepId:''})}:null);if(window.WBNotify)WBNotify('Machine updated',f.name)}
-  catch(e){mfInfo={msg:fsErr(e)}}finally{mfBusy=false;ML.msg='';renderMachineTab()}}
-use('desktop').then(d=>{desk=d;renderMachineTab();if(d&&d.fs&&MF.on){setTimeout(()=>mfCheck(),1500);setInterval(()=>{if(document.visibilityState==='visible')mfCheck()},60000);addEventListener('focus',()=>setTimeout(()=>mfCheck(),400))}});
-
-/* choosing the folder: the system's own folder dialog, else a folder browser in the app */
-async function mfAllow(){if(!desk||!desk.permissions)return false;let st='prompt';try{st=await desk.permissions.state('full-access');if(st==='prompt')st=(await desk.permissions.request(['full-access']))['full-access']}catch(e){}
-  if(st!=='granted'){mfInfo={msg:st==='denied'?'File access is turned off for this app. Turn it on in the app\u2019s Permissions to choose a folder.':'The app needs file access to read the folder.'};renderMachineTab();if(st==='denied'&&desk.permissions.manage)desk.permissions.manage().catch(()=>{});return false}return true}
-async function mfStart(path){MF.path=path.replace(/[\\/]+$/,'')||path;MF.pattern=$('#mfPat').value.trim()||'*.step, *.stp';MF.sub=$('#mfSub').checked;MF.on=true;MF.seen='';mfSave();mfInfo={msg:'Looking in the folder…'};renderMachineTab();mfCheck(true)}
-let mfHome='';
-async function nativePick(start){const cp=desk&&desk.childProcess;if(!cp||!cp.exec)throw new Error('ENOSYS');const plat=await desk.os.platform(),T='Choose the folder your CAD program exports the machine STEP to';
-  let st=(start||'').replace(/^~(?=$|[\\/])/,mfHome);try{if(st&&!(await desk.fs.exists(st)))st=''}catch(e){st=''}let cmd;
-  if(plat==='darwin'){cmd=`osascript${st?` -e 'set d to POSIX file "${st.replace(/["'\\]/g,'')}"'`:''} -e 'tell application "System Events"' -e 'activate' -e 'set f to choose folder with prompt "${T}"${st?' default location d':''}' -e 'end tell' -e 'POSIX path of f'`}
-  else if(plat==='win32'){cmd=`powershell -NoProfile -STA -Command "[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Windows.Forms;$o=New-Object System.Windows.Forms.Form;$o.TopMost=$true;$d=New-Object System.Windows.Forms.FolderBrowserDialog;$d.Description='${T}';$d.ShowNewFolderButton=$false;${st?`$d.SelectedPath='${st.replace(/'/g,"''").replace(/"/g,'')}';`:''}if($d.ShowDialog($o) -eq 'OK'){[Console]::Out.Write($d.SelectedPath)}else{exit 1}"`}
-  else{const q=v=>"'"+v.replace(/'/g,"'\\''")+"'";cmd=`if command -v zenity >/dev/null 2>&1; then zenity --file-selection --directory --title=${q(T)}${st?' --filename='+q(st.replace(/\/?$/,'/')):''}; elif command -v kdialog >/dev/null 2>&1; then kdialog --getexistingdirectory ${q(st||mfHome||'.')} --title ${q(T)}; else exit 127; fi`}
-  const r=await cp.exec(cmd,{timeout:900000});const out=(r.stdout||'').trim();
-  if(r.code===0&&out)return out.replace(/[\\/]+$/,'')||out;
-  if(r.code===1&&(plat!=='darwin'||/-128/.test(r.stderr||'')))return null;
-  throw new Error('folder dialog failed: '+(r.code)+' '+(r.stderr||'').slice(0,200))}
-async function mfChoose(){if(!desk||!desk.fs)return;if(!await mfAllow())return;try{if(!mfHome)mfHome=await desk.os.homedir()}catch(e){}
-  try{const p=await nativePick(MF.path);if(p)mfStart(p);return}catch(e){}
-  fbOpen(MF.path||'~')}
-/* folder browser in the app (when the system dialog can't be used) */
-const fbSep=d=>d.includes('\\')&&!d.includes('/')?'\\':'/',fbJoin=(d,n)=>d.replace(/[\\/]+$/,'')+fbSep(d)+n;
-const fbUpOf=d=>{const t=d.replace(/[\\/]+$/,''),i=Math.max(t.lastIndexOf('/'),t.lastIndexOf('\\'));if(i<0)return d;if(i===0)return '/';const u=t.slice(0,i);return /^[A-Za-z]:$/.test(u)?u+'\\':u};
-let fbDir='',fbSeq=0;
-async function fbOpen(start){const w=$('#fbw');if(w.parentNode!==document.body)document.body.appendChild(w);w.hidden=false;const pl=[['Home','~'],['Desktop','~/Desktop'],['Documents','~/Documents'],['Downloads','~/Downloads']];
-  let plat='';try{plat=await desk.os.platform()}catch(e){}
-  if(plat==='win32')for(const d of 'CDEFG'){try{if(await desk.fs.exists(d+':\\'))pl.push([d+':',d+':\\'])}catch(e){}}else pl.push([plat==='darwin'?'Volumes':'Computer',plat==='darwin'?'/Volumes':'/']);
-  if(MF.path&&!pl.some(x=>x[1]===MF.path))pl.unshift(['Current',MF.path]);
-  $('#fbPlaces').innerHTML=pl.map(x=>`<button class="btn sm" data-fbgo="${esc(x[1])}">${esc(x[0])}</button>`).join('');fbGo(start)}
-async function fbGo(dir){const seq=++fbSeq;const abs=dir.replace(/^~(?=$|[\\/])/,mfHome||'~');$('#fbPath').value=abs;$('#fbList').innerHTML='<div class="fbi file">Reading…</div>';$('#fbInfo').textContent='';
-  let ents;try{ents=await desk.fs.readdir(abs)}catch(e){if(seq!==fbSeq)return;$('#fbList').innerHTML='';$('#fbInfo').textContent=fsErr(e);$('#fbUse').disabled=true;return}
-  if(seq!==fbSeq)return;fbDir=abs;$('#fbUse').disabled=false;const re=globRe($('#mfPat').value.trim()||MF.pattern||'*.step, *.stp');
-  const dirs=ents.filter(e=>e.isDirectory&&!e.name.startsWith('.')).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
-  const steps=ents.filter(e=>e.isFile&&re.test(e.name));
-  $('#fbList').innerHTML=dirs.map(e=>`<button class="fbi" role="option" data-fbdir="${esc(e.name)}"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg> ${esc(e.name)}</button>`).join('')+steps.slice(0,40).map(e=>`<div class="fbi file"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg> <b>${esc(e.name)}</b></div>`).join('')+(!dirs.length&&!steps.length?'<div class="fbi file">Empty folder</div>':'');
-  $('#fbInfo').textContent=steps.length?`${steps.length} STEP file${steps.length>1?'s':''} here — the newest one will be used.`:($('#mfSub').checked?'No STEP files directly in this folder; subfolders are searched too (3 levels).':'No STEP files in this folder yet.')}
-document.addEventListener('click',e=>{const t=e.target;if(!t.closest||!t.closest('#fbw'))return;
-  const d=t.closest('[data-fbdir]');if(d){fbGo(fbJoin(fbDir,d.dataset.fbdir));return}
-  const g=t.closest('[data-fbgo]');if(g){fbGo(g.dataset.fbgo);return}
-  if(t.closest('#fbUp')){fbGo(fbUpOf(fbDir||$('#fbPath').value));return}
-  if(t.closest('#fbGo')){fbGo($('#fbPath').value.trim());return}
-  if(t.closest('#fbUse')){if(!fbDir)return;$('#fbw').hidden=true;mfStart(fbDir);return}
-  if(t.closest('#fbX')||t.id==='fbw'){$('#fbw').hidden=true}});
-document.addEventListener('keydown',e=>{if($('#fbw').hidden)return;if(e.key==='Escape'){$('#fbw').hidden=true;e.stopPropagation()}else if(e.key==='Enter'&&e.target.id==='fbPath'){fbGo(e.target.value.trim())}},true);
-
-/* the machine-source card */
-function renderSource(){const el=$('#mSrc');if(!el)return;const src=P.machSource,d=ML.doc,fmtD=t=>t?new Date(t).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}):'';
-  el.querySelectorAll('[data-msrc]').forEach(b=>{b.classList.toggle('on',b.dataset.msrc===src);b.setAttribute('aria-checked',b.dataset.msrc===src)});
-  let st='';if(src==='latest'){if(ML.busy)st=`<b>Updating to the latest machine…</b> ${esc(ML.msg||'')}`;else if(d&&d.stepId){const inUse=P.machine&&P.machine.stepId===d.stepId;st=`<b>${inUse?'In use':'Latest'}: ${esc(d.name)}</b><br>Published ${esc(fmtD(d.date))}${d.source?' · '+esc(d.source):''}${inUse?'':' · <button class="btn sm" id="mlGet">Load it now</button>'}`}
-    else st=`No machine has been shared yet, so the <b>built-in machine</b> is used. Load a STEP below${desk&&desk.fs?' or watch your CAD folder':''} and it becomes the latest machine on every device.`;if(ML.msg&&!ML.busy)st+=`<br><span class="c warn">${esc(ML.msg)}</span>`}
-  else if(src==='builtin')st=`The built-in machine${builtin?': '+esc(builtin.name):''}. It is updated with the app.`;else st='Only machines loaded on this device are used; nothing is downloaded or shared.';
-  $('#mlStat').innerHTML=st;const gb=$('#mlGet');if(gb)gb.onclick=()=>mlLoad(ML.doc);
-  const box=$('#mfBox');if(!box)return;const fsOk=!!(desk&&desk.fs);$('#mfOn').hidden=!fsOk;$('#mfOff').hidden=fsOk;
-  if(fsOk){if(document.activeElement!==$('#mfPath'))$('#mfPath').value=MF.path;const sh=$('#mfShow');sh.textContent=MF.path?(MF.path+'\u200e'):'No folder chosen';sh.title=MF.path||'';sh.classList.toggle('none',!MF.path);$('#mfChoose').textContent=MF.path?'Change…':'Choose folder…';$('#mfWatch').hidden=!MF.path||MF.on;$('#mfPat').value=MF.pattern;$('#mfSub').checked=!!MF.sub;$('#mfWatch').textContent=MF.on?'Watching':'Watch this folder';$('#mfWatch').classList.toggle('on',MF.on);$('#mfStop').hidden=!MF.on;$('#mfNow').disabled=!MF.on||mfBusy;$('#mfStat').textContent=mfInfo.msg||''}
-  else{const s=$('#mfOff');s.innerHTML='Watching your CAD export folder needs the desktop app (Claude desktop app › this artifact › Install as app).';if(desk&&desk.install)desk.install.state().then(x=>{if(x==='available'){const b=document.createElement('button');b.className='btn sm';b.textContent='Install as app';b.onclick=()=>desk.install.request().catch(()=>{});s.append(' ',b)}else if(x==='installed'&&desk.install.open){const b=document.createElement('button');b.className='btn sm';b.textContent='Open the app';b.onclick=()=>desk.install.open().catch(()=>{});s.append(' ',b)}}).catch(()=>{})}}
-async function renderHist(){const el=$('#mlHistList');if(!el||!db)return;try{if(!ML.hist){const q=await db.collection('machines').orderBy('date','desc').limit(12).get();ML.hist=q.docs.map(x=>x.data())}}catch(e){el.textContent='Earlier versions could not be listed.';return}
-  if(!ML.hist.length){el.textContent='None yet.';return}el.innerHTML=ML.hist.map((h,i)=>`<div class="row" style="justify-content:space-between;gap:8px;padding:3px 0"><span>${esc(h.name)} <small class="hint">${esc(new Date(h.date).toLocaleString())}${h.source?' · '+esc(h.source):''}</small></span>${ML.doc&&ML.doc.stepId===h.stepId?'<small class="hint">latest</small>':`<button class="btn sm" data-mlh="${i}">Make it the latest</button>`}</div>`).join('')}
-document.addEventListener('click',async e=>{const t=e.target;if(!t.closest)return;
-  const sb=t.closest('[data-msrc]');if(sb){const v=sb.dataset.msrc;if(v===P.machSource)return;P.machSource=v;if(v==='builtin'){P.model=null;P.machine=null;machMesh=null;try{await IDB.del('machine')}catch(er){}invalidate()}saveP();renderSettings();renderMachineTab();if(v==='latest')mlCheck(true);return}
-  const h=t.closest('[data-mlh]');if(h&&db){const d=ML.hist[+h.dataset.mlh];if(!d)return;try{await db.doc('machine/latest').set({...d,date:Date.now(),source:(d.source||'')+' (restored)'});ML.hist=null;mlCheck(true)}catch(er){toast('Could not change the latest machine: '+(er.code||er.message))}return}
-  if(t.closest('#mfChoose')){mfChoose();return}
-  if(t.closest('#mfPathGo')){const v=$('#mfPath').value.trim();if(!v)return toast('Type the folder path first');mfStart(v);return}
-  if(t.closest('#mfWatch')){if(!MF.path)return mfChoose();mfStart(MF.path);return}
-  if(t.closest('#mfNow')){mfCheck(true);return}
-  if(t.closest('#mfStop')){MF.on=false;mfSave();mfInfo={msg:'Not watching.'};renderMachineTab();return}});
-document.addEventListener('toggle',e=>{if(e.target&&e.target.id==='mlHist'&&e.target.open)renderHist()},true);
 $('#mSimple').onchange=e=>{P.simpleModel=e.target.checked;saveP();invalidate();renderMachineTab()};
 $('#mBoxes').onclick=()=>{showBoxes=!showBoxes;renderMachineTab();if(R)buildMachine(R.M)};
 
 /* ---------- output ---------- */
 const fname=()=>((R&&R.part.name)||'wire-part').replace(/[^\w-]+/g,'_')+'.nc';
-async function saveText(name,text,type){if(dl){try{await dl.save({filename:name,data:text});return}catch(e){}}
-  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:type||'text/plain'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}catch(e){toast('Download is blocked here. Use Copy instead.')}}
+async function saveText(name,text,type){if(window.WBSaveFile){await window.WBSaveFile(name,text);return}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:type||'text/plain'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}catch(e){toast('Could not save file. Use Copy instead.')}}
 let sendArm=0;
 /* 9. before Send: replay the riskiest moment slowly in a loop and ask for a look */
 let riskWin=null,riskSeen='';

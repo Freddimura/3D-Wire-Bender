@@ -1,11 +1,10 @@
-/* Wire Bender Control: GRBL sender (UGS-style). Transports: desktop serial bridge, Web Serial, simulator. */
+/* Wire Bender Control: GRBL sender (UGS-style). Transports: native USB serial, built-in simulator. */
 (()=>{
 'use strict';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f3=v=>(isFinite(v)?(+v).toFixed(3):'—');
 const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const use=n=>window.claude&&window.claude.use?Promise.resolve(window.claude.use(n)).catch(()=>null):Promise.resolve(null);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let toastT;const toast=(t,o)=>{if(window.WBMsg)return window.WBMsg(t,o);const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>e.hidden=true,2800)};
 const AXK=['X','Y','Z','A','B','C'];
@@ -16,11 +15,12 @@ $$('[data-wsbtn]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.wsbtn});
 addEventListener('hashchange',()=>{setWS(location.hash.slice(1));if(innerWidth<900)scrollTo(0,0)});setWS(location.hash.slice(1));
 
 /* ---------- settings ---------- */
-const CDEF={transport:'auto',baud:115200,rx:127,proto:'count',strip:true,verbose:false,stepI:2,steps:[0.1,1,10,100],jogFeed:1000,cont:false,
+const CDEF={transport:'bridge',baud:115200,rx:127,proto:'count',strip:true,verbose:false,stepI:2,steps:[0.1,1,10,100],jogFeed:1000,cont:false,
   axes:AXK.map((k,i)=>({k,on:i<4,label:['Feed','Pin lift','Bend','Rotate'][i]||'',unit:k==='Z'||k==='A'?'°':'mm'})),axV:2,
   macros:[{n:'Unlock',g:'$X'},{n:'Home',g:'$H'},{n:'Zero all',g:'G10 L20 P0 X0 Y0 Z0 A0'},{n:'Parser state',g:'$G'}]};
 const cleanC=o=>{const c=JSON.parse(JSON.stringify(CDEF));if(!o||typeof o!=='object')return c;
   for(const k of ['transport','proto'])if(typeof o[k]==='string')c[k]=o[k].slice(0,20);
+  if(c.transport!=='sim')c.transport='bridge';
   for(const k of ['baud','rx','jogFeed','stepI'])if(isFinite(+o[k])&&+o[k]>=0)c[k]=+o[k];
   for(const k of ['strip','verbose','cont'])if(typeof o[k]==='boolean')c[k]=o[k];
   if(Array.isArray(o.steps)&&o.steps.length)c.steps=o.steps.slice(0,6).map(Number).filter(v=>v>0);
@@ -29,9 +29,8 @@ const cleanC=o=>{const c=JSON.parse(JSON.stringify(CDEF));if(!o||typeof o!=='obj
   if(Array.isArray(o.axes)&&o.axV!==2){c.axes.forEach((a,i)=>{if((a.k==='Z'||a.k==='A')&&a.unit==='mm')a.unit='°';if(!a.label&&i<4)a.label=['Feed','Pin lift','Bend','Rotate'][i]})}c.axV=2;
   if(Array.isArray(o.macros))c.macros=o.macros.slice(0,40).map(m=>({n:String(m&&m.n||'Macro').slice(0,30),g:String(m&&m.g||'').slice(0,2000)}));
   if(!c.steps.length)c.steps=CDEF.steps.slice();c.stepI=Math.min(c.stepI,c.steps.length-1);return c};
-let cfg=cleanC(LS.get('wirecam.control')),db=null,cfgT;
-function saveCfg(){LS.set('wirecam.control',cfg);clearTimeout(cfgT);cfgT=setTimeout(()=>{if(db)db.doc('config/control').set({...cfg,updated:Date.now()}).catch(()=>{})},900)}
-use('db').then(async d=>{db=d;if(!db)return;try{const s=await db.doc('config/control').get();if(s.exists){cfg=cleanC(s.data());LS.set('wirecam.control',cfg);renderAll()}}catch(e){}});
+let cfg=cleanC(LS.get('wirecam.control'));
+function saveCfg(){LS.set('wirecam.control',cfg)}
 const axesOn=()=>cfg.axes.map((a,i)=>({...a,i})).filter(a=>a.on);
 
 /* ---------- GRBL reference tables ---------- */
@@ -41,59 +40,20 @@ const SETD={0:['Step pulse time','µs'],1:['Step idle delay (255 = always on)','
   50:['Homing order, step 1','mask'],51:['Homing order, step 2','mask'],52:['Homing order, step 3','mask'],53:['Homing order, step 4','mask'],54:['Homing order, step 5','mask'],55:['Homing order, step 6','mask']};
 AXK.forEach((k,i)=>{SETD[100+i]=[k+' steps per unit','steps/unit'];SETD[110+i]=[k+' max rate','unit/min'];SETD[120+i]=[k+' acceleration','unit/s²'];SETD[130+i]=[k+' max travel','unit'];SETD[180+i]=[k+' backlash','unit']});
 
-/* ---------- transports ---------- */
+/* ---------- transports (native Electron SerialPort + built-in GRBL simulator) ---------- */
 const enc=new TextEncoder();
-const b64=bytes=>{let s='';for(const b of bytes)s+=String.fromCharCode(b);return btoa(s)};
-const ps64=s=>{let b='';for(const ch of s){const c=ch.charCodeAt(0);b+=String.fromCharCode(c&255,c>>8)}return btoa(b)};
-let desktop=null;const desktopReady=use('desktop').then(d=>{desktop=d;renderConn();drawIcon();return d});
-const bridgeOK=()=>!!(desktop&&desktop.childProcess);
-const UNIX_BRIDGE=`PATH=/bin:/usr/bin:/usr/sbin:/sbin:$PATH; export PATH
-P="$1"; B="$2"
-exec 3<>"$P" || { echo "ERR cannot open $P (is another program using it?)" >&2; exit 1; }
-stty "$B" raw -echo -hupcl clocal cs8 -cstopb -parenb -crtscts <&3 2>/dev/null || stty -F "$P" "$B" raw -echo -hupcl clocal 2>/dev/null || { echo "ERR cannot set $B baud on $P" >&2; exit 1; }
-if printf 'QQ==' | base64 --decode >/dev/null 2>&1; then D="base64 --decode"; else D="base64 -D"; fi
-echo OPEN >&2
-cat <&3 &
-CP=$!
-trap 'kill $CP 2>/dev/null' EXIT INT TERM
-while IFS= read -r l; do case "$l" in W*) printf '%s' "\${l#W}" | $D >&3 || { echo "ERR write failed" >&2; exit 1; } ;; esac; done`;
-/* Windows PowerShell 5.1: Console.In's async read is really blocking, so stdin is read through a StreamReader on the raw stream (truly async). */
-const WIN_BRIDGE=(port,baud,dtr)=>`$ErrorActionPreference='Stop'
-try{$p=New-Object System.IO.Ports.SerialPort('${port}',${baud},[System.IO.Ports.Parity]::None,8,[System.IO.Ports.StopBits]::One);$p.Handshake=[System.IO.Ports.Handshake]::None;$p.DtrEnable=$${dtr?'true':'false'};$p.RtsEnable=$false;$p.ReadBufferSize=65536;$p.Open()}catch{[Console]::Error.WriteLine('ERR '+$_.Exception.Message);exit 1}
-[Console]::Error.WriteLine('OPEN')
-$o=[Console]::OpenStandardOutput();$r=New-Object System.IO.StreamReader([Console]::OpenStandardInput(),[System.Text.Encoding]::ASCII);$t=$r.ReadLineAsync()
-try{while($true){$busy=$false
- if($t.IsCompleted){$l=$t.Result;if($l -eq $null){break};if($l.Length -gt 1 -and $l[0] -eq 'W'){$b=[Convert]::FromBase64String($l.Substring(1));$p.Write($b,0,$b.Length)};$t=$r.ReadLineAsync();$busy=$true}
- $n=$p.BytesToRead;if($n -gt 0){$b=New-Object byte[] $n;$k=$p.Read($b,0,$n);$o.Write($b,0,$k);$o.Flush();$busy=$true}
- if(-not $busy){Start-Sleep -Milliseconds 2}}}
-catch{[Console]::Error.WriteLine('ERR '+$_.Exception.Message)}
-finally{try{$p.Close()}catch{}}`;
-const WIN_LIST=`$n=@{};try{Get-CimInstance Win32_PnPEntity -ErrorAction Stop|%{if($_.Name -match '\\((COM\\d+)\\)'){$n[$matches[1]]=$_.Name}}}catch{}
-[System.IO.Ports.SerialPort]::GetPortNames()|Sort-Object -Unique|%{$_+"\`t"+$n[$_]}`;
-async function listPorts(){if(!bridgeOK())return [];const plat=await desktop.os.platform();
-  if(plat==='win32'){const r=await desktop.childProcess.exec(`powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ${ps64(WIN_LIST)}`,{timeout:15000});
-    return r.stdout.split(/\r?\n/).map(l=>l.trim()).filter(l=>/^COM\d+/.test(l)).map(l=>{const [p,n]=l.split('\t');return {p,n:n||p}})}
-  const r=await desktop.childProcess.exec('ls -1 /dev/cu.* /dev/ttyUSB* /dev/ttyACM* 2>/dev/null',{timeout:8000});
-  const usb=p=>/usb|wch|SLAB|ACM|serial/i.test(p)?0:1;
-  return r.stdout.split(/\n/).map(l=>l.trim()).filter(l=>/^\/dev\//.test(l)&&!/Bluetooth|debug-console|wlan/i.test(l)).sort((a,b)=>usb(a)-usb(b)||a.localeCompare(b)).map(p=>({p,n:p.replace('/dev/cu.','').replace('/dev/','')+(usb(p)?'':' (not USB)')}))}
-class BridgeTransport{constructor(port,o){this.port=port;this.dtr=!!(o&&o.dtr);this.name='USB serial (desktop app)'}
-  async open(baud){const plat=await desktop.os.platform(),cp=desktop.childProcess;
-    if(plat==='win32'){if(!/^COM\d{1,3}$/.test(this.port))throw new Error('Pick a COM port first');this.cp=cp.spawn('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',ps64(WIN_BRIDGE(this.port,baud|0,this.dtr))])}
-    else{if(!/^\/dev\/[\w.\-\/]+$/.test(this.port))throw new Error('Pick a port first');this.cp=cp.spawn('/bin/sh',['-c',UNIX_BRIDGE,'wirebridge',this.port,String(baud|0)])}
-    return new Promise((res,rej)=>{let done=false,errTxt='';const fin=(ok,e)=>{if(done)return;done=true;clearTimeout(to);ok?res():rej(e)};
-      const to=setTimeout(()=>fin(false,new Error('The port did not open in time')),12000);
-      this.cp.stdout.on('data',d=>this.onData&&this.onData(d));
-      this.cp.stderr.on('data',d=>{errTxt+=d;if(/OPEN/.test(errTxt))fin(true);const m=/ERR ([^\n]*)/.exec(errTxt);if(m)fin(false,new Error(m[1].trim()))});
-      this.cp.on('error',e=>{fin(false,e);this.onClose&&this.onClose(e.message)});
-      this.cp.on('exit',()=>{fin(false,new Error(errTxt.trim()||'The serial bridge stopped'));this.onClose&&this.onClose()})})}
-  write(bytes){if(this.cp)this.cp.stdin.write('W'+b64(bytes)+'\n').catch(()=>{})}
-  async close(){const cp=this.cp;this.cp=null;if(!cp)return;try{await cp.stdin.end()}catch(e){}try{await cp.kill()}catch(e){}}}
-class WebSerialTransport{constructor(){this.name='USB serial (browser)'}
-  async open(baud){if(!('serial' in navigator))throw new Error('This browser has no Web Serial. Use the desktop app, or Chrome or Edge.');
-    this.port=await navigator.serial.requestPort();await this.port.open({baudRate:baud});this.writer=this.port.writable.getWriter();this.alive=true;this.loop()}
-  async loop(){const dec=new TextDecoder();while(this.alive&&this.port&&this.port.readable){this.reader=this.port.readable.getReader();try{for(;;){const {value,done}=await this.reader.read();if(done)break;if(value&&this.onData)this.onData(dec.decode(value,{stream:true}))}}catch(e){}finally{try{this.reader.releaseLock()}catch(e){}}if(!this.alive)break}if(this.alive){this.alive=false;this.onClose&&this.onClose()}}
-  write(bytes){if(this.writer)this.writer.write(bytes).catch(()=>{})}
-  async close(){this.alive=false;try{await this.reader&&this.reader.cancel()}catch(e){}try{this.writer&&this.writer.releaseLock()}catch(e){}try{await this.port&&this.port.close()}catch(e){}}}
+const serialHost=()=>window.WBHost&&window.WBHost.serial;
+const bridgeOK=()=>!!serialHost();
+async function listPorts(){const s=serialHost();return s?await s.list():[]}
+class BridgeTransport{constructor(port,o){this.port=port;this.dtr=!!(o&&o.dtr);this.rts=!!(o&&o.rts);this.name='USB serial';this.id=null}
+  async open(baud){const s=serialHost();if(!s)throw new Error('Native serial service is not available.');
+    if(!this.port)throw new Error('Pick a serial port first.');
+    const dec=new TextDecoder();
+    this.id=await s.open({path:this.port,baudRate:baud|0,dtr:this.dtr,rts:this.rts},
+      bytes=>{if(this.onData)this.onData(dec.decode(bytes,{stream:true}))},
+      reason=>{this.id=null;if(this.onClose)this.onClose(reason||'')})}
+  write(bytes){const s=serialHost();if(s&&this.id!=null)s.write(this.id,bytes)}
+  async close(){const s=serialHost(),id=this.id;this.id=null;if(s&&id!=null)await s.close(id)}}
 
 /* ---------- simulator: a small virtual GRBL 1.1 with 4 axes ---------- */
 class SimGrbl{
@@ -227,15 +187,16 @@ function parseStatus(l){const parts=l.slice(1,-1).split('|');const [st,sub]=part
 
 /* ---------- connection ---------- */
 let ports=[],portSel=LS.get('wirecam.port')||'';
-function pickTransport(){const t=cfg.transport;if(t==='sim')return 'sim';if(t==='bridge')return 'bridge';if(t==='web')return 'web';return bridgeOK()?'bridge':'sim'}
+function pickTransport(){return cfg.transport==='sim'?'sim':'bridge'}
 async function refreshPorts(){if(!bridgeOK())return;$('#cPortMsg').textContent='Looking for ports…';
-  try{ports=await listPorts();$('#cPortMsg').textContent=ports.length?'':'No serial ports found. Check the USB cable, then press Refresh.';if(!ports.some(p=>p.p===portSel)&&ports.length)portSel=ports[0].p}
-  catch(e){const msg=String(e.message||e);$('#cPortMsg').textContent=/EPERM/.test(msg)?'The app needs Full access to reach serial ports. Press Refresh to be asked again, or allow it under the app’s Permissions.':'Could not list ports: '+msg}renderConn()}
+  try{ports=await listPorts();$('#cPortMsg').textContent=ports.length?'':'No serial ports found. Check the USB cable, then press Refresh.';if(!ports.some(p=>p.p===portSel)&&ports.length){portSel=ports[0].p;LS.set('wirecam.port',portSel)}}
+  catch(e){$('#cPortMsg').textContent='Could not list ports: '+String(e.message||e)}renderConn()}
 async function connect(){if(G.connected||G.connecting)return;const kind=pickTransport();
-  const link=kind==='sim'?new SimTransport():kind==='web'?new WebSerialTransport():new BridgeTransport(portSel);
+  if(kind==='bridge'&&!portSel){await refreshPorts();if(!portSel){log('No serial port selected. Plug in the Rabbit Board and press Refresh.','err');return}}
+  const link=kind==='sim'?new SimTransport():new BridgeTransport(portSel);
   G.connecting=true;renderConn();log(`Connecting: ${link.name}${kind==='bridge'?' '+portSel:''} at ${cfg.baud} baud…`,'info');
   link.onData=onData;link.onClose=msg=>{if(G.link===link)disconnected(msg||'Connection closed.')};
-  try{await link.open(cfg.baud)}catch(e){G.connecting=false;const m=String(e&&e.message||e);log('Could not connect: '+(/EPERM/.test(m)?'the app was not given Full access, which it needs to open the serial port.':m),'err');renderConn();try{await link.close()}catch(x){}return}
+  try{await link.open(cfg.baud)}catch(e){G.connecting=false;log('Could not connect: '+String(e&&e.message||e),'err');renderConn();try{await link.close()}catch(x){}return}
   G.link=link;G.connected=true;G.connecting=false;G.ver='';G.opt='';G.rxNoted=false;G.settings={};G.rxbuf='';G.inflight=[];G.queue=[];G.st='Connecting';G.homed=false;renderAll();if(!Object.keys(G.settings).length)setTimeout(()=>{if(G.connected)send('$$',{quiet:true})},1500);
   log('Connected. Waiting for GRBL…','info');clearInterval(G.poll);G.poll=setInterval(()=>{realtime(0x3f);if(G.connected&&G.lastStatus&&Date.now()-G.lastStatus>4000&&G.st!=='No response'){G.st='No response';renderDRO()}},200);
   setTimeout(()=>{if(G.connected&&!G.ver){send('$I',{quiet:true});send('$G',{quiet:true})}},1600)}
@@ -264,25 +225,8 @@ function pauseJob(){const j=G.job;if(!j)return;if(j.state==='run'){realtime(0x21
 function stopJob(){const j=G.job;if(!j||!(j.state==='run'||j.state==='paused'))return;j.state='stopping';log('Stopping: feed hold, then reset…','info');realtime(0x21);G.queue=[];renderJob();
   setTimeout(()=>{if(j.state==='stopping'){realtime(0x18);flushBuffers()}},3000)}
 
-/* ---------- live status: the computer at the machine writes db live/bender; other devices show it ---------- */
-const LIVE={db:null,last:'',t:0,timer:0,remote:null};
-(async()=>{try{LIVE.db=await use('db')}catch(e){}if(!LIVE.db)return;try{LIVE.db.doc('live/bender').onSnapshot(sn=>{LIVE.remote=sn&&sn.exists?sn.data():null;renderLive()})}catch(e){}})();
-function liveData(){const j=G.job,B=RS.batch,R=planOK()?WBProgram.plan():null;let bend='';
-  if(R&&j&&(j.state==='run'||j.state==='paused')){const b=WBProgram.bendOf(Math.min(j.k||0,R.moves.length-1));bend=b&&b.dn?`bend ${b.dn} of ${b.of}`:b&&b.tail?'tail':''}
-  const avg=B.times.length?B.times.reduce((a,b)=>a+b,0)/B.times.length:(R?R.time:0),made=Math.min(B.times.length,B.n);
-  const state=!G.connected?'offline':G.st==='Alarm'?'alarm':!j?'idle':B.hold?'check':j.state;
-  return {state,name:j?j.name:'',i:Math.min(B.i,B.n),n:B.n,made,bend,eta:avg&&B.n>made?Math.round(avg*(B.n-made)):0,st:G.st||''}}
-function liveSoon(){clearTimeout(LIVE.timer);LIVE.timer=setTimeout(liveWrite,400)}
-async function liveWrite(){if(!LIVE.db||!G.connected||!G.job||G.job.check)return;const d=liveData(),key=JSON.stringify(d),now=Date.now();if(key===LIVE.last&&now-LIVE.t<20000)return;LIVE.last=key;LIVE.t=now;
-  try{await LIVE.db.doc('live/bender').set({...d,t:now})}catch(e){}}
-setInterval(()=>{if(G.connected&&G.job&&(G.job.state==='run'||G.job.state==='paused'||RS.batch.hold))liveWrite()},5000);
-function renderLive(){const el=$('#hLive');if(!el)return;const r=LIVE.remote,age=r?(Date.now()-r.t)/1000:1e9;const show=!!r&&!G.connected&&age<6*3600&&r.state!=='offline';el.hidden=!show;if(!show)return;
-  const L={run:'Running',paused:'Held',check:'Waiting: check the first part',done:'Finished',stopped:'Stopped',alarm:'Alarm',idle:'Idle',ready:'Ready'}[r.state]||r.state,stale=(r.state==='run'||r.state==='paused')&&age>60;
-  const cls=r.state==='alarm'||r.state==='stopped'?'err':r.state==='paused'||r.state==='check'||stale?'warn':r.state==='done'?'ok':'run';
-  el.innerHTML=`<div class="rk">On the machine</div><p><span class="pill ${cls}">${esc(L)}</span> <b>${esc(r.name||'')}</b></p><p class="hint">${r.n>1?`Part ${r.i} of ${r.n} · ${r.made} made`:''}${r.bend?` · ${esc(r.bend)}`:''}${r.eta?` · about ${dur(r.eta)} left`:''}</p><p class="hint">${stale?`No update for ${dur(age)} — the computer at the machine may be asleep or offline.`:`Updated ${age<90?Math.round(age)+' s':dur(age)} ago.`}</p>`}
-setInterval(renderLive,15000);
 /* internals for the feed monitor and the machine tests (feed.js, mtest.js) */
-window.WBControl._int={G,pump:()=>pump(),send:(l,o)=>send(l,o),realtime:c=>realtime(c),log:(t,k)=>log(t,k),listPorts:()=>listPorts(),bridgeOK:()=>bridgeOK(),Bridge:BridgeTransport,Web:WebSerialTransport,cfg:()=>cfg,renderJob:()=>renderJob(),renderBig:()=>renderBig(),startJob:(c,o)=>startJob(c,o),pauseJob:()=>pauseJob(),stopJob:()=>stopJob(),expected:()=>expected(),saveCfg:()=>saveCfg(),home:()=>smartHome(),cwOpen:()=>cwOpen()};
+window.WBControl._int={G,pump:()=>pump(),send:(l,o)=>send(l,o),realtime:c=>realtime(c),log:(t,k)=>log(t,k),listPorts:()=>listPorts(),bridgeOK:()=>bridgeOK(),Bridge:BridgeTransport,cfg:()=>cfg,renderJob:()=>renderJob(),renderBig:()=>renderBig(),startJob:(c,o)=>startJob(c,o),pauseJob:()=>pauseJob(),stopJob:()=>stopJob(),expected:()=>expected(),saveCfg:()=>saveCfg(),home:()=>smartHome(),cwOpen:()=>cwOpen()};
 /* ---------- console ---------- */
 const LOGMAX=1500;let logLines=[],logPending=[],logRAF=0;
 function log(t,c='rx'){logPending.push([t,c]);if(!logRAF)logRAF=requestAnimationFrame(flushLog)}
@@ -304,11 +248,8 @@ function renderConn(){const c=G.connected,k=pickTransport(),box=$('#cConn');if(!
   $('#cConnect').textContent=G.connecting?'Connecting…':c?'Disconnect':'Connect';$('#cConnect').classList.toggle('pri',!c);$('#cConnect').disabled=G.connecting;$('#cConnect').classList.toggle('busy',!!G.connecting);
   ['#cTrans','#cBaud','#cPort','#cRefresh'].forEach(s=>{const e=$(s);if(e)e.disabled=c||G.connecting});
   $('#cInfo').textContent=c?`${G.link?G.link.name:''}${G.ver?' · '+G.ver:''}`:'';
-  const note=$('#cNote');let n='';
-  if(k==='sim')n=cfg.transport==='sim'?'The simulator acts like GRBL with 4 axes, so you can try everything without the machine.':'Running outside the desktop app, so this connects to the simulator. To reach the bender over USB, install this page as a desktop app.';
-  else if(k==='web')n='Browser serial works in Chrome or Edge when the page is opened on its own. Inside Claude it is usually blocked: use the desktop app instead.';
-  note.textContent=n;
-  const ib=$('#cInstall');ib.hidden=true;if(desktop&&desktop.install&&!bridgeOK())desktop.install.state().then(s=>{if(s==='available'||(s==='installed'&&desktop.install.open)){ib.hidden=false;ib.textContent=s==='installed'?'Open desktop app':'Install as desktop app';ib.dataset.s=s}}).catch(()=>{});
+  const note=$('#cNote');
+  note.textContent=k==='sim'?'The simulator acts like GRBL with 4 axes, so you can try everything without the machine.':'';
   renderHero();
   $('#hdrConn').textContent=c?(G.st||'Connected'):'Offline';$('#hdrConn').className='pill '+(STC[G.st]||'off')}
 function renderDRO(){renderBig();const st=G.connected?G.st:'Disconnected',b=$('#dState');b.textContent=st+(G.sub&&st!=='Disconnected'?':'+G.sub:'');b.className='stbig '+(STC[st]||'mute');$('#hdrConn').textContent=G.connected?st:'Offline';$('#hdrConn').className='pill '+(STC[st]||'off');
@@ -369,7 +310,6 @@ $('#cBaud').onchange=e=>{cfg.baud=+e.target.value;saveCfg()};
 $('#cPort').onchange=e=>{portSel=e.target.value;LS.set('wirecam.port',portSel)};
 $('#cRefresh').onclick=refreshPorts;
 $('#cConnect').onclick=()=>G.connected?disconnect():connect();
-$('#cInstall').onclick=()=>{const b=$('#cInstall');(b.dataset.s==='installed'?desktop.install.open():desktop.install.request()).then(r=>{if(r==='installed')toast('Installing. Open the app from your apps, then press Connect.')}).catch(e=>toast(String(e.message||e)))};
 $('#cBig').onclick=()=>{if(bigFn)bigFn()};$('#cStop').onclick=()=>{const j=G.job;if(j&&(j.state==='run'||j.state==='paused'))$('#jStop').click();else{realtime(0x21);log('> !  (feed hold)','tx')}};
 $('#aHome').onclick=()=>smartHome();$('#aUnlock').onclick=()=>send('$X');$('#aUnlock2').onclick=()=>send('$X');$('#aHome2').onclick=()=>smartHome();
 $('#aWZero').onclick=()=>setWireZero();
@@ -591,10 +531,10 @@ $('#rMeasSave').onclick=()=>{const j=G.job,md={};$$('[data-rm]').forEach(i=>{con
   $('#rMeasMsg').textContent=msg;renderLog()};
 /* ---------- run log ---------- */
 let RUNLOG=(()=>{try{return JSON.parse(localStorage.getItem('wirecam.runlog')||'[]').filter(x=>x&&x.id).slice(-400)}catch(e){return []}})();
-function saveLog(){try{localStorage.setItem('wirecam.runlog',JSON.stringify(RUNLOG.slice(-400)))}catch(e){}const last=RUNLOG[RUNLOG.length-1];if(db&&last)db.collection('runs').doc(String(last.id)).set(last).catch(()=>{})}
+function saveLog(){try{localStorage.setItem('wirecam.runlog',JSON.stringify(RUNLOG.slice(-400)))}catch(e){}}
 function runStarted(){{const B=RS.batch;if(B.i===1){B.times=[];B.t0=Date.now();B.fp=B.n>1&&RS.fpOn;B.fpSkip=false;
     /* springback learned well enough for this wire: no first-part check (the run screen says so) */
-    if(B.fp){try{const j=G.job,cf=j&&j.meta&&j.meta.plan&&window.WBProgram&&WBProgram.sbConfident&&WBProgram.sbConfident()?WBProgram.sbConf():null;if(cf){B.fp=false;B.fpSkip=true;toast(`First-part check skipped: springback for this wire is known to ±${cf.ci.toFixed(1)}° from ${cf.parts} parts`)}}catch(e){}}}}liveSoon();try{const j=G.job,m=j.meta||{};LS.set('wirecam.active',{name:j.name,part:m.part||'',plan:!!m.plan,sig:m.plan&&window.WBProgram?planHash():null,t0:Date.now(),k:m.k0||0,dn:m.resume||1,x:null,resume:m.resume||null})}catch(e){}renderRecov();
+    if(B.fp){try{const j=G.job,cf=j&&j.meta&&j.meta.plan&&window.WBProgram&&WBProgram.sbConfident&&WBProgram.sbConfident()?WBProgram.sbConf():null;if(cf){B.fp=false;B.fpSkip=true;toast(`First-part check skipped: springback for this wire is known to ±${cf.ci.toFixed(1)}° from ${cf.parts} parts`)}}catch(e){}}}}try{const j=G.job,m=j.meta||{};LS.set('wirecam.active',{name:j.name,part:m.part||'',plan:!!m.plan,sig:m.plan&&window.WBProgram?planHash():null,t0:Date.now(),k:m.k0||0,dn:m.resume||1,x:null,resume:m.resume||null})}catch(e){}renderRecov();
 const j=G.job,m=j.meta||{},e={id:Date.now(),t0:j.t0,t1:0,file:j.name,part:m.part||'',material:m.material||'',wireD:m.wireD||null,bends:m.bends||null,state:'running',lines:j.cmds.length,errors:0,batch:RS.batch.n>1?`${RS.batch.i}/${RS.batch.n}`:'',resume:m.resume||null,step:!!j.stepMode,cal:!!m.calibration};
   j.logId=e.id;RUNLOG.push(e);saveLog();renderLog()}
 function runEnded(state){const j=G.job;if(!j)return;if(state==='done'&&!j.errors&&!j.check&&j.meta&&j.meta.plan&&!j.meta.resume&&!j.meta.calibration&&planOK()&&window.WBProgram&&WBProgram.markProven)try{WBProgram.markProven()}catch(e){}const lastOfBatch=RS.batch.n<=1||RS.batch.i>=RS.batch.n;if(state==='done'){LS.set('wirecam.active',null);renderRecov()}else saveActive(true);const e=RUNLOG.find(x=>x.id===j.logId);if(e){e.state=state;e.t1=Date.now();e.errors=j.errors;e.atBend=j.meta&&j.meta.plan&&planOK()&&state!=='done'?(WBProgram.bendOf(j.k||0)||{}).dn||null:null;saveLog();renderLog()}
@@ -604,7 +544,6 @@ function runEnded(state){const j=G.job;if(!j)return;if(state==='done'&&!j.errors
     const newRod=B.rod&&U&&B.rod-B.used<U;if(newRod)B.used=0;B.newRod=newRod;
     if(B.fp){B.hold=true;log(`Batch: check part ${B.i-1} before making the rest (run screen).`,'info');if(window.WBNotify)WBNotify('Check the first part',`${j.name}: measure it, then make the rest`);if(!RS.open)runOpen()}
     else batchNext(j)}
-  liveSoon()
   if(state==='done'&&QS.on&&lastOfBatch&&!j.check){QS.done.add(QUEUE[QS.k]&&QUEUE[QS.k].id);if(QS.k+1>=QUEUE.length){QS.on=false;log('Queue finished.','info');if(window.WBNotify)WBNotify('Queue finished',`${QUEUE.reduce((a,q)=>a+q.qty,0)} parts made`)}else{QS.next=QS.k+1;log(`Queue: next is ${QUEUE[QS.next].part||QUEUE[QS.next].name} × ${QUEUE[QS.next].qty}.`,'info');if(window.WBNotify)WBNotify('Queue item done','Next: '+(QUEUE[QS.next].part||QUEUE[QS.next].name))}renderQueue()}
   runRender()}
 function prodLine(B,U){const t=B.times,avg=t.length?t.reduce((a,b)=>a+b,0)/t.length:null,made=Math.min(B.times.length,B.n),left=B.n-made;
@@ -625,7 +564,7 @@ function renderLog(){const t=$('#logTab');if(!t)return;const L=RUNLOG.slice(-80)
 $('#logCsv').onclick=()=>{const rows=[['start','end','file','part','material','wireD','result','stopped_at_bend','errors','batch','resume_from','measured']].concat(RUNLOG.map(e=>[new Date(e.t0).toISOString(),e.t1?new Date(e.t1).toISOString():'',e.file,e.part,e.material,e.wireD||'',e.state,e.atBend||'',e.errors,e.batch,e.resume||'',e.meas?Object.entries(e.meas).map(([k,v])=>k+'='+v).join(' '):'']));
   const text=rows.map(r=>r.map(v=>/[",\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':v).join(',')).join('\n')+'\n';saveFile('wire_bender_run_log.csv',text)};
 $('#logClear').onclick=e=>{if(e.currentTarget.dataset.arm!=='1'){e.currentTarget.dataset.arm='1';e.currentTarget.textContent='Click again to clear';setTimeout(()=>{e.target.dataset.arm='';e.target.textContent='Clear log'},4000);return}RUNLOG=[];saveLog();renderLog();e.currentTarget.dataset.arm='';e.currentTarget.textContent='Clear log'};
-async function saveFile(name,text){try{const d=window.claude&&window.claude.use?await window.claude.use('downloads'):null;if(d){await d.save({filename:name,data:text});return}}catch(e){}
+async function saveFile(name,text){if(window.WBSaveFile){await window.WBSaveFile(name,text);return}
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 renderLog();
 $('#rHold').onclick=()=>{const j=G.job;if(!j)return;if(j.state==='paused'&&j.dev){j.dev=null;j.locOk=false;j.devN=0}pauseJob();runRender()};
@@ -692,13 +631,8 @@ $('#cwBody').addEventListener('click',e=>{const t=e.target;
   else if(t.dataset.cwa){const a=AXT.find(x=>x.k===CW.pending);if(!a)return;CW.dir[a.k]=t.dataset.cwa;CW.pending=null;send(`$J=G91G21${a.k}${-a.d}F${a.k==='Y'?300:a.k==='X'?600:1800}`,{quiet:true});cwRender()}});
 setInterval(()=>{if(!$('#cw').hidden&&CW.step!==1)cwRender()},700);
 
-/* ---------- desktop app icon ---------- */
-function drawIcon(){if(!desktop||!desktop.app||!desktop.app.dock)return;try{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
-  g.fillStyle='#15191c';g.beginPath();g.roundRect(8,8,240,240,52);g.fill();g.strokeStyle='#c3cace';g.lineWidth=18;g.lineCap='round';g.lineJoin='round';g.beginPath();g.moveTo(52,190);g.lineTo(112,190);g.arcTo(140,190,140,162,28);g.lineTo(140,96);g.arcTo(140,68,168,68,28);g.lineTo(204,68);g.stroke();
-  g.fillStyle='#6d9bff';g.beginPath();g.arc(140,128,17,0,Math.PI*2);g.fill();desktop.app.dock.setIcon(c.toDataURL('image/png')).catch(()=>{})}catch(e){}}
-
 renderAll();log('Control ready. Pick a connection and press Connect.','info');
-desktopReady.then(()=>{if(pickTransport()==='bridge')desktop.permissions.state('full-access').then(s=>{if(s==='granted')refreshPorts();else $('#cPortMsg').textContent='Press Refresh to list serial ports. The app will ask for Full access the first time.'}).catch(()=>{})});
+if(bridgeOK()&&pickTransport()==='bridge')refreshPorts();
 addEventListener('beforeunload',()=>{if(G.link)G.link.close()});
 
 /* ---------- 10. job queue: several parts with quantities; the run screen asks for a wire check between items ---------- */
@@ -750,10 +684,10 @@ window.WBControl.queue=it=>{QUEUE.push({id:Date.now()+'-'+Math.random().toString
 renderQueue();window.WBControl._end=st=>{const j=G.job;if(j){j.state=st;runEnded(st)}};
 
 /* ---------- 11. not connected: one big way in, the simulator, and USB help ---------- */
-function renderHero(){const h=$('#cHero');if(!h)return;document.body.classList.toggle('ctl-off',!(G.connected||G.connecting));h.hidden=!!(G.connected||G.connecting);if(h.hidden)return;const k=pickTransport();
-  $('#hConnect').textContent=k==='sim'?'Connect to the simulator':'Connect to the bender';}
+function renderHero(){const h=$('#cHero');if(!h)return;document.body.classList.toggle('ctl-off',!(G.connected||G.connecting));h.hidden=!!(G.connected||G.connecting);if(h.hidden)return;
+  $('#hConnect').textContent='Connect to the bender';}
 document.addEventListener('click',e=>{if(!e.target.closest)return;
-  if(e.target.closest('#hConnect'))connect();
+  if(e.target.closest('#hConnect')){if(cfg.transport==='sim'){cfg.transport='bridge';saveCfg();renderConn()}connect()}
   if(e.target.closest('#hSim')){cfg.transport='sim';saveCfg();renderConn();connect()}
   if(e.target.closest('#hConnSet')){const c=$('#cConn');c.classList.toggle('show');e.target.closest('#hConnSet').textContent=c.classList.contains('show')?'Hide connection settings':'Connection settings';if(c.classList.contains('show'))c.scrollIntoView({block:'nearest'})}
   if(e.target.closest('#hHist')){moreTools(true);const t=document.querySelector('[data-ctab="log"]');if(t)t.click();setTimeout(()=>$('#cTools').scrollIntoView({block:'nearest'}),50)}

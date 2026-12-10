@@ -61,9 +61,9 @@ function onData(chunk){FM.rx+=typeof chunk==='string'?chunk:new TextDecoder().de
 let kT=0;function kick(){const C=I();if(!C||kT)return;const j=C.G.job;if(!j||j.state!=='run'||C.G.inflight.length)return;kT=setTimeout(()=>{kT=0;C.pump()},30)}
 function write(s){if(FM.link)FM.link.write(new TextEncoder().encode(s))}
 async function connect(){if(FM.connected||FM.connecting)return;const C=I();if(!C)return;
-  const kind=FC.transport==='sim'||(FC.transport==='auto'&&C.cfg().transport==='sim')?'sim':FC.transport==='web'?'web':C.bridgeOK()?'bridge':'web';
+  const kind=FC.transport==='sim'||(FC.transport==='auto'&&C.cfg().transport==='sim')?'sim':'bridge';
   if(kind==='bridge'&&!FC.port){msg('Pick the feed monitor’s port first (Refresh lists them).',{pop:1});return}
-  const link=kind==='sim'?new SimFeed():kind==='web'?new C.Web():new C.Bridge(FC.port,{dtr:true});FM.connecting=true;render();
+  const link=kind==='sim'?new SimFeed():new C.Bridge(FC.port,{dtr:true});FM.connecting=true;render();
   link.onData=onData;link.onClose=()=>{if(FM.link===link)gone('The feed monitor disconnected.')};
   try{await link.open(FC.baud)}catch(e){FM.connecting=false;msg('Could not connect the feed monitor: '+(e.message||e),{pop:1});render();return}
   FM.link=link;FM.kind=kind;FM.connected=true;FM.connecting=false;FM.sim=kind==='sim'?link:null;PI.led=-1;write('?');write('I');C.log(`Feed monitor connected (${link.name}${kind==='bridge'?' '+FC.port:''}).`,'info');render()}
@@ -199,7 +199,7 @@ function render(){const el=$('#cFeed');if(!el)return;const rs=rodState(),tr=tren
   const s=$('#fmSim');if(s)s.hidden=!FM.sim;const sa=$('#fmSimAlm'),sl=$('#fmSimLid');if(FM.sim&&sa){sa.textContent=FM.sim.alarm?'Clear Z alarm':'Z driver alarm';sl.textContent=FM.sim.lid?'Close lid':'Open lid';$('#fmSimLed').textContent='LED '+['off','on','slow','fast'][FM.sim.led]}}
 function cardHTML(){return `<h3>Feed monitor <span class="tip" tabindex="0" role="button" aria-label="Help" data-tip="A Raspberry Pi Pico reads the measuring wheel between the roll pairs and the wire sensor at the inlet. The app measures every feed, tops up slips, stops on jams, and pauses for rod changes when rods are pushed through one another.">?</span></h3>
   <div class="row fmst"></div>
-  <div class="grid2 adv" style="margin-top:6px"><label class="f">Connect through<select id="fmTr" class="ti"><option value="auto">Same as the bender</option><option value="bridge">USB serial (desktop app)</option><option value="web">USB serial (browser)</option><option value="sim">Simulator</option></select></label>
+  <div class="grid2 adv" style="margin-top:6px"><label class="f">Connect through<select id="fmTr" class="ti"><option value="auto">Same as the bender</option><option value="bridge">USB serial</option><option value="sim">Simulator</option></select></label>
     <label class="f">Port<span class="row" style="flex-wrap:nowrap"><select id="fmPort" class="ti" style="flex:1"></select><button class="btn sm" id="fmRef">Refresh</button></span></label></div>
   <div class="row" style="margin-top:8px"><button class="btn" id="fmConn">Connect</button><label class="chk" style="margin:0"><input type="checkbox" id="fmOn"> Correct the feed length</label></div>
   <div class="fmread" id="fmRead"></div><p class="hint" id="fmIn"></p><p class="hint" id="fmNote"></p><p class="hint" id="fmRod"></p><p class="hint" id="fmTrend"></p>
@@ -218,7 +218,9 @@ function mount(){const after=$('#cConn');if(!after||$('#cFeed'))return;const c=d
   b('#fmTr','transport');b('#fmOn','on');b('#fmCpm','cpm',1);b('#fmTol','tol',1);b('#fmMax','maxFix',1);b('#fmFixF','fixF',1);b('#fmS2E','sensorToExit',1);b('#fmX2','toX2',1);b('#fmX1','toX1',1);b('#fmInv','invert');b('#fmPush','push');b('#fmSen','sensor');b('#fmRodL','rodLen',1);b('#fmTail','tail3D');b('#fmEst','estopX');
   $('#fmSlip').value=fx(FC.simSlip*100,2);$('#fmSlip').onchange=e=>{FC.simSlip=Math.max(0,Math.min(0.2,(+e.target.value||0)/100));save()};
   $('#fmPort').onchange=e=>{FC.port=e.target.value;save()};
-  $('#fmRef').onclick=async()=>{try{const ps=await I().listPorts();$('#fmPort').innerHTML=ps.map(p=>`<option value="${esc(p.p)}"${p.p===FC.port?' selected':''}>${esc(p.n)}</option>`).join('')||'<option value="">No ports</option>';if(!FC.port&&ps[1]){FC.port=ps[1].p;save()}}catch(e){msg('Could not list ports: '+(e.message||e))}};
+  const refPorts=async()=>{try{const ps=await I().listPorts();$('#fmPort').innerHTML=ps.map(p=>`<option value="${esc(p.p)}"${p.p===FC.port?' selected':''}>${esc(p.n)}</option>`).join('')||'<option value="">No ports</option>';if(!FC.port&&ps[1]){FC.port=ps[1].p;save()}}catch(e){msg('Could not list ports: '+(e.message||e))}};
+  $('#fmRef').onclick=refPorts;
+  if(I().bridgeOK())refPorts();
   $('#fmConn').onclick=()=>FM.connected?disconnect():connect();
   $('#fmZero').onclick=()=>{write('Z');if(FM.sim)FM.sim.c=0;RT.Fs=null;RT.joint=null};
   $('#fmSimIns2').onclick=()=>{if(FM.sim){FM.sim.insert();FM.sim.emit()}};

@@ -3,10 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' app: data: blob:; script-src 'self' app: 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' app: 'unsafe-inline'; worker-src 'self' app: blob:; connect-src 'self' app: data: blob:; img-src 'self' app: data: blob:; font-src 'self' app: data:;">
 <title>Wire Bender</title>
-<script type="application/json" id="claude-artifacts-manifest">{"permissions":["full-access"]}</script>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
 <style>
 /* VOICE: a machinist's tool. Precise, quiet, nothing decorative.
    IDEA: a bending setup sheet: the part in 3D, its bend table beside it.
@@ -718,7 +717,6 @@ textarea{width:100%;min-height:260px;font:var(--t-m)/1.4 "IBM Plex Mono",monospa
           <li>The Rabbit Board talks through a Silicon Labs <b>CP210x</b> USB-serial chip. Windows and older Macs need the CP210x VCP driver from Silicon Labs (silabs.com → USB to UART bridge VCP drivers).</li>
           <li><b>Mac:</b> recent macOS versions include a driver for this chip. If you installed the Silicon Labs driver, allow it in System Settings → Privacy &amp; Security, then unplug and replug. The port is listed as <code>cu.usbserial-…</code> or <code>cu.SLAB_USBtoUART</code>; pick the <code>cu.</code> one.</li>
           <li>Close other programs that may hold the port (UGS, CNCjs, Rabbit's own sender, the Arduino serial monitor).</li>
-          <li>Inside Claude the browser blocks USB, so use the desktop app (Install as desktop app in the Connection card) or open the page on its own in Chrome or Edge.</li>
           <li>Baud rate 115200 is the GRBL default. If you see garbage in the console, check that setting.</li>
         </ol></details>
     </div>
@@ -726,11 +724,11 @@ textarea{width:100%;min-height:260px;font:var(--t-m)/1.4 "IBM Plex Mono",monospa
     <div class="card" id="cConn">
       <h3>Connection</h3>
       <div class="grid2">
-        <label class="f">Connect through<select id="cTrans" class="ti"><option value="auto">Automatic</option><option value="bridge">USB serial (desktop app)</option><option value="web">USB serial (browser)</option><option value="sim">Simulator</option></select></label>
+        <label class="f">Connect through<select id="cTrans" class="ti"><option value="bridge">USB serial</option><option value="sim">Simulator</option></select></label>
         <label class="f">Baud rate<select id="cBaud" class="ti"><option>115200</option><option>230400</option><option>250000</option><option>57600</option><option>38400</option><option>9600</option></select></label>
       </div>
       <div id="cPortRow" style="margin-top:6px"><label class="f">Port<span class="row" style="flex-wrap:nowrap"><select id="cPort" class="ti" style="flex:1"></select><button class="btn sm" id="cRefresh">Refresh</button></span></label><p class="hint" id="cPortMsg"></p></div>
-      <div class="row" style="margin-top:8px"><button class="btn pri" id="cConnect" style="flex:1">Connect</button><button class="btn" id="cSetup" title="Check the board, its settings, the axis directions and homing">Machine setup…</button><button class="btn" id="cInstall" hidden>Install as desktop app</button></div>
+      <div class="row" style="margin-top:8px"><button class="btn pri" id="cConnect" style="flex:1">Connect</button><button class="btn" id="cSetup" title="Check the board, its settings, the axis directions and homing">Machine setup…</button></div>
       <p class="hint" id="cInfo"></p><p class="hint" id="cNote"></p>
     </div>
     <div class="card" id="cMach">
@@ -1061,17 +1059,6 @@ body.searching .app{pointer-events:none;user-select:none}.pbarw div{height:100%;
         <p class="hint" id="rodMsg"></p></div>
     </div>
     <div class="pane" id="pp-model">
-      <div class="blk" id="mSrc"><h3>Which machine the simulation uses <span class="tip" tabindex="0" data-tip="Always the latest: a machine loaded or exported anywhere becomes the one every device uses; each device reads the shared STEP once and keeps it. In the desktop app the newest STEP in your CAD export folder is picked up by itself.">?</span></h3>
-        <div class="seg" role="radiogroup" aria-label="Machine source"><button class="btn" role="radio" data-msrc="latest">Always the latest</button><button class="btn" role="radio" data-msrc="builtin">Built-in</button><button class="btn" role="radio" data-msrc="local">This device only</button></div>
-        <div class="mstat" id="mlStat" style="margin-top:8px"></div>
-        <div id="mfBox" style="margin-top:10px"><div id="mfOn" hidden><span class="flbl">CAD export folder</span>
-          <div class="mfpick"><span class="mfshow" id="mfShow">No folder chosen</span><button class="btn pri" id="mfChoose">Choose folder…</button></div>
-          <details class="mftype"><summary>Type the path instead</summary><div class="row" style="margin-top:6px"><input class="ti" id="mfPath" placeholder="~/CAD/Wire_Bender_v2/export" spellcheck="false" autocomplete="off" style="flex:1"><button class="btn" id="mfPathGo">Use</button></div></details>
-          <div class="row" style="gap:10px;align-items:flex-end"><label class="f" style="flex:1">Files to look at<input class="ti" id="mfPat" spellcheck="false"></label><label class="chk"><input type="checkbox" id="mfSub"> Subfolders</label></div>
-          <div class="row" style="margin-top:6px"><button class="btn" id="mfWatch">Watch this folder</button><button class="btn" id="mfNow">Check now</button><button class="btn" id="mfStop">Stop</button></div>
-          <p class="hint" id="mfStat" style="margin:6px 0 0"></p><p class="hint" style="margin:4px 0 0">The newest matching file wins. It is checked when the app starts, when you come back to it and every minute.</p></div>
-          <p class="hint" id="mfOff" hidden></p></div>
-        <details id="mlHist" style="margin-top:8px"><summary>Earlier versions</summary><div id="mlHistList" style="margin-top:6px"></div></details></div>
       <div class="blk"><h3>Machine from CAD <span class="tip" tabindex="0" data-tip="Load the machine's STEP assembly (the LITE export is fine). Each solid becomes a part: the simulation draws the real shapes and checks the wire against collision boxes filled from them (fine boxes near the bend zone). Check the group of each part: Head turns with A, Bend unit also moves with the pin lift, Fixed never moves. The disc, pins and nozzle bushing are drawn for the current wire size, so the ones in the file are ignored.">?</span></h3>
         <div class="mstat" id="mStat"></div>
         <div class="row" style="margin-top:8px"><label class="btn pri" for="mFile">Load machine STEP…</label><input type="file" id="mFile" accept=".step,.stp" hidden><button class="btn" id="mBoxes">Show collision boxes</button><button class="btn danger" id="mRemove" hidden>Remove the loaded machine</button></div>
@@ -1092,24 +1079,19 @@ body.searching .app{pointer-events:none;user-select:none}.pbarw div{height:100%;
     </div>
   </aside>
 </section>
-<div class="wiz fbw" id="fbw" hidden><div class="wbox fbbox" role="dialog" aria-modal="true" aria-labelledby="fbT"><div class="mhead"><h2 id="fbT">Choose the CAD export folder</h2><button class="btn" id="fbX">Cancel</button></div>
-  <div class="fbplaces" id="fbPlaces"></div>
-  <div class="row fbpath"><button class="btn" id="fbUp" aria-label="Up one folder" data-tip="Up one folder"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg></button><input class="ti mono" id="fbPath" spellcheck="false" aria-label="Folder path"><button class="btn" id="fbGo">Go</button></div>
-  <div class="fblist" id="fbList" role="listbox" aria-label="Folders"></div>
-  <p class="hint" id="fbInfo" style="margin:8px 0"></p>
-  <div class="row" style="justify-content:flex-end"><button class="btn pri" id="fbUse">Use this folder</button></div></div></div>
 <div class="wiz" id="wiz" hidden><div class="wbox" role="dialog" aria-modal="true" aria-labelledby="wizT"><div class="mhead"><h2 id="wizT">Calibrate springback</h2><button class="btn" id="wizX">Close</button></div><div class="wsteps" id="wizSteps"></div><div id="wizBody"></div></div></div>
 </div>
 <div class="modal" id="modal" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="mtitle"><div class="mhead"><h2 id="mtitle"></h2><button class="btn" id="mclose" aria-label="Close">Close</button></div><div id="mbody"></div></div></div>
 <div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
 <div class="setov" id="setOv" hidden role="dialog" aria-modal="true" aria-labelledby="setT"><div class="setbox"><div class="sethd"><h2 id="setT">Settings</h2><span class="setqw"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input class="ti" id="setQ" type="search" placeholder="Find a setting…" aria-label="Find a setting"></span><button class="btn" id="setClose">Done</button></div><div class="setbd"><nav class="setnav" id="setNav" aria-label="Settings sections"></nav><div class="setmain" id="setMain"></div><p class="hint setnone" id="setNone" hidden></p></div></div></div>
 
+<script src="host.js"></script>
 <script src="ui.js"></script>
 <script src="feel.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/TransformControls.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js"></script>
+<script src="vendor/three/three.min.js"></script>
+<script src="vendor/three/OrbitControls.js"></script>
+<script src="vendor/three/TransformControls.js"></script>
+<script src="vendor/three/RoomEnvironment.js"></script>
 <script src="stepwire.js"></script>
 <script src="importers.js"></script>
 <script src="drawing.js"></script>
@@ -2093,13 +2075,14 @@ async function fileAct(k){
   else if(k==='share'){const c=shareCode();try{await navigator.clipboard.writeText(c);toast('Share code copied. Paste it into File › Open a share code.')}catch(e){openModal('Share code',`<p class="hint">Copy this text and send it:</p><textarea class="ti mono" style="width:100%;height:140px" readonly>${esc(c)}</textarea>`)}}
   else if(k==='open'){openModal('Open a share code','<p class="hint" style="margin:0 0 6px">Paste the code someone sent you (it starts with WB1:).</p><textarea class="ti mono" id="shIn" style="width:100%;height:120px"></textarea><div class="row" style="margin-top:8px"><button class="btn pri" id="shGo">Open</button></div><p class="hint" id="shMsg"></p>');
     $('#shGo').onclick=()=>{try{const p=fromShare($('#shIn').value);if(!p.pts.length)throw 0;part=p;sel=-1;commit('Open '+p.name);fit(HOME);closeModal();toast(`Opened “${p.name}”. Save it to keep it.`)}catch(e){$('#shMsg').textContent='That is not a valid share code. Copy the whole text, starting with WB1:.'}}}
-  else if(k==='setx'){const lib=db?await db.collection('parts').get().then(q=>q.docs.map(d=>({id:d.id,...d.data()}))).catch(()=>libList()):libList();
-    const out={app:'Wire Bender setup',v:1,date:new Date().toISOString(),program:LS.get('wirecam.program'),control:LS.get('wirecam.control'),machine:LS.get('wirecam.machine'),app_settings:LS.get('wirecam.app'),hwstats:LS.get('wirecam.hwstats'),shapes:LS.get('wirecam.shapes'),library:lib};
-    const blob=new Blob([JSON.stringify(out,null,1)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`wire-bender-setup-${new Date().toISOString().slice(0,10)}.json`;document.body.appendChild(a);a.click();a.remove();toast(`Setup exported: ${lib.length} part${lib.length===1?'':'s'} and all settings`)}
+  else if(k==='setx'){const all=libList();
+    const out={app:'Wire Bender setup',v:1,date:new Date().toISOString(),program:LS.get('wirecam.program'),control:LS.get('wirecam.control'),machine:LS.get('wirecam.machine'),app_settings:LS.get('wirecam.app'),hwstats:LS.get('wirecam.hwstats'),shapes:LS.get('wirecam.shapes'),library:all};
+    const res=await window.WBSaveFile(`wire-bender-setup-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(out,null,1),{quiet:true});
+    if(!res||!res.canceled)toast(`Setup exported: ${all.length} part${all.length===1?'':'s'} and all settings`)}
   else if(k==='seti'){const inp=document.createElement('input');inp.type='file';inp.accept='.json,application/json';inp.onchange=async()=>{const f=inp.files[0];if(!f)return;try{const o=JSON.parse(await f.text());if(o.app!=='Wire Bender setup')throw new Error('not a setup file');
       if(!(await WBAsk({title:'Import setup',text:`Import this setup from ${o.date?o.date.slice(0,10):'an unknown date'}? Machine, tooling, calibration and app settings are replaced; ${(o.library||[]).length} parts are added to the library.`,ok:'Import'})))return;
       for(const [key,v] of [['wirecam.program',o.program],['wirecam.control',o.control],['wirecam.machine',o.machine],['wirecam.app',o.app_settings],['wirecam.hwstats',o.hwstats],['wirecam.shapes',o.shapes]])if(v!=null)LS.set(key,v);
-      let n=0;for(const r of o.library||[]){const id=r.id||newId(),rec={...r};delete rec.id;try{if(db)await db.collection('parts').doc(id).set(rec);else localLib[id]={id,...rec};n++}catch(e){}}if(!db)LS.set('wirecam.lib',localLib);
+      let n=0;for(const r of o.library||[]){const id=r.id||newId(),rec={...r};delete rec.id;try{await diskSavePart(id,rec);n++}catch(e){}}
       toast(`Imported ${n} parts and the settings. Reloading…`);setTimeout(()=>location.reload(),1200)}catch(e){toast('That file is not a Wire Bender setup.',{label:'Choose another',fn:()=>fileAct('seti')})}};inp.click()}}
 /* ---------- Settings: one place; the panels are moved in while it is open, so everything keeps working ---------- */
 const SETS=[['machine','Machine and tooling',['#pp-tool .blk:has(#pTool)','#pp-tool .blk:has(h3:is(*))']],['motion','Motion'],['safety','Safety and prompts'],['material','Material'],['board','Board (GRBL)'],['app','App']];
@@ -2120,10 +2103,10 @@ function appSetHTML(){return `<div class="blk"><div class="pform"><label class="
   <label class="f">Language<select class="ti" data-app="lang"><option value="en">English</option><option value="de">Deutsch (Dezimalkomma)</option></select></label></div>
   <label class="chk"><input type="checkbox" data-app="shop"> Shop mode: dark, high contrast, bigger text and buttons for use at the machine</label><label class="chk"><input type="checkbox" data-app="contrast"> High contrast</label><label class="chk"><input type="checkbox" data-app="reduce"> Reduce motion (no animations)</label>
   <label class="chk"><input type="checkbox" data-app="sound"> Chime when a long task finishes</label><label class="chk"><input type="checkbox" data-app="notify"> System notification when a long task finishes in the background</label>
-  <p class="hint" id="appMsg"></p><div class="row"><button class="btn sm" id="appUndo">Undo the last settings change</button><button class="btn sm" id="appTour">Take the tour again</button></div></div>`}
+  <p class="hint" id="appMsg"></p><div class="row"><button class="btn sm" id="appUndo">Undo the last settings change</button><button class="btn sm" id="appTour">Take the tour again</button><button class="btn sm" id="appDataDir">Open data folder</button></div></div>`}
 function bindAppSet(){document.querySelectorAll('[data-app]').forEach(i=>{const k=i.dataset.app;if(i.type==='checkbox')i.checked=!!APP[k];else i.value=k==='expert'?(APP.expert?'1':''):APP[k]||'';
-    i.onchange=async()=>{APP[k]=i.type==='checkbox'?i.checked:k==='expert'?!!i.value:i.value;appSave();appApply();if(k==='notify'&&APP.notify&&window.Notification&&Notification.permission==='default'){const r=await Notification.requestPermission();$('#appMsg').textContent=r==='granted'?'Notifications are on.':'The browser blocked notifications; the chime still plays.'}if(k==='lang')toast(APP.lang==='de'?'Sprache: Deutsch. Lädt neu…':'Language: English. Reloading…'),setTimeout(()=>location.reload(),900)}});
-  const u=$('#appUndo');if(u)u.onclick=()=>{const r=window.WBProgram&&WBProgram.undoSettings?WBProgram.undoSettings():null;toast(r||'Nothing to undo in the settings')};const t=$('#appTour');if(t)t.onclick=()=>{setClose();tourStart()}}
+    i.onchange=async()=>{APP[k]=i.type==='checkbox'?i.checked:k==='expert'?!!i.value:i.value;appSave();appApply();if(k==='notify'&&APP.notify&&window.Notification&&Notification.permission==='default'){const r=await Notification.requestPermission();$('#appMsg').textContent=r==='granted'?'Notifications are on.':'Notifications were declined; the chime still plays.'}if(k==='lang')toast(APP.lang==='de'?'Sprache: Deutsch. Lädt neu…':'Language: English. Reloading…'),setTimeout(()=>location.reload(),900)}});
+  const u=$('#appUndo');if(u)u.onclick=()=>{const r=window.WBProgram&&WBProgram.undoSettings?WBProgram.undoSettings():null;toast(r||'Nothing to undo in the settings')};const t=$('#appTour');if(t)t.onclick=()=>{setClose();tourStart()};const d=$('#appDataDir');if(d)d.onclick=()=>window.WBHost&&window.WBHost.app.openDataDir()}
 function appApply(){const r=document.documentElement;if(APP.shop)r.dataset.theme='dark';else if(APP.theme==='system')delete r.dataset.theme;else r.dataset.theme=APP.theme;r.classList.toggle('shop',!!APP.shop);r.classList.toggle('hc',!!APP.contrast&&!APP.shop);r.classList.toggle('reduce',!!APP.reduce);document.body.classList.toggle('simple',!APP.expert);setTimeout(()=>{try{addSegVis()}catch(e){}},0);document.body.classList.toggle('expert',!!APP.expert);const b=document.getElementById('rMode');if(b){b.querySelector('span').textContent=APP.expert?'Fewer tools':'More tools';b.setAttribute('aria-pressed',!!APP.expert)}}
 appApply();
 $('#rMode').onclick=()=>{APP.expert=!APP.expert;appSave();appApply();toast(APP.expert?'Expert: every tool is shown':'Simple: the everyday tools. “More tools” brings the rest back')};
@@ -2543,7 +2526,7 @@ async function fxOwn(k,val){const c=FX&&FX.cands[k];if(!c||c.chs.length!==1||!is
     if(!FX||FX.tok!==tok||!r)return;FX.job=null;Object.assign(c,{chs:[{d,v}],pts,r,ok:!r.coll&&!r.errors.length});const o2=$('#fxOwn');if(o2)o2.innerHTML=fxOutcome(r);
     const row=$(`#fxBody [data-fxc="${k}"] b`);if(row)row.textContent=fxDesc(c)},500)}
 async function libSaveRaw(p,name){const keep=part,ks=lastSig;part={name,material:keep.material,wireD:keep.wireD,pts:p.map(q=>({x:q.x,y:q.y,z:q.z,r:q.r}))};ensureIds();const id=newId(),rec=record();rec.versions=[];part=keep;lastSig=ks;
-  if(db)await db.collection('parts').doc(id).set(rec);else{localLib[id]={id,...rec};LS.set('wirecam.lib',localLib)}}
+  await diskSavePart(id,rec)}
 $('#cmdB').addEventListener('click',async e=>{if(!FX)return;const f=e.target.closest('[data-fx]');if(f){const k=f.dataset.fx;
     if(k==='fixall'){fixAll();FX.base=JSON.stringify(part.pts);fxDiag()}else if(k==='checks'){cmdClose(false);showTab&&showTab('check')}else if(k==='program'){cmdClose(false);location.hash='program'}
     else if(k==='again'){FX.tolOpen=true;part.pts=JSON.parse(FX.base);update(true);fxDiag()}else if(k==='clearcrit'){const tl=tolOf();tl.crit={};part.tol=tl;FX.tolOpen=true;fxRender({})}
@@ -2565,15 +2548,16 @@ $('#mbody').addEventListener('click',e=>{
 /* ---------- machine panel ---------- */
 let locked=new Set();
 function renderMachine(){$('#mform').innerHTML=MFIELDS.map(([k,l,u])=>`<label class="f">${l} (${u})<input type="number" step="any" min="0" data-m="${k}" value="${fmt(M[k],3)}"${locked.has(k)?' disabled':''}></label>`).join('');$('#mBidir').checked=M.bidir;$('#mBidir').disabled=locked.has('bidir');$('#tRad').value=fmt(M.defR,3)}
-let mT,mChain=Promise.resolve();
-function machineChanged(){LS.set('wirecam.machine',M);update();clearTimeout(mT);mT=setTimeout(()=>{if(db)mChain=mChain.then(()=>db.doc('config/machine').set({...M,updated:Date.now()})).catch(()=>{})},800)}
+function machineChanged(){LS.set('wirecam.machine',M);update()}
 $('#mform').addEventListener('change',e=>{const k=e.target.dataset.m,v=parseFloat(e.target.value);if(k&&isFinite(v)&&v>=0){M[k]=v;machineChanged()}else renderMachine()});
 $('#mBidir').onchange=e=>{M.bidir=e.target.checked;machineChanged()};
 
-/* ---------- library (db, with browser fallback) ---------- */
-const use=n=>window.claude&&window.claude.use?Promise.resolve(window.claude.use(n)).catch(()=>null):Promise.resolve(null);
-let db=null,lib=[],localLib=LS.get('wirecam.lib')||{},delArm=null,dl=null;
+/* ---------- library (disk-backed JSON files in data/parts/) ---------- */
+const partsHost=()=>window.WBHost&&window.WBHost.parts;
+let lib=[],delArm=null;
 const newId=()=>'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+async function diskSavePart(id,rec){const doc={id,...rec};if(partsHost())await partsHost().save(id,rec);const idx=lib.findIndex(x=>x.id===id);if(idx>=0)lib[idx]=doc;else lib.unshift(doc);return doc}
+async function diskDeletePart(id){if(partsHost())await partsHost().delete(id);lib=lib.filter(x=>x.id!==id)}
 /* ---------- measure tool: distances and angles between bend points, segment midpoints or points along the wire ---------- */
 let measL=[],mCur=[],mKind='dist';
 const ptIx=k=>part.pts.findIndex(p=>p.k===k);
@@ -2612,20 +2596,20 @@ function drawingDialog(){if(C.n<2)return toast('Draw the part first');if(!window
   const upd=()=>{drwOpt={tolL:Math.max(0,+$('#drTL').value||0),tolA:Math.max(0,+$('#drTA').value||0),by:$('#drBy').value.trim(),notes:$('#drNo').value.trim()};LS.set('wirecam.drawing',drwOpt);$('#mbody .drwprev').innerHTML=window.WBDraw.build(drawingSpec(drwOpt)).svg};
   ['#drTL','#drTA','#drBy','#drNo'].forEach(s=>$(s).addEventListener('change',upd));
   const base=(part.name||'wire-part').replace(/[^\w-]+/g,'_');
-  const save=async(name,text,type)=>{if(dl){try{await dl.save({filename:name,data:text});toast('Saved '+name);return}catch(e){}}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),3000)};
-  $('#drPdf').onclick=()=>save(base+'_drawing.pdf',window.WBDraw.build(drawingSpec(drwOpt)).pdf(),'application/pdf');
-  $('#drSvg').onclick=()=>save(base+'_drawing.svg',window.WBDraw.build(drawingSpec(drwOpt)).svg,'image/svg+xml')}
+  const save=async(name,text)=>{await window.WBSaveFile(name,text)};
+  $('#drPdf').onclick=()=>save(base+'_drawing.pdf',window.WBDraw.build(drawingSpec(drwOpt)).pdf());
+  $('#drSvg').onclick=()=>save(base+'_drawing.svg',window.WBDraw.build(drawingSpec(drwOpt)).svg)}
 $('#bDrawing').onclick=drawingDialog;
 
 /* ---------- library: search, folders, tags, thumbnails, versions ---------- */
 let libQ='',libFolder='',libSort='recent',libOpen=null;
 function thumb(pts){if(!pts||pts.length<2)return '';const c=Math.cos(Math.PI/6),pr=pts.map(p=>[(p.x-p.y)*c,-(p.z+(p.x+p.y)*0.5)]);let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const [x,y] of pr){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
   const s=Math.max(x1-x0,y1-y0,1),pad=s*0.12;return `<svg viewBox="${x0-pad} ${y0-pad} ${s+2*pad} ${s+2*pad}" aria-hidden="true"><polyline points="${pr.map(q=>q.map(v=>v.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="currentColor" stroke-width="${(s/22).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/></svg>`}
-function libList(){return db?lib:Object.values(localLib)}
+function libList(){return lib}
 
 let libBusy=false;function renderLib(){if(libBusy)return;libBusy=true;try{renderLib0()}finally{libBusy=false}}
 function renderLib0(){const all=libList(),fold=[...new Set(all.map(d=>d.folder).filter(Boolean))].sort();
-  $('#store').textContent=db?'saved with this page':'saved in this browser only';
+  $('#store').textContent='saved on this computer';
   $('#folderList').innerHTML=fold.map(f=>`<option value="${esc(f)}">`).join('');
   $('#libFolder').innerHTML=`<option value="">All folders (${all.length})</option>`+fold.map(f=>`<option value="${esc(f)}"${f===libFolder?' selected':''}>${esc(f)}</option>`).join('')+(all.some(d=>!d.folder)&&fold.length?`<option value="-"${libFolder==='-'?' selected':''}>No folder</option>`:'');
   const q=libQ.trim().toLowerCase();let list=all.filter(d=>(!libFolder||(libFolder==='-'?!d.folder:d.folder===libFolder))&&(!q||[d.name,d.material,(d.tags||[]).join(' '),d.folder,d.notes].join(' ').toLowerCase().includes(q)));
@@ -2640,33 +2624,30 @@ function record(){return {name:part.name,material:part.material,wireD:part.wireD
 async function savePart(copy){if(!part.pts.length)return toast('Nothing to save yet');ensureIds();if(copy||!part.id){part.id=newId();if(copy)part.name=part.name+' copy'}const rec=record();
   const prev=copy?null:libList().find(x=>x.id===part.id);rec.versions=prev?(prev.versions||[]).slice(0,10):[];
   if(prev&&prev.pts&&JSON.stringify(prev.pts.map(q=>[q.x,q.y,q.z,q.r]))!==JSON.stringify(part.pts.map(q=>[q.x,q.y,q.z,q.r])))rec.versions=[{t:num(prev.updated),name:prev.name,wireD:prev.wireD,material:prev.material,pts:prev.pts,corr:prev.corr||null,params:prev.params||null,cons:prev.cons||null},...rec.versions].slice(0,10);
-  try{if(db)await db.collection('parts').doc(part.id).set(rec);else{localLib[part.id]={id:part.id,...rec};LS.set('wirecam.lib',localLib)}
+  try{await diskSavePart(part.id,rec);
     savedSig=sig();LS.set('wirecam.savedSig',savedSig);lastSig=JSON.stringify(part);LS.set('wirecam.draft',part);renderFoot();renderLib();toast('Saved “'+part.name+'”')}
-  catch(e){if(e&&(e.code==='quota_exceeded'||e.name==='QuotaExceededError'))toast('Storage is full. Export the library, then delete old parts or versions.',{label:'Export setup',fn:()=>fileAct('setx')});else toast('Could not save.',{label:'Try again',fn:()=>savePart(copy)})}}
+  catch(e){toast('Could not save.',{label:'Try again',fn:()=>savePart(copy)})}}
 $('#bSave').onclick=()=>savePart(false);$('#lSave').onclick=()=>savePart(false);$('#lCopy').onclick=()=>savePart(true);
 $('#libQ').addEventListener('input',e=>{libQ=e.target.value;renderLib()});$('#libFolder').onchange=e=>{libFolder=e.target.value;renderLib()};$('#libSort').onchange=e=>{libSort=e.target.value;renderLib()};
 const setInfo=()=>{const f=$('#piFolder').value.trim(),t=$('#piTags').value.split(',').map(x=>x.trim()).filter(Boolean),n=$('#piNotes').value;
   if(f)part.folder=f.slice(0,40);else delete part.folder;if(t.length)part.tags=t.slice(0,12).map(x=>x.slice(0,24));else delete part.tags;if(n.trim())part.notes=n.slice(0,2000);else delete part.notes;commit('Part info')};
 ['#piFolder','#piTags','#piNotes'].forEach(s=>$(s).addEventListener('change',setInfo));
 $('#libExp').onclick=async()=>{const all=libList();if(!all.length)return toast('The library is empty');const text=JSON.stringify({app:'wire-bender',version:1,exported:new Date().toISOString(),parts:all},null,1);
-  if(dl){try{await dl.save({filename:'wire_bender_library.json',data:text});return}catch(e){}}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download='wire_bender_library.json';a.click()};
+  await window.WBSaveFile('wire_bender_library.json',text)};
 $('#libImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const o=JSON.parse(await f.text()),arr=Array.isArray(o)?o:o.parts;if(!Array.isArray(arr))return toast('No parts in that file');
   const have=new Set(libList().map(x=>x.id));let n=0;for(const src of arr.slice(0,1000)){const p=cleanPart(src);if(p.pts.length<2)continue;const id=src.id&&!have.has(src.id)&&/^[\w.~:@+-]{1,80}$/.test(src.id)?src.id:newId();
     const rec={...p,id:undefined,units:'mm',length:num(src.length),bends:num(src.bends),updated:num(src.updated)||Date.now(),versions:Array.isArray(src.versions)?src.versions.slice(0,10):[],corr:p.corr||null,params:p.params||null,cons:p.cons||null,folder:p.folder||null,tags:p.tags||null,notes:p.notes||null};delete rec.id;
-    if(db)await db.collection('parts').doc(id).set(rec);else localLib[id]={id,...rec};n++}
-  if(!db)LS.set('wirecam.lib',localLib);renderLib();toast(`Imported ${n} part${n===1?'':'s'}`)}catch(err){toast('That file could not be read as a library.',{label:'Choose another',fn:()=>{const i=$('#lImp')||$('#imp');if(i)i.click()}})}};
+    await diskSavePart(id,rec);n++}
+  renderLib();toast(`Imported ${n} part${n===1?'':'s'}`)}catch(err){toast('That file could not be read as a library.',{label:'Choose another',fn:()=>{const i=$('#lImp')||$('#imp');if(i)i.click()}})}};
 $('#lib').addEventListener('click',async e=>{const vb=e.target.closest('[data-ver]'),du=e.target.closest('[data-dup]'),rs=e.target.closest('[data-restore]');
   if(vb){libOpen=libOpen===vb.dataset.ver?null:vb.dataset.ver;renderLib();return}
   if(rs){const d=libList().find(x=>x.id===rs.dataset.restore),v=d&&(d.versions||[])[+rs.dataset.vj];if(!v)return;part=cleanPart({...v,id:d.id,folder:d.folder,tags:d.tags,notes:d.notes});sel=-1;commit('Restore version of '+d.name);fit(HOME);toast('Version restored. Save to keep it as the current one.');return}
-  if(du){const d=libList().find(x=>x.id===du.dataset.dup);if(!d)return;const id=newId(),rec={...d,name:d.name+' copy',updated:Date.now(),versions:[]};delete rec.id;try{if(db)await db.collection('parts').doc(id).set(rec);else{localLib[id]={id,...rec};LS.set('wirecam.lib',localLib);renderLib()}toast('Copied')}catch(err){toast('Could not copy')}return}
+  if(du){const d=libList().find(x=>x.id===du.dataset.dup);if(!d)return;const id=newId(),rec={...d,name:d.name+' copy',updated:Date.now(),versions:[]};delete rec.id;try{await diskSavePart(id,rec);renderLib();toast('Copied')}catch(err){toast('Could not copy')}return}
   const o=e.target.closest('[data-load]'),d=e.target.closest('[data-del]');
-  if(o){const id=o.dataset.load,src=db?lib.find(x=>x.id===id):localLib[id];if(!src)return;part=cleanPart({...src,id});sel=-1;commit('Open “'+part.name+'”');savedSig=sig();LS.set('wirecam.savedSig',savedSig);renderFoot();renderLib();fit(HOME);toast('Opened “'+part.name+'”')}
+  if(o){const id=o.dataset.load,src=lib.find(x=>x.id===id);if(!src)return;part=cleanPart({...src,id});sel=-1;commit('Open “'+part.name+'”');savedSig=sig();LS.set('wirecam.savedSig',savedSig);renderFoot();renderLib();fit(HOME);toast('Opened “'+part.name+'”')}
   if(d){const id=d.dataset.del;if(delArm!==id){delArm=id;renderLib();setTimeout(()=>{if(delArm===id){delArm=null;renderLib()}},4000);return}delArm=null;
-    try{if(db)await db.collection('parts').doc(id).delete();else{delete localLib[id];LS.set('wirecam.lib',localLib);renderLib()}if(part.id===id)delete part.id;toast('Deleted')}catch(err){toast('Could not delete. Try again.')}}});
-use('db').then(async d=>{db=d;renderLib();if(!db)return;let tm=setTimeout(()=>$('#store').textContent='Saved parts can’t be reached yet',10000);
-  db.collection('parts').orderBy('updated','desc').limit(500).onSnapshot(s=>{if(!s.metadata.fromCache)clearTimeout(tm);lib=s.docs.map(x=>{const v=x.data()||{};return {id:x.id,name:String(v.name||''),length:num(v.length),bends:num(v.bends),updated:num(v.updated),material:v.material,wireD:v.wireD,pts:v.pts,corr:v.corr,params:v.params,cons:v.cons,folder:v.folder,tags:Array.isArray(v.tags)?v.tags:null,notes:v.notes,versions:Array.isArray(v.versions)?v.versions:[]}});renderLib()},()=>{clearTimeout(tm);$('#store').textContent='Saved parts are unavailable right now'});
-  try{const s=await db.doc('config/machine').get();if(s.exists){M=cleanM(s.data());LS.set('wirecam.machine',M);renderMachine();update()}else db.doc('config/machine').set({...M,updated:Date.now()}).catch(()=>{})}catch(e){}});
-use('downloads').then(x=>dl=x);
+    try{await diskDeletePart(id);renderLib();if(part.id===id)delete part.id;toast('Deleted')}catch(err){toast('Could not delete. Try again.')}}});
+(async()=>{if(partsHost()){try{lib=await partsHost().list();const legacy=LS.get('wirecam.lib');if(!lib.length&&legacy&&typeof legacy==='object'){for(const [id,rec] of Object.entries(legacy)){if(rec&&Array.isArray(rec.pts))await diskSavePart(id,rec)}localStorage.removeItem('wirecam.lib')}}catch(e){console.warn('Could not load parts from disk',e)}}renderLib()})();
 
 /* ---------- import / export ---------- */
 /* centreline with the bend arcs, as drawn (mm) */
@@ -2684,8 +2665,7 @@ function exportText(kind){const base=(part.name||'wire-part').replace(/[^\w-]+/g
   else{name=base+'_lra.txt';text=`# ${part.name} | wire ${fmt(part.wireD)} mm ${part.material||''} | developed ${fmt(C.dev,2)} mm\n# bend  feed_mm  rotate_deg  bend_deg  radius_mm\n`;let k=0;C.V.forEach((v,i)=>{if(i>0&&i<C.n-1&&v.theta>EPS){k++;text+=[k,fmt(C.S[i-1].straight,3),fmt(v.R,3),fmt(v.A,3),fmt(v.r,3)].join('\t')+'\n'}});if(C.n>=2)text+=`tail\t${fmt(C.S[C.n-2].straight,3)}\n`}
   return {name,text}}
 $$('[data-exp]').forEach(b=>b.onclick=async()=>{if(!part.pts.length)return toast('Nothing to export yet');const {name,text}=exportText(b.dataset.exp);
-  if(dl){try{await dl.save({filename:name,data:text});return}catch(e){}}
-  openModal(name,`<textarea readonly>${esc(text)}</textarea><div class="row" style="margin-top:8px"><button class="btn pri" data-copy="1">Copy</button></div>`)});
+  await window.WBSaveFile(name,text)});
 /* STEP import: find the wire, show what was found, then import */
 let stepPending=null;
 function stepDialog(name,r){const step=/\.(step|stp)$/i.test(name);

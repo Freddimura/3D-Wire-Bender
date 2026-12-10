@@ -11,8 +11,10 @@ __pycache__/
 *.pyc
 .venv/
 
-# Node (for future tests)
+# Node / Electron build artifacts
 node_modules/
+dist/
+*.log
 
 # Large CAD exports: keep scripts in git, publish big STEP files as release assets
 *.step.zip

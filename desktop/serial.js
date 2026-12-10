@@ -1,0 +1,171 @@
+'use strict';
+
+const fs = require('node:fs');
+const { SerialPort } = require('serialport');
+
+// Known USB-to-serial vendor IDs for CNC controllers (CP210x, Pico, CH340, FTDI, ESP32)
+const KNOWN_VENDORS = {
+  '10c4': 'Silicon Labs CP210x',
+  '2e8a': 'Raspberry Pi Pico',
+  '1a86': 'WCH CH340',
+  '0403': 'FTDI',
+  '303a': 'Espressif ESP32',
+  '2341': 'Arduino',
+};
+
+function isUsbPort(info) {
+  const vid = String(info.vendorId || '').toLowerCase();
+  if (vid && KNOWN_VENDORS[vid]) return 0;
+  if (vid || info.productId || /usb|slab|cp210|ch340|ftdi|acm|pico|serial/i.test(`${info.path} ${info.friendlyName || ''} ${info.manufacturer || ''}`)) {
+    return 1;
+  }
+  return 2;
+}
+
+function normalizePath(p) {
+  // On macOS, /dev/cu.* avoids waiting for DCD carrier detect (required for CP210x & Pico)
+  if (process.platform === 'darwin' && p.startsWith('/dev/tty.')) {
+    const cu = '/dev/cu.' + p.slice('/dev/tty.'.length);
+    if (fs.existsSync(cu)) return cu;
+  }
+  return p;
+}
+
+function formatPortLabel(info, portPath) {
+  const vid = String(info.vendorId || '').toLowerCase();
+  const known = KNOWN_VENDORS[vid] || '';
+  if (process.platform === 'win32') {
+    const fn = info.friendlyName || '';
+    if (fn && fn.includes(portPath)) return known && !fn.toLowerCase().includes(known.split(' ')[0].toLowerCase()) ? `${fn} [${known}]` : fn;
+    const desc = fn || known || info.manufacturer || '';
+    return desc ? `${portPath} — ${desc}` : portPath;
+  }
+  const short = portPath.replace(/^\/dev\/(cu\.|tty\.)?/, '');
+  const hint = known || info.manufacturer || '';
+  return hint ? `${short} — ${hint}` : short;
+}
+
+class SerialManager {
+  constructor() {
+    this.ports = new Map();
+    this.nextId = 1;
+  }
+
+  async list() {
+    const raw = await SerialPort.list();
+    const seen = new Set();
+    const out = [];
+    for (const info of raw) {
+      const p = normalizePath(info.path);
+      if (seen.has(p)) continue;
+      if (process.platform === 'darwin' && /Bluetooth|debug-console|wlan/i.test(p)) continue;
+      seen.add(p);
+      out.push({
+        p,
+        n: formatPortLabel(info, p),
+        vendorId: info.vendorId || '',
+        productId: info.productId || '',
+        manufacturer: info.manufacturer || '',
+        rank: isUsbPort(info),
+      });
+    }
+    out.sort((a, b) => a.rank - b.rank || a.p.localeCompare(b.p, undefined, { numeric: true }));
+    return out.map(({ rank, ...rest }) => rest);
+  }
+
+  async open(webContents, opts) {
+    const portPath = String(opts && opts.path || '').trim();
+    const baudRate = Math.max(300, Math.round(Number(opts && opts.baudRate) || 115200));
+    const dtr = Boolean(opts && opts.dtr);
+    const rts = Boolean(opts && opts.rts);
+
+    if (!portPath) throw new Error('Select a serial port first.');
+
+    const id = this.nextId++;
+    const port = new SerialPort({
+      path: portPath,
+      baudRate,
+      dataBits: 8,
+      stopBits: 1,
+      parity: 'none',
+      rtscts: false,
+      xon: false,
+      xoff: false,
+      hupcl: false,
+      autoOpen: false,
+    });
+
+    await new Promise((resolve, reject) => {
+      port.open((err) => {
+        if (err) return reject(err);
+        // Set DTR/RTS explicitly: ESP32 needs DTR=false/RTS=false (no reset), Pico USB CDC needs DTR=true
+        port.set({ dtr, rts }, () => resolve());
+      });
+    });
+
+    const entry = { port, webContents, closed: false };
+    this.ports.set(id, entry);
+
+    const notifyClose = (reason) => {
+      if (entry.closed) return;
+      entry.closed = true;
+      this.ports.delete(id);
+      if (!webContents.isDestroyed()) {
+        webContents.send('serial:close', id, reason || '');
+      }
+    };
+
+    port.on('data', (chunk) => {
+      if (entry.closed || webContents.isDestroyed()) return;
+      webContents.send('serial:data', id, new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength));
+    });
+
+    port.on('error', (err) => {
+      notifyClose(err && err.message ? err.message : 'Serial port error');
+      try { if (port.isOpen) port.close(); } catch (_) {}
+    });
+
+    port.on('close', () => {
+      notifyClose('');
+    });
+
+    return { id, path: portPath, baudRate };
+  }
+
+  write(id, data) {
+    const entry = this.ports.get(id);
+    if (!entry || entry.closed || !entry.port.isOpen) return false;
+    const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
+    entry.port.write(buf, (err) => {
+      if (err) console.warn(`[serial] write error on #${id}:`, err.message);
+    });
+    return true;
+  }
+
+  async close(id) {
+    const entry = this.ports.get(id);
+    if (!entry) return;
+    entry.closed = true;
+    this.ports.delete(id);
+    if (entry.port.isOpen) {
+      await new Promise((resolve) => entry.port.close(() => resolve()));
+    }
+  }
+
+  async closeForWebContents(webContents) {
+    const closing = [];
+    for (const [id, entry] of this.ports.entries()) {
+      if (entry.webContents === webContents) {
+        closing.push(this.close(id));
+      }
+    }
+    await Promise.all(closing);
+  }
+
+  async closeAll() {
+    const ids = [...this.ports.keys()];
+    await Promise.all(ids.map((id) => this.close(id)));
+  }
+}
+
+module.exports = { SerialManager };
