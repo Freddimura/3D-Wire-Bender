@@ -185,7 +185,9 @@
     ev.stopPropagation();
     const files = ev.dataTransfer && ev.dataTransfer.files;
     if (!files || !files.length) return;
-    handleDroppedFile(files[0]);
+    handleDroppedFile(files[0]).catch(() => {
+      notify(t('That file could not be read'), { pop: true });
+    });
   });
 
   window.addEventListener('dragend', hideOverlay);

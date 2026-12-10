@@ -152,7 +152,7 @@ class DiskStore {
 
   /* ---------- window state ---------- */
   getWindowState() {
-    if (this._winState) return { ...this._winState };
+    if (this._winDirty && this._winState) return { ...this._winState };
     return this._loadJson(this.winFile, { width: 1440, height: 900, maximized: false });
   }
 

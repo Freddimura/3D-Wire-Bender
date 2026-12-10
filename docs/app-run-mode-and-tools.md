@@ -9,6 +9,16 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Dragging a supported part file (`.step`, `.stp`, `.dxf`, `.svg`, `.lra`, `.json`, `.csv`, `.xyz`, `.txt`) onto the window imports it into Design; dragging a G-code file (`.nc`, `.gcode`, `.gc`, `.tap`) loads it into Control for preview without starting or streaming anything. Unsupported files show a non-destructive message.
 - Added Electron `will-navigate` / `will-redirect` protection so dropped files or external URLs can never replace the app window or drop an active serial connection, and debounced window `move` / `resize` state writes with a synchronous flush on close and quit.
 
+## Measure from a photo (2026-12-10)
+
+- Picking collinear or overlapping sheet corners in Program › Measure › **Measure from a photo** now shows a clear message instead of failing, and lets you undo and pick valid corners.
+- Closing the photo dialog (including with **Escape**) restores focus, frees loaded photo memory, ignores late image loads, and lets you re-pick the same photo file cleanly.
+
+## Setup backups and library import (2026-12-10)
+
+- **File → Export the whole setup…** and **Import a setup…** now include all durable calibration (`$100` per tooling set, feed monitor and trend history, machine tests), automatic board setup and backups, 2D drawing options, machine CAD groups, and workspace preferences, while leaving out ephemeral session and live-position keys. Importing validates backup payloads safely and stays backward-compatible with older v1 backups.
+- Choosing **Choose another** after an unreadable library JSON file now reopens the library importer (`#libImp`) instead of the single-part importer.
+
 ## Getting started tour (2026-12-10)
 
 - A three-step spotlight introduces Design, Program, and Control the first time this version opens, including for existing profiles. Finish, Skip, or Escape dismisses it. Replay it from **Help → Replay getting started tour**.
