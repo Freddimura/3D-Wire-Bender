@@ -1,0 +1,43 @@
+{
+  "bends": [
+    {
+      "dn": 1,
+      "i": 1,
+      "pt": 1,
+      "s": 1
+    }
+  ],
+  "coll": 0,
+  "errors": [],
+  "hit": null,
+  "minC": 3,
+  "minPrim": "pin −y",
+  "ok": true,
+  "rev": false,
+  "rho": -90,
+  "time": 2.9658,
+  "warn": 0
+}
+--- G-code ---
+; L bracket  (Wire Bender v2)
+; Wire D2 mm Mild steel | tooling set T2 (pin head D13, $100 66) | nozzle bore 2.1 mm, exit R 1.5 | bend R 2.5 (centreline)
+; Springback 0.82 % + 2.07 deg (physics) | lost motion 1.2 deg | developed length 98.9 mm
+; Simulated: no collisions, closest 3 mm (Pin -Y); shape within 0.01 mm of the design
+; Before running: home ($H) and check G54: Z0 = pins straddle the wire, A0 = bend plane horizontal.
+; X counts the wire fed from the tip at the nozzle exit (G92 X0 below).
+G21 G90 G94
+G92 X0
+G1 Y0 F1200
+G1 Z0 F7200
+G1 A0 F7200
+M0 (Fit tooling set T2 pins, rolls, guides and the 2.1 x 6 nozzle bushing. Load D2 mm Mild steel wire with the tip flush with the nozzle. Then press Resume.)
+; --- Bend 1 of 1 (point 1): +90 deg (disc 94.01 deg incl. springback 2.81 + lost motion 1.2), plane A 0 deg
+G1 X59.927 Y10 F4055   ; feed + pins up
+G1 Z94.015 F7200        ; bend
+G1 Z90 F7200            ; release
+G1 Y0 F1200             ; pins down
+; --- Tail: feed out, then cut at the nozzle
+G1 X98.927 Z0 F7847    ; tail feed + disc back to 0
+M0 (Cut the part off at the nozzle and take it out. Then press Resume to finish.)
+G92.1
+M30
