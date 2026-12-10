@@ -299,6 +299,32 @@ test('Bend radius editor keeps both modes usable at desktop and compact sizes', 
     const evidence = process.env.WB_DESIGN_EVIDENCE;
     if (evidence) await mkdir(evidence, { recursive: true });
 
+    const canvas = page.locator('#vp');
+    const assertFooterInCanvas = async () => {
+      const bounds = await footer.boundingBox();
+      const viewport = await canvas.boundingBox();
+      assert.ok(bounds.y + bounds.height <= viewport.y + viewport.height + 1, 'radius footer is in view');
+      assert.ok(bounds.x >= viewport.x - 1 && bounds.x + bounds.width <= viewport.x + viewport.width + 1,
+        'radius footer fits across the canvas');
+    };
+
+    await resizeDesign(app, page, 1440, 900);
+    await page.locator('#fbbS [data-bb]').first().dblclick();
+    const title = await dialog.locator('.fch').boundingBox();
+    await page.mouse.move(title.x + 30, title.y + title.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(title.x + 480, title.y + title.height / 2 + 450);
+    await page.mouse.up();
+    assert.ok((await dialog.boundingBox()).y > title.y + 150, 'title drag moves the dialog down');
+    await resizeDesign(app, page, 900, 600);
+    await assertFooterInCanvas();
+    if (evidence) await canvas.screenshot({ path: join(evidence, 'radius-drag-resize-machine.png') });
+    await dialog.locator('[data-bem="big"]').click();
+    await assertFooterInCanvas();
+    if (evidence) await canvas.screenshot({ path: join(evidence, 'radius-drag-resize-larger.png') });
+    await dialog.locator('#cmdCancel').click();
+    await dialog.waitFor({ state: 'hidden' });
+
     for (const [width, height] of [[1440, 900], [900, 600]]) {
       await resizeDesign(app, page, width, height);
       for (const theme of ['light', 'dark']) {
@@ -309,6 +335,11 @@ test('Bend radius editor keeps both modes usable at desktop and compact sizes', 
         await dialog.locator('[data-bem="std"]').click();
         assert.match(await details.textContent(), /Bent in one stroke/);
         assert.equal(await dialog.locator('#beR').count(), 0);
+        if (width === 900) {
+          const body = await dialog.locator('#cmdB').boundingBox();
+          const box = await details.boundingBox();
+          assert.ok(box.y + box.height <= body.y + body.height + 1, 'machine radius details fit in compact view');
+        }
         if (evidence) {
           await dialog.locator('#cmdB').evaluate((el) => { el.scrollTop = 0; });
           await page.locator('#vp').screenshot({ path: join(evidence, `radius-machine-${width}-${theme}.png`) });
@@ -325,9 +356,7 @@ test('Bend radius editor keeps both modes usable at desktop and compact sizes', 
           return [s.borderTopStyle, s.borderRightStyle, s.borderBottomStyle, s.borderLeftStyle, s.paddingTop];
         });
         assert.deepEqual(boxStyle, ['solid', 'solid', 'solid', 'solid', '8px']);
-        const bounds = await footer.boundingBox();
-        const canvas = await page.locator('#vp').boundingBox();
-        assert.ok(bounds.y + bounds.height <= canvas.y + canvas.height + 1, 'radius footer is in view');
+        await assertFooterInCanvas();
         await details.scrollIntoViewIfNeeded();
         assert.ok(await details.isVisible());
         if (evidence) {

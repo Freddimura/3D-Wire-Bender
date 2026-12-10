@@ -5174,7 +5174,7 @@
    ${rule(2, 'Legs hanging below the wire hit the bend tower', `The bend tower is under the wire; ${decks}. A leg that points down when the head turns, or that the head turns towards it, swings into the tower.`, svg('end', [...hang, ...up], [-90, 90, -120, 70], 'Along the wire: the tower under the wire'), `draw the part so legs point up or sideways while the following bends are made; make the hanging leg the last one (bend from the other end); or keep it shorter than the tower top below the wire.`)}
    ${rule(3, 'Legs bent back towards the head reach the cone and the head plate', `${nose}${d.plX != null ? `, and the head plate starts ${f(-d.plX)} mm behind it${d.boss ? ` with a Ø${f(d.boss.r * 2)} boss around the wire` : ''}` : ''}. A leg bent back (more than 90°) and longer than its distance from the wire reaches them.`, svg('top', back, [-140, 60, -40, 110], 'From above: a leg bent back over the cone'), `open the bend to 90° or less, keep back-pointing legs short, or make them the last bend.`)}
    ${rule(4, 'Shapes that come round meet the nozzle', `Closed or nearly closed shapes (frames, rings, hooks that curl in) bring the first leg back to the nozzle when the last bends are made.`, svg('top', round, [-90, 60, -40, 70], 'From above: a frame closing on the nozzle'), `leave a gap where the shape closes, make the side that ends up beside the wire long (it then passes outside the cone), or split the part in two and join it.`)}
-   <p class="hint">Colours in Design, the bend strip and “Show the machine” point at the rule that applies. Coils are checked by the Coil tool for each size.</p>`,
+   <p class="hint">Hover a coloured piece in Design to see where it comes close or hits. Coils are checked by the Coil tool for each size.</p>`,
     );
   }
 
@@ -9686,7 +9686,7 @@
   }
   function cmdPlace(side) {
     const c = $('#cmd');
-    c.style.left = c.style.top = '';
+    c.style.left = c.style.top = c.style.right = '';
     c.classList.toggle('left', side === 'left');
   }
   /* the dialog can be dragged by its title bar, like Fusion's command dialogs */
@@ -9694,6 +9694,15 @@
     let d = null;
     const c = $('#cmd'),
       hd = c.querySelector('.fch');
+    const keepBendDialogInView = new ResizeObserver(() => {
+      if (cmdS?.kind !== 'bend' || c.hidden || !c.style.top || !vp.clientHeight) return;
+      const left = clamp(c.offsetLeft, 4, Math.max(4, vp.clientWidth - c.offsetWidth - 4)),
+        top = clamp(c.offsetTop, 4, Math.max(4, vp.clientHeight - c.offsetHeight - 4));
+      if (left !== c.offsetLeft) c.style.left = left + 'px';
+      if (top !== c.offsetTop) c.style.top = top + 'px';
+    });
+    keepBendDialogInView.observe(vp);
+    keepBendDialogInView.observe(c);
     hd.addEventListener('pointerdown', (e) => {
       if (e.target.closest('button')) return;
       const r = c.getBoundingClientRect(),
@@ -9711,7 +9720,7 @@
       c.style.right = 'auto';
       c.classList.remove('left');
     });
-    hd.addEventListener('pointerup', () => {
+    hd.addEventListener('lostpointercapture', () => {
       d = null;
     });
   })();
@@ -9848,8 +9857,9 @@
       )
       .join('')}</div></div>`
     }
-    <div class="beinfo">${std ? `<span>Bent in one stroke around the nozzle exit.</span>` : si && si.N > 1 ? `<span><b>${si.N} steps</b> of ${fmt(si.d / DEG, 2)}°</span><span>${fmt(si.feed, 2)} mm feed between steps</span><span>arc within ${fmt(si.dev, 3)} mm</span>` : '<span>Step plan not available: open the Program workspace once.</span>'}
-    <span>arc length ${fmt(r * v.theta, 1)} mm · uses ${fmt(r * L.tn, 1)} mm of each straight</span>${!std && r > L.Rok + 0.01 ? `<span class="warn">The straights next to it get shorter than the minimum. Up to R ${fmt(L.Rok, 1)} keeps them.</span>` : ''}${!std ? `<span class="mute">Largest that fits: R ${fmt(L.Rmax, 1)}. Drag the arrow in the view to change it.</span>` : ''}</div>
+    <div class="beinfo">${!std && r > L.Rok + 0.01 ? `<span class="warn">The straights next to it get shorter than the minimum. Up to R ${fmt(L.Rok, 1)} keeps them.</span>` : ''}
+    ${std ? `<span>Bent in one stroke around the nozzle exit.</span>` : si && si.N > 1 ? `<span><b>${si.N} steps</b> of ${fmt(si.d / DEG, 2)}°</span><span>${fmt(si.feed, 2)} mm feed between steps</span><span>arc within ${fmt(si.dev, 3)} mm</span>` : '<span>Step plan not available: open the Program workspace once.</span>'}
+    <span>arc length ${fmt(r * v.theta, 1)} mm · uses ${fmt(r * L.tn, 1)} mm of each straight</span>${!std ? `<span class="mute">Largest that fits: R ${fmt(L.Rmax, 1)}. Drag the arrow in the view to change it.</span>` : ''}</div>
     ${!std && si && si.N > 1 ? `<p class="hint">Step size follows Program › Tooling › Step bending (arc tolerance ${fmt(si.P.stepTol, 2)} mm, largest step ${fmt(si.P.stepMax, 1)}°).</p>` : ''}`;
     drawHandle();
   }
@@ -9868,7 +9878,7 @@
       const si = stepInfo(BE.i, R),
         inf = $('#cmdB .beinfo');
       if (inf && si && si.N > 1) {
-        const sp = inf.querySelectorAll('span');
+        const sp = inf.querySelectorAll('span:not(.warn)');
         if (sp[0]) sp[0].innerHTML = `<b>${si.N} steps</b> of ${fmt(si.d / DEG, 2)}°`;
         if (sp[1]) sp[1].textContent = `${fmt(si.feed, 2)} mm feed between steps`;
         if (sp[2]) sp[2].textContent = `arc within ${fmt(si.dev, 3)} mm`;

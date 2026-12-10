@@ -1314,6 +1314,39 @@ body.noinsp .dside {
 .beinfo .ok {
   color: var(--ok);
 }
+@container (max-height: 420px) {
+  .fcmd:has(#beBody) .fcb {
+    padding-block: 8px;
+  }
+  .fcmd:has(#beBody) .fcfoot {
+    padding-block: 6px;
+  }
+  #beBody {
+    gap: 8px;
+  }
+  #beBody .besel button {
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    column-gap: 6px;
+    padding: 6px;
+  }
+  #beBody .besel .fi {
+    grid-row: span 2;
+    width: 18px;
+    height: 18px;
+  }
+  #beBody .ti {
+    height: 28px;
+  }
+  .becontrols {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: center;
+    gap: 6px 8px;
+  }
+  .bequick {
+    grid-column: 1 / -1;
+  }
+}
 .fxb {
   display: grid;
   gap: 10px;
