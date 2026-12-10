@@ -47,6 +47,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Tests: `t135.py` (no overlaps on a dense zigzag, click edit, click-away apply), `t136.py` (fix chip on the closed rectangle, Apply clears), `t137.py` (thumbnails, jump back). 23/23 passed.
 
 ## Round 27: faster simulation and safe ranges; bigger sketch planes; plain wire colours (2026-12-09)
+- Design safe ranges show finite sampled bounds rounded inward, resume after a canceled search is re-enabled, and refresh the viewport at most once per frame as results arrive.
 - **Step budget:** each simulation step may use half of the clearance instead of a fixed share.
   - Feeds bound the pins against the wire on the axis by their own speed (pAx).
   - Head turns bound the disc parts by their real distance from the axis (discRx).

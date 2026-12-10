@@ -4355,37 +4355,25 @@
   const rngOK = () => INS.rng && RNG.sig === curSig() && !mcJob;
   function rngTxt(g) {
     const u = g.t === 'len' ? '' : '°',
-      lo = g.lo,
-      hi = g.hi;
-    if (!lo || !hi) return '';
-    const a = lo.open ? '≤ ' : '',
-      b = hi.open ? '+' : '';
-    if (lo.open && hi.open) return 'any';
-    return lo.open
-      ? `≤ ${fmt(hi.v, 0)}${u}`
-      : hi.open
-        ? `≥ ${fmt(lo.v, 0)}${u}`
-        : `${fmt(lo.v, 0)}–${fmt(hi.v, 0)}${u}`;
+      lo = Math.ceil(+(g.lo.v * 100).toFixed(8)) / 100,
+      hi = Math.floor(+(g.hi.v * 100).toFixed(8)) / 100;
+    if (lo > hi) return 'Current value';
+    return lo === hi ? `${fmt(lo)}${u}` : `${fmt(lo)}–${fmt(hi)}${u}`;
   }
   function rngSay(k, g) {
-    const nm = k[0] === 'L' ? 'This length' : 'This bend angle',
-      u = k[0] === 'L' ? ' mm' : '°';
-    if (!g.lo || !g.hi) return '';
-    return `${nm} still clears the machine from ${g.lo.open ? 'its smallest' : fmt(g.lo.v, 1) + u} to ${g.hi.open ? 'well beyond ' + fmt(g.hi.v, 0) + u : fmt(g.hi.v, 1) + u} (everything after it moves along). Found by simulating the part.`;
+    const nm = k[0] === 'L' ? 'Length (mm)' : 'Bend angle';
+    return `${nm}: ${rngTxt(g)}. Estimated from sampled simulations with everything after this dimension moving along.`;
   }
   function rngStart() {
     const sig = mcSig;
     if (!INS.rng || !mcRes || mcRes.coll || mcRes.errors.length || sig !== curSig()) {
-      RNG.busy = false;
       return;
     }
-    if (rngDragging()) {
-      RNG.busy = false;
-      return;
-    }
+    if (rngDragging()) return;
     if (RNG.sig === sig) return;
-    const tok = ++RNG.tok;
-    RNG = { sig, d: {}, tok, busy: true, done: 0, total: 0 };
+    const tok = RNG.tok + 1,
+      run = { sig, d: {}, tok, busy: true, done: 0, total: 0, jobs: new Set() };
+    RNG = run;
     try {
       WBBusy.set('rng', 0);
     } catch (e) {}
@@ -4401,6 +4389,10 @@
     dims.sort((a, b) => near(a) - near(b));
     dims.splice(24);
     RNG.total = dims.length;
+    if (!dims.length) {
+      rngStop();
+      return;
+    }
     const alive = () => RNG.tok === tok && curSig() === sig && !mcJob,
       maxA = Math.min(179, (M && M.maxBend) || 179);
     const probe = async (d, v) => {
@@ -4414,11 +4406,11 @@
       if (x.errs) return false;
       const job = fxCheck(x.pts, null, 'auto', { quick: true, bg: true });
       if (!job) return null;
-      (RNG.jobs || (RNG.jobs = new Set())).add(job);
+      run.jobs.add(job);
       const r = await job.catch(() => null);
-      RNG.jobs.delete(job);
-      if (!alive()) return null;
-      return !!r && !r.coll && !r.errors.length;
+      run.jobs.delete(job);
+      if (!alive() || !r) return null;
+      return !r.coll && !r.errors.length;
     };
     const side = async (d, dir) => {
       const abs = Math.abs(d.v0),
@@ -4434,18 +4426,20 @@
         steps = d.t === 'len' ? [3, 10, 30, 80, 150] : [5, 15, 40, 90, 180];
       let ok = abs,
         fail = null;
-      const beyond = (v) => dir * (v - abs) > 1e-6 && dir * (v - lim) <= 1e-6,
+      const rounded = (v) =>
+          dir * (v - lim) >= 0 ? lim : clamp(+v.toFixed(2), Math.min(abs, lim), Math.max(abs, lim)),
+        beyond = (v) => dir * (v - abs) > 1e-6 && dir * (v - lim) <= 1e-6,
         pv = RNG_PREV.get(d.key),
         pr = pv && pv.t === d.t ? pv[dir] : null;
       /* start from the last range: if its edge still passes and the point just past it still fails, that is the answer */
       if (pr && beyond(pr.v)) {
-        const r = await probe(d, +(pr.v * sg).toFixed(2));
+        const r = await probe(d, pr.v * sg);
         if (r == null) return null;
         if (!r) fail = pr.v;
         else {
           ok = pr.v;
           if (pr.fail != null && beyond(pr.fail)) {
-            const r2 = await probe(d, +(pr.fail * sg).toFixed(2));
+            const r2 = await probe(d, pr.fail * sg);
             if (r2 == null) return null;
             if (r2) ok = pr.fail;
             else fail = pr.fail;
@@ -4455,10 +4449,9 @@
       if (fail == null)
         for (const st of steps) {
           if (Math.abs(ok - lim) < 1e-6) break;
-          let v = abs + dir * st;
-          if (dir < 0 ? v <= lim : v >= lim) v = lim;
+          const v = rounded(abs + dir * st);
           if (dir * (v - ok) <= 1e-6) continue;
-          const r = await probe(d, +(v * sg).toFixed(2));
+          const r = await probe(d, v * sg);
           if (r == null) return null;
           if (r) ok = v;
           else {
@@ -4468,8 +4461,8 @@
         }
       if (fail != null)
         for (let k = 0; k < 3 && Math.abs(fail - ok) > (d.t === 'len' ? 1.5 : 2); k++) {
-          const mid = (ok + fail) / 2,
-            r = await probe(d, +(mid * sg).toFixed(2));
+          const mid = rounded((ok + fail) / 2),
+            r = await probe(d, mid * sg);
           if (r == null) return null;
           if (r) ok = mid;
           else fail = mid;
@@ -4483,7 +4476,8 @@
       const res = {};
       tasks.push({ d, dir: -1, res }, { d, dir: 1, res });
     });
-    let ti = 0;
+    let ti = 0,
+      redraw = 0;
     const fin = (d, res) => {
       if (!alive()) return;
       const lo = res[-1],
@@ -4501,14 +4495,22 @@
       try {
         RNG.busy ? WBBusy.set('rng', RNG.done / RNG.total) : WBBusy.clear('rng');
       } catch (e) {}
-      machShow();
-      rebuild3D();
+      if (!redraw)
+        redraw = requestAnimationFrame(() => {
+          redraw = 0;
+          if (!alive()) return;
+          machShow();
+          rebuild3D();
+        });
     };
     const worker = async () => {
       while (ti < tasks.length && alive()) {
         const t = tasks[ti++],
           r = await side(t.d, t.dir);
-        if (r == null) return;
+        if (r == null) {
+          if (alive()) rngStop();
+          return;
+        }
         t.res[t.dir] = r;
         if (t.res[-1] && t.res[1]) fin(t.d, t.res);
       }
@@ -4555,6 +4557,7 @@
       WBBusy.clear('rng');
     } catch (e) {}
     RNG.tok++;
+    if (RNG.busy) RNG.sig = '';
     if (RNG.jobs) RNG.jobs.forEach((j) => j.cancel && j.cancel());
     RNG.jobs = new Set();
     RNG.busy = false;
