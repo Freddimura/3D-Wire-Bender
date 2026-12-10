@@ -10,13 +10,19 @@ const KNOWN_VENDORS = {
   '1a86': 'WCH CH340',
   '0403': 'FTDI',
   '303a': 'Espressif ESP32',
-  '2341': 'Arduino',
+  2341: 'Arduino',
 };
 
 function isUsbPort(info) {
   const vid = String(info.vendorId || '').toLowerCase();
   if (vid && KNOWN_VENDORS[vid]) return 0;
-  if (vid || info.productId || /usb|slab|cp210|ch340|ftdi|acm|pico|serial/i.test(`${info.path} ${info.friendlyName || ''} ${info.manufacturer || ''}`)) {
+  if (
+    vid ||
+    info.productId ||
+    /usb|slab|cp210|ch340|ftdi|acm|pico|serial/i.test(
+      `${info.path} ${info.friendlyName || ''} ${info.manufacturer || ''}`,
+    )
+  ) {
     return 1;
   }
   return 2;
@@ -36,7 +42,10 @@ function formatPortLabel(info, portPath) {
   const known = KNOWN_VENDORS[vid] || '';
   if (process.platform === 'win32') {
     const fn = info.friendlyName || '';
-    if (fn && fn.includes(portPath)) return known && !fn.toLowerCase().includes(known.split(' ')[0].toLowerCase()) ? `${fn} [${known}]` : fn;
+    if (fn && fn.includes(portPath))
+      return known && !fn.toLowerCase().includes(known.split(' ')[0].toLowerCase())
+        ? `${fn} [${known}]`
+        : fn;
     const desc = fn || known || info.manufacturer || '';
     return desc ? `${portPath} — ${desc}` : portPath;
   }
@@ -74,7 +83,7 @@ class SerialManager {
   }
 
   async open(webContents, opts) {
-    const portPath = String(opts && opts.path || '').trim();
+    const portPath = String((opts && opts.path) || '').trim();
     const baudRate = Math.max(300, Math.round(Number(opts && opts.baudRate) || 115200));
     const dtr = Boolean(opts && opts.dtr);
     const rts = Boolean(opts && opts.rts);
@@ -117,12 +126,18 @@ class SerialManager {
 
     port.on('data', (chunk) => {
       if (entry.closed || webContents.isDestroyed()) return;
-      webContents.send('serial:data', id, new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength));
+      webContents.send(
+        'serial:data',
+        id,
+        new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength),
+      );
     });
 
     port.on('error', (err) => {
       notifyClose(err && err.message ? err.message : 'Serial port error');
-      try { if (port.isOpen) port.close(); } catch (_) {}
+      try {
+        if (port.isOpen) port.close();
+      } catch (_) {}
     });
 
     port.on('close', () => {

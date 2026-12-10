@@ -13,12 +13,16 @@ function atomicWriteSync(filePath, content) {
   } catch (err) {
     // Windows fallback when destination is briefly locked by AV/indexer
     fs.copyFileSync(tmp, filePath);
-    try { fs.unlinkSync(tmp); } catch (_) {}
+    try {
+      fs.unlinkSync(tmp);
+    } catch (_) {}
   }
 }
 
 function safeId(id) {
-  const cleaned = String(id || '').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
+  const cleaned = String(id || '')
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .slice(0, 80);
   if (!cleaned || cleaned === '.' || cleaned === '..') {
     throw new Error('Invalid part ID');
   }

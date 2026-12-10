@@ -6,16 +6,9 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..');
 const APP = path.join(ROOT, 'app');
 
-/* The example parts live in the Design workspace (app/index.html, `const EXAMPLES=[...]`).
-   Read them from there so the tests and Design › Shapes › Examples never drift apart. */
+/* Use the same starter parts as Design › Shapes › Examples. */
 function loadExamples() {
-  const html = fs.readFileSync(path.join(APP, 'index.html'), 'utf8');
-  const start = html.indexOf('const EXAMPLES=[');
-  if (start < 0) throw new Error('const EXAMPLES=[ not found in app/index.html');
-  const end = html.indexOf('}];', start);
-  if (end < 0) throw new Error('end of EXAMPLES not found in app/index.html');
-  const src = html.slice(start + 'const EXAMPLES='.length, end + 2);
-  return Function(`'use strict';return (${src});`)();
+  return require(path.join(APP, 'design-examples.js'));
 }
 
 /* A fresh copy of sim.js with the built-in machine model loaded (sim.js keeps module state). */
@@ -26,7 +19,11 @@ function loadSim() {
   return S;
 }
 
-const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const slug = (s) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
 
 /* Round every number so tiny float noise across platforms does not break a snapshot. */
 function roundDeep(v, dp = 4) {

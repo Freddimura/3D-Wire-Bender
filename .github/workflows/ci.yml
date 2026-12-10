@@ -40,3 +40,31 @@ jobs:
 
       - name: Test
         run: npm test
+
+  electron-smoke:
+    name: Electron simulator smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies with Electron
+        run: npm ci
+
+      - name: Run the Electron smoke test
+        run: xvfb-run --auto-servernum npm run test:e2e
+
+      - name: Upload smoke test failure trace
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: electron-smoke-trace
+          path: test-results/
+          if-no-files-found: ignore

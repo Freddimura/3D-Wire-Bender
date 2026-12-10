@@ -4,6 +4,12 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Round 31: Electron smoke test and workspace files (2026-12-10)
+
+- Added a Playwright smoke test that homes the simulator, plans the L bracket, and runs it through the setup and cut prompts.
+- Moved Design and its styles out of the HTML. Split the Control reference tables and run charts, and the Program worker pool and photo measurement, into their own scripts.
+- Fixed a duplicate element ID so the run screen displays the bend count.
+
 ## Round 30: tests in the repo, CI, agent guide (2026-12-10)
 - **GRBL simulator in its own file** (`grblsim.js`, `WBGrblSim.SimGrbl`), moved out of `control.js` unchanged except for an injectable clock, a `manual` mode without timers and an optional inlet-wire source, so it runs in Node. Control › *Try the simulator* uses it as before.
 - **Node test suite** in `tests/` (`npm test`, no browser): golden snapshots of every Design example through `sim.js` (`tests/golden/`, 2 wires × first plan / whole-part search, search bounded by count so it is repeatable), the GRBL simulator's protocol (status, errors, hold/resume, M0, homing and ALARM:8, soft reset, G92, G38.5, buffer), the examples' G-code in check mode, DXF/LRA/STEP importers, and static checks on `index.html`.

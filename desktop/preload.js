@@ -4,7 +4,11 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 // Synchronously hydrate KV store from disk before any app script runs
 const kvCache = ipcRenderer.sendSync('store:loadSync') || {};
-const appInfo = ipcRenderer.sendSync('app:infoSync') || { platform: process.platform, version: '0.1.0', dataDir: '' };
+const appInfo = ipcRenderer.sendSync('app:infoSync') || {
+  platform: process.platform,
+  version: '0.1.0',
+  dataDir: '',
+};
 
 const dataListeners = new Map();
 const closeListeners = new Map();

@@ -1,4 +1,4 @@
-/* ESLint: correctness rules only. The app's compact code style is deliberate, so nothing here is about
+/* ESLint: correctness rules only. Nothing here is about
    formatting or style. The main job is no-undef: the app/ scripts share state through window.WB* globals
    and script load order (app/index.html), so a misspelt or missing global shows up here before it
    shows up in the running app. Declare a new shared global in APP_GLOBALS below. */
@@ -11,6 +11,7 @@ const APP_GLOBALS = Object.fromEntries([
   'WBFeedDebug', 'WBFeedGate', 'WBFeedPrb', 'WBFeedStatus', 'WBGrblSim', 'WBHome', 'WBHost', 'WBI18N',
   'WBImp', 'WBMach', 'WBMsg', 'WBNotify', 'WBProgram', 'WBRun', 'WBSaveFile', 'WBSetup', 'WBSim',
   'WBStatus', 'WBStep', 'WBTests', 'WBToast', 'WBTool', 'occtimportjs',
+  'WBControlCharts', 'WBControlReference', 'WBExamples', 'WBProgramPhoto', 'WBProgramWorkers',
 ].map((k) => [k, 'writable']));
 
 const CORRECTNESS = {

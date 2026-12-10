@@ -83,7 +83,10 @@ function registerAppProtocol() {
 }
 
 function filtersForFile(filename) {
-  const ext = path.extname(filename || '').toLowerCase().replace(/^\./, '');
+  const ext = path
+    .extname(filename || '')
+    .toLowerCase()
+    .replace(/^\./, '');
   const map = {
     nc: [{ name: 'G-code', extensions: ['nc', 'gcode', 'gc', 'tap'] }],
     gcode: [{ name: 'G-code', extensions: ['gcode', 'nc', 'gc'] }],
@@ -150,20 +153,24 @@ function registerIPC() {
 function buildMenu() {
   const isMac = process.platform === 'darwin';
   const template = [
-    ...(isMac ? [{
-      label: app.name,
-      submenu: [
-        { role: 'about' },
-        { type: 'separator' },
-        { role: 'services' },
-        { type: 'separator' },
-        { role: 'hide' },
-        { role: 'hideOthers' },
-        { role: 'unhide' },
-        { type: 'separator' },
-        { role: 'quit' },
-      ],
-    }] : []),
+    ...(isMac
+      ? [
+          {
+            label: app.name,
+            submenu: [
+              { role: 'about' },
+              { type: 'separator' },
+              { role: 'services' },
+              { type: 'separator' },
+              { role: 'hide' },
+              { role: 'hideOthers' },
+              { role: 'unhide' },
+              { type: 'separator' },
+              { role: 'quit' },
+            ],
+          },
+        ]
+      : []),
     {
       label: 'File',
       submenu: [
@@ -225,7 +232,10 @@ function createWindow() {
       const a = d.workArea;
       return x + 100 > a.x && x < a.x + a.width - 100 && y + 60 > a.y && y < a.y + a.height - 60;
     });
-    if (!visible) { x = undefined; y = undefined; }
+    if (!visible) {
+      x = undefined;
+      y = undefined;
+    }
   }
   mainWindow = new BrowserWindow({
     width,
@@ -272,7 +282,9 @@ function createWindow() {
     return { action: 'deny' };
   });
 
-  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
 
   mainWindow.loadURL('app://wire-bender/index.html');
 }

@@ -1,45 +1,204 @@
 /* Wire Bender: shared interface pieces. Step bar (Design -> Program -> Control) with a live status per step,
    and tooltips: any element with data-tip shows its text in a floating box on hover, focus or tap. */
-(()=>{
-'use strict';
-const $=s=>document.querySelector(s);
-/* ---------- step bar status ---------- */
-const st={design:{t:'',l:''},program:{t:'',l:''},control:{t:'',l:''}};
-function render(){for(const k in st){const e=document.querySelector(`[data-wsbtn="${k}"] .sst`);if(!e)continue;e.textContent=st[k].t;e.className='sst '+(st[k].l||'');const b=e.closest('.step');if(b){if(st[k].l)b.dataset.l=st[k].l;else delete b.dataset.l;b.title=st[k].t||''}}}
-window.WBStatus={set(ws,text,lvl){if(!st[ws])return;if(st[ws].t===text&&st[ws].l===lvl)return;st[ws]={t:text,l:lvl||''};render()}};
-/* ---------- one status line for routine messages; pop-ups only when there's something to do ---------- */
-const NEEDS=/could not|couldn.t|can.t |cannot|failed|error|not allowed|blocked|denied|refus|too large|lost|stopped/i;
-const sl=document.createElement('div');sl.id='sline';
-sl.innerHTML='<button class="slb" type="button" aria-label="Recent messages" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg><span class="slt" role="status" aria-live="polite"></span></button><div class="slh" hidden><div class="slhh">Recent messages</div><ol></ol></div>';
-document.body.appendChild(sl);
-const hist=[];let slT=0,popT=0;
-function pop(t,o){const e=document.getElementById('toast');if(!e)return;e.textContent=t;if(o&&o.label){const b=document.createElement('button');b.className='ta';b.textContent=o.label;b.onclick=()=>{e.hidden=true;o.fn()};e.appendChild(b)}
-  e.hidden=false;clearTimeout(popT);popT=setTimeout(()=>e.hidden=true,o&&o.label?7000:4200)}
-function line(t){hist.unshift({t,at:new Date()});if(hist.length>15)hist.length=15;sl.querySelector('.slt').textContent=t;sl.classList.add('on');clearTimeout(slT);slT=setTimeout(()=>sl.classList.remove('on'),6000);
-  sl.querySelector('ol').innerHTML=hist.map(h=>`<li><time>${h.at.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</time> ${h.t.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c])}</li>`).join('')}
-window.WBMsg=(t,o)=>{t=String(t||'');if(!t)return;if(o&&(o.label||o.pop)||NEEDS.test(t)){line(t);pop(t,o)}else line(t)};
-sl.querySelector('.slb').onclick=()=>{const h=sl.querySelector('.slh'),b=sl.querySelector('.slb');if(!hist.length)return;h.hidden=!h.hidden;b.setAttribute('aria-expanded',String(!h.hidden))};
-document.addEventListener('pointerdown',e=>{if(!sl.contains(e.target)){sl.querySelector('.slh').hidden=true;sl.querySelector('.slb').setAttribute('aria-expanded','false')}},true);
-/* ---------- in-page questions (artifacts can't use alert/confirm/prompt) ---------- */
-window.WBAsk=o=>new Promise(res=>{o=Object.assign({title:'',text:'',input:null,ok:'OK',cancel:'Cancel'},o);let ov=document.getElementById('askOv');
-  if(!ov){ov=document.createElement('div');ov.id='askOv';ov.className='srchov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-labelledby','askT');document.body.appendChild(ov)}
-  const e=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
-  ov.innerHTML=`<div class="srchbox" style="width:min(460px,calc(100vw - 32px));z-index:90"><h3 id="askT">${e(o.title)}</h3><p style="white-space:pre-line">${e(o.text)}</p>${o.input!=null?`<input class="ti" id="askIn" inputmode="decimal" value="${e(o.input)}" style="width:100%">`:''}
-    <div class="srchbtn" style="gap:8px">${o.cancel?`<button class="btn" id="askNo">${e(o.cancel)}</button>`:''}<button class="btn pri" id="askOk">${e(o.ok)}</button></div></div>`;ov.hidden=false;ov.style.zIndex=95;
-  const done=v=>{ov.hidden=true;res(v)},inp=document.getElementById('askIn');(inp||document.getElementById('askOk')).focus();if(inp)inp.select();
-  document.getElementById('askOk').onclick=()=>done(o.input!=null?inp.value:true);const no=document.getElementById('askNo');if(no)no.onclick=()=>done(o.input!=null?null:false);
-  ov.onkeydown=ev=>{if(ev.key==='Enter')document.getElementById('askOk').click();if(ev.key==='Escape'&&no)no.click()}});
-/* ---------- tooltips ---------- */
-const box=document.createElement('div');box.id='tipbox';box.setAttribute('role','tooltip');box.hidden=true;document.body.appendChild(box);
-let cur=null,hideT;
-function place(el){const r=el.getBoundingClientRect(),w=Math.min(300,innerWidth-16);box.style.maxWidth=w+'px';box.hidden=false;
-  const bw=box.offsetWidth,bh=box.offsetHeight;let x=r.left+r.width/2-bw/2,y=r.bottom+8;x=Math.max(8,Math.min(innerWidth-bw-8,x));if(y+bh>innerHeight-8)y=r.top-bh-8;box.style.transform=`translate(${Math.round(x)}px,${Math.round(Math.max(8,y))}px)`}
-function show(el){clearTimeout(hideT);cur=el;box.textContent=el.dataset.tip;place(el)}
-function hide(){cur=null;box.hidden=true}
-document.addEventListener('mouseover',e=>{const t=e.target.closest&&e.target.closest('[data-tip]');if(t&&t!==cur)show(t);else if(!t&&cur&&!(e.target.closest&&e.target.closest('#tipbox'))){clearTimeout(hideT);hideT=setTimeout(hide,120)}});
-document.addEventListener('focusin',e=>{const t=e.target.closest&&e.target.closest('[data-tip]');if(t)show(t)});
-document.addEventListener('focusout',e=>{if(cur&&e.target===cur)hide()});
-document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('.tip[data-tip]');if(t){e.preventDefault();if(cur===t)hide();else show(t)}else if(cur&&!(e.target.closest&&e.target.closest('[data-tip]')))hide()},true);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)hide()});
-addEventListener('scroll',()=>{if(cur)hide()},true);
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  /* ---------- step bar status ---------- */
+  const st = { design: { t: '', l: '' }, program: { t: '', l: '' }, control: { t: '', l: '' } };
+  function render() {
+    for (const k in st) {
+      const e = document.querySelector(`[data-wsbtn="${k}"] .sst`);
+      if (!e) continue;
+      e.textContent = st[k].t;
+      e.className = 'sst ' + (st[k].l || '');
+      const b = e.closest('.step');
+      if (b) {
+        if (st[k].l) b.dataset.l = st[k].l;
+        else delete b.dataset.l;
+        b.title = st[k].t || '';
+      }
+    }
+  }
+  window.WBStatus = {
+    set(ws, text, lvl) {
+      if (!st[ws]) return;
+      if (st[ws].t === text && st[ws].l === lvl) return;
+      st[ws] = { t: text, l: lvl || '' };
+      render();
+    },
+  };
+  /* ---------- one status line for routine messages; pop-ups only when there's something to do ---------- */
+  const NEEDS =
+    /could not|couldn.t|can.t |cannot|failed|error|not allowed|blocked|denied|refus|too large|lost|stopped/i;
+  const sl = document.createElement('div');
+  sl.id = 'sline';
+  sl.innerHTML =
+    '<button class="slb" type="button" aria-label="Recent messages" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg><span class="slt" role="status" aria-live="polite"></span></button><div class="slh" hidden><div class="slhh">Recent messages</div><ol></ol></div>';
+  document.body.appendChild(sl);
+  const hist = [];
+  let slT = 0,
+    popT = 0;
+  function pop(t, o) {
+    const e = document.getElementById('toast');
+    if (!e) return;
+    e.textContent = t;
+    if (o && o.label) {
+      const b = document.createElement('button');
+      b.className = 'ta';
+      b.textContent = o.label;
+      b.onclick = () => {
+        e.hidden = true;
+        o.fn();
+      };
+      e.appendChild(b);
+    }
+    e.hidden = false;
+    clearTimeout(popT);
+    popT = setTimeout(() => (e.hidden = true), o && o.label ? 7000 : 4200);
+  }
+  function line(t) {
+    hist.unshift({ t, at: new Date() });
+    if (hist.length > 15) hist.length = 15;
+    sl.querySelector('.slt').textContent = t;
+    sl.classList.add('on');
+    clearTimeout(slT);
+    slT = setTimeout(() => sl.classList.remove('on'), 6000);
+    sl.querySelector('ol').innerHTML = hist
+      .map(
+        (h) =>
+          `<li><time>${h.at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time> ${h.t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])}</li>`,
+      )
+      .join('');
+  }
+  window.WBMsg = (t, o) => {
+    t = String(t || '');
+    if (!t) return;
+    if ((o && (o.label || o.pop)) || NEEDS.test(t)) {
+      line(t);
+      pop(t, o);
+    } else line(t);
+  };
+  sl.querySelector('.slb').onclick = () => {
+    const h = sl.querySelector('.slh'),
+      b = sl.querySelector('.slb');
+    if (!hist.length) return;
+    h.hidden = !h.hidden;
+    b.setAttribute('aria-expanded', String(!h.hidden));
+  };
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!sl.contains(e.target)) {
+        sl.querySelector('.slh').hidden = true;
+        sl.querySelector('.slb').setAttribute('aria-expanded', 'false');
+      }
+    },
+    true,
+  );
+  /* ---------- in-page questions (artifacts can't use alert/confirm/prompt) ---------- */
+  window.WBAsk = (o) =>
+    new Promise((res) => {
+      o = Object.assign({ title: '', text: '', input: null, ok: 'OK', cancel: 'Cancel' }, o);
+      let ov = document.getElementById('askOv');
+      if (!ov) {
+        ov = document.createElement('div');
+        ov.id = 'askOv';
+        ov.className = 'srchov';
+        ov.setAttribute('role', 'dialog');
+        ov.setAttribute('aria-modal', 'true');
+        ov.setAttribute('aria-labelledby', 'askT');
+        document.body.appendChild(ov);
+      }
+      const e = (s) =>
+        String(s).replace(
+          /[&<>"]/g,
+          (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c],
+        );
+      ov.innerHTML = `<div class="srchbox" style="width:min(460px,calc(100vw - 32px));z-index:90"><h3 id="askT">${e(o.title)}</h3><p style="white-space:pre-line">${e(o.text)}</p>${o.input != null ? `<input class="ti" id="askIn" inputmode="decimal" value="${e(o.input)}" style="width:100%">` : ''}
+    <div class="srchbtn" style="gap:8px">${o.cancel ? `<button class="btn" id="askNo">${e(o.cancel)}</button>` : ''}<button class="btn pri" id="askOk">${e(o.ok)}</button></div></div>`;
+      ov.hidden = false;
+      ov.style.zIndex = 95;
+      const done = (v) => {
+          ov.hidden = true;
+          res(v);
+        },
+        inp = document.getElementById('askIn');
+      (inp || document.getElementById('askOk')).focus();
+      if (inp) inp.select();
+      document.getElementById('askOk').onclick = () => done(o.input != null ? inp.value : true);
+      const no = document.getElementById('askNo');
+      if (no) no.onclick = () => done(o.input != null ? null : false);
+      ov.onkeydown = (ev) => {
+        if (ev.key === 'Enter') document.getElementById('askOk').click();
+        if (ev.key === 'Escape' && no) no.click();
+      };
+    });
+  /* ---------- tooltips ---------- */
+  const box = document.createElement('div');
+  box.id = 'tipbox';
+  box.setAttribute('role', 'tooltip');
+  box.hidden = true;
+  document.body.appendChild(box);
+  let cur = null,
+    hideT;
+  function place(el) {
+    const r = el.getBoundingClientRect(),
+      w = Math.min(300, innerWidth - 16);
+    box.style.maxWidth = w + 'px';
+    box.hidden = false;
+    const bw = box.offsetWidth,
+      bh = box.offsetHeight;
+    let x = r.left + r.width / 2 - bw / 2,
+      y = r.bottom + 8;
+    x = Math.max(8, Math.min(innerWidth - bw - 8, x));
+    if (y + bh > innerHeight - 8) y = r.top - bh - 8;
+    box.style.transform = `translate(${Math.round(x)}px,${Math.round(Math.max(8, y))}px)`;
+  }
+  function show(el) {
+    clearTimeout(hideT);
+    cur = el;
+    box.textContent = el.dataset.tip;
+    place(el);
+  }
+  function hide() {
+    cur = null;
+    box.hidden = true;
+  }
+  document.addEventListener('mouseover', (e) => {
+    const t = e.target.closest && e.target.closest('[data-tip]');
+    if (t && t !== cur) show(t);
+    else if (!t && cur && !(e.target.closest && e.target.closest('#tipbox'))) {
+      clearTimeout(hideT);
+      hideT = setTimeout(hide, 120);
+    }
+  });
+  document.addEventListener('focusin', (e) => {
+    const t = e.target.closest && e.target.closest('[data-tip]');
+    if (t) show(t);
+  });
+  document.addEventListener('focusout', (e) => {
+    if (cur && e.target === cur) hide();
+  });
+  document.addEventListener(
+    'click',
+    (e) => {
+      const t = e.target.closest && e.target.closest('.tip[data-tip]');
+      if (t) {
+        e.preventDefault();
+        if (cur === t) hide();
+        else show(t);
+      } else if (cur && !(e.target.closest && e.target.closest('[data-tip]'))) hide();
+    },
+    true,
+  );
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && cur) hide();
+  });
+  addEventListener(
+    'scroll',
+    () => {
+      if (cur) hide();
+    },
+    true,
+  );
 })();
