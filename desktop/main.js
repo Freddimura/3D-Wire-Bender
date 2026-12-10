@@ -220,6 +220,26 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+function isAllowedAppNavigation(targetUrl) {
+  try {
+    const parsed = new URL(String(targetUrl || ''));
+    return (
+      parsed.protocol === 'app:' &&
+      parsed.hostname === 'wire-bender' &&
+      (parsed.pathname === '/' || parsed.pathname === '/index.html')
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
+function captureWindowBounds(win) {
+  if (!win || win.isDestroyed()) return null;
+  const maximized = win.isMaximized();
+  const bounds = maximized ? win.getNormalBounds() : win.getBounds();
+  return { ...bounds, maximized };
+}
+
 function createWindow() {
   const ws = store.getWindowState();
   const width = Math.max(960, Number(ws.width) || 1440);
@@ -258,15 +278,29 @@ function createWindow() {
 
   if (ws.maximized) mainWindow.maximize();
 
-  const saveBounds = () => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    const maximized = mainWindow.isMaximized();
-    const bounds = maximized ? mainWindow.getNormalBounds() : mainWindow.getBounds();
-    store.saveWindowState({ ...bounds, maximized });
+  const saveBoundsDebounced = () => {
+    const state = captureWindowBounds(mainWindow);
+    if (state) store.saveWindowState(state);
   };
-  mainWindow.on('resize', saveBounds);
-  mainWindow.on('move', saveBounds);
-  mainWindow.on('close', saveBounds);
+  const flushBounds = () => {
+    const state = captureWindowBounds(mainWindow);
+    if (state) store.saveWindowState(state, { immediate: true });
+    else store.flushWindowStateSync();
+  };
+  mainWindow.on('resize', saveBoundsDebounced);
+  mainWindow.on('move', saveBoundsDebounced);
+  mainWindow.on('maximize', saveBoundsDebounced);
+  mainWindow.on('unmaximize', saveBoundsDebounced);
+  mainWindow.on('close', flushBounds);
+
+  // Prevent dropped files or external URLs from navigating away from the app or dropping serial
+  const guardNavigation = (ev, url) => {
+    if (!isAllowedAppNavigation(url)) {
+      ev.preventDefault();
+    }
+  };
+  mainWindow.webContents.on('will-navigate', guardNavigation);
+  mainWindow.webContents.on('will-redirect', guardNavigation);
 
   // Release any open serial ports if the renderer reloads or closes
   mainWindow.webContents.on('did-start-navigation', (_ev, _url, isInPlace) => {
@@ -306,6 +340,10 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
-  if (store) store.flushSync();
+  if (store) {
+    const state = captureWindowBounds(mainWindow);
+    if (state) store.saveWindowState(state, { immediate: true });
+    store.flushSync();
+  }
   serial.closeAll().catch(() => {});
 });

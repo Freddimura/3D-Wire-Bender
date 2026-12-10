@@ -30,7 +30,7 @@ function safeId(id) {
 }
 
 class DiskStore {
-  constructor(userDataDir) {
+  constructor(userDataDir, opts = {}) {
     this.dataDir = path.join(userDataDir, 'data');
     this.partsDir = path.join(this.dataDir, 'parts');
     this.kvFile = path.join(this.dataDir, 'settings.json');
@@ -41,6 +41,13 @@ class DiskStore {
     this.kv = this._loadJson(this.kvFile, {});
     this._kvDirty = false;
     this._kvTimer = null;
+
+    this._winDelayMs = Number.isFinite(opts.windowSaveDelayMs)
+      ? Math.max(0, opts.windowSaveDelayMs)
+      : 250;
+    this._winState = null;
+    this._winDirty = false;
+    this._winTimer = null;
   }
 
   _loadJson(filePath, fallback) {
@@ -89,13 +96,15 @@ class DiskStore {
       clearTimeout(this._kvTimer);
       this._kvTimer = null;
     }
-    if (!this._kvDirty) return;
-    try {
-      atomicWriteSync(this.kvFile, JSON.stringify(this.kv, null, 2) + '\n');
-      this._kvDirty = false;
-    } catch (err) {
-      console.error('[store] Failed to write settings.json:', err);
+    if (this._kvDirty) {
+      try {
+        atomicWriteSync(this.kvFile, JSON.stringify(this.kv, null, 2) + '\n');
+        this._kvDirty = false;
+      } catch (err) {
+        console.error('[store] Failed to write settings.json:', err);
+      }
     }
+    this.flushWindowStateSync();
   }
 
   /* ---------- parts library (one JSON file per part in data/parts/) ---------- */
@@ -143,13 +152,42 @@ class DiskStore {
 
   /* ---------- window state ---------- */
   getWindowState() {
+    if (this._winDirty && this._winState) return { ...this._winState };
     return this._loadJson(this.winFile, { width: 1440, height: 900, maximized: false });
   }
 
-  saveWindowState(state) {
+  saveWindowState(state, opts = {}) {
+    if (!state || typeof state !== 'object') return;
+    this._winState = { ...state };
+    this._winDirty = true;
+    if (opts && opts.immediate) {
+      this.flushWindowStateSync();
+      return;
+    }
+    if (this._winTimer) {
+      clearTimeout(this._winTimer);
+      this._winTimer = null;
+    }
+    this._winTimer = setTimeout(() => {
+      this._winTimer = null;
+      this.flushWindowStateSync();
+    }, this._winDelayMs);
+  }
+
+  flushWindowStateSync() {
+    if (this._winTimer) {
+      clearTimeout(this._winTimer);
+      this._winTimer = null;
+    }
+    if (!this._winDirty || !this._winState) return false;
     try {
-      atomicWriteSync(this.winFile, JSON.stringify(state, null, 2) + '\n');
-    } catch (_) {}
+      atomicWriteSync(this.winFile, JSON.stringify(this._winState, null, 2) + '\n');
+      this._winDirty = false;
+      return true;
+    } catch (err) {
+      console.error('[store] Failed to write window-state.json:', err);
+      return false;
+    }
   }
 }
 

@@ -127,10 +127,12 @@ test('DiskStore persists window state and falls back to defaults when missing or
   const dir = makeTempDir(t);
   const warnings = silenceConsoleWarn(t);
   const store = new DiskStore(dir);
+  t.after(() => store.flushSync());
 
   assert.deepEqual(store.getWindowState(), { width: 1440, height: 900, maximized: false });
 
   store.saveWindowState({ x: 50, y: 80, width: 1200, height: 800, maximized: true });
+  store.flushSync();
   assert.deepEqual(store.getWindowState(), {
     x: 50,
     y: 80,

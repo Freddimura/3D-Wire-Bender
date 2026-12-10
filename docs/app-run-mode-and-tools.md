@@ -4,6 +4,11 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Drag-and-drop file opening and window safety (2026-12-10)
+
+- Dragging a supported part file (`.step`, `.stp`, `.dxf`, `.svg`, `.lra`, `.json`, `.csv`, `.xyz`, `.txt`) onto the window imports it into Design; dragging a G-code file (`.nc`, `.gcode`, `.gc`, `.tap`) loads it into Control for preview without starting or streaming anything. Unsupported files show a non-destructive message.
+- Added Electron `will-navigate` / `will-redirect` protection so dropped files or external URLs can never replace the app window or drop an active serial connection, and debounced window `move` / `resize` state writes with a synchronous flush on close and quit.
+
 ## Measure from a photo (2026-12-10)
 
 - Picking collinear or overlapping sheet corners in Program › Measure › **Measure from a photo** now shows a clear message instead of failing, and lets you undo and pick valid corners.
