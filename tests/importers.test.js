@@ -29,6 +29,190 @@ test('DXF: a file that is not text DXF is refused with a reason', () => {
   assert.match(r.reason, /not a text DXF/);
 });
 
+const dxfWithHeader = (headerPairs, ...ents) =>
+  [
+    '0',
+    'SECTION',
+    '2',
+    'HEADER',
+    ...headerPairs.map(String),
+    '0',
+    'ENDSEC',
+    '0',
+    'SECTION',
+    '2',
+    'ENTITIES',
+    ...ents.flat(),
+    '0',
+    'ENDSEC',
+    '0',
+    'EOF',
+  ].join('\n');
+
+const arc = (cx, cy, r, startDeg, endDeg, zDir) =>
+  [
+    '0',
+    'ARC',
+    '8',
+    '0',
+    '10',
+    cx,
+    '20',
+    cy,
+    '30',
+    0,
+    '40',
+    r,
+    '50',
+    startDeg,
+    '51',
+    endDeg,
+    ...(zDir != null ? ['230', zDir] : []),
+  ].map(String);
+
+const lwpoly = (verts, { closed = false, elev = 0 } = {}) =>
+  [
+    '0',
+    'LWPOLYLINE',
+    '8',
+    '0',
+    '90',
+    verts.length,
+    '70',
+    closed ? 1 : 0,
+    ...(elev ? ['38', elev] : []),
+    ...verts.flatMap(([x, y, b]) => ['10', x, '20', y, ...(b ? ['42', b] : [])]),
+  ].map(String);
+
+test('DXF: tangent arc between two lines becomes a bend with the arc radius', () => {
+  // Straight (0,0)->(40,0), 90° CCW arc centered at (40,10) r=10 from 270° to 360°, straight (50,10)->(50,50)
+  const r = I.dxf(dxfOf(line(0, 0, 40, 0), arc(40, 10, 10, 270, 360), line(50, 10, 50, 50)));
+  assert.equal(r.ok, true, r.reason);
+  assert.equal(r.bends, 1);
+  assert.deepEqual(r.radii, [10]);
+  assert.deepEqual(pts(r), [
+    [0, 0, 0],
+    [50, 0, 0],
+    [50, 50, 0],
+  ]);
+  assert.ok(Math.abs(r.length - (40 + 40 + 10 * (Math.PI / 2))) < 1e-3);
+});
+
+test('DXF: arcs of 120° or more are split into multiple bends with a note', () => {
+  // 180° U-turn arc of radius 10 joining two parallel legs
+  const r = I.dxf(dxfOf(line(0, 0, 40, 0), arc(40, 10, 10, 270, 90), line(40, 20, 0, 20)));
+  assert.equal(r.ok, true, r.reason);
+  assert.equal(r.bends, 2);
+  assert.deepEqual(r.radii, [10]);
+  assert.ok(r.notes.some((n) => /120° or more/.test(n)));
+});
+
+test('DXF: LWPOLYLINE supports straight vertices, bulge fillets, and elevation', () => {
+  // 90° CCW fillet bulge = tan(90° / 4) = tan(22.5°)
+  const bulge90 = Math.tan(Math.PI / 8);
+  const r = I.dxf(
+    dxfOf(
+      lwpoly(
+        [
+          [0, 0],
+          [40, 0, bulge90],
+          [50, 10],
+          [50, 50],
+        ],
+        { elev: 5 },
+      ),
+    ),
+  );
+  assert.equal(r.ok, true, r.reason);
+  assert.equal(r.bends, 1);
+  assert.deepEqual(r.radii, [10]);
+  assert.deepEqual(pts(r), [
+    [0, 0, 5],
+    [50, 0, 5],
+    [50, 50, 5],
+  ]);
+});
+
+test('DXF: legacy 3D POLYLINE/VERTEX entities preserve Z coordinates', () => {
+  const poly3d = [
+    '0', 'POLYLINE', '8', '0', '70', '8',
+    '0', 'VERTEX', '10', '0', '20', '0', '30', '0',
+    '0', 'VERTEX', '10', '50', '20', '0', '30', '0',
+    '0', 'VERTEX', '10', '50', '20', '30', '30', '0',
+    '0', 'VERTEX', '10', '50', '20', '30', '30', '25',
+    '0', 'SEQEND',
+  ];
+  const r = I.dxf(dxfOf(poly3d));
+  assert.equal(r.ok, true, r.reason);
+  assert.equal(r.bends, 2);
+  assert.deepEqual(pts(r), [
+    [0, 0, 0],
+    [50, 0, 0],
+    [50, 30, 0],
+    [50, 30, 25],
+  ]);
+});
+
+test('DXF: $INSUNITS converts inches and cm to mm, and falls back when metres are implausibly huge', () => {
+  const inchR = I.dxf(dxfWithHeader(['9', '$INSUNITS', '70', '1'], line(0, 0, 2, 0), line(2, 0, 2, 1)));
+  assert.equal(inchR.ok, true, inchR.reason);
+  assert.equal(inchR.units, 'inches');
+  assert.deepEqual(pts(inchR), [
+    [0, 0, 0],
+    [50.8, 0, 0],
+    [50.8, 25.4, 0],
+  ]);
+
+  const cmR = I.dxf(dxfWithHeader(['9', '$INSUNITS', '70', '5'], line(0, 0, 6, 0), line(6, 0, 6, 4)));
+  assert.equal(cmR.ok, true, cmR.reason);
+  assert.equal(cmR.units, 'cm');
+  assert.deepEqual(pts(cmR), [
+    [0, 0, 0],
+    [60, 0, 0],
+    [60, 40, 0],
+  ]);
+
+  // A 100-unit part marked as metres would be 100 m across, so it falls back to mm with a note
+  const metreFallback = I.dxf(
+    dxfWithHeader(['9', '$INSUNITS', '70', '6'], line(0, 0, 100, 0), line(100, 0, 100, 50)),
+  );
+  assert.equal(metreFallback.ok, true, metreFallback.reason);
+  assert.match(metreFallback.units, /mm \(file says m\)/);
+  assert.deepEqual(pts(metreFallback), [
+    [0, 0, 0],
+    [100, 0, 0],
+    [100, 50, 0],
+  ]);
+  assert.ok(metreFallback.notes.some((n) => /read as mm/i.test(n)));
+});
+
+test('DXF: closed LWPOLYLINE leaves the closing gap and adds a note', () => {
+  const r = I.dxf(
+    dxfOf(
+      lwpoly(
+        [
+          [0, 0],
+          [60, 0],
+          [60, 40],
+          [0, 40],
+        ],
+        { closed: true },
+      ),
+    ),
+    { gap: 3 },
+  );
+  assert.equal(r.ok, true, r.reason);
+  assert.equal(r.bends, 3);
+  assert.deepEqual(pts(r), [
+    [0, 0, 0],
+    [60, 0, 0],
+    [60, 40, 0],
+    [0, 40, 0],
+    [0, 3, 0],
+  ]);
+  assert.ok(r.notes.some((n) => /outline is closed.*3 mm short/i.test(n)));
+});
+
 test('LRA: feed / rotation / bend rows build the part; the bend point sits a tangent length past the straight', () => {
   const r = I.lra('# L R A\n50 0 90\ntail 40');
   assert.equal(r.ok, true);

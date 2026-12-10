@@ -1,0 +1,173 @@
+/* Tests for desktop/store.js (DiskStore atomic persistence, parts library, corrupt-file resilience). */
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { DiskStore } = require('../desktop/store.js');
+
+function makeTempDir(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wire-bender-store-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function silenceConsoleWarn(t) {
+  const orig = console.warn;
+  const warnings = [];
+  console.warn = (...args) => warnings.push(args.join(' '));
+  t.after(() => {
+    console.warn = orig;
+  });
+  return warnings;
+}
+
+test('DiskStore persists and reloads KV settings atomically without leftover temp files', (t) => {
+  const dir = makeTempDir(t);
+  const store = new DiskStore(dir);
+  t.after(() => store.flushSync());
+
+  store.setKV('wirecam.lang', 'de');
+  store.setKV('wirecam.count', 42);
+  store.setKV('', 'ignored');
+  store.setKV(null, 'ignored');
+  store.flushSync();
+
+  const snapshot = store.getAllKV();
+  assert.deepEqual(snapshot, { 'wirecam.lang': 'de', 'wirecam.count': '42' });
+  snapshot['wirecam.lang'] = 'mutated';
+  assert.equal(store.getAllKV()['wirecam.lang'], 'de');
+
+  const dataFiles = fs.readdirSync(store.dataDir);
+  assert.ok(dataFiles.includes('settings.json'));
+  assert.equal(
+    dataFiles.filter((name) => name.endsWith('.tmp')).length,
+    0,
+    'atomic write should not leave .tmp files',
+  );
+
+  const reloaded = new DiskStore(dir);
+  assert.deepEqual(reloaded.getAllKV(), { 'wirecam.lang': 'de', 'wirecam.count': '42' });
+
+  reloaded.setKV('wirecam.count', null);
+  reloaded.deleteKV('wirecam.lang');
+  reloaded.deleteKV('wirecam.missing');
+  reloaded.flushSync();
+
+  const afterDelete = new DiskStore(dir);
+  assert.deepEqual(afterDelete.getAllKV(), {});
+});
+
+test('DiskStore debounced KV flush writes settings to disk', async (t) => {
+  const dir = makeTempDir(t);
+  const store = new DiskStore(dir);
+  t.after(() => store.flushSync());
+
+  store.setKV('wirecam.theme', 'dark');
+  store.setKV('wirecam.theme', 'light');
+  await new Promise((resolve) => setTimeout(resolve, 260));
+
+  const reloaded = new DiskStore(dir);
+  assert.equal(reloaded.getAllKV()['wirecam.theme'], 'light');
+});
+
+test('DiskStore parts library supports CRUD, versioning/updates, sorting, and safe IDs', (t) => {
+  const dir = makeTempDir(t);
+  const store = new DiskStore(dir);
+
+  const older = store.savePart('bracket-a', { name: 'Bracket A', version: 1, updated: 1000 });
+  assert.equal(older.id, 'bracket-a');
+  store.savePart('clip-b', { name: 'Clip B', version: 1, updated: 2000 });
+
+  let parts = store.listParts();
+  assert.deepEqual(
+    parts.map((p) => p.id),
+    ['clip-b', 'bracket-a'],
+  );
+
+  // Update an existing part to a newer version and timestamp
+  const updated = store.savePart('bracket-a', { name: 'Bracket A rev 2', version: 2, updated: 3000 });
+  assert.equal(updated.version, 2);
+
+  parts = store.listParts();
+  assert.deepEqual(
+    parts.map((p) => [p.id, p.version]),
+    [
+      ['bracket-a', 2],
+      ['clip-b', 1],
+    ],
+  );
+
+  // Unsafe path characters are sanitized so files stay inside partsDir
+  const sanitized = store.savePart('../escape/part?1', { name: 'Safe', updated: 4000 });
+  assert.doesNotMatch(sanitized.id, /[\\/]/);
+  assert.ok(fs.existsSync(path.join(store.partsDir, `${sanitized.id}.json`)));
+
+  // Invalid IDs are rejected
+  for (const badId of ['', '.', '..', null, undefined]) {
+    assert.throws(() => store.savePart(badId, { name: 'Bad' }), /Invalid part ID/);
+    assert.throws(() => store.deletePart(badId), /Invalid part ID/);
+  }
+
+  // Delete existing and missing parts
+  assert.equal(store.deletePart('clip-b'), true);
+  assert.equal(store.deletePart('does-not-exist'), true);
+  assert.deepEqual(
+    store.listParts().map((p) => p.id),
+    [sanitized.id, 'bracket-a'],
+  );
+  assert.equal(
+    fs.readdirSync(store.partsDir).filter((name) => name.endsWith('.tmp')).length,
+    0,
+  );
+});
+
+test('DiskStore persists window state and falls back to defaults when missing or corrupt', (t) => {
+  const dir = makeTempDir(t);
+  const warnings = silenceConsoleWarn(t);
+  const store = new DiskStore(dir);
+
+  assert.deepEqual(store.getWindowState(), { width: 1440, height: 900, maximized: false });
+
+  store.saveWindowState({ x: 50, y: 80, width: 1200, height: 800, maximized: true });
+  assert.deepEqual(store.getWindowState(), {
+    x: 50,
+    y: 80,
+    width: 1200,
+    height: 800,
+    maximized: true,
+  });
+
+  fs.writeFileSync(store.winFile, '{corrupt json', 'utf8');
+  assert.deepEqual(store.getWindowState(), { width: 1440, height: 900, maximized: false });
+  assert.ok(warnings.some((w) => w.includes('window-state.json')));
+});
+
+test('DiskStore tolerates corrupt settings.json and corrupt or non-JSON part files', (t) => {
+  const dir = makeTempDir(t);
+  const warnings = silenceConsoleWarn(t);
+  const dataDir = path.join(dir, 'data');
+  const partsDir = path.join(dataDir, 'parts');
+  fs.mkdirSync(partsDir, { recursive: true });
+
+  fs.writeFileSync(path.join(dataDir, 'settings.json'), '{not valid json', 'utf8');
+  fs.writeFileSync(path.join(partsDir, 'corrupt.json'), '{{{', 'utf8');
+  fs.writeFileSync(path.join(partsDir, 'notes.txt'), 'not a part', 'utf8');
+  fs.writeFileSync(path.join(partsDir, 'no-id.json'), JSON.stringify({ name: 'Recovered', updated: 500 }), 'utf8');
+  fs.mkdirSync(path.join(partsDir, 'nested.json'));
+
+  const store = new DiskStore(dir);
+  assert.deepEqual(store.getAllKV(), {});
+
+  const parts = store.listParts();
+  assert.equal(parts.length, 1);
+  assert.equal(parts[0].id, 'no-id');
+  assert.equal(parts[0].name, 'Recovered');
+  assert.ok(warnings.some((w) => w.includes('settings.json')));
+  assert.ok(warnings.some((w) => w.includes('corrupt.json')));
+
+  // Primitive JSON value in settings.json also falls back cleanly
+  fs.writeFileSync(path.join(dataDir, 'settings.json'), '"just a string"', 'utf8');
+  assert.deepEqual(new DiskStore(dir).getAllKV(), {});
+});

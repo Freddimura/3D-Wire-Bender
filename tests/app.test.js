@@ -42,3 +42,13 @@ test('no network loads: scripts and styles come from the app folder (the app is 
   );
   assert.deepEqual(remote, []);
 });
+
+test('all HTML id attributes in index.html are unique', () => {
+  const counts = new Map();
+  for (const match of html.matchAll(/(?<![-\w])id=(?:"([^"]+)"|'([^']+)')/g)) {
+    const id = match[1] || match[2];
+    counts.set(id, (counts.get(id) || 0) + 1);
+  }
+  const duplicates = [...counts.entries()].filter(([, count]) => count > 1).map(([id]) => id);
+  assert.deepEqual(duplicates, []);
+});

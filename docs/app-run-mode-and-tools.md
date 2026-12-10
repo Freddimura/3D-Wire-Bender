@@ -4,6 +4,11 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Measure from a photo (2026-12-10)
+
+- Picking collinear or overlapping sheet corners in Program › Measure › **Measure from a photo** now shows a clear message instead of failing, and lets you undo and pick valid corners.
+- Closing the photo dialog (including with **Escape**) restores focus, frees loaded photo memory, ignores late image loads, and lets you re-pick the same photo file cleanly.
+
 ## Getting started tour (2026-12-10)
 
 - A three-step spotlight introduces Design, Program, and Control the first time this version opens, including for existing profiles. Finish, Skip, or Escape dismisses it. Replay it from **Help → Replay getting started tour**.
