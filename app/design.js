@@ -4205,8 +4205,14 @@
     }
     const sig = JSON.stringify([part.pts, part.wireD, part.material, part.corr]);
     if (sig === mcSig && mcRes) {
-      mcJob?.cancel?.();
-      mcJob = null;
+      if (mcJob) {
+        const job = mcJob;
+        mcJob = null;
+        try {
+          WBBusy.clear('check');
+        } catch (e) {}
+        job.cancel?.();
+      }
       machShow();
       rngStart();
       if (mode === 'draw') reachStart();

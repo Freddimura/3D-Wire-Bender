@@ -36,6 +36,96 @@ function rectsOverlap(a, b) {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
+async function resizeDesign(app, page, width, height) {
+  const { bounds, content } = await app.evaluate(
+    async ({ BrowserWindow }, { width, height }) => {
+      const win = BrowserWindow.getAllWindows()[0];
+      win.setSize(width, height);
+      const deadline = Date.now() + 5000;
+      while (Date.now() < deadline) {
+        const bounds = win.getBounds();
+        // Fractional display scaling can round a requested dimension by one DIP.
+        if (Math.abs(bounds.width - width) <= 1 && Math.abs(bounds.height - height) <= 1) {
+          return { bounds, content: win.getContentBounds() };
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      throw new Error(`Window did not reach ${width}×${height}: ${JSON.stringify(win.getBounds())}`);
+    },
+    { width, height },
+  );
+  await page.waitForFunction(({ width, height }) => {
+    const canvas = document.querySelector('#gl canvas');
+    const ratio = Math.min(window.devicePixelRatio, 2);
+    return Math.abs(window.innerWidth - width) <= 1 &&
+      Math.abs(window.innerHeight - height) <= 1 &&
+      canvas?.clientWidth > 0 &&
+      canvas.width === Math.floor(canvas.clientWidth * ratio) &&
+      canvas.height === Math.floor(canvas.clientHeight * ratio);
+  }, content);
+  await page.evaluate(() => new Promise((resolve) =>
+    window.requestAnimationFrame(() => window.requestAnimationFrame(resolve))));
+  return bounds;
+}
+
+test('Undo reuses the last machine check and clears only the canceled check from the busy bar', { timeout: 60_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'wire-bender-check-undo-'));
+  let app;
+  try {
+    await seedDismissedTour(profile);
+    app = await launch(profile);
+    const page = await app.firstWindow();
+    await page.waitForFunction(() => Boolean(window.WB && window.WBProgram));
+    await page.evaluate(() => {
+      const inspect = window.WBProgram.inspect;
+      const fixture = { held: [], calls: 0 };
+      window.checkUndoTest = fixture;
+      window.WBProgram.inspect = (...args) => {
+        fixture.calls++;
+        if (args[0].pts[2]?.y !== 45) return inspect(...args);
+        const job = { cancellations: 0 };
+        const pending = new Promise((resolve) => { job.finish = resolve; });
+        pending.cancel = () => { job.cancellations++; };
+        fixture.held.push(job);
+        return pending;
+      };
+      window.WB.setPts([{ x: 0, y: 0, z: 0 }, { x: 60, y: 0, z: 0 }, { x: 60, y: 40, z: 0 }]);
+    });
+    const cleared = page.locator('#dMach:is(.ok, .warn)');
+    await page.waitForFunction(() => {
+      const check = window.WB.insDbg();
+      return check.sig && !check.job;
+    });
+    await cleared.waitFor();
+    const cachedText = await cleared.evaluate((el) => el.firstChild.textContent);
+    await page.evaluate(() => {
+      window.WBBusy.set('test-other-job', 0.4);
+      window.WB.setPts([{ x: 0, y: 0, z: 0 }, { x: 60, y: 0, z: 0 }, { x: 60, y: 45, z: 0 }]);
+    });
+    await page.waitForFunction(() => window.checkUndoTest.held.length === 1 && window.WBBusy.keys().includes('check'));
+    const calls = await page.evaluate(() => window.checkUndoTest.calls);
+    await page.locator('#bUndo').click();
+    await cleared.waitFor();
+    assert.equal(await cleared.evaluate((el) => el.firstChild.textContent), cachedText);
+    assert.deepEqual(await page.evaluate(() => ({
+      busy: window.WBBusy.keys().filter((key) => key === 'check' || key === 'test-other-job'),
+      cancels: window.checkUndoTest.held[0].cancellations,
+      calls: window.checkUndoTest.calls,
+    })), { busy: ['test-other-job'], cancels: 1, calls });
+    await page.locator('#bRedo').click();
+    await page.waitForFunction(() => window.checkUndoTest.held.length === 2);
+    await page.evaluate(async () => {
+      window.checkUndoTest.held[0].finish({ errors: ['Stale machine result'], coll: false });
+      await new Promise((resolve) => window.requestAnimationFrame(resolve));
+    });
+    assert.ok(await page.evaluate(() => window.WBBusy.keys().includes('check')));
+    assert.ok(await page.locator('#dMach.run').isVisible());
+  } finally {
+    if (app) await app.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
 test('Where next animates its real inner sectors and restores the calculated overlay', { timeout: 60_000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'wire-bender-where-next-'));
   let app;
@@ -63,9 +153,14 @@ test('Where next animates its real inner sectors and restores the calculated ove
       const check = window.WBProgram.check;
       window.WBProgram.check = (...args) => {
         if (!fixture.gate || args[2]?.quick || args[0].pts.length !== 4) return check(...args);
-        return new Promise((resolve) => {
-          fixture.held.push((real) => resolve(real ? check(...args) : { coll: false, errors: [] }));
+        let release;
+        const pending = new Promise((resolve) => {
+          release = (real) => resolve(real ? check(...args) : { coll: false, errors: [] });
         });
+        release.cancellations = 0;
+        pending.cancel = () => { release.cancellations++; };
+        fixture.held.push(release);
+        return pending;
       };
       fixture.snapshot = () => fixture.group.children.map((mesh) => ({
         id: mesh.id,
@@ -153,6 +248,8 @@ test('Where next animates its real inner sectors and restores the calculated ove
     });
     await page.keyboard.press('Shift+Digit3');
     await page.waitForFunction(() => window.reachTest.held.length > 0);
+    const cancellations = await page.evaluate(() => window.reachTest.stale.map((job) => job.cancellations));
+    assert.ok(cancellations.length > 0 && cancellations.every((count) => count === 1));
     const replacement = await page.evaluate(() => window.reachTest.snapshot());
     assert.ok(replacement.length >= 15);
     assert.ok(replacement.every(({ color }) => color === 0x808080));
@@ -194,29 +291,7 @@ test('Design 3D readouts stay within the canvas and clear of the bottom toolbars
       [1200, 800],
       [900, 600],
     ]) {
-      const bounds = await app.evaluate(
-        async ({ BrowserWindow }, { width, height }) => {
-          const win = BrowserWindow.getAllWindows()[0];
-          win.setSize(width, height);
-          let last = win.getBounds();
-          for (let attempt = 0; attempt < 20; attempt++) {
-            await new Promise((resolve) => setTimeout(resolve, 50));
-            const current = win.getBounds();
-            // Fractional display scaling can round a requested dimension by one DIP.
-            if (
-              Math.abs(current.width - width) <= 1 &&
-              Math.abs(current.height - height) <= 1 &&
-              current.width === last.width &&
-              current.height === last.height
-            ) {
-              return current;
-            }
-            last = current;
-          }
-          throw new Error(`Window did not settle near ${width}×${height}: ${last.width}×${last.height}`);
-        },
-        { width, height },
-      );
+      const bounds = await resizeDesign(app, page, width, height);
       const size = `${bounds.width}x${bounds.height}`;
       if (width === 1200) {
         await page.evaluate(() => {
@@ -233,17 +308,28 @@ test('Design 3D readouts stay within the canvas and clear of the bottom toolbars
           await page.mouse.move(x + w * 0.53, y + h * (0.29 + delta), { steps: 8 });
           await page.mouse.up({ button: 'right' });
           await page.mouse.move(x + 12, y + 12);
-          // Wait for OrbitControls damping to settle before picking points or measuring the layout.
-          await page.evaluate(async () => {
-            for (let frame = 0; frame < 60; frame++) {
+          // Wait for the projected bend to stop moving as OrbitControls damps the pan.
+          await page.waitForFunction(async () => {
+            const start = window.WB.ptXY(1);
+            for (let frame = 0; frame < 3; frame++) {
               await new Promise((resolve) => window.requestAnimationFrame(resolve));
+              const next = window.WB.ptXY(1);
+              if (!start || !next || Math.hypot(next.x - start.x, next.y - start.y) >= 0.25) return false;
             }
+            return true;
           });
         };
         // Bring the bend clear of the toolbar so it can be picked with the Measure tool.
         await pan(-0.08);
-        const bend = await page.evaluate(() => window.WB.ptXY(1));
-        await page.mouse.click(bend.x, bend.y);
+        const pickPoint = async (point) => {
+          const target = await page.waitForFunction((i) => {
+            const p = window.WB.ptXY(i);
+            return p && document.elementFromPoint(p.x, p.y)?.matches('#gl canvas') && p;
+          }, point);
+          const { x, y } = await target.jsonValue();
+          await page.mouse.click(x, y);
+        };
+        await pickPoint(1);
         assert.equal(await page.evaluate(() => window.WB.sel().sel), 1);
         const angle = page.locator('#labels [data-edit="A:1"]');
         await angle.hover();
@@ -254,12 +340,14 @@ test('Design 3D readouts stay within the canvas and clear of the bottom toolbars
         await page.mouse.click(x + w * 0.3, y + h * 0.2);
         await page.keyboard.press('m');
         await page.locator('#msBar').waitFor({ state: 'visible' });
-        await page.locator('#msKind [data-mk="ang"]').press('Enter');
+        const measureAngle = page.locator('#msKind [data-mk="ang"]');
+        await measureAngle.press('Enter');
+        await page.locator('#msKind [data-mk="ang"][aria-pressed="true"]').waitFor();
         for (const point of [0, 1, 2]) {
-          const target = await page.evaluate((i) => window.WB.ptXY(i), point);
-          await page.mouse.click(target.x, target.y);
+          await pickPoint(point);
+          if (point < 2) await page.locator('#hud').filter({ hasText: `${point + 1} picked` }).waitFor();
         }
-        await page.locator('#labels .lbl.ms').waitFor({ state: 'visible', timeout: 5000 });
+        await page.locator('#labels .lbl.ms').filter({ hasText: /^90°$/ }).waitFor();
         await page.keyboard.press('m');
         await page.evaluate(() => window.WB.pick(-1));
         // Move the readouts toward the bottom toolbars, then keep this scene for the next resize.
@@ -582,11 +670,7 @@ test(
         [1440, 900],
         [1280, 800],
       ]) {
-        await app.evaluate(
-          ({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(size[0], size[1]),
-          [w, h],
-        );
-        await page.waitForFunction((expectedW) => window.innerWidth >= expectedW - 40, w);
+        await resizeDesign(app, page, w, h);
         const headerRow = await page.evaluate(() => {
           const top = document.querySelector('header.top').getBoundingClientRect();
           const ids = ['[data-wsbtn="design"]', '#bSave', '#bTheme', '#bSet', '#bHelp'];
@@ -609,8 +693,7 @@ test(
         }
         assert.ok(headerRow.headerHeight <= 62, `at ${w}x${h}, header too tall: ${headerRow.headerHeight}px`);
       }
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1440, 900));
-      await page.waitForFunction(() => window.innerWidth >= 1400);
+      await resizeDesign(app, page, 1440, 900);
 
       // 4. Design layout checks, inverted POINTS row / BENDS pill, and borderless 3D measurement & angle labels
       await page.locator('#ptab tr td.ix').nth(3).click();
@@ -721,7 +804,10 @@ test(
         ]);
       });
       await page.locator('#dWarn').waitFor({ state: 'visible', timeout: 10_000 });
-      await page.locator('#dMach.err').waitFor({ state: 'visible', timeout: 20_000 });
+      await page.waitForFunction(() => {
+        const check = window.WB.insDbg();
+        return check.sig && !check.job && check.trace;
+      });
       await page.locator('#ptab tr td.ix').nth(2).click();
       await page.locator('#vp .insbar').waitFor({ state: 'visible', timeout: 10_000 });
 
@@ -882,11 +968,7 @@ test(
         if (evidence) await page.locator('#vp').screenshot({ path: join(evidence, name + '.png') });
       };
       for (const [width, height] of [[1440, 900], [900, 600]]) {
-        await app.evaluate(({ BrowserWindow }, [w, h]) => {
-          BrowserWindow.getAllWindows()[0].setSize(w, h);
-        }, [width, height]);
-        await page.waitForFunction(([w, h]) =>
-          Math.abs(window.outerWidth - w) <= 1 && Math.abs(window.outerHeight - h) <= 1, [width, height]);
+        await resizeDesign(app, page, width, height);
         for (const theme of ['light', 'dark']) {
           if ((await page.locator('html').getAttribute('data-theme')) !== theme) await page.locator('#bTheme').click();
           await page.mouse.move(10, 10);
@@ -912,7 +994,7 @@ test(
           await pop.waitFor({ state: 'hidden' });
         }
       }
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1440, 900));
+      await resizeDesign(app, page, 1440, 900);
       await page.locator('#bTheme').click();
       await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
 
