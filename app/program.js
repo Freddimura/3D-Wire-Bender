@@ -263,7 +263,7 @@
   gLift.add(gDisc);
   gLift.add(gTrail);
   scene.add(gFixed, gHead, gWire, gMark, gGhost, gFloor, gCue);
-  const VOID = 0xdfe3e4;
+  const VOID = 0xefe9dc;
   scene.background = new THREE.Color(VOID);
   scene.fog = new THREE.Fog(VOID, 2600, 6500);
   function buildFloor(Pr) {
@@ -311,29 +311,29 @@
     return raw ? c : c.convertSRGBToLinear();
   };
   let TH = {};
-  /* one calm look for the 3D view, light or dark: muted machine, faint floor, the wire strongest */
+  /* monochrome warm-stone drafting look for the 3D view, light or dark: subtle machine, hairline floor, high-contrast wire */
   const LOOKS = {
     light: {
-      fixed: 0x8d969c,
-      head: 0x6e777d,
-      lift: 0x626b71,
-      disc: 0x565f65,
-      tool: 0x3a4248,
-      die: 0x30373c,
-      edge: 0x30373c,
-      edgeOp: 0.3,
-      floor: 0x9aa3a9,
+      fixed: 0xd9d1c2,
+      head: 0xc2b9a8,
+      lift: 0xaca392,
+      disc: 0x8a8172,
+      tool: 0x524c42,
+      die: 0x3b362e,
+      edge: 0x524c42,
+      edgeOp: 0.45,
+      floor: 0x8a8172,
     },
     dark: {
-      fixed: 0x59626a,
-      head: 0x5e676e,
-      lift: 0x6b747b,
-      disc: 0x7a848a,
-      tool: 0xa3acb1,
-      die: 0x3a4248,
-      edge: 0xc3cace,
-      edgeOp: 0.22,
-      floor: 0x4a5258,
+      fixed: 0x24221e,
+      head: 0x34312b,
+      lift: 0x454039,
+      disc: 0x5e584e,
+      tool: 0xa8a091,
+      die: 0x2f2c27,
+      edge: 0xa8a091,
+      edgeOp: 0.34,
+      floor: 0x5e584e,
     },
   };
   let LOOK = LOOKS.light;
@@ -372,7 +372,7 @@
       });
     }
   };
-  const GCOL = { fixed: 0x98a1a7, head: 0x9aa3a9, lift: 0x8a949a, disc: 0x7a848a };
+  const GCOL = { fixed: 0xd9d1c2, head: 0xc2b9a8, lift: 0xaca392, disc: 0x8a8172 };
   const lin = (c) => new THREE.Color(c).convertSRGBToLinear();
   const meshById = new Map(),
     meshByPart = new Map();
@@ -551,18 +551,18 @@
     return g;
   }
   const wireMat = new THREE.MeshStandardMaterial({
-    color: lin(0x16c25a),
-    metalness: 0.1,
-    roughness: 0.35,
-    envMapIntensity: 0.5,
+    color: lin(0x000000),
+    metalness: 0.05,
+    roughness: 0.72,
+    envMapIntensity: 0.2,
   });
-  /* the wire stands out: green when the plan is fine, red when it has a collision or an error; a soft halo makes it visible from afar */
-  const WIRE_OK = lin(0x16c25a),
-    WIRE_BAD = lin(0xf0283c),
+  /* high-contrast monochrome wire (--ink) when clear; semantic --err when colliding or invalid (always paired with text) */
+  const WIRE_OK = lin(0x000000),
+    WIRE_BAD = lin(0xb31b2c),
     WE_BASE = new THREE.Color(),
-    WE_HIT = lin(0xff3b30);
+    WE_HIT = lin(0xb31b2c);
   const haloMat = new THREE.MeshBasicMaterial({
-    color: lin(0x16c25a),
+    color: lin(0x000000),
     transparent: true,
     opacity: 0.22,
     depthWrite: false,
@@ -581,9 +581,12 @@
   };
   function wireTint() {
     const bad = !!(R && (R.errors.length || R.coll)),
-      c = bad ? WIRE_BAD : WIRE_OK;
+      okCol = TH.wire || WIRE_OK,
+      errCol = TH.err || WIRE_BAD,
+      c = bad ? errCol : okCol;
+    WE_HIT.copy(errCol);
     wireMat.color.copy(c);
-    WE_BASE.copy(c).multiplyScalar(0.35);
+    WE_BASE.copy(c).multiplyScalar(bad ? 0.25 : 0.08);
     wireMat.emissive.copy(WE_BASE);
     haloMat.color.copy(c);
     dirty = true;
@@ -605,10 +608,10 @@
   mark.visible = false;
   gMark.add(mark);
   const curMat = new THREE.MeshBasicMaterial({
-    color: lin(0x2f63d8),
+    color: lin(0x642b8f),
     depthTest: false,
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.9,
     toneMapped: false,
   });
   const curMark = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), curMat);
@@ -671,8 +674,8 @@
     pulseGhost(performance.now());
     gGhost.visible = showGhost && !playing;
   }
-  const GH_BASE = lin(0x5a666c),
-    GH_HOT = lin(0x11161a);
+  const GH_BASE = lin(0x524c42),
+    GH_HOT = lin(0x000000);
   function pulseGhost(now) {
     if (!ghost) return;
     const per = 4.8,
@@ -729,7 +732,7 @@
       if (m.kind === 'release') releaseIdx.set(m.bend, k);
     });
   }
-  const ARROW = lin(0x2f63d8);
+  const ARROW = lin(0x642b8f);
   function headArrow(A0, A1) {
     disposeG(gCue);
     if (Math.abs(A1 - A0) < 0.5) return;
@@ -786,7 +789,7 @@
         false,
       ),
       mat = new THREE.MeshBasicMaterial({
-        color: TH.acc || lin(0x2f63d8),
+        color: TH.acc || lin(0x642b8f),
         transparent: true,
         opacity: 0.22,
         depthWrite: false,
@@ -1214,7 +1217,7 @@
     needShow = dirty = true;
   }
   const PLAY = '<svg viewBox="0 0 24 24"><path d="M7 5v14l12-7z"/></svg>',
-    PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';
+    PAUSE = '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>';
   function setPlay(on) {
     playing = !!on && !!R && R.moves.length > 0;
     if (playing && tau >= TL.total - 1e-6) tau = 0;
@@ -3334,9 +3337,9 @@
   }
   const LFIG = (
     inside,
-  ) => `<svg viewBox="0 0 240 150" aria-label="How to measure an L-shaped test piece"><path d="M20 120 H130 A14 14 0 0 0 144 106 L190 30" fill="none" stroke="#c3cace" stroke-width="9" stroke-linecap="round"/><path d="M20 120 H130 A14 14 0 0 0 144 106 L190 30" fill="none" stroke="#5a666c" stroke-width="2" stroke-linecap="round"/>
-  ${inside ? `<path d="M118 120 A30 30 0 0 0 150 92" fill="none" stroke="#2f63d8" stroke-width="2.5"/><text x="96" y="104" font-size="13" fill="#2f63d8" font-family="IBM Plex Sans">inside</text>` : `<path d="M175 120 H210" stroke="#5a666c" stroke-dasharray="4 3"/><path d="M200 120 A60 60 0 0 0 172 72" fill="none" stroke="#2f63d8" stroke-width="2.5" transform="translate(-28 0)"/><text x="176" y="102" font-size="13" fill="#2f63d8" font-family="IBM Plex Sans">bend</text>`}
-  <text x="20" y="144" font-size="12" fill="#5a666c" font-family="IBM Plex Sans">${inside ? 'Inside angle between the legs (180° − bend)' : 'Bend angle: how far the leg turned from straight'}</text></svg>`;
+  ) => `<svg viewBox="0 0 240 150" aria-label="How to measure an L-shaped test piece"><path d="M20 120 H130 A14 14 0 0 0 144 106 L190 30" fill="none" stroke="var(--rule)" stroke-width="8" stroke-linecap="square"/><path d="M20 120 H130 A14 14 0 0 0 144 106 L190 30" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-linecap="square"/>
+  ${inside ? `<path d="M118 120 A30 30 0 0 0 150 92" fill="none" stroke="var(--accent)" stroke-width="1.5"/><text x="96" y="104" font-size="13" fill="var(--accent)" font-family="var(--font-sans)">inside</text>` : `<path d="M175 120 H210" stroke="var(--muted)" stroke-dasharray="4 3"/><path d="M200 120 A60 60 0 0 0 172 72" fill="none" stroke="var(--accent)" stroke-width="1.5" transform="translate(-28 0)"/><text x="176" y="102" font-size="13" fill="var(--accent)" font-family="var(--font-sans)">bend</text>`}
+  <text x="20" y="144" font-size="12" fill="var(--muted)" font-family="var(--font-sans)">${inside ? 'Inside angle between the legs (180° − bend)' : 'Bend angle: how far the leg turned from straight'}</text></svg>`;
   function wzChart(fit) {
     const W = 260,
       H = 160,
@@ -3347,9 +3350,9 @@
       ym = Math.max(1, ...ys.map(Math.abs), (fit.k / 100) * xm + fit.c) * 1.2,
       X = (v) => pad + (v / xm) * (W - pad - 8),
       Y = (v) => H - pad - (v / ym) * (H - pad - 8);
-    return `<svg viewBox="0 0 ${W} ${H}" aria-label="Springback against bend angle"><line x1="${pad}" y1="${H - pad}" x2="${W - 6}" y2="${H - pad}" stroke="#9aa3a9"/><line x1="${pad}" y1="6" x2="${pad}" y2="${H - pad}" stroke="#9aa3a9"/>
-    <line x1="${X(0)}" y1="${Y(fit.c)}" x2="${X(xm)}" y2="${Y((fit.k / 100) * xm + fit.c)}" stroke="#2f6fe0" stroke-width="2"/>${fit.pts.map((p) => `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="4" fill="#2f63d8"/>`).join('')}
-    <text x="${W - 6}" y="${H - 8}" font-size="11" text-anchor="end" fill="#5a666c" font-family="IBM Plex Sans">bend °</text><text x="4" y="14" font-size="11" fill="#5a666c" font-family="IBM Plex Sans">springback °</text></svg>`;
+    return `<svg viewBox="0 0 ${W} ${H}" aria-label="Springback against bend angle"><line x1="${pad}" y1="${H - pad}" x2="${W - 6}" y2="${H - pad}" stroke="var(--rule)"/><line x1="${pad}" y1="6" x2="${pad}" y2="${H - pad}" stroke="var(--rule)"/>
+    <line x1="${X(0)}" y1="${Y(fit.c)}" x2="${X(xm)}" y2="${Y((fit.k / 100) * xm + fit.c)}" stroke="var(--ink)" stroke-width="1.5"/>${fit.pts.map((p) => `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3.5" fill="var(--accent)"/>`).join('')}
+    <text x="${W - 6}" y="${H - 8}" font-size="11" text-anchor="end" fill="var(--muted)" font-family="var(--font-mono)">bend °</text><text x="4" y="14" font-size="11" fill="var(--muted)" font-family="var(--font-mono)">springback °</text></svg>`;
   }
   function renderWizard() {
     if (!wz) return;

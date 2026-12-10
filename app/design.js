@@ -293,7 +293,7 @@
   /* finished long jobs: a short chime, a system notification when the page is in the background, a mark in the tab title */
   const APP = Object.assign(
     {
-      theme: 'system',
+      theme: 'light',
       notify: true,
       sound: true,
       contrast: false,
@@ -1545,6 +1545,20 @@
     pk.children.filter((c) => c.name === 'XYZ').forEach((c) => pk.remove(c));
   } catch (e) {}
   const sphere = new THREE.SphereGeometry(1, 16, 12);
+  /* Crisp flat square reticle frame (outer 2.25, inner 1.92) for the active bend node */
+  const reticleGeo = (() => {
+    const o = 2.25,
+      i = 1.92;
+    const pos = [
+      -o, o, 0, o, o, 0, o, i, 0, -o, o, 0, o, i, 0, -o, i, 0,
+      -o, -i, 0, o, -i, 0, o, -o, 0, -o, -i, 0, o, -o, 0, -o, -o, 0,
+      -o, i, 0, -i, i, 0, -i, -i, 0, -o, i, 0, -i, -i, 0, -o, -i, 0,
+      i, i, 0, o, i, 0, o, -i, 0, i, i, 0, o, -i, 0, i, -i, 0,
+    ];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    return g;
+  })();
   const probe = document.createElement('i');
   probe.style.display = 'none';
   document.body.appendChild(probe);
@@ -1552,6 +1566,10 @@
     probe.style.color = `var(${v})`;
     const c = new THREE.Color(getComputedStyle(probe).color);
     return raw ? c : c.convertSRGBToLinear();
+  };
+  const cssStr = (v) => {
+    probe.style.color = `var(${v})`;
+    return getComputedStyle(probe).color;
   };
   let TH = {};
   function theme() {
@@ -1569,22 +1587,26 @@
       panel: css('--panel'),
     };
     scene.background = TH.vp;
+    if (typeof updateCubeTheme === 'function') updateCubeTheme();
+    if (GHM && GHM.mat && GHM.emat) {
+      GHM.mat.color.copy(TH.line);
+      GHM.emat.color.copy(TH.mute);
+    }
     gridKey = '';
     rebuild3D();
     if (mode === 'draw') drawPreview();
   }
   // Geometry and vertex colors change on edits. Keep the viewport's wire shader alive.
-  const wireMaterial = new THREE.MeshStandardMaterial({
+  const wireMaterial = new THREE.MeshBasicMaterial({
     color: 0xffffff,
     vertexColors: true,
-    metalness: 0.35,
-    roughness: 0.42,
+    toneMapped: false,
   });
   const disposeG = (g) => {
     for (const o of [...g.children]) {
       g.remove(o);
       o.traverse((x) => {
-        if (x.geometry && x.geometry !== sphere) x.geometry.dispose();
+        if (x.geometry && x.geometry !== sphere && x.geometry !== reticleGeo) x.geometry.dispose();
         if (x.material && x.material !== wireMaterial) x.material.dispose();
       });
     }
@@ -1799,19 +1821,19 @@
       g.material.depthWrite = false;
       return g;
     };
-    G.grid.add(mk(size / 10, TH.line, 0.75), mk(size / 50, TH.line, 0.3));
+    G.grid.add(mk(size / 10, TH.line, 0.24), mk(size / 50, TH.line, 0.56));
     const L = Math.max(20, size * 0.12);
     [
-      [1, 0, 0, 0xe5484d],
-      [0, 1, 0, 0x30a46c],
-      [0, 0, 1, 0x3e8ef7],
+      [1, 0, 0, TH.ink],
+      [0, 1, 0, TH.mute],
+      [0, 0, 1, TH.line],
     ].forEach(([x, y, z, c]) => {
       const g = new THREE.BufferGeometry().setFromPoints([V3(), V3(x * L, y * L, z * L)]);
       G.axes.add(
         new THREE.Line(
           g,
           new THREE.LineBasicMaterial({
-            color: new THREE.Color(c).convertSRGBToLinear(),
+            color: c,
             depthTest: false,
             toneMapped: false,
           }),
@@ -2005,23 +2027,28 @@
               ? TH.err
               : v.lvl === 'warn'
                 ? TH.warn
-                : i === 0
-                  ? TH.ok
-                  : bendPt
-                    ? TH.acc
-                    : TH.ink;
+                : bendPt
+                  ? TH.acc
+                  : TH.ink;
       const mk = new THREE.Mesh(
         sphere,
         new THREE.MeshBasicMaterial({ color: col, depthTest: false, toneMapped: false }),
       );
-      /* the selected dot: a white ring behind it */ if (i === sel) {
-        const ring = new THREE.Mesh(
-          sphere,
-          new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, toneMapped: false }),
+      /* active bend node: crisp square Studio Plum reticle around the circular bend dot */
+      if (i === sel) {
+        const reticle = new THREE.Mesh(
+          reticleGeo,
+          new THREE.MeshBasicMaterial({
+            color: TH.acc,
+            side: THREE.DoubleSide,
+            depthTest: false,
+            toneMapped: false,
+          }),
         );
-        ring.scale.setScalar(1.35);
-        ring.renderOrder = 4;
-        mk.add(ring);
+        reticle.userData.reticle = true;
+        reticle.quaternion.copy(camera.quaternion);
+        reticle.renderOrder = 6;
+        mk.add(reticle);
       }
       mk.position.copy(p);
       mk.userData.i = i;
@@ -2075,8 +2102,11 @@
   function markScale(only) {
     const f = (m) => {
       const i = m.userData.i,
-        k = i === sel ? 1.4 : i === hov ? 1.25 : 1;
-      m.scale.setScalar(Math.min(wpp(m.position) * 5.8 * k, Math.max(part.wireD * 1.2, 1) * k));
+        k = i === sel ? 1.35 : i === hov ? 1.2 : 1;
+      m.scale.setScalar(Math.min(wpp(m.position) * 5.4 * k, Math.max(part.wireD * 1.15, 1) * k));
+      for (const c of m.children) {
+        if (c.userData && c.userData.reticle) c.quaternion.copy(camera.quaternion);
+      }
     };
     if (only) f(only);
     else G.marks.children.forEach(f);
@@ -2363,34 +2393,45 @@
     m: 10,
   };
   const CUBEFACES = ['RIGHT', 'LEFT', 'TOP', 'BOTTOM', 'FRONT', 'BACK'];
-  const cubeMats = CUBEFACES.map((t) => {
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    const g = c.getContext('2d');
-    g.fillStyle = '#eef1f2';
+  function drawCubeFace(canvas, label, hovered) {
+    const g = canvas.getContext('2d');
+    g.fillStyle = cssStr('--bg');
     g.fillRect(0, 0, 128, 128);
-    g.strokeStyle = '#a3adb2';
-    g.lineWidth = 5;
-    g.strokeRect(2.5, 2.5, 123, 123);
-    g.fillStyle = '#3a454b';
-    g.font = '600 23px "IBM Plex Sans",system-ui,sans-serif';
+    g.strokeStyle = hovered ? cssStr('--accent') : cssStr('--rule');
+    g.lineWidth = hovered ? 10 : 4;
+    const inset = hovered ? 5 : 2;
+    g.strokeRect(inset, inset, 128 - inset * 2, 128 - inset * 2);
+    g.fillStyle = hovered ? cssStr('--accent') : cssStr('--ink');
+    g.font = '500 22px "Inter","Helvetica Neue","IBM Plex Sans",system-ui,sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(t, 64, 66);
+    g.fillText(label, 64, 66);
+  }
+  const cubeCanvases = CUBEFACES.map(() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    return c;
+  });
+  const cubeMats = CUBEFACES.map((t, idx) => {
+    const c = cubeCanvases[idx];
+    drawCubeFace(c, t, false);
     const tx = new THREE.CanvasTexture(c);
     tx.encoding = THREE.sRGBEncoding;
     tx.anisotropy = 4;
     return new THREE.MeshBasicMaterial({ map: tx, toneMapped: false });
   });
+  const cubeEdgeMat = new THREE.LineBasicMaterial({ color: 0x000000, toneMapped: false });
+  function updateCubeTheme() {
+    CUBEFACES.forEach((t, idx) => {
+      drawCubeFace(cubeCanvases[idx], t, idx === cubeHov);
+      cubeMats[idx].map.needsUpdate = true;
+    });
+    if (TH.ink) cubeEdgeMat.color.copy(TH.ink);
+  }
   const cubeGeo = new THREE.BoxGeometry(2, 2, 2),
     cubeMesh = new THREE.Mesh(cubeGeo, cubeMats);
   cubeMesh.rotation.x = Math.PI / 2;
-  cubeMesh.add(
-    new THREE.LineSegments(
-      new THREE.EdgesGeometry(cubeGeo),
-      new THREE.LineBasicMaterial({ color: 0x5d686e, toneMapped: false }),
-    ),
-  );
+  cubeMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(cubeGeo), cubeEdgeMat));
   cube.scene.add(cubeMesh);
   const cubeRect = () => ({ x: vp.clientWidth - cube.S - cube.m, y: cube.m });
   function cubePick(mx, my) {
@@ -2408,8 +2449,16 @@
   let cubeHov = -1;
   function cubeHover(f) {
     if (f === cubeHov) return;
+    const prev = cubeHov;
     cubeHov = f;
-    cubeMats.forEach((m, i) => m.color.set(i === f ? 0xffc9b3 : 0xffffff));
+    if (prev >= 0 && prev < CUBEFACES.length) {
+      drawCubeFace(cubeCanvases[prev], CUBEFACES[prev], false);
+      cubeMats[prev].map.needsUpdate = true;
+    }
+    if (f >= 0 && f < CUBEFACES.length) {
+      drawCubeFace(cubeCanvases[f], CUBEFACES[f], true);
+      cubeMats[f].map.needsUpdate = true;
+    }
   }
 
   /* ---------- camera ---------- */
@@ -4376,15 +4425,19 @@
     root.matrixAutoUpdate = false;
     root.renderOrder = 3;
     const mat = new THREE.MeshStandardMaterial({
-        color: 0x7c8896,
-        metalness: 0.1,
-        roughness: 0.7,
+        color: TH.line || 0x8a8172,
+        metalness: 0.05,
+        roughness: 0.85,
         transparent: true,
         opacity: 0.16,
         depthWrite: false,
         side: THREE.FrontSide,
       }),
-      emat = new THREE.LineBasicMaterial({ color: 0x2f3a45, transparent: true, opacity: 0.5 }),
+      emat = new THREE.LineBasicMaterial({
+        color: TH.mute || 0x524c42,
+        transparent: true,
+        opacity: 0.45,
+      }),
       byPart = new Map();
     if (src.parts)
       for (const p of src.parts) {
@@ -6135,7 +6188,7 @@
   }
   const G2 = () => (window.WBControl ? WBControl._G : {});
   function appSetHTML() {
-    return `<div class="blk"><div class="pform"><label class="f">Interface<select class="ti" data-app="expert"><option value="">Simple: the everyday tools</option><option value="1">Expert: every tool and panel</option></select></label><label class="f">Theme<select class="ti" data-app="theme"><option value="system">Follow the system</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    return `<div class="blk"><div class="pform"><label class="f">Interface<select class="ti" data-app="expert"><option value="">Simple: the everyday tools</option><option value="1">Expert: every tool and panel</option></select></label><label class="f">Theme<select class="ti" data-app="theme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">Follow the system</option></select></label>
   <label class="f">Language<select class="ti" data-app="lang"><option value="en">English</option><option value="de">Deutsch (Dezimalkomma)</option></select></label></div>
   <label class="chk"><input type="checkbox" data-app="shop"> Shop mode: dark, high contrast, bigger text and buttons for use at the machine</label><label class="chk"><input type="checkbox" data-app="contrast"> High contrast</label><label class="chk"><input type="checkbox" data-app="reduce"> Reduce motion (no animations)</label>
   <label class="chk"><input type="checkbox" data-app="sound"> Chime when a long task finishes</label><label class="chk"><input type="checkbox" data-app="notify"> System notification when a long task finishes in the background</label>
@@ -6184,11 +6237,18 @@
     const d = $('#appDataDir');
     if (d) d.onclick = () => window.WBHost && window.WBHost.app.openDataDir();
   }
+  function resolvedTheme() {
+    if (APP.shop || APP.theme === 'dark') return 'dark';
+    if (APP.theme === 'system')
+      return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    return 'light';
+  }
   function appApply() {
     const r = document.documentElement;
-    if (APP.shop) r.dataset.theme = 'dark';
-    else if (APP.theme === 'system') delete r.dataset.theme;
-    else r.dataset.theme = APP.theme;
+    const activeTheme = resolvedTheme();
+    r.dataset.theme = activeTheme;
+    const csMeta = document.querySelector('meta[name="color-scheme"]');
+    if (csMeta) csMeta.content = activeTheme;
     r.classList.toggle('shop', !!APP.shop);
     r.classList.toggle('hc', !!APP.contrast && !APP.shop);
     r.classList.toggle('reduce', !!APP.reduce);
@@ -6204,8 +6264,36 @@
       b.querySelector('span').textContent = APP.expert ? 'Fewer tools' : 'More tools';
       b.setAttribute('aria-pressed', !!APP.expert);
     }
+    const tb = document.getElementById('bTheme');
+    if (tb) {
+      const dark = activeTheme === 'dark';
+      const tr = (s) => (window.WBI18N && typeof window.WBI18N.t === 'function' ? window.WBI18N.t(s) : s);
+      const label = tr(dark ? 'Light' : 'Dark');
+      const tip = tr(dark ? 'Switch to Light mode' : 'Switch to Dark mode');
+      tb.setAttribute('aria-pressed', String(dark));
+      tb.setAttribute('title', tip);
+      tb.setAttribute('aria-label', tip);
+      const use = tb.querySelector('use');
+      if (use) use.setAttribute('href', dark ? '#i-sun' : '#i-moon');
+      const span = tb.querySelector('.theme-lbl');
+      if (span) span.textContent = label;
+    }
+    const selTheme = document.querySelector('[data-app="theme"]');
+    if (selTheme && selTheme.value !== (APP.theme || 'light')) {
+      selTheme.value = APP.theme || 'light';
+    }
   }
   appApply();
+  const themeBtn = $('#bTheme');
+  if (themeBtn) {
+    themeBtn.onclick = () => {
+      const next = resolvedTheme() === 'dark' ? 'light' : 'dark';
+      APP.theme = next;
+      if (next === 'light' && APP.shop) APP.shop = false;
+      appSave();
+      appApply();
+    };
+  }
   $('#rMode').onclick = () => {
     APP.expert = !APP.expert;
     appSave();
@@ -9757,7 +9845,10 @@
     attributes: true,
     attributeFilter: ['data-theme'],
   });
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (APP.theme === 'system') appApply();
+    theme();
+  });
 
   /* ---------- Fusion-style shell: ribbon menus, browser tree, timeline, nav bar, command dialog, context menu ---------- */
   var ic = (n) => `<svg class="fi" aria-hidden="true"><use href="#i-${n}"/></svg>`;

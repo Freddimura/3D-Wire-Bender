@@ -1,37 +1,69 @@
-/* VOICE: a machinist's tool. Precise, quiet, nothing decorative.
-   IDEA: a bending setup sheet: the part in 3D, its bend table beside it.
-   PICTURE: the live wire in brushed steel over a mm grid, sharps dashed, bends labelled.
-   COLOUR+TYPE: cool steel greys, one safety-orange accent; IBM Plex Sans with Plex Mono figures.
-   LAYOUT: viewport fills the left, tabbed panel on the right; stacks under 900px. */
+/* 3D Wire Bender — Visual Style Rules v1.0
+   Aesthetic: Open, flat industrial-drafting surfaces separated by sparse 1px hairline dividers,
+   uniform 1px monoline wireframe icons, sharp square containers, outlined controls with 3px
+   inward hover borders, Warm Stone & Black monochrome inversion, and restrained Studio Plum accents. */
 :root {
-  color-scheme: light dark;
-  --bg: light-dark(#e9ecec, #0e1113);
-  --panel: light-dark(#f7f8f8, #15191c);
-  --ink: light-dark(#11161a, #e6ebed);
-  --mute: light-dark(#5a666c, #8d999f);
-  --line: light-dark(#d2d8da, #283035);
-  --vp: light-dark(#dfe3e4, #181c1f);
-  --field: light-dark(#ffffff, #0f1316);
-  --acc: light-dark(#2f63d8, #3d76ea);
-  --err: light-dark(#cf2338, #ff5a6d);
-  --warn: light-dark(#a86f00, #f0b43a);
-  --ok: light-dark(#227353, #4fc392);
+  color-scheme: light;
+  --bg: #EFE9DC;
+  --ink: #000000;
+  --muted: #524C42;
+  --rule: #8A8172;
+  --accent: #642B8F;
+  /* Semantic aliases onto the v1.0 palette */
+  --panel: var(--bg);
+  --field: var(--bg);
+  --vp: var(--bg);
+  --mute: var(--muted);
+  --line: var(--rule);
+  --acc: var(--accent);
+  --steel: var(--rule);
+  --wire: var(--ink);
+  /* High-contrast status colors (always paired with text or 1px wireframe iconography) */
+  --err: #B31B2C;
+  --warn: #7A4E00;
+  --ok: #165E40;
+  /* Typography (100% offline local & vendored stacks) */
+  --font-sans: 'Inter', 'Helvetica Neue', 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, 'Consolas', monospace;
   --t-s: 12px;
   --t-m: 13px;
-  --t-l: 15px;
-  --t-h: 20px;
-  --steel: light-dark(#9aa3a9, #c3cace);
-  --wire: light-dark(#1c2327, #eef2f3);
+  --t-l: 14px;
+  --t-h: 18px;
 }
 :root[data-theme='light'] {
   color-scheme: light;
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
+  --bg: #000000;
+  --ink: #EFE9DC;
+  --muted: #A8A091;
+  --rule: #5E584E;
+  --accent: #B68AD9;
+  --err: #FF6B7A;
+  --warn: #F2B94B;
+  --ok: #56D49B;
 }
 * {
   box-sizing: border-box;
   min-width: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) var(--bg);
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: var(--bg);
+  border-radius: 0;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--rule);
+  border-radius: 0;
+}
+*::-webkit-scrollbar-corner {
+  background: var(--bg);
 }
 html,
 body {
@@ -42,15 +74,18 @@ body {
   background: var(--bg);
   color: var(--ink);
   font:
-    var(--t-l)/1.45 'IBM Plex Sans',
-    system-ui,
-    sans-serif;
+    400 var(--t-l)/1.45 var(--font-sans);
   overflow-x: clip;
 }
 .mono,
-input[type='number'] {
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+input[type='number'],
+table td,
+table th {
   font-variant-numeric: tabular-nums;
+}
+.mono,
+input[type='number'] {
+  font-family: var(--font-mono);
 }
 button,
 input,
@@ -61,7 +96,7 @@ select {
 h2,
 h3 {
   margin: 0;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.2;
 }
 [hidden] {
@@ -211,7 +246,7 @@ h3 {
 }
 .suask {
   border: 1px solid var(--acc);
-  border-radius: 8px;
+  border-radius: 0;
   padding: 10px 12px;
   margin: 8px 0;
   background: color-mix(in srgb, var(--acc) 6%, transparent);
@@ -255,24 +290,23 @@ h3 {
   gap: 8px;
   height: 50px;
   padding: 0 10px;
-  background: color-mix(in srgb, var(--panel) 94%, transparent);
-  backdrop-filter: blur(6px);
-  border-top: 1px solid var(--line);
+  background: var(--bg);
+  border-top: 1px solid var(--rule);
 }
 .fbbh {
   flex: none;
   font:
-    600 10px/1 'IBM Plex Sans',
-    sans-serif;
+    500 10.5px/1 var(--font-sans);
+  text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--mute);
+  color: var(--muted);
 }
 .fbbs {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: 4px;
   overflow-x: auto;
   scrollbar-width: thin;
   padding: 4px 0;
@@ -282,58 +316,64 @@ h3 {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 34px;
-  border: 1px solid var(--line);
-  background: var(--field);
+  height: 32px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
   color: var(--ink);
   cursor: pointer;
+  font-family: var(--font-mono);
   font-size: var(--t-s);
   font-variant-numeric: tabular-nums;
 }
 .fbbs .bbs {
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 11px;
-  margin: 0 -1px;
-  color: var(--mute);
-  background: color-mix(in srgb, var(--field) 70%, transparent);
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 0;
+  border-color: var(--rule);
+  margin: 0;
+  color: var(--muted);
+  background: transparent;
 }
 .fbbs .bbb {
   padding: 0 8px;
-  border-radius: 7px;
+  border-radius: 0;
   position: relative;
   z-index: 1;
 }
 .fbbs .bbb b {
-  font-weight: 600;
+  font-weight: 500;
 }
 .fbbs .bbb small {
-  color: var(--mute);
+  color: var(--muted);
   font-size: 10px;
   align-self: flex-start;
-  margin-top: 5px;
+  margin-top: 4px;
 }
 .fbbs button .ic,
 .fbbs button svg {
   width: 15px;
   height: 15px;
 }
-.fbbs button:hover {
-  border-color: var(--acc);
+.fbbs button:hover:not(:disabled) {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 .fbbs button.sel {
-  border-color: var(--acc);
-  background: color-mix(in srgb, var(--acc) 14%, var(--field));
-  color: var(--ink);
-  box-shadow: 0 0 0 1px var(--acc);
+  border-color: var(--accent);
+  background: transparent;
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .fbbs button.warn {
   border-color: var(--warn);
-  background: color-mix(in srgb, var(--warn) 14%, var(--field));
+  background: transparent;
+  color: var(--warn);
 }
 .fbbs button.err {
   border-color: var(--err);
-  background: color-mix(in srgb, var(--err) 14%, var(--field));
+  background: transparent;
+  color: var(--err);
 }
 .fbbt {
   flex: none;
@@ -389,7 +429,7 @@ body.expert #vp .insbar {
 .top {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--line);
   background: var(--panel);
@@ -399,13 +439,15 @@ body.expert #vp .insbar {
   display: flex;
   gap: 9px;
   align-items: center;
-  font-weight: 600;
+  font-weight: 500;
   font-size: var(--t-l);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 .brand svg {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   flex: none;
 }
 .pn {
@@ -414,16 +456,16 @@ body.expert #vp .insbar {
   gap: 6px;
 }
 #pname {
-  width: min(240px, 46vw);
-  height: 40px;
+  width: min(176px, 34vw);
+  height: 36px;
   padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--field);
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
   font-size: var(--t-l);
 }
 #dirty {
-  color: var(--mute);
+  color: var(--muted);
   font-size: var(--t-m);
   white-space: nowrap;
 }
@@ -434,46 +476,74 @@ body.expert #vp .insbar {
   margin-left: auto;
 }
 .btn {
-  min-height: 40px;
+  min-height: 36px;
   padding: 0 12px;
-  border: 1px solid var(--line);
-  background: var(--field);
-  border-radius: 8px;
+  border: 1px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  border-radius: 0;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
+  font-weight: 400;
   white-space: nowrap;
 }
-.btn:hover {
-  border-color: var(--mute);
+.btn:hover:not(:disabled) {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 .btn:disabled {
-  opacity: 0.4;
-  cursor: default;
+  color: var(--muted);
+  border-color: var(--rule);
+  background: transparent;
+  box-shadow: none;
+  opacity: 1;
+  cursor: not-allowed;
 }
 .btn.pri {
-  background: var(--acc);
-  border-color: var(--acc);
-  color: #fff;
+  background: transparent;
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: 500;
+}
+.btn.pri:hover:not(:disabled) {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 .btn.on {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--bg);
+  background: transparent;
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.btn.on:hover:not(:disabled) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 .btn.sm {
-  min-height: 34px;
+  min-height: 32px;
   padding: 0 9px;
   font-size: var(--t-m);
 }
 .btn.danger {
+  border-color: var(--err);
   color: var(--err);
+  background: transparent;
+}
+.btn.danger:hover:not(:disabled) {
+  border-color: var(--err);
+  box-shadow: inset 0 0 0 2px var(--err);
+}
+.btn.danger:disabled {
+  color: var(--muted);
+  border-color: var(--rule);
+  box-shadow: none;
 }
 :focus-visible {
-  outline: 2px solid var(--acc);
-  outline-offset: 1px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 @media (pointer: coarse) {
   .btn {
@@ -517,12 +587,12 @@ body.noinsp .dside {
   writing-mode: vertical-rl;
   transform: rotate(180deg);
   font:
-    600 10px/1 'IBM Plex Sans',
-    sans-serif;
+    500 10px/1 var(--font-sans);
   letter-spacing: 0.08em;
-  color: #fff;
-  background: var(--acc);
-  border-radius: 4px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--rule);
+  border-radius: 0;
   padding: 6px 4px;
   margin: 4px 8px 6px 0;
   text-align: center;
@@ -533,7 +603,7 @@ body.noinsp .dside {
   flex-direction: column;
   align-items: stretch;
   padding: 0 6px;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--rule);
 }
 .frb,
 .frtab {
@@ -544,7 +614,7 @@ body.noinsp .dside {
 }
 .fri {
   display: flex;
-  gap: 1px;
+  gap: 2px;
 }
 .frb {
   display: flex;
@@ -554,52 +624,59 @@ body.noinsp .dside {
   min-width: 54px;
   padding: 5px 4px 3px;
   border: 1px solid transparent;
-  border-radius: 6px;
-  background: none;
+  border-radius: 0;
+  background: transparent;
   cursor: pointer;
   color: var(--ink);
   font-size: var(--t-s);
   line-height: 1.1;
 }
 .frb .fi {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
 }
-.frb:hover {
-  background: var(--field);
-  border-color: var(--line);
+.frb:hover:not(:disabled) {
+  background: transparent;
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 .frb.on {
-  background: color-mix(in srgb, var(--acc) 15%, transparent);
-  border-color: var(--acc);
+  background: transparent;
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .frb.on .fi {
-  color: var(--acc);
+  color: var(--accent);
 }
 .frb:disabled {
-  opacity: 0.4;
+  color: var(--muted);
+  border-color: transparent;
+  box-shadow: none;
+  opacity: 1;
+  cursor: not-allowed;
 }
 .fi {
   width: 20px;
   height: 20px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  stroke-width: 1;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
   flex: none;
 }
 .frl {
   border: 0;
   background: none;
   font:
-    600 10.5px/1 'IBM Plex Sans',
-    sans-serif;
-  letter-spacing: 0.06em;
-  color: var(--mute);
+    500 10px/1 var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
   padding: 4px 4px 5px;
   cursor: pointer;
-  border-radius: 4px;
+  border-radius: 0;
   display: flex;
   justify-content: center;
   gap: 4px;
@@ -607,7 +684,7 @@ body.noinsp .dside {
 .frl:hover,
 .frl[aria-expanded='true'] {
   color: var(--ink);
-  background: var(--field);
+  background: transparent;
 }
 .frl0 {
   cursor: default;
@@ -624,10 +701,9 @@ body.noinsp .dside {
   position: fixed;
   z-index: 55;
   min-width: 240px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  box-shadow: 0 10px 30px rgb(0 0 0/0.2);
+  background: var(--bg);
+  border: 1px solid var(--ink);
+  border-radius: 0;
   padding: 4px;
   display: grid;
 }
@@ -639,10 +715,10 @@ body.noinsp .dside {
   display: flex;
   gap: 10px;
   align-items: center;
-  border: 0;
-  background: none;
+  border: 1px solid transparent;
+  background: transparent;
   padding: 7px 10px;
-  border-radius: 6px;
+  border-radius: 0;
   cursor: pointer;
   color: var(--ink);
   font-size: var(--t-m);
@@ -651,22 +727,23 @@ body.noinsp .dside {
 }
 .frmi:hover,
 .frmi:focus-visible {
-  background: var(--field);
+  background: transparent;
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
 }
 .frmi span {
   flex: 1;
 }
 .frmi kbd {
   font:
-    500 var(--t-s) 'IBM Plex Mono',
-    monospace;
-  color: var(--mute);
-  border: 1px solid var(--line);
-  border-radius: 4px;
+    500 var(--t-s) var(--font-mono);
+  color: var(--muted);
+  border: 1px solid var(--rule);
+  border-radius: 0;
   padding: 1px 5px;
 }
 .frmi .fi {
-  color: var(--acc);
+  color: var(--ink);
 }
 /* browser tree */
 .fbrowser {
@@ -682,8 +759,7 @@ body.noinsp .dside {
   justify-content: space-between;
   padding: 6px 8px 6px 12px;
   font:
-    600 var(--t-s) 'IBM Plex Sans',
-    sans-serif;
+    600 var(--t-s) var(--font-sans);
   letter-spacing: 0.08em;
   color: var(--mute);
   border-bottom: 1px solid var(--line);
@@ -710,15 +786,20 @@ body.noinsp .dside {
   align-items: center;
   gap: 6px;
   padding: 4px 6px;
-  border-radius: 6px;
+  border: 1px solid transparent;
+  border-radius: 0;
   cursor: pointer;
   min-height: 30px;
 }
 .ftree .trw:hover {
-  background: var(--field);
+  background: transparent;
+  border-color: var(--rule);
 }
 .ftree .trw.sel {
-  background: color-mix(in srgb, var(--acc) 15%, transparent);
+  background: transparent;
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .ftree .car {
   width: 10px;
@@ -744,16 +825,15 @@ body.noinsp .dside {
 }
 .ftree .tlab small {
   color: var(--mute);
-  font-family: 'IBM Plex Mono', monospace;
+  font-family: var(--font-mono);
   font-size: var(--t-s);
 }
 .ftree .tc {
   font:
-    500 var(--t-s) 'IBM Plex Mono',
-    monospace;
+    500 var(--t-s) var(--font-mono);
   color: var(--mute);
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: 0;
   padding: 0 6px;
 }
 .ftree .fi {
@@ -764,15 +844,15 @@ body.noinsp .dside {
 .ftree .badge {
   font-size: var(--t-s);
   padding: 0 6px;
-  border-radius: 9px;
-  background: var(--field);
-  border: 1px solid var(--line);
-  color: var(--mute);
+  border-radius: 0;
+  background: transparent;
+  border: 1px solid var(--rule);
+  color: var(--muted);
 }
 .ftree .badge.st {
-  background: var(--acc);
-  border-color: var(--acc);
-  color: #fff;
+  background: transparent;
+  border-color: var(--accent);
+  color: var(--accent);
 }
 .ftree .eye {
   border: 0;
@@ -804,12 +884,13 @@ body.noinsp .dside {
 }
 .fpal {
   font:
-    600 10.5px 'IBM Plex Sans',
-    sans-serif;
+    500 10.5px var(--font-sans);
+  text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #fff;
-  background: var(--acc);
-  border-radius: 4px;
+  color: var(--accent);
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: 0;
   padding: 4px 7px;
 }
 .dmach {
@@ -821,22 +902,20 @@ body.noinsp .dside {
   align-items: center;
   gap: 7px;
   padding: 6px 11px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--bg);
   font:
-    500 var(--t-m)/1.2 'IBM Plex Sans',
-    sans-serif;
+    400 var(--t-m)/1.2 var(--font-sans);
   color: var(--ink);
   cursor: pointer;
-  box-shadow: 0 2px 8px rgb(0 0 0/0.06);
 }
 .dmach::before {
   content: '';
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--mute);
+  background: var(--muted);
 }
 .dmach.ok::before {
   background: var(--ok);
@@ -856,7 +935,8 @@ body.noinsp .dside {
   }
 }
 .dmach:hover {
-  border-color: var(--acc);
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 .fnav {
   position: absolute;
@@ -868,39 +948,45 @@ body.noinsp .dside {
   align-items: center;
   gap: 2px;
   padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--panel) 90%, transparent);
-  backdrop-filter: blur(6px);
-  box-shadow: 0 2px 10px rgb(0 0 0/0.08);
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--bg);
 }
 .fnb {
   display: grid;
   place-items: center;
-  min-width: 36px;
-  height: 34px;
-  border: 0;
-  border-radius: 7px;
-  background: none;
+  min-width: 34px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
   cursor: pointer;
   color: var(--ink);
   font-size: var(--t-m);
 }
-.fnb:hover {
-  background: var(--field);
+.fnb:hover:not(:disabled) {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 .fnb.on {
-  color: var(--acc);
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .fnb:disabled {
-  opacity: 0.35;
-  cursor: default;
+  color: var(--muted);
+  border-color: transparent;
+  box-shadow: none;
+  opacity: 1;
+  cursor: not-allowed;
 }
 .fnav select {
   height: 32px;
-  border: 0;
-  background: none;
-  font-size: var(--t-m);
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: var(--bg);
+  font-family: var(--font-mono);
+  font-size: var(--t-s);
   color: var(--ink);
   padding: 0 4px;
   cursor: pointer;
@@ -908,7 +994,7 @@ body.noinsp .dside {
 .fsep {
   width: 1px;
   height: 22px;
-  background: var(--line);
+  background: var(--rule);
   margin: 0 3px;
 }
 .ftl {
@@ -922,12 +1008,12 @@ body.noinsp .dside {
   gap: 8px;
   height: 44px;
   padding: 0 8px;
-  background: color-mix(in srgb, var(--panel) 94%, transparent);
-  border-top: 1px solid var(--line);
+  background: var(--bg);
+  border-top: 1px solid var(--rule);
 }
 .ftl .tlb {
   display: flex;
-  gap: 1px;
+  gap: 2px;
 }
 .ftl .fnb {
   min-width: 30px;
@@ -949,9 +1035,9 @@ body.noinsp .dside {
   place-items: center;
   width: 30px;
   height: 30px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--field);
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
   cursor: pointer;
   color: var(--ink);
 }
@@ -960,12 +1046,14 @@ body.noinsp .dside {
   height: 17px;
 }
 .tlc:hover {
-  border-color: var(--acc);
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 .tlc.cur {
-  background: var(--acc);
-  border-color: var(--acc);
-  color: #fff;
+  background: transparent;
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .tlc.fut {
   opacity: 0.4;
@@ -975,7 +1063,7 @@ body.noinsp .dside {
   flex: none;
   width: 3px;
   height: 32px;
-  border-radius: 2px;
+  border-radius: 0;
   background: var(--acc);
 }
 .vp .hud {
@@ -994,8 +1082,7 @@ body.noinsp .dside {
   grid-template-rows: auto minmax(0, 1fr) auto;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: 0 12px 34px rgb(0 0 0/0.22);
+  border-radius: 0;
 }
 .fcmd.left {
   right: auto;
@@ -1056,28 +1143,34 @@ body.noinsp .dside {
   justify-items: start;
   gap: 2px;
   padding: 8px;
-  border: 1.5px solid var(--line);
-  border-radius: 8px;
-  background: var(--field);
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
   cursor: pointer;
   text-align: left;
   color: var(--ink);
 }
+.besel button:hover:not(:disabled) {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
 .besel button .fi {
   width: 24px;
   height: 24px;
-  color: var(--mute);
+  color: var(--muted);
 }
 .besel button small {
-  color: var(--mute);
+  color: var(--muted);
   font-size: var(--t-s);
 }
 .besel button.on {
-  border-color: var(--acc);
-  background: color-mix(in srgb, var(--acc) 10%, var(--field));
+  border-color: var(--accent);
+  color: var(--accent);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .besel button.on .fi {
-  color: var(--acc);
+  color: var(--accent);
 }
 #beS {
   width: 100%;
@@ -1158,7 +1251,7 @@ body.noinsp .dside {
 .fxtol {
   font-size: var(--t-m);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 0;
   padding: 6px 10px;
 }
 .fxtol summary {
@@ -1177,7 +1270,7 @@ body.noinsp .dside {
   font-size: var(--t-m);
   padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 0;
   cursor: pointer;
 }
 .fxc:hover {
@@ -1205,8 +1298,7 @@ body.noinsp .dside {
 }
 .shsec {
   font:
-    600 var(--t-s)/1 'IBM Plex Sans',
-    sans-serif;
+    600 var(--t-s)/1 var(--font-sans);
   letter-spacing: 0.06em;
   color: var(--mute);
   margin: 2px 0 -4px;
@@ -1325,19 +1417,20 @@ body.noinsp .dside {
 }
 .ov .btn,
 .ov select {
-  background: color-mix(in srgb, var(--panel) 88%, transparent);
-  backdrop-filter: blur(6px);
+  background: var(--bg);
 }
 .ov .btn.on {
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--bg);
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .ov select {
-  min-height: 40px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  min-height: 36px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
   padding: 0 8px;
-  font-size: var(--t-l);
+  font-size: var(--t-m);
 }
 .tl {
   top: 10px;
@@ -1359,27 +1452,27 @@ body.noinsp .dside {
   width: 88px;
   height: 32px;
   border: 1.5px solid var(--acc);
-  border-radius: 6px;
+  border-radius: 0;
   background: var(--field);
   color: var(--ink);
   font:
-    500 var(--t-l) 'IBM Plex Mono',
-    monospace;
+    500 var(--t-l) var(--font-mono);
   text-align: center;
   padding: 0 4px;
   display: none;
-  box-shadow: 0 2px 8px rgb(0 0 0/0.18);
 }
 .dimin.on {
   display: block;
 }
 .dimin.lock {
-  background: var(--acc);
-  color: #fff;
+  background: var(--bg);
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .dimin:focus {
-  outline: 2px solid var(--acc);
-  outline-offset: 1px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .tag {
   position: absolute;
@@ -1389,23 +1482,27 @@ body.noinsp .dside {
   pointer-events: none;
   display: none;
   font:
-    500 var(--t-m)/1.3 'IBM Plex Sans',
-    sans-serif;
-  background: var(--ok);
-  color: #fff;
-  border-radius: 4px;
+    500 var(--t-m)/1.3 var(--font-mono);
+  background: var(--bg);
+  color: var(--ok);
+  border: 1px solid var(--ok);
+  border-radius: 0;
   padding: 1px 7px;
   white-space: nowrap;
 }
 .seg {
   display: inline-flex;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
   overflow: hidden;
 }
 .seg .btn {
   border: 0;
+  border-right: 1px solid var(--rule);
   border-radius: 0;
+}
+.seg .btn:last-child {
+  border-right: 0;
 }
 .hud {
   position: absolute;
@@ -1442,7 +1539,7 @@ body.noinsp .dside {
   width: 7px;
   height: 6px;
   border: 1.5px solid currentColor;
-  border-radius: 1px;
+  border-radius: 0;
   margin-right: 4px;
   vertical-align: 0;
   box-shadow: inset 0 0 0 1px transparent;
@@ -1487,38 +1584,37 @@ body.noinsp .dside {
   cursor: pointer;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   padding: 0;
-  border-radius: 50%;
+  border-radius: 0;
+  border: 1px solid var(--warn);
   font:
-    700 var(--t-m)/1 'IBM Plex Sans',
-    sans-serif;
-  color: #fff;
-  background: var(--warn);
-  box-shadow:
-    0 0 0 2px var(--panel),
-    0 2px 6px rgb(0 0 0/0.25);
+    500 var(--t-m)/1 var(--font-mono);
+  color: var(--warn);
+  background: var(--bg);
   z-index: 2;
 }
 .lbl.isb.err {
-  background: var(--err);
+  border-color: var(--err);
+  color: var(--err);
+  background: var(--bg);
 }
 .lbl.isb.info {
-  background: var(--mute);
+  border-color: var(--muted);
+  color: var(--muted);
+  background: var(--bg);
 }
 .lbl.isb.open {
-  box-shadow:
-    0 0 0 2px var(--panel),
-    0 0 0 4px var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 .lbl.isb.err::after {
   content: '';
   pointer-events: none;
   position: absolute;
-  inset: -2px;
-  border-radius: 50%;
-  border: 2px solid var(--err);
+  inset: -3px;
+  border-radius: 0;
+  border: 1px solid var(--err);
   animation: isbp 1.8s ease-out infinite;
 }
 @keyframes isbp {
@@ -1617,46 +1713,34 @@ body .setmain .blk,
 /* shop mode: dark, high contrast, bigger text and touch targets */
 :root.shop {
   color-scheme: dark;
-  --bg: #000;
-  --panel: #0b0e10;
-  --field: #13171a;
-  --vp: #0e1113;
-  --ink: #fff;
-  --mute: #cfd6d9;
-  --line: #7d878d;
-  --wire: #fff;
-  --acc: #4f82ff;
-  --ok: #3fd18e;
-  --warn: #ffc24d;
-  --err: #ff6b7a;
+  --bg: #000000;
+  --ink: #EFE9DC;
+  --muted: #A8A091;
+  --rule: #A8A091;
+  --accent: #B68AD9;
+  --err: #FF6B7A;
+  --warn: #F2B94B;
+  --ok: #56D49B;
   --t-s: 14px;
   --t-m: 15px;
   --t-l: 17px;
-  --t-h: 23px;
+  --t-h: 22px;
 }
 :root.shop .btn,
 :root.shop .frb {
   min-height: 48px;
-  border-width: 2px;
+  border-width: 1px;
 }
 :root.shop .btn.sm {
   min-height: 40px;
 }
 :root.shop .ti {
   min-height: 44px;
-  border-width: 2px;
+  border-width: 1px;
 }
 :root.shop :focus-visible {
-  outline: 3px solid var(--acc) !important;
+  outline: 2px solid var(--accent) !important;
   outline-offset: 2px;
-}
-:root.shop .stbig.ok,
-:root.shop .pill.ok,
-:root.shop .stbig.warn,
-:root.shop .pill.warn,
-:root.shop .bigb.go,
-:root.shop .step[data-l] .sn {
-  color: #071009;
 }
 :root.shop .bigb {
   min-height: 72px;
@@ -1675,7 +1759,6 @@ body .setmain .blk,
     padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
     background: var(--panel);
     border-top: 1px solid var(--line);
-    box-shadow: 0 -4px 14px #0002;
   }
   nav.steps .schev {
     display: none;
@@ -1687,7 +1770,7 @@ body .setmain .blk,
     min-height: 54px;
     padding: 4px;
     border: 0;
-    border-radius: 8px;
+    border-radius: 0;
     text-align: center;
   }
   nav.steps .step.on {
@@ -1716,7 +1799,7 @@ body .setmain .blk,
 .pread .cl,
 .tile small,
 .brow .c small {
-  font-family: 'IBM Plex Sans', sans-serif;
+  font-family: var(--font-sans);
 }
 /* machine tests */
 .mtbox {
@@ -1757,19 +1840,19 @@ body .setmain .blk,
 }
 .mtq {
   border: 1px solid var(--warn);
-  border-radius: 8px;
+  border-radius: 0;
   padding: 8px 10px;
   margin: 6px 0;
 }
 .mtl {
   margin: 4px 0;
   padding-left: 20px;
-  font-family: 'IBM Plex Mono', monospace;
+  font-family: var(--font-mono);
 }
 /* live status from the machine */
 .hlive {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   padding: 8px 10px;
   margin: 0 0 10px;
   background: var(--field);
@@ -1838,15 +1921,12 @@ body .dside {
   min-height: 30px;
   padding: 4px 8px;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 0;
   background: color-mix(in srgb, var(--panel) 92%, transparent);
-  backdrop-filter: blur(6px);
   color: var(--mute);
   font:
-    500 var(--t-s)/1.3 'IBM Plex Sans',
-    sans-serif;
+    500 var(--t-s)/1.3 var(--font-sans);
   cursor: pointer;
-  box-shadow: 0 2px 8px #0001;
 }
 #sline .slt {
   overflow: hidden;
@@ -1870,9 +1950,8 @@ body .dside {
   max-height: 300px;
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   background: var(--panel);
-  box-shadow: 0 10px 30px #0003;
   padding: 8px 10px;
   font-size: var(--t-s);
 }
@@ -1889,7 +1968,7 @@ body .dside {
 }
 #sline time {
   color: var(--mute);
-  font-family: 'IBM Plex Mono', monospace;
+  font-family: var(--font-mono);
   margin-right: 4px;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1897,15 +1976,15 @@ body .dside {
     transition: none;
   }
 }
-/* one line-icon set */
+/* one line-icon set (1px monoline wireframe) */
 .ic {
   width: 18px;
   height: 18px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  stroke-width: 1;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
   vertical-align: -4px;
   flex: none;
 }
@@ -1923,8 +2002,7 @@ body .dside {
   width: min(330px, calc(100% - 20px));
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: 0 10px 30px rgb(0 0 0/0.2);
+  border-radius: 0;
   padding: 10px 12px;
   font-size: var(--t-m);
 }
@@ -1960,8 +2038,7 @@ body .dside {
   overflow: auto;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: 0 10px 30px rgb(0 0 0/0.2);
+  border-radius: 0;
   padding: 6px;
 }
 .hpop .hh {
@@ -1988,7 +2065,7 @@ body .dside {
   text-align: left;
   background: none;
   border: 0;
-  border-radius: 6px;
+  border-radius: 0;
   padding: 7px 8px;
   font-size: var(--t-m);
   color: var(--ink);
@@ -1998,7 +2075,7 @@ body .dside {
 }
 .hpop li button .hthumb {
   flex: none;
-  border-radius: 6px;
+  border-radius: 0;
   background: var(--field);
   border: 1px solid var(--line);
 }
@@ -2014,7 +2091,6 @@ body .dside {
 }
 .hpop li button.cur .hthumb {
   border-color: var(--acc);
-  box-shadow: 0 0 0 1px var(--acc);
 }
 .hpop li button.fut .hthumb {
   opacity: 0.55;
@@ -2050,17 +2126,19 @@ body .dside {
   left: 0;
   top: 0;
   font:
-    500 var(--t-m)/1.2 'IBM Plex Mono',
-    monospace;
-  padding: 1px 5px;
-  border-radius: 4px;
+    500 var(--t-s)/1.2 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  padding: 2px 5px;
+  border: 1px solid var(--rule);
+  border-radius: 0;
   white-space: nowrap;
-  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  background: var(--bg);
   color: var(--ink);
 }
 .lbl.ix {
-  color: var(--mute);
+  color: var(--muted);
   background: none;
+  border: 0;
   padding: 0;
 }
 .fixchip {
@@ -2075,9 +2153,8 @@ body .dside {
   padding: 6px 6px 6px 10px;
   border: 1px solid var(--line);
   border-left: 3px solid var(--ok);
-  border-radius: 10px;
+  border-radius: 0;
   background: var(--panel);
-  box-shadow: 0 6px 20px rgb(0 0 0/0.16);
   font-size: var(--t-s);
   color: var(--ink);
   animation: fcin 0.2s ease-out;
@@ -2109,7 +2186,7 @@ body .dside {
   padding: 2px;
   display: grid;
   place-items: center;
-  border-radius: 4px;
+  border-radius: 0;
 }
 .fixchip .fcx:hover {
   color: var(--ink);
@@ -2148,7 +2225,6 @@ body .dside {
   opacity: 0.85;
 }
 .lbl.moved {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--mute) 45%, transparent);
 }
 .plbl {
   position: absolute;
@@ -2159,29 +2235,29 @@ body .dside {
   cursor: pointer;
   display: none;
   font:
-    600 var(--t-m)/1 'IBM Plex Sans',
-    sans-serif;
+    500 var(--t-s)/1 var(--font-mono);
   padding: 3px 6px;
-  border-radius: 4px;
-  color: #fff;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--ink);
 }
-#planeSeg .btn.on[data-pl='2'] {
-  background: #3e8ef7;
-  border-color: #3e8ef7;
-  color: #fff;
+.plbl:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
-#planeSeg .btn.on[data-pl='1'] {
-  background: #2f9e68;
-  border-color: #2f9e68;
-  color: #fff;
-}
+#planeSeg .btn.on[data-pl='2'],
+#planeSeg .btn.on[data-pl='1'],
 #planeSeg .btn.on[data-pl='0'] {
-  background: #e5484d;
-  border-color: #e5484d;
-  color: #fff;
+  background: transparent;
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .lbl.bd {
-  color: var(--acc);
+  color: var(--accent);
+  border-color: var(--accent);
 }
 .lbl.ok {
   color: var(--ink);
@@ -2191,11 +2267,14 @@ body .dside {
   cursor: text;
 }
 .lbl.ed:hover {
-  outline: 1.5px solid var(--acc);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .lbl.act {
-  background: var(--acc);
-  color: #fff;
+  background: var(--bg);
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .msg {
   position: absolute;
@@ -2288,56 +2367,60 @@ body .dside {
     display: none;
   }
 }
-/* ---------- consistent switches ---------- */
+/* ---------- consistent switches (square containers + circular geometric thumbs) ---------- */
 label.chk input[type='checkbox'] {
   appearance: none;
   -webkit-appearance: none;
   position: relative;
   flex: none;
-  width: 32px;
+  width: 34px;
   height: 18px;
   margin: 0 8px 0 0;
   vertical-align: -4px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--mute) 45%, transparent);
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
   cursor: pointer;
-  transition: background 0.2s;
+  transition: border-color 0.15s;
 }
 label.chk input[type='checkbox']::before {
   content: '';
   position: absolute;
-  left: 2px;
-  top: 2px;
-  width: 14px;
-  height: 14px;
+  left: 3px;
+  top: 3px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgb(0 0 0/0.3);
-  transition: transform 0.22s cubic-bezier(0.3, 0.7, 0.3, 1);
+  background: var(--muted);
+  transition: transform 0.2s cubic-bezier(0.3, 0.7, 0.3, 1), background-color 0.15s;
 }
 label.chk input[type='checkbox']:checked {
-  background: var(--acc);
+  border-color: var(--accent);
+  background: transparent;
 }
 label.chk input[type='checkbox']:checked::before {
-  transform: translateX(14px);
+  background: var(--accent);
+  transform: translateX(16px);
 }
 label.chk input[type='checkbox']:disabled {
-  opacity: 0.5;
-  cursor: default;
+  border-color: var(--rule);
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 label.chk input[type='checkbox']:focus-visible {
-  outline: 2px solid var(--acc);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .swi {
   position: relative;
   display: inline-block;
   flex: none;
-  width: 28px;
+  width: 30px;
   height: 16px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--mute) 45%, transparent);
-  transition: background 0.2s;
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  transition: border-color 0.15s;
   vertical-align: middle;
 }
 .swi::before {
@@ -2345,25 +2428,27 @@ label.chk input[type='checkbox']:focus-visible {
   position: absolute;
   left: 2px;
   top: 2px;
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgb(0 0 0/0.3);
-  transition: transform 0.22s cubic-bezier(0.3, 0.7, 0.3, 1);
+  background: var(--muted);
+  transition: transform 0.2s cubic-bezier(0.3, 0.7, 0.3, 1), background-color 0.15s;
 }
 .on > .swi,
 [aria-checked='true'] > .swi {
-  background: var(--acc);
+  border-color: var(--accent);
+  background: transparent;
 }
 .on > .swi::before,
 [aria-checked='true'] > .swi::before {
-  transform: translateX(12px);
+  background: var(--accent);
+  transform: translateX(14px);
 }
 .btn.tgl.on {
-  background: var(--field);
-  color: var(--ink);
-  border-color: var(--line);
+  background: transparent;
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .dmi .swi {
   margin-left: auto;
@@ -2403,7 +2488,6 @@ select.sel2src {
   height: 100%;
   width: 3%;
   background: var(--acc);
-  box-shadow: 0 0 6px var(--acc);
   transition:
     width 0.25s ease-out,
     opacity 0.3s;
@@ -2430,15 +2514,9 @@ select.sel2src {
 .dmi,
 .chipt {
   transition:
-    transform 0.08s ease-out,
-    background-color 0.15s,
-    box-shadow 0.15s;
-}
-.btn:active:not(:disabled),
-.frb:active:not(:disabled),
-.seg2b:active:not(:disabled),
-.chipt:active {
-  transform: translateY(1px) scale(0.97);
+    border-color 0.12s,
+    color 0.12s,
+    box-shadow 0.12s;
 }
 .btn.busy {
   position: relative;
@@ -2454,13 +2532,13 @@ select.sel2src {
   height: 14px;
   margin: -9px 0 0 -9px;
   border-radius: 50%;
-  border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
-  border-top-color: var(--acc);
+  border: 1.5px solid var(--rule);
+  border-top-color: var(--accent);
   animation: rspin 0.7s linear infinite;
 }
 .btn.pri.busy::after {
-  border-color: rgb(255 255 255/0.35);
-  border-top-color: #fff;
+  border-color: var(--rule);
+  border-top-color: var(--accent);
 }
 body.pstale #pTiles,
 body.pstale #pIss,
@@ -2534,8 +2612,7 @@ body.pstale .pvp canvas {
 }
 .winfo b {
   font:
-    500 var(--t-m) 'IBM Plex Mono',
-    monospace;
+    500 var(--t-m) var(--font-mono);
   color: var(--ink);
 }
 .winfo .rad b {
@@ -2569,18 +2646,23 @@ body.pstale .pvp canvas {
   display: inline-block;
   min-width: 20px;
   padding: 0 5px;
-  margin-left: 4px;
-  border-radius: 10px;
-  font-size: var(--t-m);
-  background: var(--err);
-  color: #fff;
+  margin-left: 5px;
+  border: 1px solid var(--err);
+  border-radius: 0;
+  font-family: var(--font-mono);
+  font-size: var(--t-s);
+  background: transparent;
+  color: var(--err);
 }
 .badge.w {
-  background: var(--warn);
+  border-color: var(--warn);
+  background: transparent;
+  color: var(--warn);
 }
 .badge.z {
-  background: var(--line);
-  color: var(--mute);
+  border-color: var(--rule);
+  background: transparent;
+  color: var(--muted);
 }
 .pane {
   overflow: auto;
@@ -2592,14 +2674,34 @@ body.pstale .pvp canvas {
 }
 .blk {
   margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.blk:last-child {
+  border-bottom: 0;
+  margin-bottom: 0;
 }
 .blk > h3 {
-  font-size: var(--t-l);
-  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin-bottom: 10px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+}
+.blk > h3 .btn,
+.blk > h3 .seg,
+.blk > h3 label,
+.card > h3 .btn,
+.card > h3 label {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: var(--t-m);
+  color: var(--ink);
 }
 .hint {
   color: var(--mute);
@@ -2620,10 +2722,10 @@ body.pstale .pvp canvas {
 }
 .f input,
 .f select {
-  height: 40px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--field);
+  height: 36px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
   padding: 0 8px;
   font-size: var(--t-l);
   color: var(--ink);
@@ -2661,12 +2763,15 @@ td.ix {
   text-align: left;
   cursor: pointer;
   font:
-    500 var(--t-m) 'IBM Plex Mono',
-    monospace;
+    500 var(--t-m) var(--font-mono);
   padding-left: 4px;
 }
 tr.sel td {
-  background: color-mix(in srgb, var(--acc) 12%, transparent);
+  background: transparent;
+  border-bottom-color: var(--accent);
+}
+tr.sel td.ix {
+  color: var(--accent);
 }
 .dot {
   display: inline-block;
@@ -2687,14 +2792,14 @@ tr.sel td {
   background: var(--err);
 }
 td input {
-  width: 84px;
+  width: 72px;
   height: 34px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 0;
   background: transparent;
   text-align: right;
-  padding: 0 5px;
-  font-size: var(--t-l);
+  padding: 0 4px;
+  font-size: var(--t-m);
 }
 td input:hover {
   border-color: var(--line);
@@ -2712,13 +2817,14 @@ td.na {
 .kv {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 0 14px;
 }
 .kv div {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 8px 10px;
-  background: var(--field);
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  padding: 8px 0;
+  background: transparent;
 }
 .kv span {
   display: block;
@@ -2727,8 +2833,7 @@ td.na {
 }
 .kv b {
   font:
-    500 var(--t-h) 'IBM Plex Mono',
-    monospace;
+    500 var(--t-h) var(--font-mono);
   white-space: nowrap;
 }
 .iss {
@@ -2741,7 +2846,7 @@ td.na {
 .iss li {
   border: 1px solid var(--line);
   border-left: 4px solid var(--warn);
-  border-radius: 6px;
+  border-radius: 0;
   padding: 7px 10px;
   cursor: pointer;
   background: var(--field);
@@ -2778,19 +2883,22 @@ td.na {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 8px;
+  gap: 0;
 }
 .lib li {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 9px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  padding: 9px 2px;
   display: flex;
   gap: 8px;
   align-items: center;
-  background: var(--field);
+  background: transparent;
 }
 .lib li.cur {
-  border-color: var(--acc);
+  border-bottom-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+  padding-left: 8px;
 }
 .lib li {
   flex-wrap: wrap;
@@ -2800,7 +2908,7 @@ td.na {
   height: 54px;
   flex: none;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 0;
   background: var(--panel);
   color: var(--ink);
   display: grid;
@@ -2827,7 +2935,7 @@ td.na {
   font-style: normal;
   font-size: var(--t-s);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   padding: 0 7px;
   background: var(--panel);
 }
@@ -2865,14 +2973,14 @@ td.na {
   width: auto;
 }
 .lbl.ms {
-  background: var(--acc);
-  color: #fff;
-  border-color: var(--acc);
-  font-weight: 600;
+  background: var(--bg);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  font-weight: 500;
 }
 .drwprev {
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 0;
   overflow: hidden;
   background: #fff;
 }
@@ -2930,42 +3038,42 @@ summary {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
+  min-height: 40px;
   padding: 4px 10px 4px 6px;
   border: 1px solid transparent;
-  border-radius: 10px;
-  background: none;
+  border-radius: 0;
+  background: transparent;
   cursor: pointer;
-  color: var(--mute);
+  color: var(--muted);
   text-align: left;
 }
 .step:hover {
-  background: var(--field);
-  border-color: var(--line);
+  background: transparent;
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 .step .sn {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  border: 1.5px solid currentColor;
+  width: 24px;
+  height: 24px;
+  border-radius: 0;
+  border: 1px solid currentColor;
   font:
-    600 var(--t-m) 'IBM Plex Mono',
-    monospace;
+    500 var(--t-s) var(--font-mono);
   flex: none;
 }
 .step .sl {
   display: grid;
-  font-weight: 600;
+  font-weight: 500;
   font-size: var(--t-l);
   line-height: 1.1;
   color: var(--ink);
 }
 .step .sst {
-  font-weight: 500;
+  font-weight: 400;
   font-size: var(--t-s);
-  color: var(--mute);
+  color: var(--muted);
   white-space: nowrap;
   max-width: 140px;
   overflow: hidden;
@@ -2980,51 +3088,41 @@ summary {
 .step .sst.err {
   color: var(--err);
 }
-.step[data-l='ok'] .sn {
-  background: var(--ok);
-  border-color: var(--ok);
-  color: #fff;
-}
-.step[data-l='warn'] .sn {
-  background: var(--warn);
-  border-color: var(--warn);
-  color: #fff;
-}
-.step[data-l='err'] .sn {
-  background: var(--err);
-  border-color: var(--err);
-  color: #fff;
-}
-.step.on {
-  background: var(--field);
-  border-color: var(--line);
-  box-shadow: inset 0 -3px 0 var(--acc);
-}
-.step.on .sn {
-  color: var(--ink);
-}
 .step[data-l='ok'] .sn,
 .step.on[data-l='ok'] .sn {
-  background: var(--ok);
+  background: transparent;
   border-color: var(--ok);
-  color: #fff;
+  color: var(--ok);
 }
 .step[data-l='warn'] .sn,
 .step.on[data-l='warn'] .sn {
-  background: var(--warn);
+  background: transparent;
   border-color: var(--warn);
-  color: #fff;
+  color: var(--warn);
 }
 .step[data-l='err'] .sn,
 .step.on[data-l='err'] .sn {
-  background: var(--err);
+  background: transparent;
   border-color: var(--err);
-  color: #fff;
+  color: var(--err);
+}
+.step.on {
+  background: transparent;
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.step.on .sl {
+  color: var(--accent);
+}
+.step.on .sn {
+  color: var(--accent);
+  border-color: var(--accent);
 }
 .schev {
   width: 10px;
   height: 24px;
-  color: var(--line);
+  color: var(--rule);
   flex: none;
 }
 @media (max-width: 760px) {
@@ -3041,77 +3139,81 @@ summary {
   place-items: center;
   width: 18px;
   height: 18px;
-  border-radius: 50%;
-  border: 1px solid var(--line);
+  border-radius: 0;
+  border: 1px solid var(--rule);
   font:
-    600 var(--t-s)/1 'IBM Plex Sans',
-    sans-serif;
-  color: var(--mute);
+    500 var(--t-s)/1 var(--font-mono);
+  color: var(--muted);
   cursor: help;
   font-style: normal;
   vertical-align: 1px;
-  background: var(--field);
+  background: transparent;
   flex: none;
   user-select: none;
 }
 .tip:hover,
 .tip:focus-visible {
   color: var(--ink);
-  border-color: var(--mute);
+  border-color: var(--ink);
 }
 #tipbox {
   position: fixed;
   left: 0;
   top: 0;
   z-index: 60;
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--ink);
   font-size: var(--t-m);
   line-height: 1.45;
   padding: 8px 11px;
-  border-radius: 8px;
-  box-shadow: 0 6px 20px rgb(0 0 0/0.25);
+  border-radius: 0;
   pointer-events: none;
 }
 .pill {
   font:
-    500 var(--t-m)/1 'IBM Plex Sans',
-    sans-serif;
+    500 var(--t-s)/1 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   padding: 6px 10px;
-  border-radius: 20px;
+  border-radius: 0;
   white-space: nowrap;
-  border: 1px solid var(--line);
+  border: 1px solid var(--rule);
+  background: transparent;
+  color: var(--ink);
 }
 .pill.ok,
 .stbig.ok {
-  background: var(--ok);
-  color: #fff;
+  background: transparent;
+  color: var(--ok);
   border-color: var(--ok);
 }
 .pill.run,
 .stbig.run {
-  background: var(--acc);
-  color: #fff;
-  border-color: var(--acc);
+  background: transparent;
+  color: var(--accent);
+  border-color: var(--accent);
 }
 .pill.warn,
 .stbig.warn {
-  background: var(--warn);
-  color: #fff;
+  background: transparent;
+  color: var(--warn);
   border-color: var(--warn);
 }
 .pill.err,
 .stbig.err {
-  background: var(--err);
-  color: #fff;
+  background: transparent;
+  color: var(--err);
   border-color: var(--err);
+  box-shadow: inset 0 0 0 1px var(--err);
 }
 .pill.off,
 .pill.mute,
 .stbig.off,
 .stbig.mute {
-  background: var(--field);
-  color: var(--mute);
+  background: transparent;
+  color: var(--muted);
+  border-color: var(--rule);
 }
 body.ws-control .work,
 body.ws-control .foot,
@@ -3141,13 +3243,18 @@ body:not(.ws-control) .cz {
   min-width: 0;
 }
 .card {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 12px;
+  background: var(--bg);
+  border: 0;
+  border-top: 1px solid var(--rule);
+  border-radius: 0;
+  padding: 14px 2px 12px;
 }
 .card > h3 {
-  font-size: var(--t-l);
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
   margin: 0 0 10px;
   display: flex;
   justify-content: space-between;
@@ -3155,10 +3262,10 @@ body:not(.ws-control) .cz {
   gap: 8px;
 }
 .ti {
-  height: 38px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--field);
+  height: 36px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
   padding: 0 8px;
   font-size: var(--t-l);
   color: var(--ink);
@@ -3168,18 +3275,16 @@ textarea.ti {
   height: auto;
   padding: 6px 8px;
   font:
-    var(--t-m)/1.4 'IBM Plex Mono',
-    monospace;
+    var(--t-m)/1.4 var(--font-mono);
   resize: vertical;
 }
 .stbig {
   display: block;
   text-align: center;
   font:
-    600 22px/1 'IBM Plex Sans',
-    sans-serif;
+    600 22px/1 var(--font-sans);
   padding: 12px;
-  border-radius: 8px;
+  border-radius: 0;
   border: 1px solid var(--line);
   margin-bottom: 10px;
 }
@@ -3197,8 +3302,7 @@ textarea.ti {
 }
 .an b {
   font:
-    600 var(--t-h) 'IBM Plex Mono',
-    monospace;
+    600 var(--t-h) var(--font-mono);
   display: block;
   line-height: 1;
 }
@@ -3227,16 +3331,20 @@ textarea.ti {
   display: none;
 }
 .bigb {
-  min-height: 56px;
+  min-height: 52px;
   font-size: var(--t-h);
-  font-weight: 600;
-  border-radius: 10px;
+  font-weight: 500;
+  border-radius: 0;
   padding: 0 24px;
 }
 .bigb.go {
-  background: var(--ok);
+  background: transparent;
   border-color: var(--ok);
-  color: #fff;
+  color: var(--ok);
+}
+.bigb.go:hover:not(:disabled) {
+  border-color: var(--ok);
+  box-shadow: inset 0 0 0 2px var(--ok);
 }
 .bigwhy {
   margin: 0 0 10px;
@@ -3277,8 +3385,10 @@ textarea.ti {
 }
 .alarmbox {
   border: 1px solid var(--err);
-  background: color-mix(in srgb, var(--err) 10%, transparent);
-  border-radius: 8px;
+  border-left: 3px solid var(--err);
+  background: transparent;
+  color: var(--ink);
+  border-radius: 0;
   padding: 8px 10px;
   font-size: var(--t-m);
   margin-bottom: 10px;
@@ -3293,13 +3403,12 @@ textarea.ti {
 .jb {
   min-height: 52px !important;
   font:
-    600 24px/1 'IBM Plex Sans',
-    sans-serif;
+    600 24px/1 var(--font-sans);
   touch-action: none;
 }
 .barw {
   height: 10px;
-  border-radius: 6px;
+  border-radius: 0;
   background: var(--field);
   border: 1px solid var(--line);
   overflow: hidden;
@@ -3322,11 +3431,10 @@ textarea.ti {
   height: 300px;
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--field);
   font:
-    var(--t-m)/24px 'IBM Plex Mono',
-    monospace;
+    var(--t-m)/24px var(--font-mono);
 }
 #pin {
   position: relative;
@@ -3358,20 +3466,20 @@ textarea.ti {
   background: color-mix(in srgb, var(--err) 16%, transparent);
 }
 .pl.tx {
-  background: color-mix(in srgb, #3e8ef7 14%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 .pl.cur {
-  background: color-mix(in srgb, var(--acc) 14%, transparent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 #clog {
   height: 260px;
   overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--field);
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  background: var(--bg);
   font:
-    var(--t-m)/1.45 'IBM Plex Mono',
-    monospace;
+    var(--t-m)/1.45 var(--font-mono);
+  font-variant-numeric: tabular-nums;
   padding: 6px 8px;
 }
 #clog .l {
@@ -3379,7 +3487,7 @@ textarea.ti {
   overflow-wrap: anywhere;
 }
 #clog .tx {
-  color: #3e8ef7;
+  color: var(--accent);
 }
 #clog .err {
   color: var(--err);
@@ -3425,7 +3533,7 @@ textarea.ti {
   display: grid;
   gap: 6px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 0;
   padding: 8px;
   margin-bottom: 8px;
   background: var(--field);
@@ -3464,7 +3572,6 @@ textarea.ti {
   background: var(--bg);
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
-  --acc: light-dark(#1b8457, #3fbf85);
 }
 .runscr[hidden] {
   display: none;
@@ -3516,8 +3623,10 @@ textarea.ti {
   font-size: var(--t-h);
 }
 .runscr.shop #rShop {
-  background: var(--acc);
-  color: #fff;
+  background: transparent;
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .rdoor {
   font-size: var(--t-h);
@@ -3589,8 +3698,7 @@ textarea.ti {
 }
 .rbend b {
   font:
-    600 30px 'IBM Plex Mono',
-    monospace;
+    600 30px var(--font-mono);
   color: var(--acc);
 }
 .rtime {
@@ -3669,7 +3777,7 @@ textarea.ti {
 }
 .rprompt {
   border: 2px solid var(--warn);
-  border-radius: 12px;
+  border-radius: 0;
   padding: 16px;
   background: color-mix(in srgb, var(--warn) 10%, var(--panel));
   animation: rin 0.25s ease-out;
@@ -3685,7 +3793,7 @@ textarea.ti {
 }
 .rdev {
   border: 2px solid var(--err);
-  border-radius: 12px;
+  border-radius: 0;
   padding: 14px;
   background: color-mix(in srgb, var(--err) 9%, var(--panel));
 }
@@ -3740,7 +3848,7 @@ textarea.ti {
   gap: 10px;
   align-items: center;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: 0;
   border: 1px solid var(--line);
   font-size: var(--t-l);
 }
@@ -3752,71 +3860,89 @@ textarea.ti {
 .rlist .n {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: var(--field);
+  width: 28px;
+  height: 28px;
+  border-radius: 0;
+  border: 1px solid var(--rule);
+  background: transparent;
   font:
-    600 var(--t-l) 'IBM Plex Mono',
-    monospace;
+    500 var(--t-m) var(--font-mono);
   flex: none;
 }
 .rlist li.done {
-  opacity: 0.55;
+  opacity: 0.6;
 }
 .rlist li.done .n {
-  background: var(--ok);
-  color: #fff;
+  background: transparent;
+  border-color: var(--ok);
+  color: var(--ok);
 }
 .rlist li.cur {
-  border-color: var(--acc);
-  box-shadow: inset 3px 0 0 var(--acc);
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 .rlist li.cur .n {
-  background: var(--acc);
-  color: #fff;
+  background: transparent;
+  border-color: var(--accent);
+  color: var(--accent);
 }
 .rfoot {
   display: flex;
   gap: 12px;
   align-items: center;
   padding: 12px 16px;
-  border-top: 1px solid var(--line);
-  background: var(--panel);
+  border-top: 1px solid var(--rule);
+  background: var(--bg);
 }
 .rbtn {
-  min-height: 64px;
-  min-width: 160px;
-  border-radius: 12px;
-  border: 0;
+  min-height: 56px;
+  min-width: 150px;
+  border-radius: 0;
+  border: 1px solid var(--ink);
+  background: transparent;
   font:
-    600 22px 'IBM Plex Sans',
-    sans-serif;
-  color: #fff;
+    500 20px var(--font-sans);
+  color: var(--ink);
   cursor: pointer;
   padding: 0 24px;
 }
+.rbtn:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
 .rbtn:disabled {
-  opacity: 0.35;
-  cursor: default;
+  color: var(--muted);
+  border-color: var(--rule);
+  box-shadow: none;
+  opacity: 1;
+  cursor: not-allowed;
 }
 .rbtn.go {
-  background: var(--ok);
+  background: transparent;
+  border-color: var(--ok);
+  color: var(--ok);
 }
 .rbtn.hold {
-  background: var(--warn);
+  background: transparent;
+  border-color: var(--warn);
+  color: var(--warn);
 }
 .rbtn.hold.res {
-  background: var(--ok);
+  background: transparent;
+  border-color: var(--ok);
+  color: var(--ok);
 }
 .rbtn.stop {
-  background: var(--err);
+  background: transparent;
+  border: 2px solid var(--err);
+  color: var(--err);
 }
 .rprompt .rbtn {
   width: 100%;
 }
 .rbtn.next {
-  background: var(--acc);
+  background: transparent;
+  border-color: var(--accent);
+  color: var(--accent);
   display: grid;
   line-height: 1.15;
   text-align: left;
@@ -3832,7 +3958,7 @@ textarea.ti {
 }
 .rcard {
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 0;
   padding: 12px;
   background: var(--field);
   display: grid;
@@ -3860,18 +3986,16 @@ textarea.ti {
   max-height: calc(100vh - 32px);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  box-shadow: 0 20px 60px rgb(0 0 0/0.3);
-  --acc: light-dark(#1b8457, #3fbf85);
+  background: var(--bg);
+  border: 1px solid var(--ink);
+  border-radius: 0;
 }
 .cwbox header {
   display: flex;
   gap: 12px;
   align-items: center;
   padding: 12px 16px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
 }
 .cwbox header nav {
   display: flex;
@@ -3880,18 +4004,24 @@ textarea.ti {
   flex-wrap: wrap;
 }
 .cwbox header nav button {
-  border: 1px solid var(--line);
-  background: var(--field);
-  border-radius: 20px;
+  border: 1px solid var(--rule);
+  background: transparent;
+  border-radius: 0;
   padding: 5px 12px;
   font-size: var(--t-m);
   cursor: pointer;
-  color: var(--mute);
+  color: var(--muted);
+}
+.cwbox header nav button:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 .cwbox header nav button.on {
-  background: var(--acc);
-  border-color: var(--acc);
-  color: #fff;
+  background: transparent;
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .cwbox header nav button.done {
   color: var(--ok);
@@ -3934,7 +4064,7 @@ textarea.ti {
 }
 .cwa {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   padding: 10px;
   background: var(--field);
 }
@@ -3983,8 +4113,7 @@ textarea.ti {
 }
 .rov b {
   font:
-    600 var(--t-h) 'IBM Plex Mono',
-    monospace;
+    600 var(--t-h) var(--font-mono);
   color: var(--ink);
   min-width: 56px;
   text-align: center;
@@ -4030,8 +4159,7 @@ textarea.ti {
 .foot b {
   color: var(--ink);
   font:
-    500 var(--t-m) 'IBM Plex Mono',
-    monospace;
+    500 var(--t-m) var(--font-mono);
 }
 .modal {
   position: fixed;
@@ -4048,7 +4176,7 @@ textarea.ti {
 .mbox {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 0;
   width: min(720px, 100%);
   max-height: 90dvh;
   overflow: auto;
@@ -4067,7 +4195,7 @@ textarea.ti {
 }
 .tpl > div {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   padding: 10px;
   background: var(--field);
   display: grid;
@@ -4086,10 +4214,9 @@ textarea {
   width: 100%;
   min-height: 260px;
   font:
-    var(--t-m)/1.4 'IBM Plex Mono',
-    monospace;
+    var(--t-m)/1.4 var(--font-mono);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--field);
   color: var(--ink);
   padding: 8px;
@@ -4099,10 +4226,11 @@ textarea {
   left: 50%;
   bottom: 44px;
   transform: translateX(-50%);
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--ink);
   padding: 8px 14px;
-  border-radius: 8px;
+  border-radius: 0;
   z-index: 2147483100;
   font-size: var(--t-m);
   transition: opacity 0.25s;
@@ -4112,30 +4240,33 @@ textarea {
   max-width: calc(100vw - 24px);
 }
 .toast .ta {
-  background: none;
-  border: 1px solid color-mix(in srgb, var(--bg) 50%, transparent);
-  color: var(--bg);
-  border-radius: 6px;
+  background: transparent;
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  border-radius: 0;
   padding: 3px 10px;
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
 }
-:root.hc {
-  --line: #6b757b;
-  --mute: #3c4549;
+.toast .ta:hover {
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
-:root.hc[data-theme='dark'],
-:root.hc:not([data-theme='light']) .x {
-  --line: #9aa4aa;
+:root.hc {
+  --rule: #000000;
+  --muted: #000000;
+}
+:root.hc[data-theme='dark'] {
+  --rule: #EFE9DC;
+  --muted: #EFE9DC;
 }
 :root.hc .btn,
 :root.hc .frb,
 :root.hc .ti {
-  border-width: 2px;
+  border-width: 1px;
 }
 :root.hc :focus-visible {
-  outline: 3px solid var(--acc) !important;
+  outline: 2px solid var(--accent) !important;
   outline-offset: 2px;
 }
 :root.reduce *,
@@ -4145,7 +4276,7 @@ textarea {
   transition: none !important;
 }
 :focus-visible {
-  outline: 2px solid var(--acc);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .nxt {
@@ -4154,24 +4285,26 @@ textarea {
   gap: 8px;
   height: 36px;
   padding: 0 12px;
-  border: 1.5px solid var(--acc);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--acc) 10%, var(--panel));
+  border: 1px solid var(--accent);
+  border-radius: 0;
+  background: transparent;
   color: var(--ink);
   font:
-    500 var(--t-m)/1 'IBM Plex Sans',
-    sans-serif;
+    500 var(--t-m)/1 var(--font-sans);
   cursor: pointer;
   max-width: 340px;
   white-space: nowrap;
   overflow: hidden;
 }
+.nxt:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
 .nxt .nk {
-  font-weight: 700;
-  color: var(--acc);
+  font-weight: 500;
+  color: var(--accent);
   text-transform: uppercase;
-  font-size: var(--t-s);
-  letter-spacing: 0.06em;
+  font-size: 11px;
+  letter-spacing: 0.08em;
 }
 .nxt span:not(.nk) {
   overflow: hidden;
@@ -4195,8 +4328,11 @@ textarea {
   color: var(--ok);
 }
 .nxt:disabled {
-  opacity: 0.6;
-  cursor: default;
+  color: var(--muted);
+  border-color: var(--rule);
+  box-shadow: none;
+  opacity: 1;
+  cursor: not-allowed;
 }
 .btn.ib {
   width: 36px;
@@ -4209,12 +4345,13 @@ textarea {
   height: 18px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  stroke-width: 1;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
 }
 .btn.ib b {
   font-size: var(--t-l);
+  font-weight: 500;
 }
 .setov {
   position: fixed;
@@ -4232,8 +4369,7 @@ textarea {
   height: min(860px, calc(100vh - 24px));
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.25);
+  border-radius: 0;
   display: grid;
   grid-template-rows: auto 1fr;
   overflow: hidden;
@@ -4272,10 +4408,9 @@ textarea {
   border: 0;
   background: none;
   padding: 9px 10px;
-  border-radius: 7px;
+  border-radius: 0;
   font:
-    500 var(--t-m) 'IBM Plex Sans',
-    sans-serif;
+    500 var(--t-m) var(--font-sans);
   color: var(--ink);
   cursor: pointer;
 }
@@ -4299,7 +4434,7 @@ textarea {
 .setmain .blk,
 .setmain .cpane {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   padding: 12px 14px;
   margin-bottom: 12px;
   background: var(--panel);
@@ -4320,8 +4455,7 @@ textarea {
   z-index: 61;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgb(0 0 0/0.15);
+  border-radius: 0;
   padding: 4px;
   display: grid;
   min-width: 240px;
@@ -4388,9 +4522,8 @@ body:not(.ws-program) .prg {
   width: min(560px, calc(100% - 24px));
   background: var(--panel);
   border: 2px solid var(--warn);
-  border-radius: 10px;
+  border-radius: 0;
   padding: 12px 14px;
-  box-shadow: 0 8px 28px #0004;
   display: grid;
   gap: 8px;
   font-size: var(--t-m);
@@ -4418,11 +4551,10 @@ body:not(.ws-program) .prg {
   min-width: 0;
   padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: 0;
   background: var(--field);
   font:
-    var(--t-m)/1.3 'IBM Plex Mono',
-    monospace;
+    var(--t-m)/1.3 var(--font-mono);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4469,7 +4601,7 @@ body:not(.ws-program) .prg {
   min-height: 200px;
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 0;
 }
 .fbi {
   display: flex;
@@ -4518,9 +4650,8 @@ body:not(.ws-program) .prg {
   min-width: 240px;
   padding: 5px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   background: var(--panel);
-  box-shadow: 0 10px 30px #0003;
   display: grid;
 }
 #pTiles > .tile.st {
@@ -4565,8 +4696,7 @@ body:not(.ws-program) .prg {
 .lbl .rng {
   display: none;
   font:
-    600 10px/1.1 'IBM Plex Mono',
-    monospace;
+    600 10px/1.1 var(--font-mono);
   color: var(--ok);
   text-align: center;
   margin-top: 1px;
@@ -4579,45 +4709,41 @@ body:not(.ws-program) .prg {
   position: relative;
   display: inline-grid;
   grid-template-columns: 1fr 1fr;
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel);
+  padding: 0;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--bg);
   vertical-align: middle;
 }
 .seg2k {
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: 2px;
-  width: calc(50% - 2px);
-  border-radius: 6px;
-  background: var(--acc);
-  box-shadow: 0 1px 3px rgb(0 0 0/0.18);
-  transition: transform 0.28s cubic-bezier(0.3, 0.7, 0.3, 1);
-}
-.seg2.r .seg2k {
-  transform: translateX(100%);
+  display: none;
 }
 .seg2b {
   position: relative;
   z-index: 1;
   border: 0;
-  background: none;
+  border-right: 1px solid var(--rule);
+  background: transparent;
   font: inherit;
   font-size: var(--t-s);
-  font-weight: 600;
-  padding: 4px 12px;
-  border-radius: 6px;
+  font-weight: 500;
+  padding: 6px 12px;
+  border-radius: 0;
   color: var(--ink);
   cursor: pointer;
-  transition: color 0.28s;
+}
+.seg2b:last-child {
+  border-right: 0;
+}
+.seg2b:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 .seg2b.on {
-  color: #fff;
+  color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 .seg2b:focus-visible {
-  outline: 2px solid var(--acc);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -4677,9 +4803,8 @@ body:not(.ws-program) .prg {
   max-width: min(340px, calc(100% - 24px));
   padding: 6px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   background: var(--panel);
-  box-shadow: 0 10px 30px #0003;
   display: grid;
   gap: 1px;
 }
@@ -4702,12 +4827,11 @@ body:not(.ws-program) .prg {
   text-align: left;
   padding: 6px 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 0;
   background: none;
   color: var(--ink);
   font:
-    500 var(--t-m)/1.3 'IBM Plex Sans',
-    sans-serif;
+    500 var(--t-m)/1.3 var(--font-sans);
   cursor: pointer;
 }
 .dmi:hover,
@@ -4733,14 +4857,12 @@ body:not(.ws-program) .prg {
   z-index: 6;
   max-width: 290px;
   padding: 7px 10px;
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--panel);
   border: 1px solid var(--line);
   border-left: 4px solid var(--ok);
-  box-shadow: 0 6px 20px #0003;
   font:
-    var(--t-m)/1.35 'IBM Plex Sans',
-    sans-serif;
+    var(--t-m)/1.35 var(--font-sans);
   color: var(--ink);
   pointer-events: none;
 }
@@ -4764,9 +4886,8 @@ body:not(.ws-program) .prg {
   max-width: calc(100% - 24px);
   padding: 7px 10px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   background: color-mix(in srgb, var(--panel) 95%, transparent);
-  box-shadow: 0 4px 16px #0002;
   font-size: var(--t-m);
 }
 .insbar .ib-n {
@@ -4801,9 +4922,8 @@ body:not(.ws-program) .prg {
   gap: 6px;
   padding: 6px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   background: color-mix(in srgb, var(--panel) 94%, transparent);
-  box-shadow: 0 4px 14px #0002;
 }
 .bstrip .bsh {
   display: flex;
@@ -4824,7 +4944,7 @@ body:not(.ws-program) .prg {
   padding: 3px;
   border: 1px solid var(--line);
   border-left: 4px solid var(--ok);
-  border-radius: 7px;
+  border-radius: 0;
   background: var(--panel);
   cursor: pointer;
   text-align: left;
@@ -4853,21 +4973,22 @@ body:not(.ws-program) .prg {
 }
 .msil {
   display: block;
-  background: color-mix(in srgb, var(--vp) 70%, var(--panel));
-  border-radius: 4px;
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 0;
   width: 100%;
   height: auto;
 }
 .msil .mm {
-  fill: #7b8794;
-  fill-opacity: 0.35;
-  stroke: #56616d;
+  fill: var(--rule);
+  fill-opacity: 0.28;
+  stroke: var(--muted);
   stroke-width: 0.6;
 }
 .msil .mf {
-  fill: #9aa5b1;
-  fill-opacity: 0.2;
-  stroke: #8893a0;
+  fill: var(--rule);
+  fill-opacity: 0.16;
+  stroke: var(--rule);
   stroke-width: 0.5;
 }
 .msil .mp {
@@ -4875,25 +4996,25 @@ body:not(.ws-program) .prg {
   fill-opacity: 0.55;
 }
 .msil .md {
-  fill: #2b2f33;
-  fill-opacity: 0.6;
+  fill: var(--muted);
+  fill-opacity: 0.5;
 }
 .msil .mh {
   fill: var(--err);
-  fill-opacity: 0.55;
+  fill-opacity: 0.45;
   stroke: var(--err);
 }
 .msil .mw {
   fill: var(--warn);
-  fill-opacity: 0.5;
+  fill-opacity: 0.45;
   stroke: var(--warn);
 }
 .msil .mwire {
   fill: none;
-  stroke: var(--acc);
-  stroke-width: 2.2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: miter;
+  stroke-linecap: square;
 }
 .msil .mwire.h {
   stroke: var(--err);
@@ -4915,13 +5036,11 @@ body:not(.ws-program) .prg {
   top: 0;
   z-index: 7;
   padding: 5px 9px;
-  border-radius: 999px;
+  border-radius: 0;
   font:
-    600 var(--t-s)/1.2 'IBM Plex Sans',
-    sans-serif;
+    600 var(--t-s)/1.2 var(--font-sans);
   background: var(--panel);
   border: 1px solid var(--line);
-  box-shadow: 0 3px 10px #0002;
   pointer-events: none;
   white-space: nowrap;
 }
@@ -4943,7 +5062,7 @@ body:not(.ws-program) .prg {
   bottom: 104px;
   z-index: 4;
   padding: 5px 11px;
-  border-radius: 999px;
+  border-radius: 0;
   background: color-mix(in srgb, var(--panel) 94%, transparent);
   border: 1px solid var(--line);
   font-size: var(--t-s);
@@ -4983,7 +5102,7 @@ body:not(.ws-program) .prg {
 }
 .excard {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   padding: 8px;
   display: grid;
   gap: 6px;
@@ -5018,17 +5137,18 @@ body:not(.ws-program) .prg {
 .exsvg {
   width: 100%;
   height: 96px;
-  background: color-mix(in srgb, var(--vp) 70%, var(--panel));
-  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 0;
 }
 .exsvg polyline {
   fill: none;
-  stroke: var(--acc);
-  stroke-width: 2.4;
-  stroke-linejoin: round;
+  stroke: var(--ink);
+  stroke-width: 1.8;
+  stroke-linejoin: miter;
 }
 .exsvg circle {
-  fill: var(--ink);
+  fill: var(--accent);
 }
 @media (max-width: 700px) {
   .rule {
@@ -5045,19 +5165,21 @@ body:not(.ws-program) .prg {
 }
 .chipt {
   padding: 4px 9px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--bg);
   font:
-    500 var(--t-s)/1.2 'IBM Plex Sans',
-    sans-serif;
-  color: var(--mute);
+    500 var(--t-s)/1.2 var(--font-sans);
+  color: var(--ink);
   cursor: pointer;
 }
+.chipt:hover {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
 .chipt.on {
-  color: var(--ink);
-  border-color: var(--acc);
-  box-shadow: inset 0 0 0 1px var(--acc);
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 @media (max-width: 600px) {
   .dins {
@@ -5069,7 +5191,8 @@ body:not(.ws-program) .prg {
   }
 }
 .card.hero {
-  border: 2px solid var(--acc);
+  border: 1px solid var(--ink);
+  padding: 14px;
 }
 .hlinks {
   margin-top: 10px;
@@ -5145,7 +5268,7 @@ body.ctl-off.ctl-more #cTools {
   align-items: center;
   padding: 6px 8px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 0;
 }
 .qlist li.now {
   border-color: var(--acc);
@@ -5174,18 +5297,24 @@ body.ctl-off.ctl-more #cTools {
 }
 .lcharts figure {
   margin: 0;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: 1px solid var(--rule);
+  border-radius: 0;
   padding: 8px;
+  background: transparent;
 }
 .lcharts figcaption {
-  font-size: var(--t-s);
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
   margin-bottom: 4px;
 }
 .lcharts figcaption small {
   font-weight: 400;
-  color: var(--mute);
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--muted);
 }
 .lchart {
   width: 100%;
@@ -5193,42 +5322,43 @@ body.ctl-off.ctl-more #cTools {
   display: block;
 }
 .lchart .ax {
-  stroke: var(--line);
+  stroke: var(--rule);
   stroke-width: 1;
 }
 .lchart .ax.z {
   stroke-dasharray: 3 3;
 }
 .lchart .b {
-  fill: var(--acc);
+  fill: var(--ink);
 }
 .lchart .b.w {
   fill: var(--warn);
 }
 .lchart .ln {
   fill: none;
-  stroke: var(--acc);
-  stroke-width: 2;
+  stroke: var(--ink);
+  stroke-width: 1.5;
 }
 .lchart .pt {
-  fill: var(--acc);
+  fill: var(--accent);
 }
 .lchart .tx {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 9px;
-  fill: var(--mute);
+  fill: var(--muted);
 }
 .pchip {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
+  min-height: 36px;
   padding: 0 12px;
-  border-radius: 8px;
-  font-weight: 600;
+  border-radius: 0;
+  font-weight: 500;
   font-size: var(--t-m);
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--panel) 90%, transparent);
-  backdrop-filter: blur(6px);
+  border: 1px solid var(--ink);
+  background: var(--bg);
 }
 .pchip.ok {
   color: var(--ok);
@@ -5258,14 +5388,12 @@ body.ctl-off.ctl-more #cTools {
   top: 60px;
   z-index: 2;
   font:
-    500 var(--t-m)/1.5 'IBM Plex Mono',
-    monospace;
+    500 var(--t-m)/1.5 var(--font-mono);
   background: color-mix(in srgb, var(--panel) 88%, transparent);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 0;
   padding: 6px 10px;
   min-width: 170px;
-  backdrop-filter: blur(6px);
 }
 .pread b {
   font-weight: 500;
@@ -5277,7 +5405,7 @@ body.ctl-off.ctl-more #cTools {
   margin-top: 4px;
   padding-top: 4px;
   border-top: 1px solid var(--line);
-  font-family: 'IBM Plex Sans', sans-serif;
+  font-family: var(--font-sans);
   max-width: 220px;
   white-space: normal;
 }
@@ -5297,17 +5425,15 @@ body.ctl-off.ctl-more #cTools {
   z-index: 2;
   background: color-mix(in srgb, var(--panel) 90%, transparent);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 0;
   padding: 6px 12px;
-  backdrop-filter: blur(6px);
   font-size: var(--t-m);
   color: var(--mute);
 }
 .pnow b {
   display: block;
   font:
-    600 22px/1.15 'IBM Plex Sans',
-    sans-serif;
+    600 22px/1.15 var(--font-sans);
   color: var(--ink);
 }
 .blabs {
@@ -5322,17 +5448,20 @@ body.ctl-off.ctl-more #cTools {
   left: 0;
   top: 0;
   font:
-    600 var(--t-s)/1 'IBM Plex Mono',
-    monospace;
+    500 var(--t-s)/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
   padding: 3px 6px;
-  border-radius: 10px;
-  background: #2b2f33;
-  color: #fff;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--ink);
   white-space: nowrap;
 }
 .blab.cur {
-  background: var(--acc);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 35%, transparent);
+  background: var(--bg);
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .ptrans {
   position: absolute;
@@ -5340,10 +5469,9 @@ body.ctl-off.ctl-more #cTools {
   right: 10px;
   bottom: 10px;
   z-index: 2;
-  background: color-mix(in srgb, var(--panel) 90%, transparent);
-  backdrop-filter: blur(6px);
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--ink);
+  border-radius: 0;
   padding: 8px 10px;
   display: grid;
   gap: 6px;
@@ -5353,12 +5481,16 @@ body.ctl-off.ctl-more #cTools {
   align-items: center;
 }
 .ptrans .btn {
-  min-width: 40px;
+  min-width: 38px;
 }
 .ptrans .btn svg {
   width: 18px;
   height: 18px;
-  fill: currentColor;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
 }
 #pMove {
   flex: 1;
@@ -5377,7 +5509,7 @@ body.ctl-off.ctl-more #cTools {
   margin-top: 2px;
   cursor: pointer;
   touch-action: none;
-  border-radius: 6px;
+  border-radius: 0;
 }
 .ptl:focus-within {
   outline: 2px solid var(--acc);
@@ -5396,7 +5528,7 @@ body.ctl-off.ctl-more #cTools {
   flex: none;
   height: 100%;
   background: color-mix(in srgb, var(--mute) 26%, transparent);
-  border-radius: 3px;
+  border-radius: 0;
 }
 .ptlsegs i.warn {
   background: color-mix(in srgb, var(--warn) 70%, transparent);
@@ -5415,7 +5547,7 @@ body.ctl-off.ctl-more #cTools {
   width: 0;
   border-right: 2px solid var(--acc);
   background: color-mix(in srgb, var(--acc) 22%, transparent);
-  border-radius: 3px 0 0 3px;
+  border-radius: 0;
   pointer-events: none;
 }
 .ptlfill::after {
@@ -5468,16 +5600,15 @@ body.ctl-off.ctl-more #cTools {
   pointer-events: none;
   padding: 4px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   background: var(--panel);
-  box-shadow: 0 8px 24px rgb(0 0 0/0.18);
 }
 .ptlpv canvas {
   display: block;
   width: 220px;
   height: 140px;
-  border-radius: 7px;
-  background: #dfe3e4;
+  border-radius: 0;
+  background: var(--vp);
 }
 .ptlpv .pvt {
   font-size: var(--t-s);
@@ -5509,21 +5640,20 @@ body.ctl-off.ctl-more #cTools {
   align-items: center;
   gap: 8px;
   padding: 6px 12px;
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--panel);
   border: 1px solid var(--line);
-  box-shadow: 0 4px 14px rgb(0 0 0/0.14);
   font-size: var(--t-s);
   font-weight: 600;
   color: var(--ink);
 }
 .prptag.hit {
-  background: var(--err);
-  border-color: var(--err);
-  color: #fff;
+  background: var(--bg);
+  border: 2px solid var(--err);
+  color: var(--err);
 }
 .prptag.hit .dot {
-  background: #fff;
+  background: var(--err);
 }
 .prptag .dot {
   width: 8px;
@@ -5536,8 +5666,7 @@ body.ctl-off.ctl-more #cTools {
   position: relative;
   height: 18px;
   font:
-    500 var(--t-s)/18px 'IBM Plex Sans',
-    sans-serif;
+    500 var(--t-s)/18px var(--font-sans);
   color: var(--mute);
 }
 .ptlab button {
@@ -5551,7 +5680,7 @@ body.ctl-off.ctl-more #cTools {
   color: inherit;
   cursor: pointer;
   white-space: nowrap;
-  border-radius: 4px;
+  border-radius: 0;
 }
 .ptlab button:hover {
   color: var(--ink);
@@ -5591,7 +5720,7 @@ body.ctl-off.ctl-more #cTools {
   top: 2px;
   width: 3px;
   height: 8px;
-  border-radius: 2px;
+  border-radius: 0;
   transform: translateX(-1px);
 }
 .pticks i.err {
@@ -5617,7 +5746,7 @@ body.ctl-off.ctl-more #cTools {
 }
 .tile {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   padding: 9px 11px;
   background: var(--field);
 }
@@ -5631,8 +5760,7 @@ body.ctl-off.ctl-more #cTools {
 .tile b {
   display: block;
   font:
-    500 24px/1.15 'IBM Plex Mono',
-    monospace;
+    500 24px/1.15 var(--font-mono);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5647,8 +5775,7 @@ body.ctl-off.ctl-more #cTools {
 }
 .tile.st b {
   font:
-    600 var(--t-h)/1.2 'IBM Plex Sans',
-    sans-serif;
+    600 var(--t-h)/1.2 var(--font-sans);
   white-space: normal;
 }
 .tile.ok b {
@@ -5662,7 +5789,7 @@ body.ctl-off.ctl-more #cTools {
 }
 .pbarw {
   height: 6px;
-  border-radius: 4px;
+  border-radius: 0;
   background: var(--line);
   overflow: hidden;
   margin-top: 8px;
@@ -5678,7 +5805,7 @@ body.ctl-off.ctl-more #cTools {
 .hwbar i {
   display: block;
   height: 8px;
-  border-radius: 4px;
+  border-radius: 0;
   background: var(--err);
   opacity: 0.85;
 }
@@ -5687,7 +5814,7 @@ body.ctl-off.ctl-more #cTools {
 }
 .hwbar .tr {
   background: var(--line);
-  border-radius: 4px;
+  border-radius: 0;
   overflow: hidden;
 }
 .hwt {
@@ -5750,8 +5877,7 @@ body.ctl-off.ctl-more #cTools {
   height: min(820px, calc(100vh - 24px));
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.25);
+  border-radius: 0;
   display: grid;
   grid-template-rows: auto auto 1fr auto;
   overflow: hidden;
@@ -5777,7 +5903,8 @@ body.ctl-off.ctl-more #cTools {
 .phcv {
   position: relative;
   overflow: hidden;
-  background: #1d2124;
+  background: var(--bg);
+  border-bottom: 1px solid var(--rule);
   cursor: crosshair;
   touch-action: none;
 }
@@ -5807,7 +5934,7 @@ body.ctl-off.ctl-more #cTools {
   z-index: 2147481000;
   pointer-events: none;
   border: 3px solid var(--acc);
-  border-radius: 10px;
+  border-radius: 0;
   transition:
     left 0.25s,
     top 0.25s,
@@ -5829,9 +5956,8 @@ body.ctl-off.ctl-more #cTools {
   width: min(340px, calc(100vw - 24px));
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   padding: 14px 16px;
-  box-shadow: 0 12px 36px rgb(0 0 0/0.25);
   font-size: var(--t-m);
 }
 .tourc h4 {
@@ -5869,10 +5995,9 @@ body.ctl-off.ctl-more #cTools {
   padding: 1px 6px;
   border: 1px solid var(--line);
   border-bottom-width: 2px;
-  border-radius: 5px;
+  border-radius: 0;
   font:
-    var(--t-s) 'IBM Plex Mono',
-    monospace;
+    var(--t-s) var(--font-mono);
   background: var(--bg);
 }
 .stl {
@@ -5899,8 +6024,7 @@ body.ctl-off.ctl-more #cTools {
   z-index: 40;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgb(0 0 0/0.15);
+  border-radius: 0;
   padding: 4px;
   display: grid;
 }
@@ -5924,7 +6048,7 @@ body.ctl-off.ctl-more #cTools {
 #firstRunTourRing {
   position: absolute;
   border: 2px solid var(--acc);
-  border-radius: 6px;
+  border-radius: 0;
   box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.62);
 }
 #firstRunTour:has(#firstRunTourRing[hidden])::backdrop {
@@ -5937,8 +6061,9 @@ body.ctl-off.ctl-more #cTools {
   max-height: calc(100vh - 24px);
   overflow: auto;
   padding: 16px;
-  background: var(--panel);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+  background: var(--bg);
+  border: 1px solid var(--ink);
+  border-radius: 0;
 }
 #firstRunTourCard h2 {
   margin: 0;
@@ -5963,7 +6088,6 @@ body.ctl-off.ctl-more #cTools {
   display: grid;
   place-items: center;
   background: color-mix(in srgb, var(--bg) 55%, transparent);
-  backdrop-filter: blur(2px);
   cursor: progress;
 }
 .srchov[hidden] {
@@ -5973,8 +6097,7 @@ body.ctl-off.ctl-more #cTools {
   width: min(440px, calc(100vw - 32px));
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.25);
+  border-radius: 0;
   padding: 20px 22px;
   cursor: default;
   display: grid;
@@ -6031,7 +6154,7 @@ body.searching .app {
   gap: 8px;
   align-items: center;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: 0;
   padding: 6px 8px;
   background: var(--field);
   cursor: pointer;
@@ -6041,21 +6164,25 @@ body.searching .app {
   box-shadow: inset 3px 0 0 var(--acc);
 }
 .brow .bend-jump {
-  min-height: 34px;
+  min-height: 32px;
   padding: 3px 0;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--field);
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
   color: var(--ink);
   cursor: pointer;
   font:
-    600 var(--t-l) 'IBM Plex Mono',
-    monospace;
+    500 var(--t-m) var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
-.brow .bend-jump:hover,
+.brow .bend-jump:hover {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
 .brow .bend-jump[aria-current] {
-  border-color: var(--acc);
-  color: var(--acc);
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .brow .bend-jump:focus-visible {
   outline: 2px solid var(--acc);
@@ -6068,28 +6195,25 @@ body.searching .app {
 }
 .brow .d b {
   font:
-    500 var(--t-l) 'IBM Plex Mono',
-    monospace;
+    500 var(--t-l) var(--font-mono);
   color: var(--ink);
 }
 .brow select {
   height: 32px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 0;
   background: var(--field);
   font-size: var(--t-m);
 }
 .brow .c {
   font:
-    500 var(--t-h) 'IBM Plex Mono',
-    monospace;
+    500 var(--t-h) var(--font-mono);
   text-align: right;
 }
 .brow .c small {
   display: block;
   font:
-    var(--t-s) 'IBM Plex Sans',
-    sans-serif;
+    var(--t-s) var(--font-sans);
   color: var(--mute);
 }
 .c.err {
@@ -6107,13 +6231,14 @@ body.searching .app {
 .pkv {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: 0 14px;
 }
 .pkv div {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 6px 9px;
-  background: var(--field);
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  padding: 6px 0;
+  background: transparent;
 }
 .pkv span {
   display: block;
@@ -6122,8 +6247,7 @@ body.searching .app {
 }
 .pkv b {
   font:
-    500 var(--t-l) 'IBM Plex Mono',
-    monospace;
+    500 var(--t-l) var(--font-mono);
 }
 .pform {
   display: grid;
@@ -6148,7 +6272,7 @@ body.searching .app {
   display: inline-block;
   width: 12px;
   height: 12px;
-  border-radius: 3px;
+  border-radius: 0;
   margin-right: 5px;
   vertical-align: -1px;
 }
@@ -6158,14 +6282,13 @@ body.searching .app {
   gap: 8px;
   align-items: center;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   padding: 10px 12px;
   background: var(--field);
 }
 .sbcard b {
   font:
-    500 var(--t-h) 'IBM Plex Mono',
-    monospace;
+    500 var(--t-h) var(--font-mono);
 }
 .sbpred {
   display: flex;
@@ -6176,20 +6299,19 @@ body.searching .app {
   flex: 1;
   min-width: 70px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 0;
   padding: 4px 8px;
   font:
-    500 var(--t-m) 'IBM Plex Mono',
-    monospace;
+    500 var(--t-m) var(--font-mono);
   background: var(--panel);
 }
 .sbpred small {
-  font-family: 'IBM Plex Sans', sans-serif;
+  font-family: var(--font-sans);
 }
 .fbar {
   position: relative;
   height: 14px;
-  border-radius: 7px;
+  border-radius: 0;
   background: var(--field);
   border: 1px solid var(--line);
   margin: 4px 0 10px;
@@ -6197,7 +6319,7 @@ body.searching .app {
 }
 .fbar > div {
   height: 100%;
-  border-radius: 7px;
+  border-radius: 0;
   background: var(--ok);
 }
 .fbar > div.warn {
@@ -6231,7 +6353,7 @@ body.searching .app {
 .psearch {
   margin-top: 10px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   padding: 10px;
   background: var(--field);
   display: grid;
@@ -6249,7 +6371,7 @@ body.searching .app {
 }
 .psearch .pbarw {
   height: 6px;
-  border-radius: 3px;
+  border-radius: 0;
   background: var(--line);
   overflow: hidden;
 }
@@ -6288,7 +6410,7 @@ body.searching .app {
   display: inline-block;
   font-size: var(--t-s);
   padding: 2px 7px;
-  border-radius: 10px;
+  border-radius: 0;
   border: 1px solid var(--line);
   color: var(--mute);
 }
@@ -6316,7 +6438,7 @@ body.searching .app {
 .wbox {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 0;
   width: min(760px, 100%);
   max-height: 92dvh;
   overflow: auto;
@@ -6374,7 +6496,7 @@ body.searching .app {
 }
 .wfig {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   background: var(--field);
   padding: 8px;
 }
@@ -6405,12 +6527,12 @@ body.searching .app {
   height: 30px;
   font-size: var(--t-m);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 0;
   background: var(--field);
 }
 .mstat {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   padding: 10px 12px;
   background: var(--field);
   font-size: var(--t-m);
@@ -6427,18 +6549,16 @@ body.searching .app {
   place-items: center;
   padding: 24px;
   pointer-events: none;
-  background: color-mix(in srgb, var(--bg) 72%, transparent);
-  backdrop-filter: blur(3px);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
 }
 .fdrop-card {
   width: min(480px, 100%);
   padding: 28px 24px;
-  border-radius: 14px;
-  border: 2px dashed var(--acc);
-  background: var(--panel);
+  border-radius: 0;
+  border: 1px dashed var(--accent);
+  background: var(--bg);
   color: var(--ink);
   text-align: center;
-  box-shadow: 0 18px 48px rgb(0 0 0 / 0.28);
   display: grid;
   gap: 10px;
   justify-items: center;
@@ -6446,11 +6566,12 @@ body.searching .app {
 .fdrop-icon {
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: 0;
+  border: 1px solid var(--accent);
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--acc) 14%, transparent);
-  color: var(--acc);
+  background: transparent;
+  color: var(--accent);
 }
 .fdrop-icon .ic {
   width: 24px;
@@ -6458,9 +6579,114 @@ body.searching .app {
 }
 .fdrop-title {
   font-size: var(--t-h);
-  font-weight: 600;
+  font-weight: 500;
 }
 .fdrop-sub {
   font-size: var(--t-m);
-  color: var(--mute);
+  color: var(--muted);
+}
+
+/* ---------- Style Rules v1.0: range sliders, modal borders, and Forced Colors fallbacks ---------- */
+input[type='range']:not(.ptlin) {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+input[type='range']:not(.ptlin)::-webkit-slider-runnable-track {
+  height: 1px;
+  background: var(--ink);
+  border-radius: 0;
+}
+input[type='range']:not(.ptlin)::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -5.5px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 1px solid var(--ink);
+}
+input[type='range']:not(.ptlin)::-moz-range-track {
+  height: 1px;
+  background: var(--ink);
+  border-radius: 0;
+}
+input[type='range']:not(.ptlin)::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 1px solid var(--ink);
+}
+.mbox,
+.wbox,
+.setbox,
+.phbox,
+.srchbox,
+.fcmd,
+.filem,
+.helpm,
+.pmore,
+.dmenu,
+.hpop,
+.ipop,
+.tourc,
+.slh {
+  background: var(--bg);
+  border-color: var(--ink);
+}
+.pread,
+.pnow,
+.insbar,
+.bstrip,
+.reachleg,
+.prptag,
+#sline .slb {
+  background: var(--bg);
+  border-color: var(--ink);
+}
+#bTheme .ic {
+  width: 15px;
+  height: 15px;
+}
+.hud-axes b {
+  color: var(--muted);
+  font-weight: 400;
+}
+@media (forced-colors: active) {
+  .btn:hover:not(:disabled),
+  .frb:hover:not(:disabled),
+  .fnb:hover:not(:disabled),
+  .rbtn:hover:not(:disabled),
+  .nxt:hover:not(:disabled),
+  .fbbs button:hover:not(:disabled),
+  .besel button:hover:not(:disabled),
+  .brow .bend-jump:hover:not(:disabled),
+  .step:hover:not(:disabled),
+  .seg2b:hover:not(:disabled),
+  .chipt:hover:not(:disabled),
+  .tlc:hover:not(:disabled),
+  .dmach:hover:not(:disabled) {
+    outline: 3px solid ButtonText;
+    outline-offset: -3px;
+  }
+  .btn.on,
+  .frb.on,
+  .fnb.on,
+  .fbbs button.sel,
+  .besel button.on,
+  .brow .bend-jump[aria-current],
+  .step.on,
+  .seg2b.on,
+  .chipt.on,
+  .tlc.cur {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
