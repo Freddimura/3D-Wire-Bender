@@ -50,9 +50,18 @@ function rgbContrast(rgbFg, rgbBg) {
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
+const FORBIDDEN_PLUM = [/100,\s*43,\s*143/, /182,\s*138,\s*217/];
+
+function assertNoPlum(label, value) {
+  const s = String(value || '');
+  for (const re of FORBIDDEN_PLUM) {
+    assert.equal(re.test(s), false, `${label} must not contain Studio Plum purple: ${s}`);
+  }
+}
+
 test(
-  'Visual Style Rules v1.1: Light/Dark tokens, 3D scene/wire colors, Design issues triangle/popover, layout clearances, persistence, and clean rendering',
-  { timeout: 90_000 },
+  'Visual Style Rules v1.2: Monochrome chrome, shared purple wire, borderless 3D labels, safety-yellow warning triangle/popover, layout clearances, persistence, and clean rendering',
+  { timeout: 120_000 },
   async () => {
     const profile = await mkdtemp(join(tmpdir(), 'wire-bender-theme-'));
     let app;
@@ -77,13 +86,23 @@ test(
       await page.waitForLoadState('load');
       await page.waitForFunction(() => Boolean(window.WB && window.WBProgram && window.WBControl));
 
-      // 1. Fresh profile defaults to Light Mode (Warm Stone) with exact Style Rules v1.1 tokens & 3D colors
+      // 1. Fresh profile defaults to Light Mode with exact Style Rules v1.2 tokens & shared purple wire
       const lightCheck = await page.evaluate(() => {
         const root = document.documentElement;
         const rs = getComputedStyle(root);
         const get = (k) => rs.getPropertyValue(k).trim().toUpperCase();
         const bs = getComputedStyle(document.body);
         const save = getComputedStyle(document.getElementById('bSave'));
+        const nextBtn = document.getElementById('bNext');
+        const nextStyle = getComputedStyle(nextBtn);
+        const nextKStyle = getComputedStyle(document.getElementById('bNextK'));
+        const stepOn = document.querySelector('nav.steps [data-wsbtn="design"]');
+        const stepStyle = getComputedStyle(stepOn);
+        const stepSlStyle = getComputedStyle(stepOn.querySelector('.sl'));
+        const inspBtn = document.getElementById('rInsp');
+        const inspStyle = getComputedStyle(inspBtn);
+        const gridBtn = document.getElementById('nGrid');
+        const gridStyle = getComputedStyle(gridBtn);
         const pname = getComputedStyle(document.getElementById('pname'));
         const dropCard = getComputedStyle(document.querySelector('#fileDropOverlay .fdrop-card'));
         const tourCard = getComputedStyle(document.getElementById('firstRunTourCard'));
@@ -96,8 +115,8 @@ test(
             ink: get('--ink'),
             muted: get('--muted'),
             rule: get('--rule'),
-            accent: get('--accent'),
             danger: get('--danger'),
+            err: get('--err'),
             viewportBg: get('--viewport-bg'),
             viewportGridMinor: get('--viewport-grid-minor'),
             viewportGridMajor: get('--viewport-grid-major'),
@@ -124,6 +143,33 @@ test(
             borderTopWidth: parseFloat(save.borderTopWidth),
             boxShadow: save.boxShadow,
           },
+          nextBtn: {
+            bg: nextStyle.backgroundColor,
+            color: nextStyle.color,
+            borderColor: nextStyle.borderTopColor,
+            kColor: nextKStyle.color,
+            radius: nextStyle.borderRadius,
+          },
+          stepOn: {
+            ariaCurrent: stepOn.getAttribute('aria-current'),
+            color: stepStyle.color,
+            shadow: stepStyle.boxShadow,
+            slWeight: stepSlStyle.fontWeight,
+            slColor: stepSlStyle.color,
+          },
+          inspBtn: {
+            ariaPressed: inspBtn.getAttribute('aria-pressed'),
+            color: inspStyle.color,
+            borderColor: inspStyle.borderTopColor,
+            weight: inspStyle.fontWeight,
+            shadow: inspStyle.boxShadow,
+          },
+          gridBtn: {
+            ariaPressed: gridBtn.getAttribute('aria-pressed'),
+            color: gridStyle.color,
+            borderColor: gridStyle.borderTopColor,
+            shadow: gridStyle.boxShadow,
+          },
           radii: {
             pname: pname.borderRadius,
             dropCard: dropCard.borderRadius,
@@ -140,15 +186,15 @@ test(
         ink: '#000000',
         muted: '#524C42',
         rule: '#8A8172',
-        accent: '#642B8F',
         danger: '#B42318',
+        err: '#B42318',
         viewportBg: '#FAF4E1',
         viewportGridMinor: '#E6DEC8',
         viewportGridMajor: '#CFC5AC',
-        wireDesign: '#383633',
+        wireDesign: '#6B2FA0',
         wireProgram: '#6B2FA0',
         collision: '#C92A2A',
-        warnBg: '#D9A426',
+        warnBg: '#FFCC00',
         warnIcon: '#000000',
         warnInk: '#7A5600',
       });
@@ -156,8 +202,8 @@ test(
         bg: '#FAF4E1',
         gridMinor: '#E6DEC8',
         gridMajor: '#CFC5AC',
-        wire: '#383633',
-        accent: '#642B8F',
+        wire: '#6B2FA0',
+        marker: '#000000',
       });
       assert.equal(lightCheck.hasChecksTab, false, 'Design right Inspector must not have a Checks tab');
       assert.equal(lightCheck.hasChecksPane, false, 'Design right Inspector must not have #p-check pane');
@@ -175,6 +221,27 @@ test(
         `expected 1px hairline border (scaled by DPR), got ${lightCheck.saveBtn.borderTopWidth}`,
       );
       assert.equal(lightCheck.saveBtn.boxShadow, 'none');
+
+      // Monochrome NEXT, step tab, and toolbar toggles (zero Studio Plum)
+      assert.equal(lightCheck.nextBtn.bg, 'rgba(0, 0, 0, 0)');
+      assert.equal(lightCheck.nextBtn.radius, '0px');
+      assertNoPlum('NEXT border', lightCheck.nextBtn.borderColor);
+      assertNoPlum('NEXT kicker', lightCheck.nextBtn.kColor);
+      assert.equal(lightCheck.stepOn.ariaCurrent, 'page');
+      assert.equal(lightCheck.stepOn.color, 'rgb(0, 0, 0)');
+      assert.equal(lightCheck.stepOn.slColor, 'rgb(0, 0, 0)');
+      assert.equal(lightCheck.stepOn.slWeight, '600');
+      assert.match(lightCheck.stepOn.shadow, /inset/i);
+      assertNoPlum('step tab shadow', lightCheck.stepOn.shadow);
+      assert.equal(lightCheck.inspBtn.ariaPressed, 'true');
+      assert.equal(lightCheck.inspBtn.color, 'rgb(0, 0, 0)');
+      assert.equal(lightCheck.inspBtn.borderColor, 'rgb(0, 0, 0)');
+      assert.equal(lightCheck.inspBtn.weight, '600');
+      assert.match(lightCheck.inspBtn.shadow, /inset/i);
+      assertNoPlum('Inspector toggle shadow', lightCheck.inspBtn.shadow);
+      assert.equal(lightCheck.gridBtn.ariaPressed, 'true');
+      assert.equal(lightCheck.gridBtn.borderColor, 'rgb(0, 0, 0)');
+      assertNoPlum('Grid toggle shadow', lightCheck.gridBtn.shadow);
       assert.deepEqual(lightCheck.radii, {
         pname: '0px',
         dropCard: '0px',
@@ -201,12 +268,35 @@ test(
       await page.mouse.move(10, 10);
       assert.equal(restShadow, 'none');
       assert.match(hoverShadow, /inset/i, `expected inset hover border box-shadow, got: ${hoverShadow}`);
+      assertNoPlum('Save hover shadow', hoverShadow);
       assert.ok(
         Math.abs(restBox.width - hoverBox.width) < 0.1 && Math.abs(restBox.height - hoverBox.height) < 0.1,
         `button hover caused layout shift: rest=${JSON.stringify(restBox)} hover=${JSON.stringify(hoverBox)}`,
       );
 
-      // 3. Single-row Design top header at 1440x900 (and 1280x800)
+      // Keyboard :focus-visible outline is monochrome 2px solid --ink with 2px offset
+      await page.locator('#bSave').focus();
+      await page.keyboard.press('Tab');
+      const focusInfo = await page.evaluate(() => {
+        const el = document.activeElement;
+        const s = getComputedStyle(el);
+        return {
+          id: el.id,
+          matchesFocusVisible: el.matches(':focus-visible'),
+          outlineStyle: s.outlineStyle,
+          outlineWidth: s.outlineWidth,
+          outlineOffset: s.outlineOffset,
+          outlineColor: s.outlineColor,
+        };
+      });
+      assert.equal(focusInfo.matchesFocusVisible, true, 'Tab navigation must trigger :focus-visible');
+      assert.equal(focusInfo.outlineStyle, 'solid');
+      assert.equal(focusInfo.outlineWidth, '2px');
+      assert.equal(focusInfo.outlineOffset, '2px');
+      assert.equal(focusInfo.outlineColor, 'rgb(0, 0, 0)');
+      assertNoPlum('focus-visible outline', focusInfo.outlineColor);
+
+      // 3. Single-row Design top header at 1440x900 and 1280x800
       for (const [w, h] of [
         [1440, 900],
         [1280, 800],
@@ -241,7 +331,7 @@ test(
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1440, 900));
       await page.waitForFunction(() => window.innerWidth >= 1400);
 
-      // 4. Design layout checks: no HUD/insbar overlap and Points helper text (#tabHint) is not clipped
+      // 4. Design layout checks, inverted POINTS row / BENDS pill, and borderless 3D measurement & angle labels
       await page.locator('#ptab tr td.ix').nth(3).click();
       await page.locator('#vp .insbar').waitFor({ state: 'visible', timeout: 15_000 });
       const designLayout = await page.evaluate(() => {
@@ -252,6 +342,28 @@ test(
         const pane = document.getElementById('p-shape');
         const dside = document.querySelector('.dside');
         const hudVisible = getComputedStyle(hud).display !== 'none';
+        const selRow = document.querySelector('#ptab tbody tr.sel');
+        const selIx = selRow.querySelector('td.ix');
+        const selRowStyle = getComputedStyle(selIx);
+        const selPill = document.querySelector('#fbbS button.sel');
+        const selPillStyle = getComputedStyle(selPill);
+        const lbls = [...document.querySelectorAll('#labels .lbl.ed')]
+          .filter((el) => getComputedStyle(el).display !== 'none')
+          .map((el) => {
+            const s = getComputedStyle(el);
+            return {
+              text: el.textContent.trim(),
+              borderTopStyle: s.borderTopStyle,
+              borderRadius: s.borderRadius,
+              boxShadow: s.boxShadow,
+              bg: s.backgroundColor,
+              color: s.color,
+              fontSize: s.fontSize,
+              lineHeight: s.lineHeight,
+              paddingTop: s.paddingTop,
+              paddingLeft: s.paddingLeft,
+            };
+          });
         return {
           hudVisible,
           hudRect: hudVisible ? hud.getBoundingClientRect().toJSON() : null,
@@ -261,6 +373,19 @@ test(
           tabHintRect: tabHint.getBoundingClientRect().toJSON(),
           paneRect: pane.getBoundingClientRect().toJSON(),
           dsideRect: dside.getBoundingClientRect().toJSON(),
+          selRow: {
+            ariaSelected: selRow.getAttribute('aria-selected'),
+            bg: selRowStyle.backgroundColor,
+            color: selRowStyle.color,
+            shadow: selRowStyle.boxShadow,
+          },
+          selPill: {
+            ariaPressed: selPill.getAttribute('aria-pressed'),
+            bg: selPillStyle.backgroundColor,
+            color: selPillStyle.color,
+            weight: selPillStyle.fontWeight,
+          },
+          lbls,
         };
       });
       if (designLayout.hudVisible) {
@@ -280,8 +405,30 @@ test(
           designLayout.tabHintRect.bottom <= designLayout.dsideRect.bottom + 1,
         `#tabHint is clipped at bottom of Design inspector: hint=${JSON.stringify(designLayout.tabHintRect)} pane=${JSON.stringify(designLayout.paneRect)}`,
       );
+      // Inverted selected POINTS row & BENDS pill
+      assert.equal(designLayout.selRow.ariaSelected, 'true');
+      assert.equal(designLayout.selRow.bg, 'rgb(0, 0, 0)');
+      assert.equal(designLayout.selRow.color, 'rgb(239, 233, 220)');
+      assert.match(designLayout.selRow.shadow, /inset/i);
+      assert.equal(designLayout.selPill.ariaPressed, 'true');
+      assert.equal(designLayout.selPill.bg, 'rgb(0, 0, 0)');
+      assert.equal(designLayout.selPill.color, 'rgb(239, 233, 220)');
+      assert.equal(designLayout.selPill.weight, '600');
+      // Borderless 3D measurement & angle labels with opaque --viewport-bg (#FAF4E1) backing
+      assert.ok(designLayout.lbls.length >= 2, 'expected visible 3D measurement/angle labels');
+      for (const l of designLayout.lbls) {
+        assert.equal(l.borderTopStyle, 'none', `3D label "${l.text}" must be borderless`);
+        assert.equal(l.borderRadius, '0px', `3D label "${l.text}" must have square corners`);
+        assert.equal(l.boxShadow, 'none', `3D label "${l.text}" must have no shadow`);
+        assert.equal(l.bg, 'rgb(250, 244, 225)', `3D label "${l.text}" must use opaque Light --viewport-bg`);
+        assert.equal(l.color, 'rgb(0, 0, 0)', `3D label "${l.text}" must use --ink`);
+        assert.equal(l.fontSize, '12px');
+        assert.equal(l.lineHeight, '16px');
+        assert.equal(l.paddingTop, '2px');
+        assert.equal(l.paddingLeft, '4px');
+      }
 
-      // 4b. Design 3D warning triangle & issues popover lifecycle (trigger real geometry issues, then restore)
+      // 4b. Bigger safety-yellow Design 3D warning triangle (64x64 hit target, 56x56 SVG) & popover lifecycle
       const savedPts = await page.evaluate(() => window.WB.part().pts.map((p) => ({ ...p })));
       await page.evaluate(() => {
         window.WB.setPts([
@@ -298,27 +445,67 @@ test(
 
       const warnTrigger = await page.evaluate(() => {
         const btn = document.getElementById('dWarnBtn');
+        const svg = btn.querySelector('svg.dwarn-tri');
+        const tri = btn.querySelector('.dwarn-tri-shape');
         const cnt = document.getElementById('dWarnCnt');
         const pop = document.getElementById('dWarnPop');
         const rect = btn.getBoundingClientRect().toJSON();
+        const svgRect = svg.getBoundingClientRect().toJSON();
+        const cntRect = cnt.getBoundingClientRect().toJSON();
         const insbar = document.querySelector('#vp .insbar').getBoundingClientRect().toJSON();
+        const fbb = document.getElementById('fbb').getBoundingClientRect().toJSON();
         const bs = getComputedStyle(btn);
+        const ts = getComputedStyle(tri);
+        const cs = getComputedStyle(cnt);
         return {
           count: Number(cnt.textContent.trim()),
+          cntAriaHidden: cnt.getAttribute('aria-hidden'),
+          svgAriaHidden: svg.getAttribute('aria-hidden'),
           popHidden: pop.hidden,
           ariaExpanded: btn.getAttribute('aria-expanded'),
+          ariaControls: btn.getAttribute('aria-controls'),
+          ariaLabel: btn.getAttribute('aria-label'),
           rect,
+          svgRect,
+          cntRect,
           insbar,
+          fbb,
           radius: bs.borderRadius,
+          triFill: ts.fill,
+          triStroke: ts.stroke,
+          triStrokeW: parseFloat(ts.strokeWidth),
+          cntBg: cs.backgroundColor,
+          cntColor: cs.color,
         };
       });
       assert.ok(warnTrigger.count >= 1, `expected >= 1 Design issue, got ${warnTrigger.count}`);
+      assert.equal(warnTrigger.cntAriaHidden, 'true');
+      assert.equal(warnTrigger.svgAriaHidden, 'true');
       assert.equal(warnTrigger.popHidden, true);
       assert.equal(warnTrigger.ariaExpanded, 'false');
+      assert.equal(warnTrigger.ariaControls, 'dWarnPop');
+      assert.match(warnTrigger.ariaLabel, new RegExp(String(warnTrigger.count)));
       assert.equal(warnTrigger.radius, '0px');
       assert.ok(
-        warnTrigger.rect.width >= 36 && warnTrigger.rect.height >= 36,
-        `warning triangle hit target must be >= 36x36px, got ${warnTrigger.rect.width}x${warnTrigger.rect.height}`,
+        warnTrigger.rect.width >= 64 && warnTrigger.rect.height >= 64,
+        `warning triangle hit target must be >= 64x64px, got ${warnTrigger.rect.width}x${warnTrigger.rect.height}`,
+      );
+      assert.ok(
+        Math.abs(warnTrigger.svgRect.width - 56) <= 1 && Math.abs(warnTrigger.svgRect.height - 56) <= 1,
+        `warning triangle SVG must be 56x56px, got ${warnTrigger.svgRect.width}x${warnTrigger.svgRect.height}`,
+      );
+      assert.ok(
+        warnTrigger.cntRect.width >= 20 && warnTrigger.cntRect.height >= 20,
+        `warning count badge must be >= 20x20px, got ${warnTrigger.cntRect.width}x${warnTrigger.cntRect.height}`,
+      );
+      assert.equal(warnTrigger.triFill, 'rgb(255, 204, 0)');
+      assert.equal(warnTrigger.triStroke, 'rgb(0, 0, 0)');
+      assert.equal(warnTrigger.triStrokeW, 4);
+      assert.equal(warnTrigger.cntBg, 'rgb(255, 204, 0)');
+      assert.equal(warnTrigger.cntColor, 'rgb(0, 0, 0)');
+      assert.ok(
+        warnTrigger.rect.bottom <= warnTrigger.fbb.top + 1,
+        'warning triangle must sit above BENDS strip (#fbb)',
       );
       assert.equal(
         rectsOverlap(warnTrigger.rect, warnTrigger.insbar),
@@ -326,28 +513,41 @@ test(
         'warning triangle must not overlap visible .insbar',
       );
 
-      // Hover opens popover without pinning; moving away closes after hover delay
+      // Hover opens popover without pinning and increases clipped triangle stroke-width to 6px; moving away closes
       await page.locator('#dWarnBtn').hover();
       await page.locator('#dWarnPop').waitFor({ state: 'visible', timeout: 5_000 });
+      const hoverTriStrokeW = await page.evaluate(() =>
+        parseFloat(getComputedStyle(document.querySelector('#dWarnBtn .dwarn-tri-shape')).strokeWidth),
+      );
+      assert.equal(hoverTriStrokeW, 6, 'hovering warning triangle must raise stroke-width to 6');
       assert.equal(await page.locator('#dWarnBtn').getAttribute('aria-expanded'), 'false');
       await page.mouse.move(10, 10);
       await page.locator('#dWarnPop').waitFor({ state: 'hidden', timeout: 5_000 });
 
-      // Click pins popover open; verify flat styling, readable issues, and zero overlap with .insbar
+      // Click pins popover open; verify 6px stroke, flat styling, readable .dwarn-msg items, zero overlap, Tab reachability
       await page.locator('#dWarnBtn').click();
       await page.locator('#dWarnPop').waitFor({ state: 'visible', timeout: 5_000 });
+      await page.mouse.move(10, 10);
+      await page.waitForTimeout(220);
+      assert.equal(
+        await page.evaluate(() => document.getElementById('dWarnPop').hidden),
+        false,
+        'pinned popover must stay open after pointer exit',
+      );
       const popInfo = await page.evaluate(() => {
         const btn = document.getElementById('dWarnBtn');
         const pop = document.getElementById('dWarnPop');
         const closeBtn = document.getElementById('dWarnClose');
+        const triStrokeW = parseFloat(getComputedStyle(btn.querySelector('.dwarn-tri-shape')).strokeWidth);
         const ps = getComputedStyle(pop);
         const vp = document.getElementById('vp').getBoundingClientRect().toJSON();
         const popRect = pop.getBoundingClientRect().toJSON();
         const insbar = document.querySelector('#vp .insbar').getBoundingClientRect().toJSON();
-        const items = [...document.querySelectorAll('#iss .ic')].map((el) => el.textContent.trim());
+        const items = [...document.querySelectorAll('#iss .dwarn-msg')].map((el) => el.textContent.trim()).filter(Boolean);
         return {
           ariaExpanded: btn.getAttribute('aria-expanded'),
           closeHidden: closeBtn.hidden,
+          triStrokeW,
           radius: ps.borderRadius,
           shadow: ps.boxShadow,
           vp,
@@ -358,9 +558,10 @@ test(
       });
       assert.equal(popInfo.ariaExpanded, 'true');
       assert.equal(popInfo.closeHidden, false);
+      assert.equal(popInfo.triStrokeW, 6, 'pinned warning triangle must keep stroke-width 6');
       assert.equal(popInfo.radius, '0px');
       assert.equal(popInfo.shadow, 'none');
-      assert.ok(popInfo.items.length >= 1, 'expected readable issue items inside popover');
+      assert.ok(popInfo.items.length >= 1, 'expected non-empty #iss .dwarn-msg items inside popover');
       assert.ok(popInfo.popRect.top >= popInfo.vp.top - 1, 'popover clipped above Design viewport');
       assert.equal(
         rectsOverlap(popInfo.popRect, popInfo.insbar),
@@ -368,10 +569,21 @@ test(
         'pinned issues popover must not overlap visible .insbar',
       );
 
-      // Escape closes pinned popover
+      // Tab from trigger enters popover actions, then Escape from inside closes popover and returns focus to trigger
+      await page.locator('#dWarnBtn').focus();
+      await page.keyboard.press('Tab');
+      const focusedInsidePop = await page.evaluate(() =>
+        document.getElementById('dWarnPop').contains(document.activeElement),
+      );
+      assert.equal(focusedInsidePop, true, 'Tab from pinned trigger must move focus into popover actions');
       await page.keyboard.press('Escape');
       await page.locator('#dWarnPop').waitFor({ state: 'hidden', timeout: 5_000 });
       assert.equal(await page.locator('#dWarnBtn').getAttribute('aria-expanded'), 'false');
+      assert.equal(
+        await page.evaluate(() => document.activeElement && document.activeElement.id),
+        'dWarnBtn',
+        'Escape from inside popover must return focus to #dWarnBtn',
+      );
 
       // Click pins again, outside click closes popover
       await page.locator('#dWarnBtn').click();
@@ -385,13 +597,17 @@ test(
       await page.locator('#dWarn').waitFor({ state: 'hidden', timeout: 10_000 });
       await page.locator('#ptab tr td.ix').nth(3).click();
 
-      // 5. Visit Program in Light mode: verify v1.1 Program 3D colors (purple wire) & (i) button clearance
+      // 5. Visit Program in Light mode: shared purple wire, monochrome chrome & (i) button clearance
       await page.locator('[data-wsbtn="program"]').click();
       await page.waitForFunction(() => document.body.classList.contains('ws-program') && Boolean(window.WBProgram?.plan()));
       const progLight = await page.evaluate(() => {
         const infoBtn = document.querySelector('#sline .slb').getBoundingClientRect().toJSON();
         const pside = document.querySelector('.pside').getBoundingClientRect().toJSON();
         const pane = document.getElementById('pp-plan').getBoundingClientRect().toJSON();
+        const activeTab = document.querySelector('[data-ptab="plan"]');
+        const activeTabStyle = getComputedStyle(activeTab);
+        const fcOn = document.querySelector('#pFC .seg2b.on');
+        const fcStyle = getComputedStyle(fcOn);
         const rows = [...document.querySelectorAll('#pTab .brow')]
           .map((el) => {
             const r = el.getBoundingClientRect();
@@ -401,7 +617,17 @@ test(
             return { x: r.left, y: top, width: r.width, height: bottom - top };
           })
           .filter(Boolean);
-        return { infoBtn, pside, rows, scene: window.WBProgram.sceneColors() };
+        return {
+          infoBtn,
+          pside,
+          rows,
+          scene: window.WBProgram.sceneColors(),
+          tabWeight: activeTabStyle.fontWeight,
+          tabShadow: activeTabStyle.boxShadow,
+          fcColor: fcStyle.color,
+          fcWeight: fcStyle.fontWeight,
+          fcShadow: fcStyle.boxShadow,
+        };
       });
       assert.deepEqual(progLight.scene, {
         bg: '#FAF4E1',
@@ -410,6 +636,12 @@ test(
         wire: '#6B2FA0',
         collision: '#C92A2A',
       });
+      assert.equal(progLight.tabWeight, '600');
+      assert.match(progLight.tabShadow, /inset/i);
+      assertNoPlum('Program inspector tab shadow', progLight.tabShadow);
+      assert.equal(progLight.fcColor, 'rgb(0, 0, 0)');
+      assert.equal(progLight.fcWeight, '600');
+      assertNoPlum('Program Follow/Cabinet shadow', progLight.fcShadow);
       assert.ok(progLight.rows.length > 0, 'expected visible Program bend rows');
       assert.ok(
         progLight.pside.bottom <= progLight.infoBtn.y + 1,
@@ -428,15 +660,36 @@ test(
         );
       }
 
-      // 6. Visit Control in Light mode cleanly
+      // 6. Visit Control in Light mode: verify monochrome feed correction switch (#fmOn) off & on
       await page.locator('[data-wsbtn="control"]').click();
       await page.waitForFunction(() => document.body.classList.contains('ws-control'));
+      const feedSwitchLight = await page.evaluate(() => {
+        const sw = document.getElementById('fmOn');
+        const was = sw.checked;
+        sw.checked = false;
+        const offTrack = getComputedStyle(sw).backgroundColor;
+        const offBorder = getComputedStyle(sw).borderTopColor;
+        const offThumb = getComputedStyle(sw, '::before').backgroundColor;
+        sw.checked = true;
+        const onTrack = getComputedStyle(sw).backgroundColor;
+        const onBorder = getComputedStyle(sw).borderTopColor;
+        const onThumb = getComputedStyle(sw, '::before').backgroundColor;
+        sw.checked = was;
+        return { offTrack, offBorder, offThumb, onTrack, onBorder, onThumb };
+      });
+      assert.equal(feedSwitchLight.offTrack, 'rgb(239, 233, 220)');
+      assert.equal(feedSwitchLight.offBorder, 'rgb(0, 0, 0)');
+      assert.equal(feedSwitchLight.offThumb, 'rgb(0, 0, 0)');
+      assert.equal(feedSwitchLight.onTrack, 'rgb(0, 0, 0)');
+      assert.equal(feedSwitchLight.onBorder, 'rgb(0, 0, 0)');
+      assert.equal(feedSwitchLight.onThumb, 'rgb(239, 233, 220)');
+
       await page.locator('[data-wsbtn="design"]').click();
       await page.waitForFunction(
         () => !document.body.classList.contains('ws-program') && !document.body.classList.contains('ws-control'),
       );
 
-      // 7. Toggle to Dark Mode (Exact Inversion) via #bTheme and verify v1.1 tokens, 3D colors & #pDel contrast
+      // 7. Toggle to Dark Mode via #bTheme and verify v1.2 tokens, shared purple wire, borderless dark labels & #pDel contrast
       await page.locator('#bTheme').click();
       await page.waitForFunction(
         () =>
@@ -451,6 +704,10 @@ test(
         const bs = getComputedStyle(document.body);
         const pDel = getComputedStyle(document.getElementById('pDel'));
         const stored = JSON.parse(window.localStorage.getItem('wirecam.app') || '{}');
+        const lbl = [...document.querySelectorAll('#labels .lbl.ed')].find(
+          (el) => getComputedStyle(el).display !== 'none',
+        );
+        const lblStyle = lbl ? getComputedStyle(lbl) : null;
         return {
           theme: root.dataset.theme,
           pressed: document.getElementById('bTheme').getAttribute('aria-pressed'),
@@ -460,8 +717,8 @@ test(
             ink: get('--ink'),
             muted: get('--muted'),
             rule: get('--rule'),
-            accent: get('--accent'),
             danger: get('--danger'),
+            err: get('--err'),
             viewportBg: get('--viewport-bg'),
             viewportGridMinor: get('--viewport-grid-minor'),
             viewportGridMajor: get('--viewport-grid-major'),
@@ -476,6 +733,9 @@ test(
           bodyBg: bs.backgroundColor,
           bodyInk: bs.color,
           pDelColor: pDel.color,
+          darkLabelBg: lblStyle ? lblStyle.backgroundColor : null,
+          darkLabelColor: lblStyle ? lblStyle.color : null,
+          darkLabelBorder: lblStyle ? lblStyle.borderTopStyle : null,
         };
       });
 
@@ -487,34 +747,37 @@ test(
         ink: '#EFE9DC',
         muted: '#A8A091',
         rule: '#5E584E',
-        accent: '#B68AD9',
         danger: '#F07167',
+        err: '#F07167',
         viewportBg: '#222222',
         viewportGridMinor: '#303030',
         viewportGridMajor: '#424242',
-        wireDesign: '#F2EBDC',
+        wireDesign: '#C28FF0',
         wireProgram: '#C28FF0',
         collision: '#FF5C5C',
-        warnBg: '#E2B23B',
+        warnBg: '#FFCC00',
         warnIcon: '#000000',
-        warnInk: '#E2B23B',
+        warnInk: '#FFCC00',
       });
       assert.deepEqual(darkCheck.designScene, {
         bg: '#222222',
         gridMinor: '#303030',
         gridMajor: '#424242',
-        wire: '#F2EBDC',
-        accent: '#B68AD9',
+        wire: '#C28FF0',
+        marker: '#EFE9DC',
       });
       assert.equal(darkCheck.bodyBg, 'rgb(0, 0, 0)');
       assert.equal(darkCheck.bodyInk, 'rgb(239, 233, 220)');
+      assert.equal(darkCheck.darkLabelBg, 'rgb(34, 34, 34)');
+      assert.equal(darkCheck.darkLabelColor, 'rgb(239, 233, 220)');
+      assert.equal(darkCheck.darkLabelBorder, 'none');
       const delContrast = rgbContrast(darkCheck.pDelColor, darkCheck.bodyBg);
       assert.ok(
         delContrast >= 4.5,
         `expected dark-mode Delete selected contrast >= 4.5:1, got ${delContrast.toFixed(2)}:1 (${darkCheck.pDelColor} on ${darkCheck.bodyBg})`,
       );
 
-      // 8. Visit Program and Control in Dark mode and verify Dark Program 3D purple wire & dark canvas
+      // 8. Visit Program and Control in Dark mode and verify Dark Program 3D purple wire & feed switch
       await page.locator('[data-wsbtn="program"]').click();
       await page.waitForFunction(() => document.body.classList.contains('ws-program'));
       const progDarkScene = await page.evaluate(() => window.WBProgram.sceneColors());
@@ -527,6 +790,22 @@ test(
       });
       await page.locator('[data-wsbtn="control"]').click();
       await page.waitForFunction(() => document.body.classList.contains('ws-control'));
+      const feedSwitchDark = await page.evaluate(() => {
+        const sw = document.getElementById('fmOn');
+        const was = sw.checked;
+        sw.checked = false;
+        const offTrack = getComputedStyle(sw).backgroundColor;
+        const offThumb = getComputedStyle(sw, '::before').backgroundColor;
+        sw.checked = true;
+        const onTrack = getComputedStyle(sw).backgroundColor;
+        const onThumb = getComputedStyle(sw, '::before').backgroundColor;
+        sw.checked = was;
+        return { offTrack, offThumb, onTrack, onThumb };
+      });
+      assert.equal(feedSwitchDark.offTrack, 'rgb(0, 0, 0)');
+      assert.equal(feedSwitchDark.offThumb, 'rgb(239, 233, 220)');
+      assert.equal(feedSwitchDark.onTrack, 'rgb(239, 233, 220)');
+      assert.equal(feedSwitchDark.onThumb, 'rgb(0, 0, 0)');
 
       // 9. Persist across restart and toggle back to Light
       await app.close();

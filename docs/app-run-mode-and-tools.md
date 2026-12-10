@@ -4,6 +4,12 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Visual Style Rules v1.2 (Monochrome chrome, shared purple wire, and safety-yellow issues trigger) (2026-12-10)
+
+- Removed Studio Plum from all UI chrome, step tabs, `NEXT` button, toolbar/panel toggles, inspector tab rules, selected `POINTS` rows and `BENDS` pills, the Control feed-correction switch, `:focus-visible` outlines, ViewCube hover, and Design 3D markers/labels — leaving strictly monochrome Warm Stone (`#EFE9DC`) & Black (`#000000`) chrome with proper `aria-current`, `aria-selected`, and `aria-pressed` semantics and Forced Colors hover+focus fallbacks.
+- Unified Design 3D and Program simulation onto the shared purple wire (`#6B2FA0` Light / `#C28FF0` Dark) as the sole purple surface while preserving red collision priority (`#C92A2A` / `#FF5C5C`), updated Design bend dots to screen-pixel `8px` `--ink` dots and `16×16px` active square reticles with `1px` `--viewport-bg` outer keylines, and made 3D segment length and bend angle labels borderless with opaque `--viewport-bg` backing.
+- Upgraded the Design 3D issues trigger to a `>= 64×64px` hit target with a centered `56×56px` `#FFCC00` safety-yellow warning triangle (`stroke-width` 4 at rest -> 6 on hover/pinned), a `>= 20×20px` decorative top-right count badge, keyboard-reachable Focus/Fix actions in the pinned popover, and `Escape` focus return to the trigger.
+
 ## Visual Style Rules v1.1 (Light & Dark modes) (2026-12-10)
 
 - Applied the Warm Stone monochrome (`#EFE9DC` / `#000000`) and Studio Plum (`#642B8F` / `#B68AD9`) visual system across Design, Program, Control, overlays, and dialogs, with Light (Warm Stone) as the default for fresh profiles and a compact top-bar Light/Dark toggle (`#bTheme`) persisted in `wirecam.app`.
