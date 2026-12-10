@@ -6,6 +6,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 
 ## Design Where next loading (2026-12-10)
 
+- Moving the Draw pointer leaves the queued part check in place. Switching planes or leaving Draw cancels the previous overlay's work.
 - While Where next simulates the drawing plane, its inner sectors appear in neutral grey and enlarge in sequence around the drawing anchor. They stay still with reduced motion and take on their calculated colours when the full overlay is ready. The bend translation arrows keep their normal axis colours.
 
 ## Design 3D readout clearance (2026-12-10)

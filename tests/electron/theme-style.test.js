@@ -48,6 +48,9 @@ test('Where next animates its real inner sectors and restores the calculated ove
     await page.evaluate(() => {
       const fixture = { held: [], gate: true, time: 1000, now: window.performance.now, group: null };
       window.reachTest = fixture;
+      const schedule = window.setTimeout;
+      window.setTimeout = (callback, delay, ...args) =>
+        schedule(callback, delay === 900 ? 3000 : delay, ...args);
       const add = window.THREE.Object3D.prototype.add;
       window.THREE.Object3D.prototype.add = function (...objects) {
         const group = objects.find((object) => object.name === 'Where next');
@@ -81,7 +84,6 @@ test('Where next animates its real inner sectors and restores the calculated ove
     const capture = async (name) => {
       if (evidence) await page.locator('#vp').screenshot({ path: join(evidence, name + '.png') });
     };
-    await page.locator('#dMach:is(.ok, .warn)').waitFor();
     if (evidence) {
       const { x, y, width, height } = await page.locator('#gl canvas').boundingBox();
       await page.mouse.move(x + width / 2, y + height / 2);
@@ -96,8 +98,17 @@ test('Where next animates its real inner sectors and restores the calculated ove
       window.performance.now = () => window.reachTest.time;
       return window.reachTest.time;
     });
+    await page.locator('#ptab td.ix').nth(1).click();
     await page.locator('#mDraw').click();
     await page.keyboard.press('Shift+Digit1');
+    const canvas = await page.locator('#gl canvas').boundingBox();
+    // Drawing over the canvas must not keep pushing the base check back.
+    for (let frame = 0; frame < 50; frame++) {
+      await page.mouse.move(canvas.x + canvas.width / 2 + frame, canvas.y + canvas.height / 3);
+      await page.waitForTimeout(70);
+    }
+    assert.ok(await page.evaluate(() => window.reachTest.held.length > 0),
+      'candidate checks should start while the pointer is still moving');
     await legend.getByText('Where next').waitFor();
     await page.waitForFunction(() => window.reachTest.group?.children.length && window.reachTest.held.length);
     assert.match(await legend.innerText(), /simulating/);
@@ -136,6 +147,25 @@ test('Where next animates its real inner sectors and restores the calculated ove
     await page.evaluate(() => { window.reachTest.gate = true; });
     await page.keyboard.press('Shift+Digit2');
     await page.waitForFunction(() => window.reachTest.held.length > 0);
+    const oldPlane = await page.evaluate(() => {
+      window.reachTest.stale = window.reachTest.held.splice(0);
+      return window.reachTest.snapshot();
+    });
+    await page.keyboard.press('Shift+Digit3');
+    await page.waitForFunction(() => window.reachTest.held.length > 0);
+    const replacement = await page.evaluate(() => window.reachTest.snapshot());
+    assert.ok(replacement.length >= 15);
+    assert.ok(replacement.every(({ color }) => color === 0x808080));
+    assert.notDeepEqual(replacement[0].vertices, oldPlane[0].vertices);
+    const afterStale = await page.evaluate(async () => {
+      const fixture = window.reachTest;
+      for (const release of fixture.stale) release(false);
+      await new Promise((resolve) => window.requestAnimationFrame(resolve));
+      return { sectors: fixture.snapshot(), pending: fixture.held.length };
+    });
+    assert.deepEqual(afterStale.sectors, replacement);
+    assert.ok(afterStale.pending > 0);
+    assert.match(await legend.innerText(), /simulating/);
     await page.locator('#mSel').click();
     await legend.waitFor({ state: 'hidden' });
     await page.evaluate(async () => {

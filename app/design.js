@@ -3818,11 +3818,6 @@
   function setMode(m) {
     mode = m;
     setTimeout(addSegVis, 0);
-    setTimeout(() => {
-      try {
-        reachStart();
-      } catch (e) {}
-    }, 0);
     vp.classList.toggle('m-draw', m === 'draw');
     vp.classList.toggle('m-meas', m === 'measure');
     if (m !== 'select' && typeof cmdS !== 'undefined' && cmdS) cmdClose(false);
@@ -3843,6 +3838,7 @@
     planeK = lastPlane;
     planeBtns();
     if (m !== 'draw') {
+      reachClear();
       disposeG(G.prev);
       DS = null;
       dimL.blur();
@@ -4174,7 +4170,10 @@
     mcR = null;
   function machCheckSoon() {
     clearTimeout(mcT);
-    mcT = setTimeout(machCheck, 900);
+    mcT = setTimeout(() => {
+      mcT = null;
+      machCheck();
+    }, 900);
     try {
       if (FXA.st === 'busy' && FXA.base !== JSON.stringify(part.pts) && FX && FX.headless)
         fxAutoCancel();
@@ -4193,8 +4192,11 @@
     }
     const sig = JSON.stringify([part.pts, part.wireD, part.material, part.corr]);
     if (sig === mcSig && mcRes) {
+      mcJob?.cancel?.();
+      mcJob = null;
       machShow();
       rngStart();
+      if (mode === 'draw') reachStart();
       return;
     }
     if (mcJob && mcJob.cancel) mcJob.cancel();
@@ -5402,16 +5404,18 @@
       if (RM.key || reachLeg.hidden === false) reachClear();
       return;
     }
-    const key = curSig() + '|' + planeK + '|' + drawFrom + '|' + part.wireD + '|' + part.material;
+    const sig = curSig();
+    const key = sig + '|' + planeK + '|' + drawFrom;
     if (RM.key === key) return;
     /* only meaningful when the part so far clears: wait for the live check, and say so when it doesn't */
-    if (!(mcRes && mcSig === curSig() && !mcJob)) {
-      if (reachLeg.hidden || !/Checking/.test(reachLeg.textContent)) {
+    if (!(mcRes && mcSig === sig && !mcJob)) {
+      if (reachLeg.hidden || RM.key) {
         reachClear();
         reachLeg.hidden = false;
         reachLeg.innerHTML = '<b>Where next</b> · checking the part first…';
       }
-      machCheckSoon();
+      // Pointer previews must not postpone a check already queued or running.
+      if (mcT === null && !mcJob) machCheckSoon();
       return;
     }
     if (mcRes.coll || mcRes.errors.length) {
@@ -5488,8 +5492,8 @@
         );
         RM.jobs.add(job);
         const r = await job.catch(() => null);
-        RM.jobs.delete(job);
         if (!alive()) return;
+        RM.jobs.delete(job);
         RM.res[t.k + ':' + t.j] = !r ? 'err' : r.coll ? 'hit' : r.errors.length ? 'err' : 'ok';
         advance();
       }
@@ -5517,7 +5521,7 @@
       G.reach ||
       (G.reach = (() => {
         const x = new THREE.Group();
-          x.name = 'Where next';
+        x.name = 'Where next';
         scene.add(x);
         return x;
       })());
@@ -5793,6 +5797,7 @@
     if (part.cons && part.cons.length && live) consSolve(sel >= 0 ? sel : 0);
     C = compute();
     rebuild3D();
+    if (mode === 'draw') reachStart();
     if (!live || tabMode === 'lra') renderTable();
     renderChecks();
     renderFoot();
