@@ -36,6 +36,256 @@ function rectsOverlap(a, b) {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
+test('Design bend arrows show pending safe ranges and restore their axis colours', { timeout: 60_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'wire-bender-ranges-'));
+  let app;
+  try {
+    await seedDismissedTour(profile);
+    app = await launch(profile);
+    const page = await app.firstWindow();
+    await page.waitForFunction(() => Boolean(window.WB && window.WBProgram));
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.evaluate(() => {
+      // Inspect the actual scene meshes and control only the gizmo's animation clock.
+      const prototype = window.THREE.Object3D.prototype;
+      const update = prototype.updateMatrixWorld;
+      const view = { gizmo: null, time: 1000 };
+      window.rangeView = view;
+      prototype.updateMatrixWorld = function (force) {
+        if (this.isTransformControlsGizmo && !view.gizmo) {
+          view.gizmo = this;
+          const render = this.updateMatrixWorld.bind(this);
+          this.updateMatrixWorld = (force) => {
+            const now = window.performance.now;
+            window.performance.now = () => view.time;
+            try {
+              render(force);
+            } finally {
+              window.performance.now = now;
+            }
+          };
+          prototype.updateMatrixWorld = update;
+        }
+        update.call(this, force);
+      };
+      view.heads = () => view.gizmo.gizmo.translate.children.filter((mesh) =>
+        mesh.geometry.type === 'CylinderGeometry' && mesh.geometry.parameters.radiusTop === 0,
+      );
+      view.grey = () => view.heads().some((mesh) => mesh.visible && mesh.material.color.getHex() === 0x808080);
+      view.snapshot = () => view.heads().flatMap((mesh) => {
+        if (!mesh.visible) return [];
+        const center = mesh.geometry.boundingBox.getCenter(new window.THREE.Vector3())
+          .applyMatrix4(mesh.matrixWorld).project(view.gizmo.camera);
+        const dot = view.gizmo.worldPosition.clone().project(view.gizmo.camera);
+        return [{
+          id: mesh.id,
+          geometry: mesh.geometry.id,
+          color: mesh.material.color.getHex(),
+          scale: mesh.scale.x,
+          place: [center.x, center.y].map((value) => Math.round(value * 10000)),
+          angle: Math.atan2(dot.y - center.y, center.x - dot.x),
+        }];
+      });
+      const toggle = document.getElementById('tRng');
+      if (toggle.getAttribute('aria-pressed') === 'true') toggle.click();
+      // Gate the background probes so slow/fast machines see the same UI states.
+      const check = window.WBProgram.check;
+      const held = new Set();
+      window.rangeTest = { held, outcome: 'hold', late: new Set() };
+      window.WBProgram.check = (...args) => {
+        if (!args[2]?.quick || window.rangeTest.outcome === 'run') return check(...args);
+        if (window.rangeTest.outcome === 'error') return Promise.reject(new Error('Probe failed'));
+        let release;
+        const job = new Promise((resolve, reject) => {
+          release = (outcome) => {
+            held.delete(release);
+            if (outcome === 'error') reject(new Error('Probe failed'));
+            else if (outcome === 'pass') resolve({ coll: false, errors: [] });
+            else resolve(outcome === 'run' ? check(...args) : null);
+          };
+          held.add(release);
+        });
+        job.cancel = () => {
+          if (window.rangeTest.outcome === 'late') window.rangeTest.late.add(release);
+          else release('cancel');
+        };
+        return job;
+      };
+      window.WB.setPts([
+        { x: 0, y: 0, z: 0 },
+        { x: 60, y: 0, z: 0 },
+        { x: 60, y: 40, z: 0 },
+      ]);
+    });
+    const waitForGrey = (pending) => page.waitForFunction(
+      (pending) => window.rangeView.gizmo && window.rangeView.grey() === pending, pending,
+    );
+    await page.locator('#dMach:is(.ok, .warn)').waitFor();
+    const { x, y, width, height } = await page.locator('#gl canvas').boundingBox();
+    await page.mouse.move(x + width * 0.53, y + height * 0.29);
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.move(x + width * 0.53, y + height * 0.13, { steps: 8 });
+    await page.mouse.up({ button: 'right' });
+    await page.evaluate(async () => {
+      for (let frame = 0; frame < 60; frame++)
+        await new Promise((resolve) => window.requestAnimationFrame(resolve));
+    });
+    const dot = await page.evaluate(() => window.WB.ptXY(1));
+    await page.mouse.click(dot.x, dot.y);
+    await page.mouse.move(x + 12, y + 12);
+    await page.waitForFunction(() => window.WB.sel().sel === 1 && window.rangeView.snapshot().length >= 4);
+    const original = await page.evaluate(() => window.rangeView.snapshot());
+    await waitForGrey(false);
+    await page.locator('#dMach').click();
+    await page.locator('[data-dm="rng"]').click();
+    await page.locator('#dMach').click();
+    await page.locator('.dmenu').waitFor({ state: 'hidden' });
+    await page.mouse.move(x + 12, y + 12);
+    await waitForGrey(true);
+
+    const evidence = process.env.WB_RANGE_EVIDENCE;
+    if (evidence) await mkdir(evidence, { recursive: true });
+    const capture = async (name) => {
+      if (!evidence) return;
+      const center = await page.evaluate(() => window.WB.ptXY(1));
+      await page.screenshot({
+        path: join(evidence, name + '.png'),
+        clip: { x: center.x - 105, y: center.y - 105, width: 210, height: 210 },
+      });
+    };
+    const assertPlacement = (heads) => {
+      const identity = (items) => items.map(({ id, geometry }) => [id, geometry]);
+      assert.deepEqual(identity(heads), identity(original));
+      heads.forEach((head, i) => head.place.forEach((value, axis) => {
+        assert.ok(Math.abs(value - original[i].place[axis]) <= 2, 'arrow centre shifted');
+      }));
+    };
+    const assertOriginalScale = (heads) => {
+      heads.forEach((head, index) => {
+        assert.ok(Math.abs(head.scale / original[index].scale - 1) < 0.001);
+      });
+    };
+    const ordered = [...original].sort((a, b) => a.angle - b.angle);
+    const setTime = (time) => page.evaluate(async (time) => {
+      window.rangeView.time = time;
+      await new Promise((resolve) => window.requestAnimationFrame(resolve));
+      return window.rangeView.snapshot();
+    }, time);
+    for (const theme of ['light', 'dark']) {
+      if ((await page.locator('html').getAttribute('data-theme')) !== theme)
+        await page.locator('#bTheme').click();
+      await page.waitForFunction((name) => document.documentElement.dataset.theme === name, theme);
+      for (let i = 0; i < original.length; i++) {
+        const heads = await setTime(1070 + i * 140);
+        assertPlacement(heads);
+        assert.ok(heads.every((head) => head.color === 0x808080));
+        const emphasized = heads.filter((head, index) => head.scale > original[index].scale * 1.1);
+        assert.deepEqual(emphasized.map((head) => head.id), [ordered[i].id]);
+        await capture(theme + '-' + i);
+      }
+    }
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const staticHeads = await setTime(1070);
+    assert.ok(staticHeads.every((head) => head.color === 0x808080));
+    assertOriginalScale(staticHeads);
+    await page.evaluate(() => window.WB.pick(0));
+    await waitForGrey(false);
+    await page.evaluate(() => window.WB.pick(1));
+    await waitForGrey(true);
+
+    const toggleRanges = () => page.locator('#tRng').evaluate((button) => button.click());
+    await toggleRanges();
+    await waitForGrey(false);
+    assert.equal(await page.evaluate(() => window.rangeTest.held.size), 0);
+    await toggleRanges();
+    await waitForGrey(true);
+    await page.evaluate(() => {
+      window.rangeTest.outcome = 'error';
+      for (const release of window.rangeTest.held) release('error');
+    });
+    await waitForGrey(false);
+    await toggleRanges();
+    await page.evaluate(() => { window.rangeTest.outcome = 'hold'; });
+    await toggleRanges();
+    await waitForGrey(true);
+    await page.evaluate(() => {
+      window.rangeTest.outcome = 'run';
+      for (const release of window.rangeTest.held) release('run');
+    });
+    await waitForGrey(false);
+    await page.waitForFunction(() => window.WB.insDbg().rng.keys.includes('A:1'));
+    const settled = await setTime(1070);
+    assertPlacement(settled);
+    assert.deepEqual(settled.map((head) => head.color), original.map((head) => head.color));
+    assertOriginalScale(settled);
+    await capture('dark-settled');
+    await page.locator('#bTheme').click();
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+    await capture('light-settled');
+
+
+    await page.evaluate(() => {
+      window.rangeTest.outcome = 'late';
+      window.WB.setPts([
+        { x: 0, y: 0, z: 0 },
+        { x: 62, y: 0, z: 0 },
+        { x: 62, y: 40, z: 0 },
+      ]);
+      window.WB.pick(1);
+    });
+    await waitForGrey(true);
+    const oldProbeCount = await page.evaluate(() => window.rangeTest.held.size);
+    assert.ok(oldProbeCount > 0);
+    await page.evaluate(() => {
+      window.WB.setPts([
+        { x: 0, y: 0, z: 0 },
+        { x: 65, y: 0, z: 0 },
+        { x: 65, y: 40, z: 0 },
+      ]);
+      window.WB.pick(1);
+      window.rangeTest.outcome = 'hold';
+    });
+    await waitForGrey(false);
+    await waitForGrey(true);
+    const staleResponse = await page.evaluate(async () => {
+      const { held, late } = window.rangeTest;
+      const cancelled = late.size;
+      const current = [...held].filter((release) => !late.has(release));
+      for (const release of late) release('pass');
+      late.clear();
+      await new Promise((resolve) => window.requestAnimationFrame(resolve));
+      return { cancelled, current: current.length, held: held.size, keys: window.WB.insDbg().rng.keys };
+    });
+    assert.equal(staleResponse.cancelled, oldProbeCount);
+    assert.ok(staleResponse.current > 0);
+    assert.equal(staleResponse.held, staleResponse.current);
+    assert.deepEqual(staleResponse.keys, []);
+    await waitForGrey(true);
+
+    // Let a long drawing reach range scheduling without depending on machine clearance for the fixture.
+    await page.evaluate(() => {
+      window.WBProgram.inspect = () => Promise.resolve({ coll: false, errors: [], time: 0, ins: {} });
+      const points = [{ x: 0, y: 0, z: 0 }];
+      for (let i = 0; i < 28; i++) points.push({ x: 60, y: i * 40, z: 0 });
+      points.push({ x: 120, y: 27 * 40, z: 0 });
+      window.WB.setPts(points);
+      window.WB.pick(1);
+    });
+    await waitForGrey(true);
+    assert.equal(await page.evaluate(() => window.WB.insDbg().rng.total), 24);
+    assert.ok(await page.evaluate(() => window.WB.ptXY(28)));
+    await page.evaluate(() => window.WB.pick(28));
+    await waitForGrey(false);
+    assert.equal(await page.evaluate(() => window.WB.insDbg().rng.busy), true);
+    await page.evaluate(() => window.WB.pick(1));
+    await waitForGrey(true);
+  } finally {
+    if (app) await app.close();
+    await rm(profile, { recursive: true, force: true });
+  }
+});
+
 test('Design 3D readouts stay within the canvas and clear of the bottom toolbars', { timeout: 60_000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'wire-bender-readouts-'));
   let app;

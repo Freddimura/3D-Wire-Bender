@@ -4973,37 +4973,9 @@ body:not(.ws-program) .prg {
     transition: none;
   }
 }
-.rspin {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 30px;
-  height: 30px;
-  pointer-events: none;
-  will-change: transform;
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-.rspin.on {
-  opacity: 1;
-}
-.rspin::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 2.5px solid var(--rule);
-  border-top-color: var(--ink);
-  animation: rspin 0.8s linear infinite;
-}
 @keyframes rspin {
   to {
     transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .rspin::before {
-    animation-duration: 2.4s;
   }
 }
 .lbl:hover .rng,

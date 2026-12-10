@@ -4,6 +4,10 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Design safe-range loading (2026-12-10)
+
+- The selected bend’s existing arrowheads turn grey while its safe ranges are pending. The arrowheads briefly enlarge one at a time around the bend, remain still with reduced motion enabled, and return to their axis colours when loading ends.
+
 ## Design 3D readout clearance (2026-12-10)
 
 - Kept length, bend-angle and measurement labels within the Design 3D canvas and clear of the floating View toolbar and Bends bar.

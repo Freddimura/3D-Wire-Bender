@@ -2692,7 +2692,6 @@
     placeDims();
     placeTriad();
     placeIssPop();
-    placeRngSpin();
     placeFixChip();
   }
 
@@ -4831,7 +4830,7 @@
     if (rngDragging()) return;
     if (RNG.sig === sig) return;
     const tok = RNG.tok + 1,
-      run = { sig, d: {}, tok, busy: true, done: 0, total: 0, jobs: new Set() };
+      run = { sig, d: {}, tok, busy: true, done: 0, total: 0, jobs: new Set(), pending: new Set() };
     RNG = run;
     try {
       WBBusy.set('rng', 0);
@@ -4847,6 +4846,7 @@
       sel < 0 ? 0 : d.t === 'ang' ? (d.i === sel ? 0 : 1) : d.i === sel || d.i === sel - 1 ? 0 : 1;
     dims.sort((a, b) => near(a) - near(b));
     dims.splice(24);
+    run.pending = new Set(dims.map((d) => d.key));
     RNG.total = dims.length;
     if (!dims.length) {
       rngStop();
@@ -4949,6 +4949,7 @@
         tight: !lo.open && !hi.open && span < (d.t === 'len' ? 6 : 8),
       };
       RNG_PREV.set(d.key, { t: d.t, [-1]: lo, [1]: hi });
+      run.pending.delete(d.key);
       RNG.done++;
       if (RNG.done >= RNG.total) RNG.busy = false;
       try {
@@ -4962,54 +4963,95 @@
           rebuild3D();
         });
     };
+    const stop = () => {
+      if (!alive()) return;
+      rngStop();
+      machShow();
+      rebuild3D();
+    };
     const worker = async () => {
       while (ti < tasks.length && alive()) {
         const t = tasks[ti++],
           r = await side(t.d, t.dir);
         if (r == null) {
-          if (alive()) rngStop();
+          stop();
           return;
         }
         t.res[t.dir] = r;
         if (t.res[-1] && t.res[1]) fin(t.d, t.res);
       }
     };
-    for (let k = 0; k < K; k++) worker();
+    for (let k = 0; k < K; k++) worker().catch(stop);
     machShow();
   }
-  /* a spinning arc around the selected point while its safe ranges are still being worked out */
-  function rngSpinKeys() {
-    const n = part.pts.length,
-      k = [];
-    if (sel < 0 || sel >= n || n < 3) return k;
-    if (sel >= 1) k.push('L:' + sel);
-    if (sel < n - 1) k.push('L:' + (sel + 1));
-    if (sel > 0 && sel < n - 1 && C.V && C.V[sel] && C.V[sel].theta > EPS) k.push('A:' + sel);
-    return k;
-  }
   function rngWaiting() {
-    if (!INS.rng || sel < 0 || rngDragging()) return false;
-    const sig = curSig();
-    if (RNG.busy && RNG.sig === sig && !mcJob) return rngSpinKeys().some((k) => !RNG.d[k]);
-    /* the machine check for this drawing is still running or due: the ranges follow it if the part still clears */
-    if ((mcJob || mcSig !== sig) && mcRes && !mcRes.coll && !mcRes.errors.length)
-      return rngSpinKeys().length > 0;
-    return false;
+    if (!INS.rng || !RNG.busy || mcJob || sel <= 0 || sel >= part.pts.length - 1 || rngDragging())
+      return false;
+    const bend = C.V && C.V[sel];
+    return (
+      bend &&
+      bend.theta > EPS &&
+      (RNG.pending.has('A:' + sel) ||
+        RNG.pending.has('L:' + sel) ||
+        RNG.pending.has('L:' + (sel + 1))) &&
+      RNG.sig === curSig()
+    );
   }
-  function placeRngSpin() {
-    const e = document.getElementById('rSpin');
-    if (!e) return;
-    let on = false;
-    try {
-      if (rngWaiting() && C.P && C.P[sel]) {
-        const p = scr(C.P[sel]);
-        if (p.ok) {
-          on = true;
-          e.style.transform = `translate(${Math.round(p.x - 15)}px,${Math.round(p.y - 15)}px)`;
-        }
+  {
+    const gizmo = tc._gizmo;
+    const arrows = gizmo.gizmo.translate.children
+      .filter((mesh) => mesh.geometry.type === 'CylinderGeometry' && mesh.geometry.parameters.radiusTop === 0)
+      .map((mesh) => {
+        mesh.geometry.computeBoundingBox();
+        // The vendor shares axis materials with the shafts. Keep the arrowhead tint local.
+        mesh.material = mesh.material.clone();
+        return { mesh, center: mesh.geometry.boundingBox.getCenter(V3()), angle: 0 };
+      });
+    const update = gizmo.updateMatrixWorld.bind(gizmo);
+    const grey = new THREE.Color(0x808080);
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const offset = V3();
+    const dot = V3();
+    const visible = [];
+    let activeBend = -1;
+    let activeRun = null;
+    let started = 0;
+    gizmo.updateMatrixWorld = (force) => {
+      // TransformControls lays out the original heads and restores its axis colours each frame.
+      update(force);
+      if (!tc.object || !tc.visible || !rngWaiting()) {
+        activeBend = -1;
+        activeRun = null;
+        return;
       }
-    } catch (err) {}
-    if (e.classList.contains('on') !== on) e.classList.toggle('on', on);
+      const now = performance.now();
+      if (activeBend !== sel || activeRun !== RNG) {
+        activeBend = sel;
+        activeRun = RNG;
+        started = now;
+      }
+      visible.length = 0;
+      dot.copy(handle.position).project(camera);
+      for (const arrow of arrows) {
+        const mesh = arrow.mesh;
+        if (!mesh.visible) continue;
+        mesh.material.color.copy(grey);
+        if (reducedMotion.matches) continue;
+        offset.copy(arrow.center).applyMatrix4(mesh.matrixWorld).project(camera);
+        arrow.angle = Math.atan2((dot.y - offset.y) * vp.clientHeight, (offset.x - dot.x) * vp.clientWidth);
+        visible.push(arrow);
+      }
+      if (!visible.length) return;
+      visible.sort((a, b) => a.angle - b.angle);
+      const step = (now - started) / 140;
+      const { mesh, center } = visible[Math.floor(step) % visible.length];
+      const extra = 0.45 * Math.sin(Math.PI * (step % 1));
+      // Geometry includes the baked axis offset. Scale about the head's own center.
+      offset.copy(center).multiply(mesh.scale).applyQuaternion(mesh.quaternion);
+      mesh.position.addScaledVector(offset, -extra);
+      mesh.scale.multiplyScalar(1 + extra);
+      mesh.updateMatrixWorld(true);
+    };
   }
   function rngStop() {
     try {
