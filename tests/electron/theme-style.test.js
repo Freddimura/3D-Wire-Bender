@@ -51,7 +51,7 @@ test('Design safe-range ring follows pending work for the selected bend', { time
       // Gate the background probes so slow/fast machines see the same UI states.
       const check = window.WBProgram.check;
       const held = new Set();
-      window.rangeTest = { held, outcome: 'hold' };
+      window.rangeTest = { held, outcome: 'hold', late: new Set() };
       window.WBProgram.check = (...args) => {
         if (!args[2]?.quick || window.rangeTest.outcome === 'run') return check(...args);
         if (window.rangeTest.outcome === 'error') return Promise.reject(new Error('Probe failed'));
@@ -60,11 +60,15 @@ test('Design safe-range ring follows pending work for the selected bend', { time
           release = (outcome) => {
             held.delete(release);
             if (outcome === 'error') reject(new Error('Probe failed'));
+            else if (outcome === 'pass') resolve({ coll: false, errors: [] });
             else resolve(outcome === 'run' ? check(...args) : null);
           };
           held.add(release);
         });
-        job.cancel = () => release('cancel');
+        job.cancel = () => {
+          if (window.rangeTest.outcome === 'late') window.rangeTest.late.add(release);
+          else release('cancel');
+        };
         return job;
       };
       window.WB.setPts([
@@ -81,7 +85,7 @@ test('Design safe-range ring follows pending work for the selected bend', { time
     const toggle = page.locator('[data-dm="rng"]');
     await toggle.click();
     await page.locator('#dMach').click();
-    await toggle.waitFor({ state: 'hidden' });
+    await page.locator('.dmenu').waitFor({ state: 'hidden' });
     await ring.waitFor({ state: 'visible' });
 
     const evidence = process.env.WB_RANGE_EVIDENCE;
@@ -92,6 +96,11 @@ test('Design safe-range ring follows pending work for the selected bend', { time
       await page.mouse.down({ button: 'right' });
       await page.mouse.move(x + width * 0.53, y + height * 0.13, { steps: 8 });
       await page.mouse.up({ button: 'right' });
+      await page.mouse.move(x + 12, y + 12);
+      await page.evaluate(async () => {
+        for (let frame = 0; frame < 60; frame++)
+          await new Promise((resolve) => window.requestAnimationFrame(resolve));
+      });
     }
     for (const theme of ['light', 'dark']) {
       if ((await page.locator('html').getAttribute('data-theme')) !== theme)
@@ -100,6 +109,7 @@ test('Design safe-range ring follows pending work for the selected bend', { time
       assert.equal(await ring.evaluate((el) => getComputedStyle(el).stroke), 'rgb(128, 128, 128)');
       assert.equal(await ring.evaluate((el) => el.getAnimations({ subtree: true })
         .filter((animation) => animation.playState === 'running').length), 8);
+      const bounds = evidence && await ring.boundingBox();
       for (let i = 0; i < 8; i++) {
         const emphasized = await ring.evaluate((el, segment) => {
           el.getAnimations({ subtree: true }).forEach((animation) => {
@@ -112,7 +122,7 @@ test('Design safe-range ring follows pending work for the selected bend', { time
         }, i);
         assert.deepEqual(emphasized, [i]);
         if (evidence) {
-          const { x, y, width, height } = await ring.boundingBox();
+          const { x, y, width, height } = bounds;
           await page.screenshot({
             path: join(evidence, `${theme}-${i}.png`),
             clip: { x: x - 65, y: y - 65, width: width + 130, height: height + 130 },
@@ -154,6 +164,62 @@ test('Design safe-range ring follows pending work for the selected bend', { time
     });
     await ring.waitFor({ state: 'hidden' });
     await page.waitForFunction(() => window.WB.insDbg().rng.keys.includes('A:1'));
+
+    await page.evaluate(() => {
+      window.rangeTest.outcome = 'late';
+      window.WB.setPts([
+        { x: 0, y: 0, z: 0 },
+        { x: 62, y: 0, z: 0 },
+        { x: 62, y: 40, z: 0 },
+      ]);
+      window.WB.pick(1);
+    });
+    await ring.waitFor({ state: 'visible' });
+    const oldProbeCount = await page.evaluate(() => window.rangeTest.held.size);
+    assert.ok(oldProbeCount > 0);
+    await page.evaluate(() => {
+      window.WB.setPts([
+        { x: 0, y: 0, z: 0 },
+        { x: 65, y: 0, z: 0 },
+        { x: 65, y: 40, z: 0 },
+      ]);
+      window.WB.pick(1);
+      window.rangeTest.outcome = 'hold';
+    });
+    await ring.waitFor({ state: 'hidden' });
+    await ring.waitFor({ state: 'visible' });
+    const staleResponse = await page.evaluate(async () => {
+      const { held, late } = window.rangeTest;
+      const cancelled = late.size;
+      const current = [...held].filter((release) => !late.has(release));
+      for (const release of late) release('pass');
+      late.clear();
+      await new Promise((resolve) => window.requestAnimationFrame(resolve));
+      return { cancelled, current: current.length, held: held.size, keys: window.WB.insDbg().rng.keys };
+    });
+    assert.equal(staleResponse.cancelled, oldProbeCount);
+    assert.ok(staleResponse.current > 0);
+    assert.equal(staleResponse.held, staleResponse.current);
+    assert.deepEqual(staleResponse.keys, []);
+    assert.equal(await ring.isVisible(), true);
+
+    // Let a long drawing reach range scheduling without depending on machine clearance for the fixture.
+    await page.evaluate(() => {
+      window.WBProgram.inspect = () => Promise.resolve({ coll: false, errors: [], time: 0, ins: {} });
+      const points = [{ x: 0, y: 0, z: 0 }];
+      for (let i = 0; i < 28; i++) points.push({ x: 60, y: i * 40, z: 0 });
+      points.push({ x: 120, y: 27 * 40, z: 0 });
+      window.WB.setPts(points);
+      window.WB.pick(1);
+    });
+    await ring.waitFor({ state: 'visible' });
+    assert.equal(await page.evaluate(() => window.WB.insDbg().rng.total), 24);
+    assert.ok(await page.evaluate(() => window.WB.ptXY(28)));
+    await page.evaluate(() => window.WB.pick(28));
+    await ring.waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(() => window.WB.insDbg().rng.busy), true);
+    await page.evaluate(() => window.WB.pick(1));
+    await ring.waitFor({ state: 'visible' });
   } finally {
     if (app) await app.close();
     await rm(profile, { recursive: true, force: true });
