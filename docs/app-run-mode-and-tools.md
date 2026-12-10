@@ -4,9 +4,9 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
-## Design safe-range loading (2026-12-10)
+## Design Where next loading (2026-12-10)
 
-- The selected bend’s existing arrowheads turn grey while its safe ranges are pending. The arrowheads briefly enlarge one at a time around the bend, remain still with reduced motion enabled, and return to their axis colours when loading ends.
+- While Where next simulates the drawing plane, its inner sectors appear in neutral grey and enlarge in sequence around the drawing anchor. They stay still with reduced motion and take on their calculated colours when the full overlay is ready. The bend translation arrows keep their normal axis colours.
 
 ## Design 3D readout clearance (2026-12-10)
 

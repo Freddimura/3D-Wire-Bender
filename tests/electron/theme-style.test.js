@@ -36,8 +36,8 @@ function rectsOverlap(a, b) {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
-test('Design bend arrows show pending safe ranges and restore their axis colours', { timeout: 60_000 }, async () => {
-  const profile = await mkdtemp(join(tmpdir(), 'wire-bender-ranges-'));
+test('Where next animates its real inner sectors and restores the calculated overlay', { timeout: 60_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'wire-bender-where-next-'));
   let app;
   try {
     await seedDismissedTour(profile);
@@ -46,240 +46,103 @@ test('Design bend arrows show pending safe ranges and restore their axis colours
     await page.waitForFunction(() => Boolean(window.WB && window.WBProgram));
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.evaluate(() => {
-      // Inspect the actual scene meshes and control only the gizmo's animation clock.
-      const prototype = window.THREE.Object3D.prototype;
-      const update = prototype.updateMatrixWorld;
-      const view = { gizmo: null, time: 1000 };
-      window.rangeView = view;
-      prototype.updateMatrixWorld = function (force) {
-        if (this.isTransformControlsGizmo && !view.gizmo) {
-          view.gizmo = this;
-          const render = this.updateMatrixWorld.bind(this);
-          this.updateMatrixWorld = (force) => {
-            const now = window.performance.now;
-            window.performance.now = () => view.time;
-            try {
-              render(force);
-            } finally {
-              window.performance.now = now;
-            }
-          };
-          prototype.updateMatrixWorld = update;
+      const fixture = { held: [], gate: true, time: 1000, now: window.performance.now, group: null };
+      window.reachTest = fixture;
+      const add = window.THREE.Object3D.prototype.add;
+      window.THREE.Object3D.prototype.add = function (...objects) {
+        const group = objects.find((object) => object.name === 'Where next');
+        if (group) {
+          fixture.group = group;
+          window.THREE.Object3D.prototype.add = add;
         }
-        update.call(this, force);
+        return add.apply(this, objects);
       };
-      view.heads = () => view.gizmo.gizmo.translate.children.filter((mesh) =>
-        mesh.geometry.type === 'CylinderGeometry' && mesh.geometry.parameters.radiusTop === 0,
-      );
-      view.grey = () => view.heads().some((mesh) => mesh.visible && mesh.material.color.getHex() === 0x808080);
-      view.snapshot = () => view.heads().flatMap((mesh) => {
-        if (!mesh.visible) return [];
-        const center = mesh.geometry.boundingBox.getCenter(new window.THREE.Vector3())
-          .applyMatrix4(mesh.matrixWorld).project(view.gizmo.camera);
-        const dot = view.gizmo.worldPosition.clone().project(view.gizmo.camera);
-        return [{
-          id: mesh.id,
-          geometry: mesh.geometry.id,
-          color: mesh.material.color.getHex(),
-          scale: mesh.scale.x,
-          place: [center.x, center.y].map((value) => Math.round(value * 10000)),
-          angle: Math.atan2(dot.y - center.y, center.x - dot.x),
-        }];
-      });
-      const toggle = document.getElementById('tRng');
-      if (toggle.getAttribute('aria-pressed') === 'true') toggle.click();
-      // Gate the background probes so slow/fast machines see the same UI states.
       const check = window.WBProgram.check;
-      const held = new Set();
-      window.rangeTest = { held, outcome: 'hold', late: new Set() };
       window.WBProgram.check = (...args) => {
-        if (!args[2]?.quick || window.rangeTest.outcome === 'run') return check(...args);
-        if (window.rangeTest.outcome === 'error') return Promise.reject(new Error('Probe failed'));
-        let release;
-        const job = new Promise((resolve, reject) => {
-          release = (outcome) => {
-            held.delete(release);
-            if (outcome === 'error') reject(new Error('Probe failed'));
-            else if (outcome === 'pass') resolve({ coll: false, errors: [] });
-            else resolve(outcome === 'run' ? check(...args) : null);
-          };
-          held.add(release);
+        if (!fixture.gate || args[2]?.quick || args[0].pts.length !== 4) return check(...args);
+        return new Promise((resolve) => {
+          fixture.held.push((real) => resolve(real ? check(...args) : { coll: false, errors: [] }));
         });
-        job.cancel = () => {
-          if (window.rangeTest.outcome === 'late') window.rangeTest.late.add(release);
-          else release('cancel');
-        };
-        return job;
       };
-      window.WB.setPts([
-        { x: 0, y: 0, z: 0 },
-        { x: 60, y: 0, z: 0 },
-        { x: 60, y: 40, z: 0 },
-      ]);
+      fixture.snapshot = () => fixture.group.children.map((mesh) => ({
+        id: mesh.id,
+        geometry: mesh.geometry.id,
+        vertices: [...mesh.geometry.attributes.position.array],
+        color: mesh.material.color.getHex(),
+        opacity: mesh.material.opacity,
+        scale: mesh.scale.x,
+        position: mesh.position.toArray().map((value) => value || 0),
+      }));
+      window.WB.setPts([{ x: 0, y: 0, z: 0 }, { x: 60, y: 0, z: 0 }, { x: 60, y: 40, z: 0 }]);
     });
-    const waitForGrey = (pending) => page.waitForFunction(
-      (pending) => window.rangeView.gizmo && window.rangeView.grey() === pending, pending,
-    );
-    await page.locator('#dMach:is(.ok, .warn)').waitFor();
-    const { x, y, width, height } = await page.locator('#gl canvas').boundingBox();
-    await page.mouse.move(x + width * 0.53, y + height * 0.29);
-    await page.mouse.down({ button: 'right' });
-    await page.mouse.move(x + width * 0.53, y + height * 0.13, { steps: 8 });
-    await page.mouse.up({ button: 'right' });
-    await page.evaluate(async () => {
-      for (let frame = 0; frame < 60; frame++)
-        await new Promise((resolve) => window.requestAnimationFrame(resolve));
-    });
-    const dot = await page.evaluate(() => window.WB.ptXY(1));
-    await page.mouse.click(dot.x, dot.y);
-    await page.mouse.move(x + 12, y + 12);
-    await page.waitForFunction(() => window.WB.sel().sel === 1 && window.rangeView.snapshot().length >= 4);
-    const original = await page.evaluate(() => window.rangeView.snapshot());
-    await waitForGrey(false);
-    await page.locator('#dMach').click();
-    await page.locator('[data-dm="rng"]').click();
-    await page.locator('#dMach').click();
-    await page.locator('.dmenu').waitFor({ state: 'hidden' });
-    await page.mouse.move(x + 12, y + 12);
-    await waitForGrey(true);
-
-    const evidence = process.env.WB_RANGE_EVIDENCE;
+    const legend = page.locator('.reachleg');
+    const evidence = process.env.WB_REACH_EVIDENCE;
     if (evidence) await mkdir(evidence, { recursive: true });
     const capture = async (name) => {
-      if (!evidence) return;
-      const center = await page.evaluate(() => window.WB.ptXY(1));
-      await page.screenshot({
-        path: join(evidence, name + '.png'),
-        clip: { x: center.x - 105, y: center.y - 105, width: 210, height: 210 },
+      if (evidence) await page.locator('#vp').screenshot({ path: join(evidence, name + '.png') });
+    };
+    await page.locator('#dMach:is(.ok, .warn)').waitFor();
+    if (evidence) {
+      const { x, y, width, height } = await page.locator('#gl canvas').boundingBox();
+      await page.mouse.move(x + width / 2, y + height / 2);
+      await page.mouse.wheel(0, 900);
+      await page.evaluate(async () => {
+        for (let frame = 0; frame < 60; frame++)
+          await new Promise((resolve) => window.requestAnimationFrame(resolve));
       });
-    };
-    const assertPlacement = (heads) => {
-      const identity = (items) => items.map(({ id, geometry }) => [id, geometry]);
-      assert.deepEqual(identity(heads), identity(original));
-      heads.forEach((head, i) => head.place.forEach((value, axis) => {
-        assert.ok(Math.abs(value - original[i].place[axis]) <= 2, 'arrow centre shifted');
-      }));
-    };
-    const assertOriginalScale = (heads) => {
-      heads.forEach((head, index) => {
-        assert.ok(Math.abs(head.scale / original[index].scale - 1) < 0.001);
-      });
-    };
-    const ordered = [...original].sort((a, b) => a.angle - b.angle);
-    const setTime = (time) => page.evaluate(async (time) => {
-      window.rangeView.time = time;
-      await new Promise((resolve) => window.requestAnimationFrame(resolve));
-      return window.rangeView.snapshot();
-    }, time);
-    for (const theme of ['light', 'dark']) {
-      if ((await page.locator('html').getAttribute('data-theme')) !== theme)
-        await page.locator('#bTheme').click();
-      await page.waitForFunction((name) => document.documentElement.dataset.theme === name, theme);
-      for (let i = 0; i < original.length; i++) {
-        const heads = await setTime(1070 + i * 140);
-        assertPlacement(heads);
-        assert.ok(heads.every((head) => head.color === 0x808080));
-        const emphasized = heads.filter((head, index) => head.scale > original[index].scale * 1.1);
-        assert.deepEqual(emphasized.map((head) => head.id), [ordered[i].id]);
-        await capture(theme + '-' + i);
-      }
     }
-
+    const start = await page.evaluate(() => {
+      window.reachTest.time = window.performance.now();
+      window.performance.now = () => window.reachTest.time;
+      return window.reachTest.time;
+    });
+    await page.locator('#mDraw').click();
+    await page.keyboard.press('Shift+Digit1');
+    await legend.getByText('Where next').waitFor();
+    await page.waitForFunction(() => window.reachTest.group?.children.length && window.reachTest.held.length);
+    assert.match(await legend.innerText(), /simulating/);
+    const setTime = (time) => page.evaluate(async (time) => {
+      window.reachTest.time = time;
+      await new Promise((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)));
+      return window.reachTest.snapshot();
+    }, time);
+    const inner = await setTime(start);
+    assert.ok(inner.length >= 15);
+    assert.ok(inner.every(({ color, scale }) => color === 0x808080 && scale === 1));
+    for (let i = 0; i < inner.length; i++) {
+      const phase = await setTime(start + 70 + i * 140);
+      assert.deepEqual(phase.filter(({ scale }) => scale > 1).map(({ id }) => id), [inner[i].id]);
+      assert.ok(phase.every(({ color }) => color === 0x808080));
+      await capture('pending-' + i);
+    }
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    const staticHeads = await setTime(1070);
-    assert.ok(staticHeads.every((head) => head.color === 0x808080));
-    assertOriginalScale(staticHeads);
-    await page.evaluate(() => window.WB.pick(0));
-    await waitForGrey(false);
-    await page.evaluate(() => window.WB.pick(1));
-    await waitForGrey(true);
+    assert.deepEqual(await setTime(start + 70), inner);
+    await page.evaluate(() => {
+      const fixture = window.reachTest;
+      window.performance.now = fixture.now;
+      fixture.gate = false;
+      for (const release of fixture.held.splice(0)) release(true);
+    });
+    await page.waitForFunction(() => document.querySelector('.reachleg').textContent.includes('green:'));
+    const settled = await page.evaluate(() => window.reachTest.snapshot());
+    assert.equal(settled.length, inner.length * 3);
+    const geometry = (items) => items.map(({ id, geometry, vertices, scale, position }) =>
+      ({ id, geometry, vertices, scale, position }));
+    assert.deepEqual(geometry(settled.slice(0, inner.length)), geometry(inner));
+    assert.ok(settled.some(({ opacity }) => opacity === 0.32));
+    assert.ok(settled.some(({ opacity }) => opacity === 0.3));
+    await capture('settled');
 
-    const toggleRanges = () => page.locator('#tRng').evaluate((button) => button.click());
-    await toggleRanges();
-    await waitForGrey(false);
-    assert.equal(await page.evaluate(() => window.rangeTest.held.size), 0);
-    await toggleRanges();
-    await waitForGrey(true);
-    await page.evaluate(() => {
-      window.rangeTest.outcome = 'error';
-      for (const release of window.rangeTest.held) release('error');
-    });
-    await waitForGrey(false);
-    await toggleRanges();
-    await page.evaluate(() => { window.rangeTest.outcome = 'hold'; });
-    await toggleRanges();
-    await waitForGrey(true);
-    await page.evaluate(() => {
-      window.rangeTest.outcome = 'run';
-      for (const release of window.rangeTest.held) release('run');
-    });
-    await waitForGrey(false);
-    await page.waitForFunction(() => window.WB.insDbg().rng.keys.includes('A:1'));
-    const settled = await setTime(1070);
-    assertPlacement(settled);
-    assert.deepEqual(settled.map((head) => head.color), original.map((head) => head.color));
-    assertOriginalScale(settled);
-    await capture('dark-settled');
-    await page.locator('#bTheme').click();
-    await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
-    await capture('light-settled');
-
-
-    await page.evaluate(() => {
-      window.rangeTest.outcome = 'late';
-      window.WB.setPts([
-        { x: 0, y: 0, z: 0 },
-        { x: 62, y: 0, z: 0 },
-        { x: 62, y: 40, z: 0 },
-      ]);
-      window.WB.pick(1);
-    });
-    await waitForGrey(true);
-    const oldProbeCount = await page.evaluate(() => window.rangeTest.held.size);
-    assert.ok(oldProbeCount > 0);
-    await page.evaluate(() => {
-      window.WB.setPts([
-        { x: 0, y: 0, z: 0 },
-        { x: 65, y: 0, z: 0 },
-        { x: 65, y: 40, z: 0 },
-      ]);
-      window.WB.pick(1);
-      window.rangeTest.outcome = 'hold';
-    });
-    await waitForGrey(false);
-    await waitForGrey(true);
-    const staleResponse = await page.evaluate(async () => {
-      const { held, late } = window.rangeTest;
-      const cancelled = late.size;
-      const current = [...held].filter((release) => !late.has(release));
-      for (const release of late) release('pass');
-      late.clear();
+    await page.evaluate(() => { window.reachTest.gate = true; });
+    await page.keyboard.press('Shift+Digit2');
+    await page.waitForFunction(() => window.reachTest.held.length > 0);
+    await page.locator('#mSel').click();
+    await legend.waitFor({ state: 'hidden' });
+    await page.evaluate(async () => {
+      for (const release of window.reachTest.held.splice(0)) release(false);
       await new Promise((resolve) => window.requestAnimationFrame(resolve));
-      return { cancelled, current: current.length, held: held.size, keys: window.WB.insDbg().rng.keys };
     });
-    assert.equal(staleResponse.cancelled, oldProbeCount);
-    assert.ok(staleResponse.current > 0);
-    assert.equal(staleResponse.held, staleResponse.current);
-    assert.deepEqual(staleResponse.keys, []);
-    await waitForGrey(true);
-
-    // Let a long drawing reach range scheduling without depending on machine clearance for the fixture.
-    await page.evaluate(() => {
-      window.WBProgram.inspect = () => Promise.resolve({ coll: false, errors: [], time: 0, ins: {} });
-      const points = [{ x: 0, y: 0, z: 0 }];
-      for (let i = 0; i < 28; i++) points.push({ x: 60, y: i * 40, z: 0 });
-      points.push({ x: 120, y: 27 * 40, z: 0 });
-      window.WB.setPts(points);
-      window.WB.pick(1);
-    });
-    await waitForGrey(true);
-    assert.equal(await page.evaluate(() => window.WB.insDbg().rng.total), 24);
-    assert.ok(await page.evaluate(() => window.WB.ptXY(28)));
-    await page.evaluate(() => window.WB.pick(28));
-    await waitForGrey(false);
-    assert.equal(await page.evaluate(() => window.WB.insDbg().rng.busy), true);
-    await page.evaluate(() => window.WB.pick(1));
-    await waitForGrey(true);
+    assert.deepEqual(await page.evaluate(() => window.reachTest.snapshot()), []);
   } finally {
     if (app) await app.close();
     await rm(profile, { recursive: true, force: true });

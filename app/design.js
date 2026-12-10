@@ -2669,6 +2669,7 @@
     }
     orbit.update();
     markScale();
+    reachAnimate();
     const w = vp.clientWidth,
       h = vp.clientHeight;
     renderer.setScissorTest(false);
@@ -4830,7 +4831,7 @@
     if (rngDragging()) return;
     if (RNG.sig === sig) return;
     const tok = RNG.tok + 1,
-      run = { sig, d: {}, tok, busy: true, done: 0, total: 0, jobs: new Set(), pending: new Set() };
+      run = { sig, d: {}, tok, busy: true, done: 0, total: 0, jobs: new Set() };
     RNG = run;
     try {
       WBBusy.set('rng', 0);
@@ -4846,7 +4847,6 @@
       sel < 0 ? 0 : d.t === 'ang' ? (d.i === sel ? 0 : 1) : d.i === sel || d.i === sel - 1 ? 0 : 1;
     dims.sort((a, b) => near(a) - near(b));
     dims.splice(24);
-    run.pending = new Set(dims.map((d) => d.key));
     RNG.total = dims.length;
     if (!dims.length) {
       rngStop();
@@ -4949,7 +4949,6 @@
         tight: !lo.open && !hi.open && span < (d.t === 'len' ? 6 : 8),
       };
       RNG_PREV.set(d.key, { t: d.t, [-1]: lo, [1]: hi });
-      run.pending.delete(d.key);
       RNG.done++;
       if (RNG.done >= RNG.total) RNG.busy = false;
       try {
@@ -4983,75 +4982,6 @@
     };
     for (let k = 0; k < K; k++) worker().catch(stop);
     machShow();
-  }
-  function rngWaiting() {
-    if (!INS.rng || !RNG.busy || mcJob || sel <= 0 || sel >= part.pts.length - 1 || rngDragging())
-      return false;
-    const bend = C.V && C.V[sel];
-    return (
-      bend &&
-      bend.theta > EPS &&
-      (RNG.pending.has('A:' + sel) ||
-        RNG.pending.has('L:' + sel) ||
-        RNG.pending.has('L:' + (sel + 1))) &&
-      RNG.sig === curSig()
-    );
-  }
-  {
-    const gizmo = tc._gizmo;
-    const arrows = gizmo.gizmo.translate.children
-      .filter((mesh) => mesh.geometry.type === 'CylinderGeometry' && mesh.geometry.parameters.radiusTop === 0)
-      .map((mesh) => {
-        mesh.geometry.computeBoundingBox();
-        // The vendor shares axis materials with the shafts. Keep the arrowhead tint local.
-        mesh.material = mesh.material.clone();
-        return { mesh, center: mesh.geometry.boundingBox.getCenter(V3()), angle: 0 };
-      });
-    const update = gizmo.updateMatrixWorld.bind(gizmo);
-    const grey = new THREE.Color(0x808080);
-    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-    const offset = V3();
-    const dot = V3();
-    const visible = [];
-    let activeBend = -1;
-    let activeRun = null;
-    let started = 0;
-    gizmo.updateMatrixWorld = (force) => {
-      // TransformControls lays out the original heads and restores its axis colours each frame.
-      update(force);
-      if (!tc.object || !tc.visible || !rngWaiting()) {
-        activeBend = -1;
-        activeRun = null;
-        return;
-      }
-      const now = performance.now();
-      if (activeBend !== sel || activeRun !== RNG) {
-        activeBend = sel;
-        activeRun = RNG;
-        started = now;
-      }
-      visible.length = 0;
-      dot.copy(handle.position).project(camera);
-      for (const arrow of arrows) {
-        const mesh = arrow.mesh;
-        if (!mesh.visible) continue;
-        mesh.material.color.copy(grey);
-        if (reducedMotion.matches) continue;
-        offset.copy(arrow.center).applyMatrix4(mesh.matrixWorld).project(camera);
-        arrow.angle = Math.atan2((dot.y - offset.y) * vp.clientHeight, (offset.x - dot.x) * vp.clientWidth);
-        visible.push(arrow);
-      }
-      if (!visible.length) return;
-      visible.sort((a, b) => a.angle - b.angle);
-      const step = (now - started) / 140;
-      const { mesh, center } = visible[Math.floor(step) % visible.length];
-      const extra = 0.45 * Math.sin(Math.PI * (step % 1));
-      // Geometry includes the baked axis offset. Scale about the head's own center.
-      offset.copy(center).multiply(mesh.scale).applyQuaternion(mesh.quaternion);
-      mesh.position.addScaledVector(offset, -extra);
-      mesh.scale.multiplyScalar(1 + extra);
-      mesh.updateMatrixWorld(true);
-    };
   }
   function rngStop() {
     try {
@@ -5435,7 +5365,11 @@
   }
 
   /* ---------- 6. where the next point can go: while drawing, the plane around the end is shaded by simulating candidate points ---------- */
-  let RM = { key: '', tok: 0, res: {}, jobs: new Set(), dirs: [], Ls: [], a: null, P: null };
+  const RM = {
+    key: '', tok: 0, res: {}, jobs: new Set(), dirs: [], Ls: [], a: null, P: null,
+    inner: [], started: null, emphasized: null,
+  };
+  const reachReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const reachLeg = document.createElement('div');
   reachLeg.className = 'reachleg';
   reachLeg.hidden = true;
@@ -5448,14 +5382,10 @@
   function reachClear() {
     reachStop();
     RM.key = '';
-    disposeG(
-      G.reach ||
-        (G.reach = (() => {
-          const g = new THREE.Group();
-          scene.add(g);
-          return g;
-        })()),
-    );
+    RM.started = null;
+    RM.emphasized = null;
+    RM.inner = [];
+    if (G.reach) disposeG(G.reach);
     reachLeg.hidden = true;
   }
   function reachStart() {
@@ -5518,7 +5448,8 @@
     RM.a = a;
     RM.P = P;
     RM.res = {};
-    reachDraw();
+    RM.started = performance.now();
+    reachDraw(true);
     reachLeg.hidden = false;
     reachLeg.innerHTML = '<b>Where next</b> · simulating…';
     const q = [];
@@ -5527,12 +5458,23 @@
       done = 0;
     const K = Math.max(2, WBProgram.par ? WBProgram.par() : 2),
       alive = () => RM.tok === tok && mode === 'draw';
+    const advance = () => {
+      done++;
+      if (done === q.length) {
+        RM.started = null;
+        reachAnimate();
+        reachDraw(false);
+        reachLeg.innerHTML = "<b>Where next</b> · green: the next point can go there · red: the machine would hit · grey: can't be bent";
+      } else {
+        reachLeg.innerHTML = `<b>Where next</b> · simulating… ${Math.round((done / q.length) * 100)} %`;
+      }
+    };
     const one = async () => {
       while (qi < q.length && alive()) {
         const t = q[qi++];
         if (t.j === 2 && RM.res[t.k + ':1'] === 'hit') {
           RM.res[t.k + ':2'] = 'hit';
-          done++;
+          advance();
           continue;
         }
         const pnt = a.clone().addScaledVector(RM.dirs[t.k].d, t.L),
@@ -5549,36 +5491,56 @@
         RM.jobs.delete(job);
         if (!alive()) return;
         RM.res[t.k + ':' + t.j] = !r ? 'err' : r.coll ? 'hit' : r.errors.length ? 'err' : 'ok';
-        done++;
-        reachDraw();
-        reachLeg.innerHTML = `<b>Where next</b> · green: the next point can go there · red: the machine would hit · grey: can't be bent${done < q.length ? ` · ${Math.round((done / q.length) * 100)} %` : ''}`;
+        advance();
       }
     };
     for (let k = 0; k < K; k++) one();
   }
-  function reachDraw() {
+  function reachAnimate() {
+    const step = RM.started === null || reachReducedMotion.matches
+      ? null
+      : (performance.now() - RM.started) / 140;
+    const current = step === null ? null : RM.inner[Math.floor(step) % RM.inner.length];
+    if (RM.emphasized && RM.emphasized !== current) {
+      RM.emphasized.scale.setScalar(1);
+      RM.emphasized.position.set(0, 0, 0);
+    }
+    RM.emphasized = current;
+    if (current) {
+      const extra = 0.18 * Math.sin(Math.PI * (step % 1));
+      current.scale.setScalar(1 + extra);
+      current.position.copy(current.userData.center).multiplyScalar(-extra);
+    }
+  }
+  function reachDraw(pending) {
     const g =
       G.reach ||
       (G.reach = (() => {
         const x = new THREE.Group();
+          x.name = 'Where next';
         scene.add(x);
         return x;
       })());
-    disposeG(g);
     if (!RM.a) return;
     const a = RM.a,
       P = RM.P,
       ref0 = RM.dirs.length ? RM.dirs[0] : null;
     if (!ref0) return;
-    const col = { ok: TH.ok, hit: TH.err, err: TH.mute };
+    const col = { ok: TH.ok, hit: TH.err, err: TH.mute, pending: 0x808080 };
     const half = 11.25 * DEG * 0.94;
+    const base = ref0.d,
+      ort = P.n.clone().cross(base).normalize();
     RM.dirs.forEach((dd, k) => {
-      const base = RM.dirs[0].d,
-        ort = P.n.clone().cross(base).normalize();
       RM.Ls.forEach((L, j) => {
-        const st = RM.res[k + ':' + j];
-        if (!st)
-          return; /* an annular slice with rounded corners and a small gap to its neighbours, built in the plane (x along the first direction, y across) */
+        const st = pending ? (j === 0 ? 'pending' : null) : RM.res[k + ':' + j];
+        if (!st) return;
+        const opacity = st === 'ok' ? 0.32 : st === 'hit' ? 0.3 : st === 'pending' ? 0.23 : 0.14;
+        if (j === 0 && RM.inner[k]) {
+          RM.inner[k].material.color.set(col[st]);
+          RM.inner[k].material.opacity = opacity;
+          return;
+        }
+        /* An annular slice with rounded corners and a small gap to its neighbours. */
         let r0 = j ? RM.Ls[j - 1] : Math.min(6, RM.Ls[0] * 0.2),
           r1 = L;
         const gap = Math.min(1.2, (r1 - r0) * 0.05);
@@ -5620,13 +5582,17 @@
           new THREE.MeshBasicMaterial({
             color: col[st],
             transparent: true,
-            opacity: st === 'ok' ? 0.32 : st === 'hit' ? 0.3 : 0.14,
+            opacity,
             depthWrite: false,
             side: THREE.DoubleSide,
             toneMapped: false,
           }),
         );
         m.renderOrder = 1;
+        if (j === 0) {
+          m.userData.center = a.clone().addScaledVector(dd.d, (r0 + r1) / 2);
+          RM.inner[k] = m;
+        }
         g.add(m);
       });
     });
