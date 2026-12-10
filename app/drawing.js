@@ -359,27 +359,10 @@
 
   /* ---------- PDF (vector, Helvetica, WinAnsi text) ---------- */
   const PT = 72 / 25.4;
-  const WIN = {
-    '°': 176,
-    Ø: 216,
-    ø: 248,
-    '±': 177,
-    '×': 215,
-    '·': 183,
+  const WIN_ANSI_PUNCTUATION = {
     '–': 150,
     '—': 151,
     '…': 133,
-    ä: 228,
-    ö: 246,
-    ü: 252,
-    Ä: 196,
-    Ö: 214,
-    Ü: 220,
-    ß: 223,
-    é: 233,
-    '²': 178,
-    '³': 179,
-    µ: 181,
   };
   function pdfStr(s) {
     let o = '';
@@ -387,7 +370,9 @@
       const c = ch.codePointAt(0);
       if (ch === '(' || ch === ')' || ch === '\\') o += '\\' + ch;
       else if (c >= 32 && c < 127) o += ch;
-      else if (WIN[ch]) o += '\\' + WIN[ch].toString(8).padStart(3, '0');
+      // Octal escapes keep the PDF ASCII so string lengths are byte offsets.
+      else if (c >= 0xa0 && c <= 0xff) o += '\\' + c.toString(8);
+      else if (WIN_ANSI_PUNCTUATION[ch]) o += '\\' + WIN_ANSI_PUNCTUATION[ch].toString(8);
       else if (ch === '−') o += '-';
       else o += '?';
     }

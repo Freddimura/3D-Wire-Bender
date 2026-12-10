@@ -4,9 +4,15 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Program bend navigation (2026-12-10)
+
+- Numbered buttons in Program › Bends jump to the corresponding simulation step with a mouse or keyboard. The current bend is highlighted and exposed as the current step to assistive technology.
+
 ## Round 31: Electron smoke test and workspace files (2026-12-10)
 
 - `.lra` import accepts semicolon-delimited bend tables with optional radii and explicit tails such as `tail;20`.
+- PDF drawings preserve Western European accents in labels.
+
 - Added a Playwright smoke test that homes the simulator, plans the L bracket, and runs it through the setup and cut prompts.
 - Moved Design and its styles out of the HTML. Split the Control reference tables and run charts, and the Program worker pool and photo measurement, into their own scripts.
 - Fixed a duplicate element ID so the run screen displays the bend count.
@@ -48,6 +54,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Tests: `t135.py` (no overlaps on a dense zigzag, click edit, click-away apply), `t136.py` (fix chip on the closed rectangle, Apply clears), `t137.py` (thumbnails, jump back). 23/23 passed.
 
 ## Round 27: faster simulation and safe ranges; bigger sketch planes; plain wire colours (2026-12-09)
+- Design safe ranges show finite sampled bounds rounded inward, resume after a canceled search is re-enabled, and refresh the viewport at most once per frame as results arrive.
 - **Step budget:** each simulation step may use half of the clearance instead of a fixed share.
   - Feeds bound the pins against the wire on the axis by their own speed (pAx).
   - Head turns bound the disc parts by their real distance from the axis (discRx).
