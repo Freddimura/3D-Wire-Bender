@@ -426,6 +426,17 @@
     'Machine limits': 'Maschinengrenzen',
     'Shapes ▾': 'Formen ▾',
     'Open from the library…': 'Aus der Bibliothek öffnen…',
+    'Drop file to open': 'Datei zum Öffnen hier ablegen',
+    'Part: STEP, DXF, SVG, LRA, JSON, CSV, XYZ, TXT · G-code: NC, GCODE, GC, TAP':
+      'Teil: STEP, DXF, SVG, LRA, JSON, CSV, XYZ, TXT · G-Code: NC, GCODE, GC, TAP',
+    'Unsupported file type': 'Nicht unterstützter Dateityp',
+    'Drop a part file (STEP, DXF, SVG, LRA, JSON, CSV, XYZ, TXT) or G-code (.nc, .gcode, .gc, .tap).':
+      'Ziehen Sie eine Teildatei (STEP, DXF, SVG, LRA, JSON, CSV, XYZ, TXT) oder G-Code (.nc, .gcode, .gc, .tap) hierher.',
+    'Loaded G-code in Control': 'G-Code in Steuerung geladen',
+    'That file is over 20 MB': 'Diese Datei ist größer als 20 MB',
+    'That file could not be read': 'Diese Datei konnte nicht gelesen werden',
+    'Control workspace is not ready yet.': 'Der Steuerungsbereich ist noch nicht bereit.',
+    'Import input is not available.': 'Das Importfeld ist nicht verfügbar.',
   };
   const SKIP = 'script,style,textarea,code,pre,#clog,#pG,#cInfo,.gc,.raw';
   const dec = (s) => s.replace(/(?<![\d.\w])(\d+)\.(\d+)(?![.\d])/g, '$1,$2');
