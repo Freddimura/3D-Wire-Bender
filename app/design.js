@@ -1597,10 +1597,6 @@
     };
     scene.background = TH.vp;
     if (typeof updateCubeTheme === 'function') updateCubeTheme();
-    if (GHM && GHM.mat && GHM.emat) {
-      GHM.mat.color.copy(TH.line);
-      GHM.emat.color.copy(TH.mute);
-    }
     gridKey = '';
     rebuild3D();
     if (mode === 'draw') drawPreview();
@@ -1861,13 +1857,6 @@
       drawMsel();
       drawSteps();
     } catch (e) {}
-    try {
-      insBar();
-      drawGhost();
-      stripMark();
-    } catch (e) {
-      console.warn(e);
-    }
   }
   function drawSteps() {
     const g =
@@ -2269,7 +2258,7 @@
       h = vp.clientHeight,
       items = [];
     const canvas = labEl.getBoundingClientRect(),
-      obstacles = [...vp.querySelectorAll('.fnav, .insbar, .fixchip, .dwarn-btn, .dwarn-pop, .bstrip')]
+      obstacles = [...vp.querySelectorAll('.fnav, .fixchip, .dwarn-btn, .dwarn-pop')]
         .map((el) => el.getBoundingClientRect())
         .filter((r) => r.width && r.height)
         .map((r) => [r.left - canvas.left, r.top - canvas.top, r.right - canvas.left, r.bottom - canvas.top]),
@@ -2603,7 +2592,7 @@
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     try {
-      camOffset();
+      rebuild3D0();
     } catch (e) {}
     if (!sized) {
       sized = true;
@@ -2633,7 +2622,7 @@
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     try {
-      camOffset();
+      rebuild3D0();
     } catch (e) {}
     try {
       frame3D();
@@ -4178,9 +4167,7 @@
   let mcT = null,
     mcJob = null,
     mcRes = null,
-    mcSig = '',
-    mcPart = null,
-    mcR = null;
+    mcSig = '';
   function machCheckSoon() {
     clearTimeout(mcT);
     mcT = setTimeout(() => {
@@ -4234,7 +4221,6 @@
       },
       job = WBProgram.inspect ? WBProgram.inspect(pp) : WBProgram.check(pp, null, { dir: 'auto' });
     mcJob = job;
-    mcPart = pp;
     job
       .then((r) => {
         if (mcJob !== job || !r) return;
@@ -4244,12 +4230,10 @@
         } catch (e) {}
         mcRes = r;
         mcSig = sig;
-        mcR = null;
         machShow();
         rebuild3D();
         renderBendBar();
         rngStart();
-        stripSoon();
         fixChipSoon();
         if (mode === 'draw')
           try {
@@ -4334,7 +4318,7 @@
     dMenu.innerHTML = `<div class="dmh">${esc($('#dMach').title || 'Simulated on the machine in the background.')}</div>
     ${bad ? '<button class="dmi pri" data-dm="fix" role="menuitem"><span class="dck">→</span><span>Fix the geometry…<small>the smallest change that clears</small></span></button>' : ''}
     <button class="dmi" data-dm="prog" role="menuitem"><span class="dck">→</span><span>Open the plan in Program</span></button><div class="dmsep"></div>
-    ${tg('col', 'Clearance colours', 'amber and red where the part comes close or hits')}${tg('strip', 'Bend strip', 'appears when a bend comes close')}${tg('rng', 'Safe ranges', 'on the dimension you point at or select')}${tg('reach', 'Where next', 'while drawing a line')}
+    ${tg('col', 'Clearance colours', 'amber and red where the part comes close or hits')}${tg('rng', 'Safe ranges', 'on the dimension you point at or select')}${tg('reach', 'Where next', 'while drawing a line')}
     <div class="dmsep"></div><button class="dmi" data-dm="rules" role="menuitem"><span class="dck">?</span><span>How this machine collides</span></button>`;
     dMenu.hidden = false;
     $('#dMach').setAttribute('aria-expanded', 'true');
@@ -4360,7 +4344,7 @@
       rulesOpen();
       return;
     }
-    $({ col: '#tCol', strip: '#tStrip', rng: '#tRng', reach: '#tReach' }[k]).click();
+    $({ col: '#tCol', rng: '#tRng', reach: '#tReach' }[k]).click();
     b.setAttribute('aria-checked', !!INS[k]);
   });
   dMenu.addEventListener('keydown', (e) => {
@@ -4383,16 +4367,9 @@
     true,
   );
   /* ---------- understanding collisions in Design ---------- */
-  /* 1. every straight and bend coloured by how close it comes to the machine (red: hits, amber: under 5 mm, green: clear),
-      with a sentence on hover. 2. the machine at the selected bend, at its closest moment, around the part as it is then.
-   4. safe ranges: the range of each length and bend angle that still clears, found by simulating in the background. */
-  const INS = Object.assign(
-    { col: true, rng: true, ghost: false, strip: innerWidth >= 1200, reach: true },
-    LS.get('wirecam.ins') || {},
-  );
-  INS.ghost = false;
-  const insSave = () =>
-    LS.set('wirecam.ins', { col: INS.col, rng: INS.rng, strip: INS.strip, reach: INS.reach });
+  /* Clearance colours and hover details come from the live check. Safe ranges use background probes. */
+  const INS = { col: true, rng: true, reach: true, ...LS.get('wirecam.ins') };
+  const insSave = () => LS.set('wirecam.ins', { col: INS.col, rng: INS.rng, reach: INS.reach });
   const curSig = () => JSON.stringify([part.pts, part.wireD, part.material, part.corr]);
   function insOK() {
     return INS.col && !!(mcRes && mcRes.ins) && !mcJob && mcSig === curSig();
@@ -4485,341 +4462,6 @@
     const w = vp.clientWidth;
     insTip.style.left = Math.min(mx + 14, w - 300) + 'px';
     insTip.style.top = my + 16 + 'px';
-  }
-  /* the bar under the view when a bend is selected: its closest moment, and the machine around it */
-  const insBarEl = document.createElement('div');
-  insBarEl.className = 'insbar';
-  insBarEl.hidden = true;
-  insBarEl.setAttribute('role', 'region');
-  insBarEl.setAttribute('aria-label', 'The machine at this bend');
-  vp.appendChild(insBarEl);
-  let GH = { i: -1, list: [], k: 0, sn: null };
-  function insRplan() {
-    if (!mcR && mcRes && mcRes.trace && WBProgram.replay) mcR = WBProgram.replay(mcPart, mcRes);
-    return mcR;
-  }
-  function insMoves(i) {
-    const R = insRplan();
-    if (!R) return [];
-    const out = [];
-    R.moves.forEach((m, mi) => {
-      if (m.bend != null && !m.tail && R.Pts.idx[m.bend] === i) out.push(mi);
-    });
-    return out;
-  }
-  function insBar() {
-    const n = C ? C.n : 0,
-      ok =
-        insOK() &&
-        mcRes.trace &&
-        sel > 0 &&
-        sel < n - 1 &&
-        C.V[sel] &&
-        C.V[sel].theta > EPS &&
-        !BE &&
-        mode === 'select' &&
-        msel.size < 2;
-    if (!ok) {
-      insBarEl.hidden = true;
-      if (GH.i >= 0) {
-        GH = { i: -1, list: [], k: 0, sn: null };
-      }
-      return;
-    }
-    if (GH.i !== sel) {
-      const L = insMoves(sel),
-        R = mcR,
-        mc = R
-          ? L.map((mi) => {
-              const r = R.moves[mi].res,
-                x = WBSim.moveClear(R, mi) || { c: Infinity };
-              return r.min < 0 && r.min < x.c ? { c: r.min, prim: r.prim } : x;
-            })
-          : [];
-      let k = 0;
-      mc.forEach((x, j) => {
-        if (x.c < mc[k].c) k = j;
-      });
-      GH = { i: sel, list: L, mc, k, sn: null };
-    }
-    const R = mcR;
-    if (!R || !GH.list.length) {
-      insBarEl.hidden = true;
-      return;
-    }
-    const mi = GH.list[GH.k],
-      m = R.moves[mi],
-      r = GH.mc[GH.k] || { c: Infinity },
-      dn = (R.bends.find((b) => b.i === m.bend) || {}).dn || '';
-    const pn = r.prim ? primName(r.prim.n) : 'machine',
-      txt =
-        !isFinite(r.c) || r.c >= 30
-          ? 'nothing of the machine within 30 mm'
-          : r.c < 0
-            ? `<b class="c err">hits the ${esc(pn)}</b> (${fmt(-r.c, 1)} mm into it)`
-            : `closest <b>${fmt(r.c, 1)} mm</b> to the ${esc(pn)}`;
-    insBarEl.hidden = false;
-    insBarEl.innerHTML = `<span class="ib-t"><b>Bend ${dn} on the machine</b> · ${esc(WBSim.moveName(m, R).replace(/^Bend \d+, /, ''))}: ${txt}</span>
-    <span class="ib-n"><button class="btn sm" id="ibPrev" aria-label="Previous move" data-tip="Previous move"${GH.k ? '' : ' disabled'}><svg class="ic" aria-hidden="true"><use href="#i-prev"/></svg></button><span>move ${GH.k + 1} of ${GH.list.length}</span><button class="btn sm" id="ibNext" aria-label="Next move" data-tip="Next move"${GH.k < GH.list.length - 1 ? '' : ' disabled'}><svg class="ic" aria-hidden="true"><use href="#i-next"/></svg></button></span>
-    <button class="btn sm ${INS.ghost ? '' : 'pri'}" id="ibShow">${INS.ghost ? 'Hide the machine' : 'Show the machine'}</button><button class="btn sm" id="ibWhy">Why?</button>`;
-  }
-  insBarEl.addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    if (b.id === 'ibWhy') return rulesOpen();
-    if (b.id === 'ibShow') {
-      INS.ghost = !INS.ghost;
-      if (INS.ghost && GH.i >= 0 && C.P[GH.i]) {
-        /* centre the bend (the nozzle) in the view */ const d = C.P[GH.i]
-          .clone()
-          .sub(orbit.target);
-        orbit.target.add(d);
-        camera.position.add(d);
-        orbit.update && orbit.update();
-      }
-    } else if (b.id === 'ibPrev') GH.k = Math.max(0, GH.k - 1);
-    else if (b.id === 'ibNext') GH.k = Math.min(GH.list.length - 1, GH.k + 1);
-    insBar();
-    drawGhost();
-  });
-  /* ghost machine: the real machine meshes (cached), posed for the chosen moment and placed around the drawing */
-  let GHM = null;
-  function ghostBuild() {
-    const src = WBProgram.ghostSrc ? WBProgram.ghostSrc() : null;
-    if (!src) return null;
-    if (GHM && GHM.key === src.key) return GHM;
-    if (GHM) {
-      scene.remove(GHM.root);
-      GHM.root.traverse((x) => {
-        if (x.geometry) x.geometry.dispose();
-        if (x.material) x.material.dispose();
-      });
-    }
-    const root = new THREE.Group(),
-      fixed = new THREE.Group(),
-      head = new THREE.Group(),
-      lift = new THREE.Group(),
-      disc = new THREE.Group();
-    root.add(fixed, head);
-    head.add(lift);
-    lift.add(disc);
-    root.matrixAutoUpdate = false;
-    root.renderOrder = 3;
-    const mat = new THREE.MeshStandardMaterial({
-        color: TH.line || 0x8a8172,
-        metalness: 0.05,
-        roughness: 0.85,
-        transparent: true,
-        opacity: 0.16,
-        depthWrite: false,
-        side: THREE.FrontSide,
-      }),
-      emat = new THREE.LineBasicMaterial({
-        color: TH.mute || 0x524c42,
-        transparent: true,
-        opacity: 0.45,
-      }),
-      byPart = new Map();
-    if (src.parts)
-      for (const p of src.parts) {
-        let far = true;
-        for (let k = 0; k < p.pos.length; k += 3 * 37) {
-          if (Math.hypot(p.pos[k], p.pos[k + 1], p.pos[k + 2]) < 330) {
-            far = false;
-            break;
-          }
-        }
-        if (far) continue;
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(p.pos, 3));
-        geo.setIndex(new THREE.BufferAttribute(p.idx, 1));
-        geo.computeVertexNormals();
-        const m = new THREE.Mesh(geo, mat);
-        m.renderOrder = 3;
-        if (p.group === 'lift') m.position.z = src.liftOffset || 0;
-        if (p.tris < 40000) {
-          const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 32), emat);
-          e.renderOrder = 4;
-          m.add(e);
-        }
-        ({ fixed, head, lift, disc })[p.group].add(m);
-        byPart.set(p.id, m);
-      }
-    scene.add(root);
-    root.visible = false;
-    GHM = {
-      key: src.key,
-      root,
-      fixed,
-      head,
-      lift,
-      disc,
-      mat,
-      emat,
-      byPart,
-      real: !!src.parts,
-      lift0: src.lift,
-      extra: new THREE.Group(),
-      hl: null,
-    };
-    root.add(GHM.extra);
-    return GHM;
-  }
-  function primMesh(q, mat) {
-    let geo, pos;
-    if (q.t === 'box') {
-      geo = new THREE.BoxGeometry(q.max[0] - q.min[0], q.max[1] - q.min[1], q.max[2] - q.min[2]);
-      pos = [0, 1, 2].map((k) => (q.min[k] + q.max[k]) / 2);
-    } else {
-      geo = new THREE.CylinderGeometry(q.r, q.r, q.hi - q.lo, 36);
-      if (q.ax === 0) geo.rotateZ(-Math.PI / 2);
-      else if (q.ax === 2) geo.rotateX(Math.PI / 2);
-      pos = [0, 0, 0];
-      pos[q.ax] = (q.lo + q.hi) / 2;
-      pos[q.i1] = q.c[0];
-      pos[q.i2] = q.c[1];
-    }
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(...pos);
-    m.renderOrder = 3;
-    if (GHM && GHM.emat) {
-      const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), GHM.emat);
-      e.renderOrder = 4;
-      m.add(e);
-    }
-    return m;
-  }
-  function drawGhost() {
-    const g =
-      G.ghw ||
-      (G.ghw = (() => {
-        const x = new THREE.Group();
-        scene.add(x);
-        return x;
-      })());
-    disposeG(g);
-    const on = INS.ghost && GH.i >= 0 && !insBarEl.hidden && mcR;
-    if (GHM) GHM.root.visible = false;
-    if (!on) return;
-    const H = ghostBuild();
-    if (!H) return;
-    const mi = GH.list[GH.k],
-      R = mcR;
-    let sn;
-    try {
-      sn = WBSim.snapshot(R, mi);
-    } catch (e) {
-      console.warn(e);
-      return;
-    }
-    GH.sn = sn;
-    /* tooling made for this wire size (bushing, disc, pins) and, without real meshes, every collision shape */
-    H.extra.traverse((x) => {
-      if (x.geometry) x.geometry.dispose();
-    });
-    [H.extra, H.head, H.lift, H.disc].forEach((gr) =>
-      [...gr.children]
-        .filter((c) => c.userData.gen)
-        .forEach((c) => {
-          gr.remove(c);
-          c.geometry && c.geometry.dispose();
-        }),
-    );
-    const hit = (GH.mc[GH.k] || {}).c < 0,
-      hm = new THREE.MeshStandardMaterial({
-        color: hit ? TH.err : TH.warn,
-        transparent: true,
-        opacity: 0.55,
-        depthWrite: false,
-        side: THREE.FrontSide,
-      });
-    if (H.hl) {
-      H.hl.material = H.mat;
-      H.hl = null;
-    }
-    const m = R.moves[mi],
-      cl = GH.mc[GH.k] || {},
-      pr = cl.prim || null;
-    for (const q of R.M.prims) {
-      if (q.table) continue;
-      if (H.real && !q.gen && q.part != null) continue;
-      if (H.real && q.gen && q.n === 'Bend disc') continue;
-      if (Math.hypot(...(q.t === 'box' ? q.min : [q.lo, 0, 0])) > 600 && q.g === 'fixed') continue;
-      const mm = primMesh(q, q === pr ? hm : H.mat);
-      mm.userData.gen = 1;
-      ({ fixed: H.extra, head: H.head, lift: H.lift, disc: H.disc })[q.g].add(mm);
-    }
-    if (pr && pr.part != null && H.byPart.has(+pr.part)) {
-      H.hl = H.byPart.get(+pr.part);
-      H.hl.material = hm;
-    }
-    /* only the machine near the nozzle (a box around it, sized to the part), so the view isn't washed out */
-    renderer.localClippingEnabled = true;
-    const nz = new THREE.Vector3(0, 0, 0).applyMatrix4(new THREE.Matrix4().fromArray(sn.mat)),
-      bb = bounds(),
-      Hc = Math.min(260, Math.max(80, bb.getSize(V3()).length() * 0.9));
-    const planes = [
-      [1, 0, 0],
-      [-1, 0, 0],
-      [0, 1, 0],
-      [0, -1, 0],
-      [0, 0, 1],
-      [0, 0, -1],
-    ].map(([x, y, z]) => {
-      const n = new THREE.Vector3(x, y, z);
-      return new THREE.Plane(n, -(n.dot(nz) - Hc));
-    });
-    H.mat.clippingPlanes = planes;
-    hm.clippingPlanes = planes;
-    H.emat.clippingPlanes = planes;
-    H.mat.needsUpdate = true;
-    hm.needsUpdate = true;
-    H.emat.needsUpdate = true;
-    H.root.matrix.fromArray(sn.mat);
-    H.root.matrixWorldNeedsUpdate = true;
-    H.head.rotation.x = sn.A * DEG;
-    H.lift.position.z = sn.Y - H.lift0;
-    H.disc.rotation.z = sn.Z * DEG;
-    H.root.visible = true;
-    /* the wire as it is at that moment (the formed part lies on the drawing; the rest is still straight stock in the machine) */
-    const pts = sn.wire.map((p) => V3(p[0], p[1], p[2])),
-      tg = tubeGeo(pts, null, (part.wireD / 2) * 1.04, 10);
-    if (tg) {
-      const wm = new THREE.Mesh(
-        tg,
-        new THREE.MeshBasicMaterial({
-          color: TH.acc,
-          transparent: true,
-          opacity: 0.95,
-          depthTest: false,
-          toneMapped: false,
-        }),
-      );
-      wm.renderOrder = 16;
-      g.add(wm);
-    }
-    const stock = pts[0].clone(),
-      dir = pts[0]
-        .clone()
-        .sub(pts[1] || pts[0])
-        .normalize();
-    if (dir.lengthSq() > 0.5)
-      g.add(mkLine([stock, stock.clone().addScaledVector(dir, 220)], TH.acc, true, 0.7, 4));
-    const hp = hit && sn.hit ? sn.hit : sn.mc && sn.mc.c < 30 ? sn.mc.p : null;
-    if (hp) {
-      const s = new THREE.Mesh(
-        sphere,
-        new THREE.MeshBasicMaterial({
-          color: hit ? TH.err : TH.warn,
-          depthTest: false,
-          toneMapped: false,
-        }),
-      );
-      s.position.set(...hp);
-      s.scale.setScalar(Math.max(part.wireD * 1.2, wpp(s.position) * 6));
-      s.renderOrder = 20;
-      g.add(s);
-    }
   }
   /* 4. safe ranges */
   let RNG = { sig: '', d: {}, tok: 0, busy: false, done: 0, total: 0 };
@@ -5018,16 +4660,14 @@
   const insT = document.createElement('div');
   insT.className = 'dins';
   insT.innerHTML =
-    '<button class="chipt" id="tCol" title="Colour the part by how close each piece comes to the machine (red hits, amber under 5 mm, green clear). Hover a piece to see why.">Clearance colours</button><button class="chipt" id="tRng" title="Show the range of each length and bend angle that still clears the machine (simulated in the background).">Safe ranges</button><button class="chipt" id="tStrip" title="One small picture per bend in bending order, with the machine around it.">Bend strip</button><button class="chipt" id="tReach" title="While drawing, shade where the next point can go: green clears, red hits the machine.">Where next</button><button class="chipt" id="tRules" title="The ways this machine collides, with fixes">Why?</button>';
+    '<button class="chipt" id="tCol" title="Colour the part by how close each piece comes to the machine (red hits, amber under 5 mm, green clear). Hover a piece to see why.">Clearance colours</button><button class="chipt" id="tRng" title="Show the range of each length and bend angle that still clears the machine (simulated in the background).">Safe ranges</button><button class="chipt" id="tReach" title="While drawing, shade where the next point can go: green clears, red hits the machine.">Where next</button><button class="chipt" id="tRules" title="The ways this machine collides, with fixes">Why?</button>';
   vp.appendChild(insT);
   function insTRender() {
     $('#tCol').classList.toggle('on', INS.col);
     $('#tRng').classList.toggle('on', INS.rng);
-    $('#tStrip').classList.toggle('on', INS.strip);
     $('#tReach').classList.toggle('on', INS.reach);
     $('#tCol').setAttribute('aria-pressed', String(INS.col));
     $('#tRng').setAttribute('aria-pressed', String(INS.rng));
-    $('#tStrip').setAttribute('aria-pressed', String(INS.strip));
     $('#tReach').setAttribute('aria-pressed', String(INS.reach));
     insT.hidden = true;
   }
@@ -5036,12 +4676,6 @@
     insSave();
     insTRender();
     rebuild3D();
-  };
-  $('#tStrip').onclick = () => {
-    INS.strip = !INS.strip;
-    insSave();
-    insTRender();
-    stripSoon();
   };
   $('#tReach').onclick = () => {
     INS.reach = !INS.reach;
@@ -5090,59 +4724,17 @@
       ys = pts.map((p) => p[ax[1]]);
     return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
   }
-  function machSVG(view, M, S, P, wires, o = {}) {
+  function machSVG(view, M, S, P, wires, o) {
     const ax = view === 'top' ? [0, 1] : view === 'end' ? [1, 2] : [0, 2],
-      W = o.w || 84,
-      H = o.h || 66;
-    let x0 = -36,
-      x1 = 36,
-      y0 = -36,
-      y1 = 36;
-    for (const w of wires)
-      for (const p of w.pts) {
-        x0 = Math.min(x0, p[ax[0]]);
-        x1 = Math.max(x1, p[ax[0]]);
-        y0 = Math.min(y0, p[ax[1]]);
-        y1 = Math.max(y1, p[ax[1]]);
-      }
-    if (o.win) {
-      [x0, x1, y0, y1] = o.win;
-    } else {
-      const pad = 10;
-      x0 -= pad;
-      x1 += pad;
-      y0 -= pad;
-      y1 += pad;
-      const cx = (x0 + x1) / 2,
-        cy = (y0 + y1) / 2;
-      let hw = Math.min(240, (x1 - x0) / 2),
-        hh = Math.min(240, (y1 - y0) / 2);
-      if (hw / hh < W / H) hw = (hh * W) / H;
-      else hh = (hw * H) / W;
-      x0 = cx - hw;
-      x1 = cx + hw;
-      y0 = cy - hh;
-      y1 = cy + hh;
-    }
-    const sx = W / (x1 - x0),
+      { w: W, h: H, win: [x0, x1, y0, y1], label } = o,
+      sx = W / (x1 - x0),
       X = (v) => ((v - x0) * sx).toFixed(1),
       Y = (v) => ((y1 - v) * sx).toFixed(1),
       out = [];
     for (const q of M.prims) {
       if (q.table || /cabinet/i.test(q.n)) continue;
       const r = primRect(q, S, P, view),
-        hl = o.hl && q === o.hl;
-      const cls = hl
-        ? o.hit
-          ? 'mh'
-          : 'mw'
-        : q.pin
-          ? 'mp'
-          : q.die
-            ? 'md'
-            : q.g === 'fixed'
-              ? 'mf'
-              : 'mm';
+        cls = q.pin ? 'mp' : q.die ? 'md' : q.g === 'fixed' ? 'mf' : 'mm';
       if (r.circ) {
         if (r.cx + r.r < x0 || r.cx - r.r > x1 || r.cy + r.r < y0 || r.cy - r.r > y1) continue;
         out.push(
@@ -5159,164 +4751,9 @@
       out.push(
         `<polyline class="${w.cls || 'mwire'}" points="${w.pts.map((p) => X(p[ax[0]]) + ',' + Y(p[ax[1]])).join(' ')}"/>`,
       );
-    if (o.mark)
-      out.push(
-        `<circle class="mmark ${o.hit ? 'h' : ''}" cx="${X(o.mark[ax[0]])}" cy="${Y(o.mark[ax[1]])}" r="3.2"/>`,
-      );
     out.push(`<circle class="mnoz" cx="${X(0)}" cy="${Y(0)}" r="1.6"/>`);
-    return `<svg class="msil" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${o.label || view + ' view'}">${out.join('')}</svg>`;
+    return `<svg class="msil" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${label}">${out.join('')}</svg>`;
   }
-
-  /* ---------- 3. bend strip: each bend in bending order at its closest moment, seen from above and along the wire ---------- */
-  const stripEl = document.createElement('div');
-  stripEl.className = 'bstrip';
-  stripEl.hidden = true;
-  stripEl.setAttribute('role', 'region');
-  stripEl.setAttribute('aria-label', 'Bends in bending order');
-  vp.appendChild(stripEl);
-  let stripT = null,
-    stripSig = '';
-  /* while the strip is open the view is centred in the space left of it */
-  function camOffset() {
-    const w = vp.clientWidth,
-      h = vp.clientHeight;
-    if (!w || !h) return;
-    const on = !stripEl.hidden && w > 700,
-      dx = on ? Math.round((stripEl.offsetWidth + 12) / 2) : 0;
-    if (dx) camera.setViewOffset(w, h, dx, 0, w, h);
-    else camera.clearViewOffset();
-    camera.updateProjectionMatrix();
-    try {
-      rebuild3D0();
-    } catch (e) {}
-  }
-  new MutationObserver(() => camOffset()).observe(stripEl, {
-    attributes: true,
-    attributeFilter: ['hidden'],
-  });
-  function stripSoon() {
-    clearTimeout(stripT);
-    stripT = setTimeout(stripBuild, 60);
-  }
-  function stripBuild() {
-    if (!INS.strip || !insOK() || !mcRes.trace) {
-      stripEl.hidden = true;
-      return;
-    }
-    const sig = mcSig;
-    if (stripSig === sig && !stripEl.hidden) return;
-    const R = insRplan();
-    if (!R) {
-      stripEl.hidden = true;
-      return;
-    }
-    const P = R.P,
-      groups = [];
-    R.bends.forEach((b) => {
-      if (!groups.some((g) => g.pt === b.pt)) groups.push({ pt: b.pt, dn: b.dn });
-    });
-    const many = R.moves.length > 160;
-    const items = groups
-      .map((g) => {
-        const L = [];
-        R.moves.forEach((m, mi) => {
-          if (m.bend != null && !m.tail && R.Pts.idx[m.bend] === g.pt) L.push(mi);
-        });
-        let best = null;
-        for (const mi of L) {
-          const r = R.moves[mi].res;
-          let c, prim;
-          if (many) {
-            c = r.min;
-            prim = r.prim;
-          } else {
-            const x = WBSim.moveClear(R, mi) || { c: Infinity };
-            if (r.min < 0 && r.min < x.c) {
-              c = r.min;
-              prim = r.prim;
-            } else {
-              c = x.c;
-              prim = x.prim;
-            }
-          }
-          if (!best || c < best.c) best = { mi, c, prim };
-        }
-        if (!best) return null;
-        const m = R.moves[best.mi];
-        let S0;
-        try {
-          S0 = m.at(m.res.t || 0);
-        } catch (e) {
-          return null;
-        }
-        const wire = S0.W.p.map((p) => WBSim.toGroup(p, 'head', S0, P));
-        let mark = null;
-        if (best.prim && best.c < 30) {
-          const sc = WBSim.segClear(S0, { P, T: R.T, M: R.M });
-          let mn = null;
-          sc.forEach((x) => {
-            if (x && (!mn || x.c < mn.c)) mn = x;
-          });
-          if (best.c < 0 && m.res.p) mark = WBSim.toGroup(m.res.p, 'head', S0, P);
-          else if (mn) mark = WBSim.toGroup(mn.p, 'head', S0, P);
-        }
-        return {
-          ...g,
-          ...best,
-          what: WBSim.moveName(m, R).replace(/^Bend \d+, /, ''),
-          S: S0,
-          wire,
-          mark,
-        };
-      })
-      .filter(Boolean);
-    stripSig = sig;
-    if (!items.length || !items.some((it) => it.c < 5)) {
-      stripEl.hidden = true;
-      return;
-    }
-    stripEl.innerHTML =
-      `<div class="bsh"><b>Bends in order</b><button class="fnb" id="bsX" aria-label="Hide the bend strip" data-tip="Hide"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>` +
-      items
-        .map((it) => {
-          const cls = it.c < 0 ? 'err' : it.c < 5 ? 'warn' : 'ok',
-            pn = it.prim ? primName(it.prim.n) : '',
-            hit = it.c < 0;
-          const w = [{ pts: it.wire, cls: 'mwire' + (hit ? ' h' : '') }],
-            o = { hl: it.prim, hit, mark: it.mark };
-          return `<button class="bsi ${cls}" data-pt="${it.pt}" title="Bend ${it.dn} (point ${it.pt}), ${esc(it.what)}: ${hit ? 'hits the ' + esc(pn) : isFinite(it.c) && it.c < 30 ? 'closest ' + fmt(it.c, 1) + ' mm to the ' + esc(pn) : 'nothing within 30 mm'}. Click to select it."><span class="bsl"><b>${it.dn}</b><span>${hit ? 'hits' : isFinite(it.c) && it.c < 30 ? fmt(it.c, 0) + ' mm' : 'clear'}</span></span>${machSVG('top', R.M, it.S, P, w, { ...o, label: 'From above' })}${machSVG('end', R.M, it.S, P, w, { ...o, label: 'Along the wire' })}</button>`;
-        })
-        .join('') +
-      `<div class="bsf">Left: from above · right: along the wire. Blue: the wire then; grey: the machine.</div>`;
-    stripEl.hidden = false;
-    stripMark();
-  }
-  function stripMark() {
-    if (stripEl.hidden) return;
-    if (stripSig !== curSig() || !insOK()) {
-      stripEl.hidden = true;
-      return;
-    }
-    stripEl
-      .querySelectorAll('.bsi')
-      .forEach((b) => b.classList.toggle('on', +b.dataset.pt === sel));
-  }
-  stripEl.addEventListener('click', (e) => {
-    if (e.target.closest('#bsX')) {
-      INS.strip = false;
-      insSave();
-      insTRender();
-      stripEl.hidden = true;
-      return;
-    }
-    const b = e.target.closest('.bsi');
-    if (!b) return;
-    if (mode !== 'select') setMode('select');
-    select(+b.dataset.pt);
-    const d = C.P[+b.dataset.pt].clone().sub(orbit.target);
-    orbit.target.add(d);
-    camera.position.add(d);
-  });
 
   /* ---------- 5. live check while dragging a point: a quick simulation (first collision only) in a worker ---------- */
   const dragTag = document.createElement('div');
@@ -5626,7 +5063,7 @@
     const prof = WBProgram.profile ? WBProgram.profile() : null;
     if (!prof) return null;
     const T = WBSim.tooling(prof, +part.wireD || 2, part.material || ''),
-      M2 = (mcR && mcR.M) || WBSim.buildModel(prof, T);
+      M2 = WBSim.buildModel(prof, T);
     const by = (re) => M2.prims.filter((q) => re.test(q.n)),
       tw = by(/tower/i),
       nz = by(/nozzle holder/i).filter((q) => q.t === 'cyl'),
@@ -6958,7 +6395,7 @@
       ],
       [
         '#fbb',
-        'Bends in order',
+        'Bends',
         'The bar lists every straight and bend in wire order. Click one to select it; History (top) shows a picture of each step.',
       ],
     ],
@@ -10267,7 +9704,8 @@
     hd.addEventListener('pointermove', (e) => {
       if (!d) return;
       const x = clamp(e.clientX - d.v.left - d.x, 4, d.v.width - c.offsetWidth - 4),
-        y = clamp(e.clientY - d.v.top - d.y, 4, d.v.height - 60);
+        height = cmdS?.kind === 'bend' ? c.offsetHeight : 60,
+        y = clamp(e.clientY - d.v.top - d.y, 4, d.v.height - height - 4);
       c.style.left = x + 'px';
       c.style.top = y + 'px';
       c.style.right = 'auto';
@@ -10399,7 +9837,7 @@
     ${
       std
         ? ''
-        : `<div class="fcf"><label>Radius<span><input class="ti" id="beR" type="number" step="0.5" min="${fmt(L.Rc, 2)}" max="${fmt(L.Rmax, 1)}" value="${fmt(r, 2)}"> mm</span></label></div>
+        : `<div class="becontrols"><div class="fcf"><label>Radius<span><input class="ti" id="beR" type="number" step="0.5" min="${fmt(L.Rc, 2)}" max="${fmt(L.Rmax, 1)}" value="${fmt(r, 2)}"> mm</span></label></div>
     <input type="range" id="beS" min="${L.Rc}" max="${hi}" step="0.1" value="${Math.min(r, hi)}" aria-label="Radius">
     <div class="bequick">${[5, 8, 10, 15, 20, 25, 30, 40, 50, 75, 100]
       .filter((x) => x > L.Rc + 0.4 && x <= L.Rmax + 1e-9)
@@ -10408,11 +9846,11 @@
         (x) =>
           `<button class="btn sm${Math.abs(x - r) < 0.01 ? ' on' : ''}" data-ber="${x}">R ${x}</button>`,
       )
-      .join('')}</div>`
+      .join('')}</div></div>`
     }
     <div class="beinfo">${std ? `<span>Bent in one stroke around the nozzle exit.</span>` : si && si.N > 1 ? `<span><b>${si.N} steps</b> of ${fmt(si.d / DEG, 2)}°</span><span>${fmt(si.feed, 2)} mm feed between steps</span><span>arc within ${fmt(si.dev, 3)} mm</span>` : '<span>Step plan not available: open the Program workspace once.</span>'}
     <span>arc length ${fmt(r * v.theta, 1)} mm · uses ${fmt(r * L.tn, 1)} mm of each straight</span>${!std && r > L.Rok + 0.01 ? `<span class="warn">The straights next to it get shorter than the minimum. Up to R ${fmt(L.Rok, 1)} keeps them.</span>` : ''}${!std ? `<span class="mute">Largest that fits: R ${fmt(L.Rmax, 1)}. Drag the arrow in the view to change it.</span>` : ''}</div>
-    ${!std && si && si.N > 1 ? `<p class="hint" style="margin:6px 0 0">Step size follows Program › Tooling › Step bending (arc tolerance ${fmt(si.P.stepTol, 2)} mm, largest step ${fmt(si.P.stepMax, 1)}°).</p>` : ''}`;
+    ${!std && si && si.N > 1 ? `<p class="hint">Step size follows Program › Tooling › Step bending (arc tolerance ${fmt(si.P.stepTol, 2)} mm, largest step ${fmt(si.P.stepMax, 1)}°).</p>` : ''}`;
     drawHandle();
   }
   function bendSetR(R, live) {
@@ -11043,8 +10481,6 @@
       return {
         hidden: insTip.hidden,
         txt: insTip.textContent,
-        bar: insBarEl.hidden,
-        barTxt: insBarEl.textContent,
       };
     },
     setCrit(t, i) {
@@ -11059,31 +10495,6 @@
     pick(i) {
       select(i);
     },
-    ghDbg() {
-      const g = G.ghw;
-      return {
-        kids: g ? g.children.length : -1,
-        sn: GH.sn
-          ? {
-              n: GH.sn.wire.length,
-              first: GH.sn.wire[0],
-              last: GH.sn.wire[GH.sn.wire.length - 1],
-              mc: GH.sn.mc && GH.sn.mc.c,
-            }
-          : null,
-        vis: GHM ? GHM.root.visible : null,
-        hl: !!(GHM && GHM.hl),
-        mc:
-          GH.mc && GH.mc[GH.k]
-            ? {
-                c: GH.mc[GH.k].c,
-                prim: GH.mc[GH.k].prim && GH.mc[GH.k].prim.n,
-                part: GH.mc[GH.k].prim && GH.mc[GH.k].prim.part,
-              }
-            : null,
-        parts: GHM ? [...GHM.byPart.keys()].length : 0,
-      };
-    },
     rngDbg(o) {
       if (o) {
         if ('sel' in o) sel = o.sel;
@@ -11096,7 +10507,6 @@
       return {
         ok: insOK(),
         ins: mcRes && mcRes.ins ? Object.keys(mcRes.ins).length : null,
-        trace: !!(mcRes && mcRes.trace),
         job: !!mcJob,
         sig: mcSig === curSig(),
         col: INS.col,

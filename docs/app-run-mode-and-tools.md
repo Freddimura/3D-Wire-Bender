@@ -2,6 +2,8 @@
 
 Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `control.js`, `program.js`, `sim.js`, `planworker.js` (plans off the page), `i18n.js` (German interface), `stepwire.js` (STEP wire: solids and curve paths), `ui.js` (step bar status, status line, `WBAsk`, tooltips), `feel.js` (two-way pills, switches, `WBBusy` progress bar), `importers.js` (DXF/SVG/LRA, `fromPrims`), `drawing.js` (2D drawing as SVG/PDF), `feed.js` (feed monitor, rod changes), `mtest.js` (machine tests), `setup.js` (automatic first setup), `machproc.js` + `machworker.js` + `occt-import-js.js/.wasm` (machine STEP import, LGPL occt-import-js 0.0.23, licences included), `machine/wb2.json` + `machine/wb2.mesh.txt` (built-in machine). Claude capabilities used when it runs as a Claude artifact: db (rules: `machine` and `machines` writable by editors/owner only; `live/bender` default rules), assets, desktop (full-access, for USB serial, the folder dialog and the folder watch), downloads. Outside Claude these are absent and the app falls back to localStorage, Web Serial and browser downloads.
 
+- Design keeps clearance colours and the Bends bar and removes the separate bend thumbnails and machine overlay. The bend-radius editor has more space between controls and a bordered details block.
+
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
 ## Design Where next loading (2026-12-10)
