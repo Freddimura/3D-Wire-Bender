@@ -1581,6 +1581,7 @@
     TH = {
       vp: css('--viewport-bg', 1),
       vpLin: css('--viewport-bg'),
+      dotEdge: css('--warn-icon'),
       gridMinor: css('--viewport-grid-minor'),
       gridMajor: css('--viewport-grid-major'),
       line: css('--line'),
@@ -1804,6 +1805,7 @@
 
   let gridKey = '',
     labelData = [],
+    wirePath = [],
     ms = 2;
   function bounds() {
     const b = new THREE.Box3();
@@ -1940,6 +1942,7 @@
     disposeG(G.glyph);
     disposeG(G.marks);
     labelData = [];
+    wirePath = [];
     const b = bounds();
     rebuildGrid(b);
     const diag = Math.max(60, b.getSize(V3()).length());
@@ -1947,7 +1950,7 @@
     const n = C.n;
     if (n >= 2) {
       const { arcs, str } = pieces(),
-        path = [],
+        path = wirePath,
         cols = [],
         lc = (l) => (l === 'err' ? TH.err : l === 'warn' ? TH.warn : TH.wire);
       const io = insOK();
@@ -2000,9 +2003,9 @@
         if (many && !near) return;
         const lk = consAt('len', i);
         labelData.push({
-          p: C.P[i]
+          p: str[i][0]
             .clone()
-            .add(C.P[i + 1])
+            .add(str[i][1])
             .multiplyScalar(0.5),
           t: (lk && !/^[-+]?[\d.]+$/.test(lk.e) ? lk.e + ' = ' : '') + fmt(s.len, 2),
           c: 'lbl ed' + (act(i) ? ' act' : '') + (lk ? ' lk' : ''),
@@ -2034,7 +2037,7 @@
       const dotKey = new THREE.Mesh(
         dotKeyGeo,
         new THREE.MeshBasicMaterial({
-          color: TH.vpLin,
+          color: TH.dotEdge,
           side: THREE.DoubleSide,
           depthTest: false,
           depthWrite: false,
@@ -2046,7 +2049,7 @@
       const dot = new THREE.Mesh(
         dotGeo,
         new THREE.MeshBasicMaterial({
-          color: TH.ink,
+          color: TH.warn,
           side: THREE.DoubleSide,
           depthTest: false,
           depthWrite: false,
@@ -2147,7 +2150,6 @@
   }
 
   const labEl = $('#labels'),
-    labelNav = vp.querySelector('.fnav'),
     labelBends = $('#fbb');
   let labDivs = [];
   function buildLabels() {
@@ -2258,8 +2260,8 @@
     }
     if (e.target.closest('[data-ipx]')) issToggle(issOpen);
   });
-  /* labels make room for each other and for the point dots: each one tries its own spot first, then nearby spots in rings;
-   one that had to move gets a thin leader line back to what it labels. Index numbers that find no room are left out. */
+  /* Try nearby positions around each label's anchor, keeping readouts clear of the wire and controls.
+   Labels that move away from their anchor get a thin leader line. */
   let labKey = '',
     labLines = null;
   function placeLabels() {
@@ -2267,13 +2269,10 @@
       h = vp.clientHeight,
       items = [];
     const canvas = labEl.getBoundingClientRect(),
-      navRect = labelNav.getBoundingClientRect(),
-      nav = {
-        left: navRect.left - canvas.left,
-        right: navRect.right - canvas.left,
-        top: navRect.top - canvas.top,
-        bottom: navRect.bottom - canvas.top,
-      },
+      obstacles = [...vp.querySelectorAll('.fnav, .insbar, .fixchip, .dwarn-btn, .dwarn-pop, .bstrip')]
+        .map((el) => el.getBoundingClientRect())
+        .filter((r) => r.width && r.height)
+        .map((r) => [r.left - canvas.left, r.top - canvas.top, r.right - canvas.left, r.bottom - canvas.top]),
       bends = labelBends.getBoundingClientRect(),
       edge = 4,
       bottom = bends.height ? Math.min(h, bends.top - canvas.top) : h;
@@ -2311,11 +2310,30 @@
       '|' +
       dots.map((s) => (s.x | 0) + ',' + (s.y | 0)).join(';') +
       '|' +
-      [w, h, bottom, nav.left, nav.right, nav.top, nav.bottom].join(',') +
+      camera.matrixWorld.elements.join(',') +
+      '|' +
+      [w, h, bottom, ...obstacles].join(',') +
       '|' +
       (edit ? edit.k + edit.i : '');
     if (key === labKey) return;
     labKey = key;
+    const projectedWire = wirePath.map((p) => ({ ...scr(p), radius: part.wireD / (2 * wpp(p)) }));
+    const crossesWire = (left, top, right, bottom) => {
+      for (let i = 1; i < projectedWire.length; i++) {
+        const a = projectedWire[i - 1],
+          b = projectedWire[i];
+        if (!a.ok || !b.ok) continue;
+        const r = Math.max(a.radius, b.radius) + 2;
+        if (Math.max(a.x, b.x) < left - r || Math.min(a.x, b.x) > right + r) continue;
+        const dx = b.x - a.x;
+        const t0 = dx ? clamp((left - r - a.x) / dx, 0, 1) : 0;
+        const t1 = dx ? clamp((right + r - a.x) / dx, 0, 1) : 1;
+        const y0 = a.y + (b.y - a.y) * t0;
+        const y1 = a.y + (b.y - a.y) * t1;
+        if (Math.max(y0, y1) >= top - r && Math.min(y0, y1) <= bottom + r) return true;
+      }
+      return false;
+    };
     const pri = (t) =>
       t.d.keep
         ? 0
@@ -2329,7 +2347,7 @@
     items.sort((a, b) => pri(a) - pri(b));
     const placed = [],
       pad = 2,
-      hit = (x, y, W, H) => {
+      hit = (x, y, W, H, readout) => {
         const x0 = x - W / 2 - pad,
           x1 = x + W / 2 + pad,
           y0 = y - H / 2 - pad,
@@ -2340,10 +2358,10 @@
             cy = Math.max(y0, Math.min(s.y, y1));
           if ((cx - s.x) ** 2 + (cy - s.y) ** 2 < 81) return true;
         }
-        return false;
+        return readout && crossesWire(x0, y0, x1, y1);
       },
       ring = [[0, 0]];
-    for (const r of [14, 24, 36, 50, 66, 84])
+    for (const r of [14, 24, 36, 50, 66, 84, 104, 128, 160])
       for (let k = 0; k < 8; k++) {
         const a = (k * Math.PI) / 4 + (r === 24 || r === 50 ? Math.PI / 8 : 0);
         ring.push([Math.cos(a) * r, Math.sin(a) * r]);
@@ -2364,25 +2382,23 @@
         if (t.readout) {
           x = clamp(x, edge + W / 2, w - edge - W / 2);
           y = clamp(y, edge + H / 2, bottom - edge - H / 2);
-          if (
-            navRect.height &&
-            x + W / 2 + edge > nav.left &&
-            x - W / 2 - edge < nav.right &&
-            y + H / 2 + edge > nav.top &&
-            y - H / 2 - edge < nav.bottom
-          ) {
-            y = nav.top - edge - H / 2;
-          }
         }
         return [x, y];
       };
+      const blocked = ([x, y]) =>
+        t.readout && obstacles.some(([left, top, right, bottom]) =>
+          x + W / 2 + edge > left &&
+          x - W / 2 - edge < right &&
+          y + H / 2 + edge > top &&
+          y - H / 2 - edge < bottom,
+        );
       let best = null;
-      if (t.d.keep && !t.d.edit) {
+      if (t.d.keep && !t.readout) {
         best = candidate(0, 0);
       } else
         for (const [ox, oy] of ix ? ring.slice(0, 17) : ring) {
           const pos = candidate(ox, oy);
-          if (!hit(...pos, W, H)) {
+          if (!blocked(pos) && !hit(...pos, W, H, t.readout)) {
             best = pos;
             break;
           }
@@ -2395,12 +2411,15 @@
         /* nowhere free: the spot that covers the least (issue badges count most, then dots) */
         let bs = Infinity;
         for (const [ox, oy] of ring) {
-          const [x, y] = candidate(ox, oy),
+          const pos = candidate(ox, oy);
+          if (blocked(pos)) continue;
+          const [x, y] = pos,
             x0 = x - W / 2,
             x1 = x + W / 2,
             y0 = y - H / 2,
             y1 = y + H / 2;
           let sc = Math.hypot(x - t.ax, y - t.ay) * 0.5;
+          if (t.readout && crossesWire(x0, y0, x1, y1)) sc += 1000;
           for (const r of placed) {
             const ow = Math.min(x1, r[2]) - Math.max(x0, r[0]),
               oh = Math.min(y1, r[3]) - Math.max(y0, r[1]);
@@ -2416,6 +2435,10 @@
             best = [x, y];
           }
         }
+      }
+      if (!best) {
+        t.e.style.visibility = 'hidden';
+        continue;
       }
       t.e.style.visibility = '';
       const [x, y] = best,
@@ -2669,6 +2692,7 @@
     }
     orbit.update();
     markScale();
+    reachAnimate();
     const w = vp.clientWidth,
       h = vp.clientHeight;
     renderer.setScissorTest(false);
@@ -3817,11 +3841,6 @@
   function setMode(m) {
     mode = m;
     setTimeout(addSegVis, 0);
-    setTimeout(() => {
-      try {
-        reachStart();
-      } catch (e) {}
-    }, 0);
     vp.classList.toggle('m-draw', m === 'draw');
     vp.classList.toggle('m-meas', m === 'measure');
     if (m !== 'select' && typeof cmdS !== 'undefined' && cmdS) cmdClose(false);
@@ -3842,6 +3861,7 @@
     planeK = lastPlane;
     planeBtns();
     if (m !== 'draw') {
+      reachClear();
       disposeG(G.prev);
       DS = null;
       dimL.blur();
@@ -3960,22 +3980,12 @@
     dWarnPopN = $('#dWarnPopN');
   let dWarnPinned = false,
     dWarnTimer = 0;
-  function dWarnSize() {
-    if (!dWarnPop || !dWarnBtn || !vp) return;
-    const vpr = vp.getBoundingClientRect();
-    const btnr = dWarnBtn.getBoundingClientRect();
-    dWarnPop.style.maxWidth = Math.max(200, Math.floor(vpr.width - 24)) + 'px';
-    dWarnPop.style.maxHeight = Math.max(140, Math.floor(btnr.top - vpr.top - 20)) + 'px';
-  }
   function dWarnSet(open, pinned) {
     clearTimeout(dWarnTimer);
     if (pinned != null) dWarnPinned = !!pinned;
     if (!open) dWarnPinned = false;
     const show = !!open && !!dWarnEl && !dWarnEl.hidden;
-    if (dWarnPop) {
-      dWarnPop.hidden = !show;
-      if (show) dWarnSize();
-    }
+    if (dWarnPop) dWarnPop.hidden = !show;
     if (dWarnBtn) {
       dWarnBtn.setAttribute('aria-expanded', String(show && dWarnPinned));
       dWarnBtn.classList.toggle('pinned', show && dWarnPinned);
@@ -4173,7 +4183,10 @@
     mcR = null;
   function machCheckSoon() {
     clearTimeout(mcT);
-    mcT = setTimeout(machCheck, 900);
+    mcT = setTimeout(() => {
+      mcT = null;
+      machCheck();
+    }, 900);
     try {
       if (FXA.st === 'busy' && FXA.base !== JSON.stringify(part.pts) && FX && FX.headless)
         fxAutoCancel();
@@ -4192,8 +4205,17 @@
     }
     const sig = JSON.stringify([part.pts, part.wireD, part.material, part.corr]);
     if (sig === mcSig && mcRes) {
+      if (mcJob) {
+        const job = mcJob;
+        mcJob = null;
+        try {
+          WBBusy.clear('check');
+        } catch (e) {}
+        job.cancel?.();
+      }
       machShow();
       rngStart();
+      if (mode === 'draw') reachStart();
       return;
     }
     if (mcJob && mcJob.cancel) mcJob.cancel();
@@ -4830,7 +4852,7 @@
     if (rngDragging()) return;
     if (RNG.sig === sig) return;
     const tok = RNG.tok + 1,
-      run = { sig, d: {}, tok, busy: true, done: 0, total: 0, jobs: new Set(), pending: new Set() };
+      run = { sig, d: {}, tok, busy: true, done: 0, total: 0, jobs: new Set() };
     RNG = run;
     try {
       WBBusy.set('rng', 0);
@@ -4846,7 +4868,6 @@
       sel < 0 ? 0 : d.t === 'ang' ? (d.i === sel ? 0 : 1) : d.i === sel || d.i === sel - 1 ? 0 : 1;
     dims.sort((a, b) => near(a) - near(b));
     dims.splice(24);
-    run.pending = new Set(dims.map((d) => d.key));
     RNG.total = dims.length;
     if (!dims.length) {
       rngStop();
@@ -4949,7 +4970,6 @@
         tight: !lo.open && !hi.open && span < (d.t === 'len' ? 6 : 8),
       };
       RNG_PREV.set(d.key, { t: d.t, [-1]: lo, [1]: hi });
-      run.pending.delete(d.key);
       RNG.done++;
       if (RNG.done >= RNG.total) RNG.busy = false;
       try {
@@ -4983,75 +5003,6 @@
     };
     for (let k = 0; k < K; k++) worker().catch(stop);
     machShow();
-  }
-  function rngWaiting() {
-    if (!INS.rng || !RNG.busy || mcJob || sel <= 0 || sel >= part.pts.length - 1 || rngDragging())
-      return false;
-    const bend = C.V && C.V[sel];
-    return (
-      bend &&
-      bend.theta > EPS &&
-      (RNG.pending.has('A:' + sel) ||
-        RNG.pending.has('L:' + sel) ||
-        RNG.pending.has('L:' + (sel + 1))) &&
-      RNG.sig === curSig()
-    );
-  }
-  {
-    const gizmo = tc._gizmo;
-    const arrows = gizmo.gizmo.translate.children
-      .filter((mesh) => mesh.geometry.type === 'CylinderGeometry' && mesh.geometry.parameters.radiusTop === 0)
-      .map((mesh) => {
-        mesh.geometry.computeBoundingBox();
-        // The vendor shares axis materials with the shafts. Keep the arrowhead tint local.
-        mesh.material = mesh.material.clone();
-        return { mesh, center: mesh.geometry.boundingBox.getCenter(V3()), angle: 0 };
-      });
-    const update = gizmo.updateMatrixWorld.bind(gizmo);
-    const grey = new THREE.Color(0x808080);
-    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-    const offset = V3();
-    const dot = V3();
-    const visible = [];
-    let activeBend = -1;
-    let activeRun = null;
-    let started = 0;
-    gizmo.updateMatrixWorld = (force) => {
-      // TransformControls lays out the original heads and restores its axis colours each frame.
-      update(force);
-      if (!tc.object || !tc.visible || !rngWaiting()) {
-        activeBend = -1;
-        activeRun = null;
-        return;
-      }
-      const now = performance.now();
-      if (activeBend !== sel || activeRun !== RNG) {
-        activeBend = sel;
-        activeRun = RNG;
-        started = now;
-      }
-      visible.length = 0;
-      dot.copy(handle.position).project(camera);
-      for (const arrow of arrows) {
-        const mesh = arrow.mesh;
-        if (!mesh.visible) continue;
-        mesh.material.color.copy(grey);
-        if (reducedMotion.matches) continue;
-        offset.copy(arrow.center).applyMatrix4(mesh.matrixWorld).project(camera);
-        arrow.angle = Math.atan2((dot.y - offset.y) * vp.clientHeight, (offset.x - dot.x) * vp.clientWidth);
-        visible.push(arrow);
-      }
-      if (!visible.length) return;
-      visible.sort((a, b) => a.angle - b.angle);
-      const step = (now - started) / 140;
-      const { mesh, center } = visible[Math.floor(step) % visible.length];
-      const extra = 0.45 * Math.sin(Math.PI * (step % 1));
-      // Geometry includes the baked axis offset. Scale about the head's own center.
-      offset.copy(center).multiply(mesh.scale).applyQuaternion(mesh.quaternion);
-      mesh.position.addScaledVector(offset, -extra);
-      mesh.scale.multiplyScalar(1 + extra);
-      mesh.updateMatrixWorld(true);
-    };
   }
   function rngStop() {
     try {
@@ -5435,7 +5386,11 @@
   }
 
   /* ---------- 6. where the next point can go: while drawing, the plane around the end is shaded by simulating candidate points ---------- */
-  let RM = { key: '', tok: 0, res: {}, jobs: new Set(), dirs: [], Ls: [], a: null, P: null };
+  const RM = {
+    key: '', tok: 0, res: {}, jobs: new Set(), dirs: [], Ls: [], a: null, P: null,
+    inner: [], started: null, emphasized: null,
+  };
+  const reachReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const reachLeg = document.createElement('div');
   reachLeg.className = 'reachleg';
   reachLeg.hidden = true;
@@ -5448,14 +5403,10 @@
   function reachClear() {
     reachStop();
     RM.key = '';
-    disposeG(
-      G.reach ||
-        (G.reach = (() => {
-          const g = new THREE.Group();
-          scene.add(g);
-          return g;
-        })()),
-    );
+    RM.started = null;
+    RM.emphasized = null;
+    RM.inner = [];
+    if (G.reach) disposeG(G.reach);
     reachLeg.hidden = true;
   }
   function reachStart() {
@@ -5472,16 +5423,18 @@
       if (RM.key || reachLeg.hidden === false) reachClear();
       return;
     }
-    const key = curSig() + '|' + planeK + '|' + drawFrom + '|' + part.wireD + '|' + part.material;
+    const sig = curSig();
+    const key = sig + '|' + planeK + '|' + drawFrom;
     if (RM.key === key) return;
     /* only meaningful when the part so far clears: wait for the live check, and say so when it doesn't */
-    if (!(mcRes && mcSig === curSig() && !mcJob)) {
-      if (reachLeg.hidden || !/Checking/.test(reachLeg.textContent)) {
+    if (!(mcRes && mcSig === sig && !mcJob)) {
+      if (reachLeg.hidden || RM.key) {
         reachClear();
         reachLeg.hidden = false;
         reachLeg.innerHTML = '<b>Where next</b> · checking the part first…';
       }
-      machCheckSoon();
+      // Pointer previews must not postpone a check already queued or running.
+      if (mcT === null && !mcJob) machCheckSoon();
       return;
     }
     if (mcRes.coll || mcRes.errors.length) {
@@ -5518,7 +5471,8 @@
     RM.a = a;
     RM.P = P;
     RM.res = {};
-    reachDraw();
+    RM.started = performance.now();
+    reachDraw(true);
     reachLeg.hidden = false;
     reachLeg.innerHTML = '<b>Where next</b> · simulating…';
     const q = [];
@@ -5527,12 +5481,23 @@
       done = 0;
     const K = Math.max(2, WBProgram.par ? WBProgram.par() : 2),
       alive = () => RM.tok === tok && mode === 'draw';
+    const advance = () => {
+      done++;
+      if (done === q.length) {
+        RM.started = null;
+        reachAnimate();
+        reachDraw(false);
+        reachLeg.innerHTML = "<b>Where next</b> · green: the next point can go there · red: the machine would hit · grey: can't be bent";
+      } else {
+        reachLeg.innerHTML = `<b>Where next</b> · simulating… ${Math.round((done / q.length) * 100)} %`;
+      }
+    };
     const one = async () => {
       while (qi < q.length && alive()) {
         const t = q[qi++];
         if (t.j === 2 && RM.res[t.k + ':1'] === 'hit') {
           RM.res[t.k + ':2'] = 'hit';
-          done++;
+          advance();
           continue;
         }
         const pnt = a.clone().addScaledVector(RM.dirs[t.k].d, t.L),
@@ -5546,39 +5511,59 @@
         );
         RM.jobs.add(job);
         const r = await job.catch(() => null);
-        RM.jobs.delete(job);
         if (!alive()) return;
+        RM.jobs.delete(job);
         RM.res[t.k + ':' + t.j] = !r ? 'err' : r.coll ? 'hit' : r.errors.length ? 'err' : 'ok';
-        done++;
-        reachDraw();
-        reachLeg.innerHTML = `<b>Where next</b> · green: the next point can go there · red: the machine would hit · grey: can't be bent${done < q.length ? ` · ${Math.round((done / q.length) * 100)} %` : ''}`;
+        advance();
       }
     };
     for (let k = 0; k < K; k++) one();
   }
-  function reachDraw() {
+  function reachAnimate() {
+    const step = RM.started === null || reachReducedMotion.matches
+      ? null
+      : (performance.now() - RM.started) / 140;
+    const current = step === null ? null : RM.inner[Math.floor(step) % RM.inner.length];
+    if (RM.emphasized && RM.emphasized !== current) {
+      RM.emphasized.scale.setScalar(1);
+      RM.emphasized.position.set(0, 0, 0);
+    }
+    RM.emphasized = current;
+    if (current) {
+      const extra = 0.18 * Math.sin(Math.PI * (step % 1));
+      current.scale.setScalar(1 + extra);
+      current.position.copy(current.userData.center).multiplyScalar(-extra);
+    }
+  }
+  function reachDraw(pending) {
     const g =
       G.reach ||
       (G.reach = (() => {
         const x = new THREE.Group();
+        x.name = 'Where next';
         scene.add(x);
         return x;
       })());
-    disposeG(g);
     if (!RM.a) return;
     const a = RM.a,
       P = RM.P,
       ref0 = RM.dirs.length ? RM.dirs[0] : null;
     if (!ref0) return;
-    const col = { ok: TH.ok, hit: TH.err, err: TH.mute };
+    const col = { ok: TH.ok, hit: TH.err, err: TH.mute, pending: 0x808080 };
     const half = 11.25 * DEG * 0.94;
+    const base = ref0.d,
+      ort = P.n.clone().cross(base).normalize();
     RM.dirs.forEach((dd, k) => {
-      const base = RM.dirs[0].d,
-        ort = P.n.clone().cross(base).normalize();
       RM.Ls.forEach((L, j) => {
-        const st = RM.res[k + ':' + j];
-        if (!st)
-          return; /* an annular slice with rounded corners and a small gap to its neighbours, built in the plane (x along the first direction, y across) */
+        const st = pending ? (j === 0 ? 'pending' : null) : RM.res[k + ':' + j];
+        if (!st) return;
+        const opacity = st === 'ok' ? 0.32 : st === 'hit' ? 0.3 : st === 'pending' ? 0.23 : 0.14;
+        if (j === 0 && RM.inner[k]) {
+          RM.inner[k].material.color.set(col[st]);
+          RM.inner[k].material.opacity = opacity;
+          return;
+        }
+        /* An annular slice with rounded corners and a small gap to its neighbours. */
         let r0 = j ? RM.Ls[j - 1] : Math.min(6, RM.Ls[0] * 0.2),
           r1 = L;
         const gap = Math.min(1.2, (r1 - r0) * 0.05);
@@ -5620,13 +5605,17 @@
           new THREE.MeshBasicMaterial({
             color: col[st],
             transparent: true,
-            opacity: st === 'ok' ? 0.32 : st === 'hit' ? 0.3 : 0.14,
+            opacity,
             depthWrite: false,
             side: THREE.DoubleSide,
             toneMapped: false,
           }),
         );
         m.renderOrder = 1;
+        if (j === 0) {
+          m.userData.center = a.clone().addScaledVector(dd.d, (r0 + r1) / 2);
+          RM.inner[k] = m;
+        }
         g.add(m);
       });
     });
@@ -5827,6 +5816,7 @@
     if (part.cons && part.cons.length && live) consSolve(sel >= 0 ? sel : 0);
     C = compute();
     rebuild3D();
+    if (mode === 'draw') reachStart();
     if (!live || tabMode === 'lra') renderTable();
     renderChecks();
     renderFoot();
@@ -11161,7 +11151,7 @@
         gridMinor: TH.gridMinor ? srgb(TH.gridMinor) : '',
         gridMajor: TH.gridMajor ? srgb(TH.gridMajor) : '',
         wire: TH.wire ? srgb(TH.wire) : '',
-        marker: TH.ink ? srgb(TH.ink) : '',
+        marker: TH.warn ? srgb(TH.warn) : '',
       };
     },
     goDesign(i) {

@@ -4,12 +4,15 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
-## Design safe-range loading (2026-12-10)
+## Design Where next loading (2026-12-10)
 
-- The selected bend’s existing arrowheads turn grey while its safe ranges are pending. The arrowheads briefly enlarge one at a time around the bend, remain still with reduced motion enabled, and return to their axis colours when loading ends.
+- Undo clears the canceled machine check's progress when it restores a previously checked shape from cache.
+- Moving the Draw pointer leaves the queued part check in place. Switching planes or leaving Draw cancels the previous overlay's work.
+- While Where next simulates the drawing plane, its inner sectors appear in neutral grey and enlarge in sequence around the drawing anchor. They stay still with reduced motion and take on their calculated colours when the full overlay is ready. The bend translation arrows keep their normal axis colours.
 
 ## Design 3D readout clearance (2026-12-10)
 
+- Design dimensions and measurements use transparent labels placed beside the wire. Bend dots use safety yellow, dropdown triggers thicken inward on hover, and the rounded warning triangle grows to five times its previous size where the canvas has room.
 - Kept length, bend-angle and measurement labels within the Design 3D canvas and clear of the floating View toolbar and Bends bar.
 
 ## Visual Style Rules v1.2 (Monochrome chrome, shared purple wire, and safety-yellow issues trigger) (2026-12-10)

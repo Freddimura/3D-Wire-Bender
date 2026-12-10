@@ -548,7 +548,8 @@ body.expert #vp .insbar {
   font-weight: 400;
   white-space: nowrap;
 }
-.btn:hover:not(:disabled) {
+.btn:hover:not(:disabled),
+select:hover:not(:disabled) {
   border-color: var(--ink);
   box-shadow: inset 0 0 0 2px var(--ink);
 }
@@ -750,6 +751,9 @@ body.noinsp .dside {
 .frl[aria-expanded='true'] {
   color: var(--ink);
   background: transparent;
+}
+.frl[aria-haspopup]:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 3px var(--ink);
 }
 .frl0 {
   cursor: default;
@@ -1037,7 +1041,8 @@ body.noinsp .dside {
   color: var(--ink);
   font-size: var(--t-m);
 }
-.fnb:hover:not(:disabled) {
+.fnb:hover:not(:disabled),
+.fnav select:hover:not(:disabled) {
   border-color: var(--ink);
   box-shadow: inset 0 0 0 2px var(--ink);
 }
@@ -2381,12 +2386,15 @@ body .setmain .blk,
 .lbl.bd {
   color: var(--ink);
   border: none;
-  background: var(--viewport-bg);
 }
 .lbl.ok {
   color: var(--ink);
   border: none;
-  background: var(--viewport-bg);
+}
+.lbl.ed,
+.lbl.ms {
+  background: transparent;
+  text-shadow: 0 0 2px var(--viewport-bg), 0 0 2px var(--viewport-bg);
 }
 .lbl.ed {
   pointer-events: auto;
@@ -2397,7 +2405,6 @@ body .setmain .blk,
   box-shadow: inset 0 -1px 0 var(--ink);
 }
 .lbl.act {
-  background: var(--viewport-bg);
   border: none;
   color: var(--ink);
   font-weight: 600;
@@ -3144,7 +3151,6 @@ td.na {
   width: auto;
 }
 .lbl.ms {
-  background: var(--viewport-bg);
   color: var(--ink);
   border: none;
   font-weight: 500;
@@ -6866,36 +6872,42 @@ input[type='range']:not(.ptlin)::-moz-range-thumb {
   font-weight: 400;
 }
 /* ---------- Design 3D Issues Indicator & Popover (v1.2) ---------- */
+#vp {
+  container-type: size;
+  --warning-bottom: 62px;
+  /* Keep room for the centered View toolbar and the popover above the trigger. */
+  --warning-size: clamp(56px, min(calc(50cqw - 132px), calc(100cqh - var(--warning-bottom) - 168px)), 280px);
+}
+body.expert #vp {
+  --warning-bottom: 106px;
+}
 .dwarn {
   position: absolute;
   right: 12px;
-  bottom: 62px;
+  bottom: var(--warning-bottom);
   z-index: 6;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
 }
-body.expert #vp .dwarn {
-  bottom: 106px;
-}
 #vp:has(> .dwarn:not([hidden])) .insbar {
-  max-width: calc(100% - 180px);
+  left: 12px;
+  bottom: calc(var(--warning-bottom) + 42px);
+  transform: none;
+  max-width: calc(100% - var(--warning-size) - 40px);
+}
+#vp:has(> .dwarn:not([hidden])) .bstrip {
+  bottom: calc(var(--warning-bottom) + var(--warning-size) + 16px);
 }
 #vp:has(.dwarn-pop:not([hidden])) .insbar {
-  left: 12px;
-  right: auto;
-  transform: none;
   justify-content: flex-start;
-  max-width: calc(100% - 360px);
 }
 .dwarn-btn {
   position: relative;
   display: grid;
   place-items: center;
-  min-width: 64px;
-  min-height: 64px;
-  width: 64px;
-  height: 64px;
+  width: calc(var(--warning-size) + 8px);
+  height: calc(var(--warning-size) + 8px);
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -6907,15 +6919,15 @@ body.expert #vp .dwarn {
   outline-offset: 2px;
 }
 .dwarn-tri {
-  width: 56px;
-  height: 56px;
+  width: var(--warning-size);
+  height: var(--warning-size);
   display: block;
 }
 .dwarn-tri-shape {
   fill: var(--warn-bg);
   stroke: var(--warn-icon);
   stroke-width: 4;
-  stroke-linejoin: miter;
+  stroke-linejoin: round;
 }
 .dwarn-btn:hover .dwarn-tri-shape,
 .dwarn-btn.pinned .dwarn-tri-shape {
@@ -6949,8 +6961,8 @@ body.expert #vp .dwarn {
   right: 0;
   bottom: calc(100% + 8px);
   width: 320px;
-  max-width: calc(100vw - 24px);
-  max-height: min(380px, calc(100vh - 240px));
+  max-width: calc(100cqw - 24px);
+  max-height: min(380px, calc(100cqh - var(--warning-bottom) - var(--warning-size) - 28px));
   display: flex;
   flex-direction: column;
   background: var(--bg);
