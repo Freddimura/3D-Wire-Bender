@@ -723,16 +723,30 @@
     let tail = null;
     const notes = [];
     for (const raw of text.split(/\r?\n/)) {
-      const l = raw.replace(/(#|;|\/\/).*$/, '').trim();
+      const line = raw.replace(/(#|\/\/).*$/, '').trim();
+      const fields = line.split(';').map((field) => field.trim());
+      const [l] = fields;
       if (!l) continue;
       if (/^tail\b/i.test(l)) {
-        const v = parseFloat(l.split(/[\s,;]+/)[1]);
+        const v = /^tail$/i.test(l)
+          ? fields.length === 2 && fields[1] ? Number(fields[1]) : NaN
+          : parseFloat(l.split(/[\s,]+/)[1]);
         if (isFinite(v)) tail = v;
         continue;
       }
-      const v = l.split(/[\s,;\t]+/).map(Number);
+      // Commas or spaces in the first field identify a legacy bend row.
+      // A lone number with one text comment can also be a legacy tail.
+      // Empty or numeric second fields and longer rows use semicolon syntax.
+      const semicolonRow =
+        fields.length > 1 &&
+        Number.isFinite(Number(l)) &&
+        (fields.length > 2 || !Number.isNaN(Number(fields[1])) || /^nan$/i.test(fields[1]));
+      if (semicolonRow && (fields.length < 3 || fields.length > 5 || fields.includes(''))) continue;
+      const columns = semicolonRow ? fields : l.split(/[\s,]+/);
+      const v = columns.map(Number);
       if (!v.every(isFinite)) continue;
       if (v.length >= 5 && Number.isInteger(v[0])) v.shift();
+      if (semicolonRow && v.length > 4) continue;
       if (v.length === 1) {
         tail = v[0];
         continue;
