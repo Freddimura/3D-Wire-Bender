@@ -11,6 +11,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 
 ## Design 3D readout clearance (2026-12-10)
 
+- Design dimensions and measurements use transparent labels placed beside the wire. Bend dots use safety yellow, dropdown triggers thicken inward on hover, and the rounded warning triangle grows to five times its previous size where the canvas has room.
 - Kept length, bend-angle and measurement labels within the Design 3D canvas and clear of the floating View toolbar and Bends bar.
 
 ## Visual Style Rules v1.2 (Monochrome chrome, shared purple wire, and safety-yellow issues trigger) (2026-12-10)

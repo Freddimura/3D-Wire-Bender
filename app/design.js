@@ -1581,6 +1581,7 @@
     TH = {
       vp: css('--viewport-bg', 1),
       vpLin: css('--viewport-bg'),
+      dotEdge: css('--warn-icon'),
       gridMinor: css('--viewport-grid-minor'),
       gridMajor: css('--viewport-grid-major'),
       line: css('--line'),
@@ -1804,6 +1805,7 @@
 
   let gridKey = '',
     labelData = [],
+    wirePath = [],
     ms = 2;
   function bounds() {
     const b = new THREE.Box3();
@@ -1940,6 +1942,7 @@
     disposeG(G.glyph);
     disposeG(G.marks);
     labelData = [];
+    wirePath = [];
     const b = bounds();
     rebuildGrid(b);
     const diag = Math.max(60, b.getSize(V3()).length());
@@ -1947,7 +1950,7 @@
     const n = C.n;
     if (n >= 2) {
       const { arcs, str } = pieces(),
-        path = [],
+        path = wirePath,
         cols = [],
         lc = (l) => (l === 'err' ? TH.err : l === 'warn' ? TH.warn : TH.wire);
       const io = insOK();
@@ -2000,9 +2003,9 @@
         if (many && !near) return;
         const lk = consAt('len', i);
         labelData.push({
-          p: C.P[i]
+          p: str[i][0]
             .clone()
-            .add(C.P[i + 1])
+            .add(str[i][1])
             .multiplyScalar(0.5),
           t: (lk && !/^[-+]?[\d.]+$/.test(lk.e) ? lk.e + ' = ' : '') + fmt(s.len, 2),
           c: 'lbl ed' + (act(i) ? ' act' : '') + (lk ? ' lk' : ''),
@@ -2034,7 +2037,7 @@
       const dotKey = new THREE.Mesh(
         dotKeyGeo,
         new THREE.MeshBasicMaterial({
-          color: TH.vpLin,
+          color: TH.dotEdge,
           side: THREE.DoubleSide,
           depthTest: false,
           depthWrite: false,
@@ -2046,7 +2049,7 @@
       const dot = new THREE.Mesh(
         dotGeo,
         new THREE.MeshBasicMaterial({
-          color: TH.ink,
+          color: TH.warn,
           side: THREE.DoubleSide,
           depthTest: false,
           depthWrite: false,
@@ -2147,7 +2150,6 @@
   }
 
   const labEl = $('#labels'),
-    labelNav = vp.querySelector('.fnav'),
     labelBends = $('#fbb');
   let labDivs = [];
   function buildLabels() {
@@ -2258,8 +2260,8 @@
     }
     if (e.target.closest('[data-ipx]')) issToggle(issOpen);
   });
-  /* labels make room for each other and for the point dots: each one tries its own spot first, then nearby spots in rings;
-   one that had to move gets a thin leader line back to what it labels. Index numbers that find no room are left out. */
+  /* Try nearby positions around each label's anchor, keeping readouts clear of the wire and controls.
+   Labels that move away from their anchor get a thin leader line. */
   let labKey = '',
     labLines = null;
   function placeLabels() {
@@ -2267,13 +2269,10 @@
       h = vp.clientHeight,
       items = [];
     const canvas = labEl.getBoundingClientRect(),
-      navRect = labelNav.getBoundingClientRect(),
-      nav = {
-        left: navRect.left - canvas.left,
-        right: navRect.right - canvas.left,
-        top: navRect.top - canvas.top,
-        bottom: navRect.bottom - canvas.top,
-      },
+      obstacles = [...vp.querySelectorAll('.fnav, .insbar, .fixchip, .dwarn-btn, .dwarn-pop, .bstrip')]
+        .map((el) => el.getBoundingClientRect())
+        .filter((r) => r.width && r.height)
+        .map((r) => [r.left - canvas.left, r.top - canvas.top, r.right - canvas.left, r.bottom - canvas.top]),
       bends = labelBends.getBoundingClientRect(),
       edge = 4,
       bottom = bends.height ? Math.min(h, bends.top - canvas.top) : h;
@@ -2311,11 +2310,30 @@
       '|' +
       dots.map((s) => (s.x | 0) + ',' + (s.y | 0)).join(';') +
       '|' +
-      [w, h, bottom, nav.left, nav.right, nav.top, nav.bottom].join(',') +
+      camera.matrixWorld.elements.join(',') +
+      '|' +
+      [w, h, bottom, ...obstacles].join(',') +
       '|' +
       (edit ? edit.k + edit.i : '');
     if (key === labKey) return;
     labKey = key;
+    const projectedWire = wirePath.map((p) => ({ ...scr(p), radius: part.wireD / (2 * wpp(p)) }));
+    const crossesWire = (left, top, right, bottom) => {
+      for (let i = 1; i < projectedWire.length; i++) {
+        const a = projectedWire[i - 1],
+          b = projectedWire[i];
+        if (!a.ok || !b.ok) continue;
+        const r = Math.max(a.radius, b.radius) + 2;
+        if (Math.max(a.x, b.x) < left - r || Math.min(a.x, b.x) > right + r) continue;
+        const dx = b.x - a.x;
+        const t0 = dx ? clamp((left - r - a.x) / dx, 0, 1) : 0;
+        const t1 = dx ? clamp((right + r - a.x) / dx, 0, 1) : 1;
+        const y0 = a.y + (b.y - a.y) * t0;
+        const y1 = a.y + (b.y - a.y) * t1;
+        if (Math.max(y0, y1) >= top - r && Math.min(y0, y1) <= bottom + r) return true;
+      }
+      return false;
+    };
     const pri = (t) =>
       t.d.keep
         ? 0
@@ -2329,7 +2347,7 @@
     items.sort((a, b) => pri(a) - pri(b));
     const placed = [],
       pad = 2,
-      hit = (x, y, W, H) => {
+      hit = (x, y, W, H, readout) => {
         const x0 = x - W / 2 - pad,
           x1 = x + W / 2 + pad,
           y0 = y - H / 2 - pad,
@@ -2340,10 +2358,10 @@
             cy = Math.max(y0, Math.min(s.y, y1));
           if ((cx - s.x) ** 2 + (cy - s.y) ** 2 < 81) return true;
         }
-        return false;
+        return readout && crossesWire(x0, y0, x1, y1);
       },
       ring = [[0, 0]];
-    for (const r of [14, 24, 36, 50, 66, 84])
+    for (const r of [14, 24, 36, 50, 66, 84, 104, 128, 160])
       for (let k = 0; k < 8; k++) {
         const a = (k * Math.PI) / 4 + (r === 24 || r === 50 ? Math.PI / 8 : 0);
         ring.push([Math.cos(a) * r, Math.sin(a) * r]);
@@ -2364,25 +2382,23 @@
         if (t.readout) {
           x = clamp(x, edge + W / 2, w - edge - W / 2);
           y = clamp(y, edge + H / 2, bottom - edge - H / 2);
-          if (
-            navRect.height &&
-            x + W / 2 + edge > nav.left &&
-            x - W / 2 - edge < nav.right &&
-            y + H / 2 + edge > nav.top &&
-            y - H / 2 - edge < nav.bottom
-          ) {
-            y = nav.top - edge - H / 2;
-          }
         }
         return [x, y];
       };
+      const blocked = ([x, y]) =>
+        t.readout && obstacles.some(([left, top, right, bottom]) =>
+          x + W / 2 + edge > left &&
+          x - W / 2 - edge < right &&
+          y + H / 2 + edge > top &&
+          y - H / 2 - edge < bottom,
+        );
       let best = null;
-      if (t.d.keep && !t.d.edit) {
+      if (t.d.keep && !t.readout) {
         best = candidate(0, 0);
       } else
         for (const [ox, oy] of ix ? ring.slice(0, 17) : ring) {
           const pos = candidate(ox, oy);
-          if (!hit(...pos, W, H)) {
+          if (!blocked(pos) && !hit(...pos, W, H, t.readout)) {
             best = pos;
             break;
           }
@@ -2395,12 +2411,15 @@
         /* nowhere free: the spot that covers the least (issue badges count most, then dots) */
         let bs = Infinity;
         for (const [ox, oy] of ring) {
-          const [x, y] = candidate(ox, oy),
+          const pos = candidate(ox, oy);
+          if (blocked(pos)) continue;
+          const [x, y] = pos,
             x0 = x - W / 2,
             x1 = x + W / 2,
             y0 = y - H / 2,
             y1 = y + H / 2;
           let sc = Math.hypot(x - t.ax, y - t.ay) * 0.5;
+          if (t.readout && crossesWire(x0, y0, x1, y1)) sc += 1000;
           for (const r of placed) {
             const ow = Math.min(x1, r[2]) - Math.max(x0, r[0]),
               oh = Math.min(y1, r[3]) - Math.max(y0, r[1]);
@@ -2416,6 +2435,10 @@
             best = [x, y];
           }
         }
+      }
+      if (!best) {
+        t.e.style.visibility = 'hidden';
+        continue;
       }
       t.e.style.visibility = '';
       const [x, y] = best,
@@ -3957,22 +3980,12 @@
     dWarnPopN = $('#dWarnPopN');
   let dWarnPinned = false,
     dWarnTimer = 0;
-  function dWarnSize() {
-    if (!dWarnPop || !dWarnBtn || !vp) return;
-    const vpr = vp.getBoundingClientRect();
-    const btnr = dWarnBtn.getBoundingClientRect();
-    dWarnPop.style.maxWidth = Math.max(200, Math.floor(vpr.width - 24)) + 'px';
-    dWarnPop.style.maxHeight = Math.max(140, Math.floor(btnr.top - vpr.top - 20)) + 'px';
-  }
   function dWarnSet(open, pinned) {
     clearTimeout(dWarnTimer);
     if (pinned != null) dWarnPinned = !!pinned;
     if (!open) dWarnPinned = false;
     const show = !!open && !!dWarnEl && !dWarnEl.hidden;
-    if (dWarnPop) {
-      dWarnPop.hidden = !show;
-      if (show) dWarnSize();
-    }
+    if (dWarnPop) dWarnPop.hidden = !show;
     if (dWarnBtn) {
       dWarnBtn.setAttribute('aria-expanded', String(show && dWarnPinned));
       dWarnBtn.classList.toggle('pinned', show && dWarnPinned);
@@ -11132,7 +11145,7 @@
         gridMinor: TH.gridMinor ? srgb(TH.gridMinor) : '',
         gridMajor: TH.gridMajor ? srgb(TH.gridMajor) : '',
         wire: TH.wire ? srgb(TH.wire) : '',
-        marker: TH.ink ? srgb(TH.ink) : '',
+        marker: TH.warn ? srgb(TH.warn) : '',
       };
     },
     goDesign(i) {

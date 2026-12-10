@@ -242,6 +242,16 @@ test('Design 3D readouts stay within the canvas and clear of the bottom toolbars
         };
         // Bring the bend clear of the toolbar so it can be picked with the Measure tool.
         await pan(-0.08);
+        const bend = await page.evaluate(() => window.WB.ptXY(1));
+        await page.mouse.click(bend.x, bend.y);
+        assert.equal(await page.evaluate(() => window.WB.sel().sel), 1);
+        const angle = page.locator('#labels [data-edit="A:1"]');
+        await angle.hover();
+        assert.match(await angle.evaluate((el) => getComputedStyle(el).boxShadow), /inset/);
+        await angle.click();
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'edIn');
+        await page.keyboard.press('Escape');
+        await page.mouse.click(x + w * 0.3, y + h * 0.2);
         await page.keyboard.press('m');
         await page.locator('#msBar').waitFor({ state: 'visible' });
         await page.locator('#msKind [data-mk="ang"]').press('Enter');
@@ -291,6 +301,14 @@ test('Design 3D readouts stay within the canvas and clear of the bottom toolbars
           );
         }
         await page.locator('#vp').screenshot({ path: join(evidence, `${size}-${theme}.png`) });
+        const snap = page.locator('#snap');
+        const normal = await snap.boundingBox();
+        assert.equal(await snap.evaluate((el) => getComputedStyle(el).boxShadow), 'none');
+        await snap.hover();
+        assert.deepEqual(await snap.boundingBox(), normal);
+        assert.match(await snap.evaluate((el) => getComputedStyle(el).boxShadow), /0px 0px 0px 2px inset/);
+        await page.locator('#vp').screenshot({ path: join(evidence, `${size}-${theme}-dropdown-hover.png`) });
+        await page.mouse.move(10, 10);
       }
     }
   } finally {
@@ -466,7 +484,7 @@ test(
         gridMinor: '#E6DEC8',
         gridMajor: '#CFC5AC',
         wire: '#6B2FA0',
-        marker: '#000000',
+        marker: '#FFCC00',
       });
       assert.equal(lightCheck.hasChecksTab, false, 'Design right Inspector must not have a Checks tab');
       assert.equal(lightCheck.hasChecksPane, false, 'Design right Inspector must not have #p-check pane');
@@ -683,7 +701,7 @@ test(
         assert.equal(l.borderTopStyle, 'none', `3D label "${l.text}" must be borderless`);
         assert.equal(l.borderRadius, '0px', `3D label "${l.text}" must have square corners`);
         assert.equal(l.boxShadow, 'none', `3D label "${l.text}" must have no shadow`);
-        assert.equal(l.bg, 'rgb(250, 244, 225)', `3D label "${l.text}" must use opaque Light --viewport-bg`);
+        assert.equal(l.bg, 'rgba(0, 0, 0, 0)', `3D label "${l.text}" must be transparent`);
         assert.equal(l.color, 'rgb(0, 0, 0)', `3D label "${l.text}" must use --ink`);
         assert.equal(l.fontSize, '12px');
         assert.equal(l.lineHeight, '16px');
@@ -703,6 +721,7 @@ test(
         ]);
       });
       await page.locator('#dWarn').waitFor({ state: 'visible', timeout: 10_000 });
+      await page.locator('#dMach.err').waitFor({ state: 'visible', timeout: 20_000 });
       await page.locator('#ptab tr td.ix').nth(2).click();
       await page.locator('#vp .insbar').waitFor({ state: 'visible', timeout: 10_000 });
 
@@ -737,6 +756,7 @@ test(
           triFill: ts.fill,
           triStroke: ts.stroke,
           triStrokeW: parseFloat(ts.strokeWidth),
+          triJoin: ts.strokeLinejoin,
           cntBg: cs.backgroundColor,
           cntColor: cs.color,
         };
@@ -754,8 +774,8 @@ test(
         `warning triangle hit target must be >= 64x64px, got ${warnTrigger.rect.width}x${warnTrigger.rect.height}`,
       );
       assert.ok(
-        Math.abs(warnTrigger.svgRect.width - 56) <= 1 && Math.abs(warnTrigger.svgRect.height - 56) <= 1,
-        `warning triangle SVG must be 56x56px, got ${warnTrigger.svgRect.width}x${warnTrigger.svgRect.height}`,
+        Math.abs(warnTrigger.svgRect.width - 280) <= 1 && Math.abs(warnTrigger.svgRect.height - 280) <= 1,
+        `warning triangle SVG must be 280x280px at 1440x900, got ${warnTrigger.svgRect.width}x${warnTrigger.svgRect.height}`,
       );
       assert.ok(
         warnTrigger.cntRect.width >= 20 && warnTrigger.cntRect.height >= 20,
@@ -764,6 +784,7 @@ test(
       assert.equal(warnTrigger.triFill, 'rgb(255, 204, 0)');
       assert.equal(warnTrigger.triStroke, 'rgb(0, 0, 0)');
       assert.equal(warnTrigger.triStrokeW, 4);
+      assert.equal(warnTrigger.triJoin, 'round');
       assert.equal(warnTrigger.cntBg, 'rgb(255, 204, 0)');
       assert.equal(warnTrigger.cntColor, 'rgb(0, 0, 0)');
       assert.ok(
@@ -854,6 +875,46 @@ test(
       await page.locator('header.top').click({ position: { x: 40, y: 12 } });
       await page.locator('#dWarnPop').waitFor({ state: 'hidden', timeout: 5_000 });
       assert.equal(await page.locator('#dWarnBtn').getAttribute('aria-expanded'), 'false');
+
+      const evidence = process.env.WB_DESIGN_EVIDENCE;
+      if (evidence) await mkdir(evidence, { recursive: true });
+      const capture = async (name) => {
+        if (evidence) await page.locator('#vp').screenshot({ path: join(evidence, name + '.png') });
+      };
+      for (const [width, height] of [[1440, 900], [900, 600]]) {
+        await app.evaluate(({ BrowserWindow }, [w, h]) => {
+          BrowserWindow.getAllWindows()[0].setSize(w, h);
+        }, [width, height]);
+        await page.waitForFunction(([w, h]) =>
+          Math.abs(window.outerWidth - w) <= 1 && Math.abs(window.outerHeight - h) <= 1, [width, height]);
+        for (const theme of ['light', 'dark']) {
+          if ((await page.locator('html').getAttribute('data-theme')) !== theme) await page.locator('#bTheme').click();
+          await page.mouse.move(10, 10);
+          await capture(`warning-${width}-${theme}`);
+          const trigger = page.locator('#dWarnBtn');
+          const warning = await trigger.boundingBox();
+          const svg = await trigger.locator('svg').boundingBox();
+          const canvas = await page.locator('#vp').boundingBox();
+          assert.ok(!rectsOverlap(warning, await page.locator('#vp .fnav').boundingBox()));
+          const strip = await page.locator('#vp .bstrip').boundingBox();
+          if (strip) assert.ok(!rectsOverlap(warning, strip));
+          assert.ok(svg.width >= 56 && svg.width <= 280);
+          if (width === 900) assert.ok(svg.width < 280);
+          await trigger.hover();
+          const pop = page.locator('#dWarnPop');
+          await pop.waitFor({ state: 'visible' });
+          assert.ok((await pop.boundingBox()).y >= canvas.y - 1);
+          await capture(`warning-hover-${width}-${theme}`);
+          await trigger.click();
+          assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
+          await page.keyboard.press('Escape');
+          await page.mouse.move(10, 10);
+          await pop.waitFor({ state: 'hidden' });
+        }
+      }
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1440, 900));
+      await page.locator('#bTheme').click();
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
 
       // Restore original clean sample part -> triangle hides again
       await page.evaluate((pts) => window.WB.setPts(pts), savedPts);
@@ -1027,11 +1088,11 @@ test(
         gridMinor: '#303030',
         gridMajor: '#424242',
         wire: '#C28FF0',
-        marker: '#EFE9DC',
+        marker: '#FFCC00',
       });
       assert.equal(darkCheck.bodyBg, 'rgb(0, 0, 0)');
       assert.equal(darkCheck.bodyInk, 'rgb(239, 233, 220)');
-      assert.equal(darkCheck.darkLabelBg, 'rgb(34, 34, 34)');
+      assert.equal(darkCheck.darkLabelBg, 'rgba(0, 0, 0, 0)');
       assert.equal(darkCheck.darkLabelColor, 'rgb(239, 233, 220)');
       assert.equal(darkCheck.darkLabelBorder, 'none');
       const delContrast = rgbContrast(darkCheck.pDelColor, darkCheck.bodyBg);

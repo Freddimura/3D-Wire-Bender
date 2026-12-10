@@ -642,16 +642,12 @@
               <svg class="dwarn-tri" width="56" height="56" viewBox="0 0 56 56" aria-hidden="true">
                 <defs>
                   <clipPath id="design-issues-triangle-clip">
-                    <path d="M28 5 L53 48.30 H3 Z" />
+                    <path id="design-issues-triangle-path" d="M26.27 8 Q28 5 29.73 8 L51.27 45.3 Q53 48.3 49.54 48.3 H6.46 Q3 48.3 4.73 45.3 Z" />
                   </clipPath>
                 </defs>
-                <path
+                <use
                   class="dwarn-tri-shape"
-                  d="M28 5 L53 48.30 H3 Z"
-                  fill="var(--warn-bg)"
-                  stroke="var(--warn-icon)"
-                  stroke-width="4"
-                  stroke-linejoin="miter"
+                  href="#design-issues-triangle-path"
                   clip-path="url(#design-issues-triangle-clip)"
                 />
                 <path
