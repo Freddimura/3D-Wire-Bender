@@ -4,6 +4,11 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Getting started tour (2026-12-10)
+
+- A three-step spotlight introduces Design, Program, and Control the first time this version opens, including for existing profiles. Finish, Skip, or Escape dismisses it. Replay it from **Help → Replay getting started tour**.
+- The tour opens while Control is offline. If Control is connected to a machine or simulator, disconnect before replaying. In a compact window, the Program step highlights the simulation status and points to More actions below the preview.
+
 ## Design viewport (2026-12-10)
 
 - Design reuses the wire shader when rebuilding the wire after edits, so changes appear sooner.

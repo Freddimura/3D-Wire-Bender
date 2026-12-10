@@ -322,6 +322,7 @@
     Tail: 'Ende',
     Create: 'Erstellen',
     Shapes: 'Formen',
+    SHAPES: 'FORMEN',
     Modify: 'Ändern',
     Constrain: 'Bedingungen',
     Inspect: 'Prüfen',
@@ -329,6 +330,21 @@
     Origin: 'Ursprung',
     'Send to Control…': 'Senden…',
     Skip: 'Überspringen',
+    Finish: 'Abschließen',
+    'Replay getting started tour': 'Einführungsrundgang wiederholen',
+    'Disconnect in Control, then choose Help → Replay getting started tour.':
+      'Trennen Sie die Verbindung in der Steuerung und wählen Sie danach Hilfe → Einführungsrundgang wiederholen.',
+    '1 / 3 · Design': '1 / 3 · Entwurf',
+    '2 / 3 · Program': '2 / 3 · Programm',
+    '3 / 3 · Control': '3 / 3 · Steuerung',
+    'Use File to create, open or import a part. For a quick start, open Shapes → Examples and choose L bracket.':
+      'Über Datei können Sie ein Teil erstellen, öffnen oder importieren. Für den Einstieg wählen Sie unter Formen → Beispiele den L-Winkel (L bracket).',
+    'Program simulates your part. In Plan, choose More actions → Simulate again to rerun it. Review Bends for the bend order and Closest approach for small gaps or contact.':
+      'Programm simuliert Ihr Teil. Wählen Sie unter Plan → Weitere Aktionen den Eintrag Erneut simulieren. Prüfen Sie unter Biegungen die Reihenfolge und unter Kleinster Abstand enge Stellen oder Berührungen.',
+    'The status chip shows simulation progress and results. In compact view, scroll below the preview to Plan → More actions to rerun. Check Bends for the bend order and Closest approach for small gaps or contact.':
+      'Die Statusanzeige zeigt Fortschritt und Ergebnis der Simulation. Scrollen Sie in der kompakten Ansicht unter die Vorschau zu Plan → Weitere Aktionen, um erneut zu simulieren. Prüfen Sie unter Biegungen die Reihenfolge und unter Kleinster Abstand enge Stellen oder Berührungen.',
+    'Control takes your reviewed plan from simulation to running a job. Choose Try the simulator to practise the workflow without a machine.':
+      'In der Steuerung können Sie aus dem geprüften Plan einen Auftrag ausführen. Wählen Sie Simulator ausprobieren, um den Ablauf ohne Maschine zu üben.',
     'Take the tour': 'Rundgang starten',
     'Tour of this workspace': 'Rundgang durch diesen Bereich',
     'Keyboard shortcuts': 'Tastenkürzel',

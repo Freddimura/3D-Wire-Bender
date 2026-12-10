@@ -36,14 +36,16 @@
   const AXK = ['X', 'Y', 'Z', 'A', 'B', 'C'];
 
   /* ---------- workspace switching ---------- */
-  function setWS(w) {
+  function setWS(w, preview = false) {
     w = ['control', 'program'].includes(w) ? w : 'design';
     document.body.classList.toggle('ws-control', w === 'control');
     document.body.classList.toggle('ws-program', w === 'program');
     $$('[data-wsbtn]').forEach((b) => b.classList.toggle('on', b.dataset.wsbtn === w));
     if (w !== 'control') window.dispatchEvent(new Event('resize'));
-    window.dispatchEvent(new CustomEvent('wb:ws', { detail: w }));
+    // A tour preview changes the view without running workspace entry actions.
+    if (!preview) window.dispatchEvent(new CustomEvent('wb:ws', { detail: w }));
   }
+  window.addEventListener('wb:preview-workspace', (e) => setWS(e.detail, true));
   $$('[data-wsbtn]').forEach(
     (b) =>
       (b.onclick = () => {
@@ -737,6 +739,9 @@
     },
     get connected() {
       return !!G.connected;
+    },
+    get connecting() {
+      return !!G.connecting;
     },
     get _G() {
       return G;

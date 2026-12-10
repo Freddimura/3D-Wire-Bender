@@ -5904,6 +5904,58 @@ body.ctl-off.ctl-more #cTools {
   padding: 4px;
   display: grid;
 }
+#firstRunTour {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+  color: var(--ink);
+}
+#firstRunTour::backdrop {
+  background: transparent;
+}
+#firstRunTourRing {
+  position: absolute;
+  border: 2px solid var(--acc);
+  border-radius: 6px;
+  box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.62);
+}
+#firstRunTour:has(#firstRunTourRing[hidden])::backdrop {
+  background: rgb(0 0 0 / 0.62);
+}
+#firstRunTourCard {
+  position: absolute;
+  box-sizing: border-box;
+  width: min(390px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  padding: 16px;
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+}
+#firstRunTourCard h2 {
+  margin: 0;
+  font-size: var(--t-h);
+}
+#firstRunTourCard p {
+  margin: 8px 0 16px;
+  font-size: var(--t-l);
+  line-height: 1.4;
+}
+#firstRunTourCard .row {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+#firstRunSkip {
+  margin-right: auto;
+}
 .srchov {
   position: fixed;
   inset: 0;

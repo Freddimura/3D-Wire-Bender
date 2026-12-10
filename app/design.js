@@ -6345,17 +6345,19 @@
     m.id = 'helpM';
     m.className = 'helpm';
     const r = e.currentTarget.getBoundingClientRect();
-    m.style.left = r.left + 'px';
+    m.style.right = Math.max(8, innerWidth - r.right) + 'px';
     m.style.top = r.bottom + 4 + 'px';
     m.style.position = 'fixed';
     m.innerHTML =
-      '<button class="frmi" data-h="rules"><span>How this machine collides</span></button><button class="frmi" data-h="tour"><span>Tour of this workspace</span></button><button class="frmi" data-h="keys"><span>Keyboard shortcuts</span><kbd>?</kbd></button><button class="frmi" data-h="test"><span>Run the self-test</span></button>';
+      '<button class="frmi" data-h="first-run"><span>Replay getting started tour</span></button><button class="frmi" data-h="rules"><span>How this machine collides</span></button><button class="frmi" data-h="tour"><span>Tour of this workspace</span></button><button class="frmi" data-h="keys"><span>Keyboard shortcuts</span><kbd>?</kbd></button><button class="frmi" data-h="test"><span>Run the self-test</span></button>';
     document.body.appendChild(m);
+    m.firstElementChild.focus();
     m.onclick = (ev) => {
       const b = ev.target.closest('[data-h]');
       if (!b) return;
       m.remove();
-      ({ tour: tourStart, keys: keysOpen, test: selfTest, rules: rulesOpen })[b.dataset.h]();
+      if (b.dataset.h === 'first-run') window.dispatchEvent(new Event('wb:first-run-tour'));
+      else ({ tour: tourStart, keys: keysOpen, test: selfTest, rules: rulesOpen })[b.dataset.h]();
     };
     setTimeout(
       () =>
@@ -6572,7 +6574,6 @@
     TOUR = TOURS[ws] || TOURS.design;
     tourI = 0;
     setTimeout(tourShow, 200);
-    LS.set('wirecam.toured', 1);
   }
   function tourEnd() {
     tourI = -1;
@@ -6688,12 +6689,6 @@
     },
     true,
   );
-  setTimeout(() => {
-    if (!LS.get('wirecam.toured') && !navigator.webdriver) {
-      LS.set('wirecam.toured', 1);
-      toast('New here? Help › Tour of this workspace shows the main parts in a minute.');
-    }
-  }, 2500);
   /* self-test: quick checks of the parts that matter, so an update that breaks something shows up */
   async function selfTest() {
     const res = [],
