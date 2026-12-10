@@ -1,7 +1,7 @@
 /* global window */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { mkdtemp, rm } = require('node:fs/promises');
+const { mkdir, mkdtemp, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { _electron: electron } = require('playwright');
@@ -14,6 +14,7 @@ test(
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
     let app;
+    let tracing = false;
     try {
       app = await electron.launch({
         executablePath: require('electron'),
@@ -21,11 +22,15 @@ test(
         args: [
           join(__dirname, 'main.js'),
           `--user-data-dir=${profile}`,
+          // Xvfb has no hardware GPU. Select ANGLE's software renderer explicitly.
+          '--use-angle=swiftshader',
           '--enable-unsafe-swiftshader',
         ],
         timeout: 30_000,
       });
       const page = await app.firstWindow({ timeout: 20_000 });
+      await app.context().tracing.start({ screenshots: true, snapshots: true, sources: true });
+      tracing = true;
       page.setDefaultTimeout(15_000);
       const errors = [];
       page.on('pageerror', (error) => errors.push(error.message));
@@ -74,8 +79,18 @@ test(
       assert.match(await page.locator('#rBend').textContent(), /All 1 bends made/);
       assert.equal(await page.evaluate(() => window.WBControl._G.job.errors), 0);
       assert.deepEqual(errors, [], 'renderer errors');
+    } catch (error) {
+      if (tracing) {
+        await mkdir(join(__dirname, '../../test-results'), { recursive: true });
+        await app.context().tracing.stop({
+          path: join(__dirname, '../../test-results/electron-smoke.zip'),
+        }).catch(() => {});
+        tracing = false;
+      }
+      throw error;
     } finally {
       try {
+        if (tracing) await app.context().tracing.stop().catch(() => {});
         await app?.close();
       } finally {
         await rm(profile, { recursive: true, force: true, maxRetries: 5 });

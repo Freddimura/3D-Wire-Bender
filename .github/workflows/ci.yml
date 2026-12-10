@@ -60,3 +60,11 @@ jobs:
 
       - name: Run the Electron smoke test
         run: xvfb-run --auto-servernum npm run test:e2e
+
+      - name: Upload smoke test failure trace
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: electron-smoke-trace
+          path: test-results/
+          if-no-files-found: ignore
