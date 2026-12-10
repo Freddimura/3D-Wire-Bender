@@ -322,6 +322,7 @@
     Tail: 'Ende',
     Create: 'Erstellen',
     Shapes: 'Formen',
+    SHAPES: 'FORMEN',
     Modify: 'Ändern',
     Constrain: 'Bedingungen',
     Inspect: 'Prüfen',
@@ -329,6 +330,17 @@
     Origin: 'Ursprung',
     'Send to Control…': 'Senden…',
     Skip: 'Überspringen',
+    Finish: 'Abschließen',
+    'Replay getting started tour': 'Einführungsrundgang wiederholen',
+    '1 / 3 · Design': '1 / 3 · Entwurf',
+    '2 / 3 · Program': '2 / 3 · Programm',
+    '3 / 3 · Control': '3 / 3 · Steuerung',
+    'Use File to create, open or import a part. For a quick start, open Shapes → Examples and choose L bracket.':
+      'Über Datei können Sie ein Teil erstellen, öffnen oder importieren. Für den Einstieg wählen Sie unter Formen → Beispiele den L-Winkel (L bracket).',
+    'Open Program to simulate your part, or choose More actions → Simulate again. Review the bend order in Bends and check Closest approach for small gaps or contact.':
+      'Öffnen Sie Programm, um Ihr Teil zu simulieren, oder wählen Sie Weitere Aktionen → Erneut simulieren. Prüfen Sie unter Biegungen die Reihenfolge und unter Kleinster Abstand, ob es enge Stellen oder Berührungen gibt.',
+    'Control takes your reviewed plan from simulation to running a job. Choose Try the simulator to practise the workflow without a machine.':
+      'In der Steuerung können Sie aus dem geprüften Plan einen Auftrag ausführen. Wählen Sie Simulator ausprobieren, um den Ablauf ohne Maschine zu üben.',
     'Take the tour': 'Rundgang starten',
     'Tour of this workspace': 'Rundgang durch diesen Bereich',
     'Keyboard shortcuts': 'Tastenkürzel',

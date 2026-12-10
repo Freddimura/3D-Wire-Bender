@@ -2006,6 +2006,18 @@
           ><p class="hint setnone" id="setNone" hidden></p></div></div
     ></div>
 
+    <dialog id="firstRunTour" aria-labelledby="firstRunTourTitle" aria-describedby="firstRunTourText">
+      <div id="firstRunTourRing" aria-hidden="true" hidden></div>
+      <div id="firstRunTourCard" class="card">
+        <h2 id="firstRunTourTitle" tabindex="-1" aria-describedby="firstRunTourText"></h2>
+        <p id="firstRunTourText"></p>
+        <div class="row">
+          <button type="button" class="btn" id="firstRunSkip">Skip</button>
+          <button type="button" class="btn" id="firstRunBack">Back</button>
+          <button type="button" class="btn pri" id="firstRunNext">Next</button>
+        </div>
+      </div>
+    </dialog>
     <script src="host.js"></script>
     <script src="ui.js"></script>
     <script src="feel.js"></script>
@@ -2032,5 +2044,6 @@
     <script src="program-workers.js"></script>
     <script src="program-photo.js"></script>
     <script src="program.js"></script>
+    <script src="spotlight.js"></script>
   </body>
 </html>
