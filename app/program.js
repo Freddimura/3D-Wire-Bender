@@ -1340,9 +1340,14 @@
     const r = $('#pRead');
     r.hidden = false;
     r.innerHTML = `<div><b>X</b>${fx(s.X, 2)} mm</div><div><b>Y</b>${fx(s.Y, 2)} mm</div><div><b>Z</b>${fx(s.Z, 2)}°</div><div><b>A</b>${fx(s.A, 2)}°</div><div class="cl ${lvl}">${c.prim ? `${lvl === 'err' ? 'Touching' : 'Clearance ' + fx(c.c, 1) + ' mm to'} the ${esc(S.lc(c.prim.n))}` : 'Nothing nearby'}</div>`;
-    $$('#pTab .brow').forEach((el) =>
-      el.classList.toggle('cur', !!(grp && +el.dataset.dn === grp.dn)),
-    );
+    $$('#pTab .brow').forEach((el) => {
+      const current = !!(grp && +el.dataset.dn === grp.dn);
+      if (el.classList.contains('cur') === current) return;
+      el.classList.toggle('cur', current);
+      const button = el.querySelector('.bend-jump');
+      if (current) button.setAttribute('aria-current', 'step');
+      else button.removeAttribute('aria-current');
+    });
     if (window.WBRun && live)
       window.WBRun.onShow && window.WBRun.onShow({ k: st.k, grp, move: m, lvl, c });
   }
@@ -2710,7 +2715,9 @@
         const what = g.step
           ? `<b>${fx(g.theta, 1)}°</b> R ${fx(g.step.R, 1)} · ${g.bends.length} steps`
           : `<b>${fx(b.theta, 1)}°</b> disc ${fx(b.s * b.zcmd, 1)}°${b.shift ? ' · shift' : ''}`;
-        return `<div class="brow" data-dn="${g.dn}"><span class="n">${g.dn}</span><span class="d">${what}<br>plane ${fx(b.A, 1)}° · X ${fx(b.X, 1)}${b.corr ? ` · corr ${b.corr > 0 ? '+' : ''}${fx(b.corr * (g.step ? g.bends.length : 1), 2)}°` : ''}${b.why ? `<small class="why" title="${esc(b.why)}">Changed by whole-part planning: ${esc(b.why.replace(/: gives the whole part a better result$/, ''))}</small>` : ''}</span>
+        return `<div class="brow" data-dn="${g.dn}">
+    <button type="button" class="bend-jump" aria-label="Jump to bend ${g.dn}" title="Jump to bend">${g.dn}</button>
+    <span class="d">${what}<br>plane ${fx(b.A, 1)}° · X ${fx(b.X, 1)}${b.corr ? ` · corr ${b.corr > 0 ? '+' : ''}${fx(b.corr * (g.step ? g.bends.length : 1), 2)}°` : ''}${b.why ? `<small class="why" title="${esc(b.why)}">Changed by whole-part planning: ${esc(b.why.replace(/: gives the whole part a better result$/, ''))}</small>` : ''}</span>
     <select data-ov="${g.pt}" aria-label="Side for bend ${g.dn}"><option value=""${o ? '' : ' selected'}>Auto ${b.s < 0 ? '−' : '+'}</option><option value="+"${o === '+' ? ' selected' : ''}>+ side</option><option value="-"${o === '-' ? ' selected' : ''}>− side</option></select>
     <span class="c ${cl}">${g.errors.length ? '!' : c < 0 ? 'hit' : fx(c, 1)}<small>${g.errors.length ? 'error' : c < 0 ? 'collision' : 'mm clear'}</small></span></div>`;
       })
@@ -4292,6 +4299,7 @@
     )
       return;
     if (e.key === ' ') {
+      if (e.target.closest('.bend-jump')) return;
       e.preventDefault();
       setPlay(!playing);
     } else if (e.key === 'ArrowRight') {
