@@ -4,6 +4,13 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Visual Style Rules v1.1 (Light & Dark modes) (2026-12-10)
+
+- Applied the Warm Stone monochrome (`#EFE9DC` / `#000000`) and Studio Plum (`#642B8F` / `#B68AD9`) visual system across Design, Program, Control, overlays, and dialogs, with Light (Warm Stone) as the default for fresh profiles and a compact top-bar Light/Dark toggle (`#bTheme`) persisted in `wirecam.app`.
+- Standardized all containers, controls, menus, modals, tooltips, and scrollbars to sharp square geometry (`border-radius: 0`), sparse `1px` hairline dividers, flat shadowless hierarchy, outlined buttons with `3px` inward hover borders (plus Forced Colors fallbacks), `1px` monoline wireframe SVG icons, and offline neo-grotesk + tabular monospace typography.
+- Calibrated the Design and Program 3D viewports (`#FAF4E1` warm cream white in Light / `#222222` drafting grey in Dark) with distinct minor/major reference gridlines, dark charcoal grey (`#383633`) / warm off-white (`#F2EBDC`) Design wire with Studio Plum bend dots and square active reticle, and Studio Plum purple (`#6B2FA0` / `#C28FF0`) Program simulation wire with preserved red collision highlights (`#C92A2A` / `#FF5C5C`).
+- Removed the redundant right-panel `Checks` tab from the Design Inspector so `Shape` and the `POINTS` table get the full panel height, and replaced it with a bottom-right mustard yellow warning triangle (`#D9A426` / `#E2B23B`, shown only when `>= 1` issue exists) that opens a flat square issues popover on hover and pins open on click.
+
 ## Drag-and-drop file opening and window safety (2026-12-10)
 
 - Dragging a supported part file (`.step`, `.stp`, `.dxf`, `.svg`, `.lra`, `.json`, `.csv`, `.xyz`, `.txt`) onto the window imports it into Design; dragging a G-code file (`.nc`, `.gcode`, `.gc`, `.tap`) loads it into Control for preview without starting or streaming anything. Unsupported files show a non-destructive message.

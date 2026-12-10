@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light" />
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self' app: data: blob:; script-src 'self' app: 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' app: 'unsafe-inline'; worker-src 'self' app: blob:; connect-src 'self' app: data: blob:; img-src 'self' app: data: blob:; font-src 'self' app: data:;"
@@ -21,13 +22,13 @@
         <symbol id="i-next" viewBox="0 0 24 24"><path d="M8 6l8 6-8 6z" /></symbol>
         <symbol id="i-last" viewBox="0 0 24 24"><path d="M18 5v14M6 6l8 6-8 6z" /></symbol>
         <symbol id="i-more" viewBox="0 0 24 24">
-          <circle cx="5.5" cy="12" r="1.4" fill="currentColor" />
-          <circle cx="12" cy="12" r="1.4" fill="currentColor" />
-          <circle cx="18.5" cy="12" r="1.4" fill="currentColor" />
+          <circle cx="5.5" cy="12" r="1.5" />
+          <circle cx="12" cy="12" r="1.5" />
+          <circle cx="18.5" cy="12" r="1.5" />
         </symbol>
         <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" /></symbol>
         <symbol id="i-folder" viewBox="0 0 24 24">
-          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+          <path d="M3 6h6l2 2h10v11H3z" />
         </symbol>
         <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4" /></symbol>
         <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
@@ -37,26 +38,39 @@
         </symbol>
         <symbol id="i-info" viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="8.5" />
-          <path d="M12 11v5M12 8h.01" />
+          <path d="M12 11v5M12 7.5v1" />
+        </symbol>
+        <symbol id="i-warn" viewBox="0 0 24 24">
+          <polygon points="12,3 22,20 2,20" />
+          <path d="M12 9.5v5M12 16.5v1" />
         </symbol>
         <symbol id="i-search" viewBox="0 0 24 24">
           <circle cx="11" cy="11" r="6.5" />
           <path d="M16 16l4.5 4.5" />
+        </symbol>
+        <symbol id="i-sun" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1" />
+        </symbol>
+        <symbol id="i-moon" viewBox="0 0 24 24">
+          <path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z" />
         </symbol>
       </defs>
     </svg>
     <div class="app">
       <header class="top">
         <div class="brand"
-          ><svg viewBox="0 0 32 32" aria-hidden="true">
+          ><svg viewBox="0 0 24 24" aria-hidden="true">
             <path
-              d="M4 26h9a5 5 0 0 0 5-5V12a5 5 0 0 1 5-5h5"
+              d="M3 19h7V5h11"
               fill="none"
               stroke="currentColor"
-              stroke-width="3"
-              stroke-linecap="round"
+              stroke-width="1"
+              stroke-linecap="square"
+              stroke-linejoin="miter"
             />
-            <circle cx="18" cy="16" r="3.2" fill="var(--acc)" /></svg
+            <circle cx="10" cy="19" r="2" fill="var(--accent)" stroke="none" />
+            <circle cx="10" cy="5" r="2" fill="var(--accent)" stroke="none" /></svg
           >Wire Bender</div
         >
         <nav class="steps" aria-label="Workspace"
@@ -64,12 +78,12 @@
             ><span class="sn">1</span
             ><span class="sl">Design<span class="sst"></span></span></button
           ><svg class="schev" viewBox="0 0 10 24" aria-hidden="true">
-            <path d="M2 4l6 8-6 8" fill="none" stroke="currentColor" stroke-width="1.6" /></svg
+            <path d="M2 5l6 7-6 7" fill="none" stroke="currentColor" stroke-width="1" /></svg
           ><button class="step" data-wsbtn="program" data-w="program"
             ><span class="sn">2</span
             ><span class="sl">Program<span class="sst"></span></span></button
           ><svg class="schev" viewBox="0 0 10 24" aria-hidden="true">
-            <path d="M2 4l6 8-6 8" fill="none" stroke="currentColor" stroke-width="1.6" /></svg
+            <path d="M2 5l6 7-6 7" fill="none" stroke="currentColor" stroke-width="1" /></svg
           ><button class="step" data-wsbtn="control" data-w="control"
             ><span class="sn">3</span
             ><span class="sl">Control<span class="sst"></span></span></button
@@ -77,7 +91,7 @@
         <button class="nxt" id="bNext" hidden
           ><span class="nk" id="bNextK">Next</span><span id="bNextT"></span
           ><svg viewBox="0 0 10 16" aria-hidden="true">
-            <path d="M2 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" /></svg
+            <path d="M2 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1" /></svg
         ></button>
         <span class="pill off cz" id="hdrConn">Offline</span>
         <div class="pn dz"
@@ -113,13 +127,22 @@
         <div class="tb">
           <button
             class="btn ib"
+            id="bTheme"
+            type="button"
+            aria-pressed="false"
+            title="Switch to Dark mode"
+            aria-label="Switch to Dark mode"
+            ><svg class="ic" aria-hidden="true"><use href="#i-moon" /></svg
+          ></button>
+          <button
+            class="btn ib"
             id="bSet"
             title="Settings: machine, tooling, motion, safety, board and app"
             aria-label="Settings"
             ><svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="12" cy="12" r="3" />
               <path
-                d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+                d="M10 3h4v2.5l1.8.7 1.8-1.8 2.8 2.8-1.8 1.8.7 1.8H22v4h-2.5l-.7 1.8 1.8 1.8-2.8 2.8-1.8-1.8-1.8.7V21h-4v-2.5l-1.8-.7-1.8 1.8-2.8-2.8 1.8-1.8-.7-1.8H2v-4h2.5l.7-1.8-1.8-1.8 2.8-2.8 1.8 1.8 1.8-.7z"
               /></svg
           ></button>
           <button
@@ -137,17 +160,13 @@
       <svg width="0" height="0" style="position: absolute" aria-hidden="true">
         <defs>
           <symbol id="i-sel" viewBox="0 0 24 24">
-            <path
-              d="M6 3l12 9.5-5.6.9 3.3 6.3-2.2 1.1-3.3-6.3L6 18.2z"
-              fill="currentColor"
-              stroke="none"
-            />
+            <path d="M5 3l12 9.5-5.5.8 3.2 6.2-2.2 1.1-3.2-6.2L5 18.2z" />
           </symbol>
           <symbol id="i-line" viewBox="0 0 24 24">
-            <path d="M4 19l6-11 10 4" />
-            <circle cx="4" cy="19" r="1.8" fill="currentColor" />
-            <circle cx="10" cy="8" r="1.8" fill="currentColor" />
-            <circle cx="20" cy="12" r="1.8" fill="currentColor" />
+            <path d="M5.2 17.5l3.9-7.8M11.6 8.7l6.8 2.7" />
+            <circle cx="4.5" cy="19" r="1.8" />
+            <circle cx="10" cy="8" r="1.8" />
+            <circle cx="20" cy="12" r="1.8" />
           </symbol>
           <symbol id="i-seg" viewBox="0 0 24 24">
             <path d="M3 17h9l5-7" />
@@ -173,33 +192,22 @@
             <path d="M11 9l4 4" opacity=".45" />
           </symbol>
           <symbol id="i-tpl" viewBox="0 0 24 24">
-            <rect x="4" y="4" width="7" height="7" rx="1" />
-            <rect x="13" y="4" width="7" height="7" rx="1" />
-            <rect x="4" y="13" width="7" height="7" rx="1" />
+            <rect x="4" y="4" width="7" height="7" />
+            <rect x="13" y="4" width="7" height="7" />
+            <rect x="4" y="13" width="7" height="7" />
             <path d="M16.5 14v6M13.5 17h6" />
           </symbol>
           <symbol id="i-bend" viewBox="0 0 24 24">
             <path d="M4 20V12a8 8 0 0 1 8-8h8" />
             <path d="M12 12l-5.6-5.6" stroke-dasharray="2 2" />
-            <path d="M12 12h0" />
-            <circle cx="12" cy="12" r="1.4" fill="currentColor" />
-            <text
-              x="13.5"
-              y="21"
-              font-size="8"
-              font-family="IBM Plex Sans"
-              fill="currentColor"
-              stroke="none"
-              font-weight="600"
-            >
-              R
-            </text>
+            <circle cx="12" cy="12" r="1.5" />
+            <path d="M15 20v-7h3a2 2 0 0 1 0 4h-3M17.5 17L20 20" />
           </symbol>
           <symbol id="i-step" viewBox="0 0 24 24">
             <path d="M4 20v-6l2-3.4 3.4-3.4L13 5.2l3.6-1.2H20" />
-            <circle cx="6" cy="10.6" r="1.1" fill="currentColor" />
-            <circle cx="9.4" cy="7.2" r="1.1" fill="currentColor" />
-            <circle cx="13" cy="5.2" r="1.1" fill="currentColor" />
+            <circle cx="6" cy="10.6" r="1.4" />
+            <circle cx="9.4" cy="7.2" r="1.4" />
+            <circle cx="13" cy="5.2" r="1.4" />
           </symbol>
           <symbol id="i-ins" viewBox="0 0 24 24">
             <path d="M3 15h18" />
@@ -218,7 +226,7 @@
             <path d="M17 3v4h-4" />
           </symbol>
           <symbol id="i-scale" viewBox="0 0 24 24">
-            <rect x="4" y="10" width="10" height="10" rx="1" />
+            <rect x="4" y="10" width="10" height="10" />
             <path d="M12 4h8v8M20 4l-7 7" />
           </symbol>
           <symbol id="i-rev" viewBox="0 0 24 24"><path d="M4 8h14l-3-3M20 16H6l3 3" /></symbol>
@@ -237,17 +245,7 @@
             <path d="M5 19V5M5 19h14M5 5l-2 3M5 5l2 3M19 19l-3-2M19 19l-3 2" />
           </symbol>
           <symbol id="i-par" viewBox="0 0 24 24">
-            <text
-              x="2.5"
-              y="17"
-              font-size="13"
-              font-style="italic"
-              font-family="Georgia,serif"
-              fill="currentColor"
-              stroke="none"
-            >
-              fx
-            </text>
+            <path d="M9 5H7v14M5 10h4M13 10l6 8M19 10l-6 8" />
           </symbol>
           <symbol id="i-meas" viewBox="0 0 24 24">
             <path d="M3 16L16 3l5 5L8 21z" />
@@ -258,7 +256,7 @@
             <path d="M8 12.5l2.8 2.8L16.5 9" />
           </symbol>
           <symbol id="i-drw" viewBox="0 0 24 24">
-            <rect x="4" y="3" width="16" height="18" rx="1" />
+            <rect x="4" y="3" width="16" height="18" />
             <path d="M7 8h6M7 12h10M7 16h4M14 15h3v3" />
           </symbol>
           <symbol id="i-imp" viewBox="0 0 24 24">
@@ -268,34 +266,35 @@
             <path d="M12 15V4M8 8l4-4 4 4M4 15v5h16v-5" />
           </symbol>
           <symbol id="i-lib" viewBox="0 0 24 24">
-            <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+            <path d="M3 6h6l2 2h10v11H3z" />
           </symbol>
           <symbol id="i-tree" viewBox="0 0 24 24">
-            <rect x="3" y="4" width="18" height="16" rx="1.5" />
+            <rect x="3" y="4" width="18" height="16" />
             <path d="M9 4v16M5 8h2M5 11h2M5 14h2" />
           </symbol>
           <symbol id="i-panel" viewBox="0 0 24 24">
-            <rect x="3" y="4" width="18" height="16" rx="1.5" />
+            <rect x="3" y="4" width="18" height="16" />
             <path d="M15 4v16M17 8h2M17 11h2M17 14h2" />
           </symbol>
           <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 10v10h12V10" /></symbol>
           <symbol id="i-fit" viewBox="0 0 24 24">
             <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
-            <rect x="8" y="8" width="8" height="8" rx="1" />
+            <rect x="8" y="8" width="8" height="8" />
           </symbol>
           <symbol id="i-lbl" viewBox="0 0 24 24">
-            <rect x="3" y="7" width="18" height="10" rx="2" />
+            <rect x="3" y="7" width="18" height="10" />
             <path d="M7 12h10" />
           </symbol>
           <symbol id="i-grid" viewBox="0 0 24 24">
-            <path d="M3 8h18M3 16h18M8 3v18M16 3v18" />
+            <rect x="3" y="3" width="18" height="18" />
+            <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
           </symbol>
           <symbol id="i-eye" viewBox="0 0 24 24">
             <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z" />
             <circle cx="12" cy="12" r="2.6" />
           </symbol>
           <symbol id="i-lock" viewBox="0 0 24 24">
-            <rect x="5" y="11" width="14" height="9" rx="1.5" />
+            <rect x="5" y="11" width="14" height="9" />
             <path d="M8 11V8a4 4 0 0 1 8 0v3" />
           </symbol>
           <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z" /></symbol>
@@ -568,11 +567,11 @@
             aria-label="Edit dimension"
             autocomplete="off"
           /><div id="dimTag" class="tag"></div
-          ><div class="plbl" id="pl0" style="background: #e5484d" title="YZ plane (3, or Shift+3)"
+          ><div class="plbl" id="pl0" data-pl="0" title="YZ plane (3, or Shift+3)"
             >YZ<small> 3</small></div
-          ><div class="plbl" id="pl1" style="background: #2f9e68" title="XZ plane (2, or Shift+2)"
+          ><div class="plbl" id="pl1" data-pl="1" title="XZ plane (2, or Shift+2)"
             >XZ<small> 2</small></div
-          ><div class="plbl" id="pl2" style="background: #3e8ef7" title="XY plane (1, or Shift+1)"
+          ><div class="plbl" id="pl2" data-pl="2" title="XY plane (1, or Shift+1)"
             >XY<small> 1</small></div
           >
           <div class="msg" id="glmsg">Loading the 3D engine…</div>
@@ -620,6 +619,51 @@
               ><option value="10">Snap 10</option></select
             ></div
           >
+          <div class="dwarn" id="dWarn" hidden>
+            <div class="dwarn-pop" id="dWarnPop" hidden role="region" aria-label="Design issues">
+              <div class="dwarn-hd">
+                <span class="dwarn-ht">ISSUES <b class="mono" id="dWarnPopN">0</b></span>
+                <div class="dwarn-ha">
+                  <button class="btn sm" id="fixAll" type="button" hidden>Fix all</button>
+                  <button
+                    class="btn sm dwarn-x"
+                    id="dWarnClose"
+                    type="button"
+                    hidden
+                    aria-label="Close issues"
+                    title="Close"
+                    ><svg class="ic" aria-hidden="true"><use href="#i-x" /></svg
+                  ></button>
+                </div>
+              </div>
+              <div class="dwarn-bd">
+                <ul class="iss dwarn-list" id="iss"></ul>
+              </div>
+            </div>
+            <button
+              class="dwarn-btn"
+              id="dWarnBtn"
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="dWarnPop"
+              aria-label="Design issues"
+              title="Design issues"
+            >
+              <svg class="dwarn-tri" viewBox="0 0 36 32" aria-hidden="true">
+                <defs>
+                  <clipPath id="dWarnClip">
+                    <polygon points="18,2 34,30 2,30" />
+                  </clipPath>
+                </defs>
+                <polygon class="dwarn-poly" points="18,2 34,30 2,30" />
+                <polygon class="dwarn-inner" points="18,2 34,30 2,30" clip-path="url(#dWarnClip)" />
+                <line class="dwarn-bang" x1="18" y1="12" x2="18" y2="20.5" />
+                <rect class="dwarn-dot" x="16.9" y="23" width="2.2" height="2.2" />
+              </svg>
+              <span class="dwarn-cnt mono" id="dWarnCnt">0</span>
+            </button>
+          </div>
           <div class="fbb" id="fbb" role="toolbar" aria-label="Bends, in wire order"
             ><span class="fbbh">BENDS</span><div class="fbbs" id="fbbS"></div
             ><span class="fbbt" id="fbbT"></span
@@ -654,9 +698,8 @@
           <div class="fctx" id="fctx" hidden role="menu"></div>
           <div class="hud"
             ><span id="hud"></span
-            ><span
-              >X <b style="color: #e5484d">━</b> Y <b style="color: #30a46c">━</b> Z
-              <b style="color: #3e8ef7">━</b></span
+            ><span class="hud-axes"
+              >X <b>━</b> Y <b>━</b> Z <b>━</b></span
             ></div
           >
         </section>
@@ -692,11 +735,8 @@
             /></label>
             <div class="winfo" id="wInfo"></div>
           </div>
-          <nav class="tabs" role="tablist">
+          <nav class="tabs" id="dTabs" role="tablist" hidden>
             <button role="tab" aria-selected="true" data-tab="shape">Shape</button>
-            <button role="tab" aria-selected="false" data-tab="check"
-              >Checks<span class="badge z" id="badge">0</span></button
-            >
             <button role="tab" aria-selected="false" data-tab="lib">Library</button>
           </nav>
 
@@ -867,37 +907,6 @@
             </details>
           </div>
 
-          <div class="pane" id="p-check">
-            <div class="blk"><div class="kv" id="kv"></div></div>
-            <div class="blk"
-              ><h3
-                >Issues
-                <span
-                  class="tip"
-                  tabindex="0"
-                  role="button"
-                  aria-label="Help"
-                  data-tip="Each issue says what to change. Fix makes that change; Fix all works through every fixable issue in turn, as one step you can undo. Lengthening a middle straight moves the rest of the part along; bends that are too big are opened to the limit, which turns the part after them. Issues also show as markers in the 3D view: click one to see and fix it there."
-                  >?</span
-                >
-                <button class="btn sm pri" id="fixAll" hidden>Fix all</button></h3
-              ><ul class="iss" id="iss"></ul
-            ></div>
-            <div class="blk"
-              ><h3
-                >Bend sequence
-                <span
-                  class="tip"
-                  tabindex="0"
-                  role="button"
-                  aria-label="Help"
-                  data-tip="Feed is the straight wire before each bend. Rotate turns the wire about its axis relative to the previous bend plane. A negative bend means the pin bends from the other side (only used when two-sided bending is on)."
-                  >?</span
-                ></h3
-              ><div class="scroll"><table id="seq"></table></div
-            ></div>
-          </div>
-
           <div class="pane" id="p-mach">
             <div class="blk"
               ><h3>Machine limits</h3>
@@ -1022,7 +1031,6 @@
         </aside>
       </main>
 
-      <footer class="foot" id="foot"></footer>
       <div class="cw" id="cw" hidden role="dialog" aria-label="Machine setup"
         ><div class="cwbox">
           <header
@@ -1532,13 +1540,13 @@
                 id="pPrevB"
                 data-tip="Previous bend (Page Up)"
                 aria-label="Previous bend"
-                ><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z" /></svg></button
+                ><svg viewBox="0 0 24 24"><path d="M6 5v14M19 6l-9 6 9 6z" /></svg></button
               ><button
                 class="btn sm adv"
                 id="pPrevM"
                 data-tip="Previous move (←)"
                 aria-label="Previous move"
-                ><svg viewBox="0 0 24 24"><path d="M17 5v14L6 12z" /></svg></button
+                ><svg viewBox="0 0 24 24"><path d="M17 6l-9 6 9 6z" /></svg></button
               ><button
                 class="btn sm pri"
                 id="pPlay"
@@ -1551,13 +1559,13 @@
                 id="pNextM"
                 data-tip="Next move (→)"
                 aria-label="Next move"
-                ><svg viewBox="0 0 24 24"><path d="M7 5v14l11-7z" /></svg></button
+                ><svg viewBox="0 0 24 24"><path d="M7 6l9 6-9 6z" /></svg></button
               ><button
                 class="btn sm"
                 id="pNextB"
                 data-tip="Next bend (Page Down)"
                 aria-label="Next bend"
-                ><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z" /></svg
+                ><svg viewBox="0 0 24 24"><path d="M18 5v14M5 6l9 6-9 6z" /></svg
               ></button>
               <select
                 id="pSpeed"
@@ -1967,6 +1975,7 @@
           </div>
         </aside>
       </section>
+      <div class="sbar" id="sbar"><footer class="foot" id="foot"></footer></div>
       <div class="wiz" id="wiz" hidden
         ><div class="wbox" role="dialog" aria-modal="true" aria-labelledby="wizT"
           ><div class="mhead"

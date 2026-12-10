@@ -437,6 +437,16 @@
     'That file could not be read': 'Diese Datei konnte nicht gelesen werden',
     'Control workspace is not ready yet.': 'Der Steuerungsbereich ist noch nicht bereit.',
     'Import input is not available.': 'Das Importfeld ist nicht verfügbar.',
+    'Switch to Dark mode': 'Zum Dunkelmodus wechseln',
+    'Switch to Light mode': 'Zum Hellmodus wechseln',
+    'Toggle Light and Dark mode': 'Zwischen Hell- und Dunkelmodus wechseln',
+    'Design issues': 'Entwurfsprobleme',
+    'Close issues': 'Probleme schließen',
+    'No issues found for this machine.': 'Keine Probleme für diese Maschine gefunden.',
+    ISSUES: 'PROBLEME',
+    Error: 'Fehler',
+    Warning: 'Warnung',
+    Note: 'Hinweis',
   };
   const SKIP = 'script,style,textarea,code,pre,#clog,#pG,#cInfo,.gc,.raw';
   const dec = (s) => s.replace(/(?<![\d.\w])(\d+)\.(\d+)(?![.\d])/g, '$1,$2');

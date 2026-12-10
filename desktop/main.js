@@ -1,6 +1,16 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, screen, shell } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  Menu,
+  dialog,
+  ipcMain,
+  nativeTheme,
+  protocol,
+  screen,
+  shell,
+} = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { DiskStore } = require('./store');
@@ -114,7 +124,12 @@ function registerIPC() {
     };
   });
 
-  ipcMain.on('store:setKV', (_ev, key, val) => store.setKV(key, val));
+  ipcMain.on('store:setKV', (_ev, key, val) => {
+    store.setKV(key, val);
+    if (key === 'wirecam.app' && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setBackgroundColor(windowBgFromAppValue(val));
+    }
+  });
   ipcMain.on('store:delKV', (_ev, key) => store.deleteKV(key));
 
   ipcMain.handle('store:listParts', () => store.listParts());
@@ -240,8 +255,24 @@ function captureWindowBounds(win) {
   return { ...bounds, maximized };
 }
 
+function windowBgFromAppValue(raw) {
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (
+      parsed &&
+      (parsed.shop ||
+        parsed.theme === 'dark' ||
+        (parsed.theme === 'system' && nativeTheme.shouldUseDarkColors))
+    ) {
+      return '#000000';
+    }
+  } catch (_) {}
+  return '#EFE9DC';
+}
+
 function createWindow() {
   const ws = store.getWindowState();
+  const initialBg = windowBgFromAppValue(store.getAllKV()['wirecam.app']);
   const width = Math.max(960, Number(ws.width) || 1440);
   const height = Math.max(640, Number(ws.height) || 900);
   let x = Number.isFinite(ws.x) ? ws.x : undefined;
@@ -265,7 +296,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     title: 'Wire Bender',
-    backgroundColor: '#15191c',
+    backgroundColor: initialBg,
     ...(fs.existsSync(ICON_PATH) ? { icon: ICON_PATH } : {}),
     show: true,
     webPreferences: {
