@@ -6,7 +6,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 
 ## Design safe-range loading (2026-12-10)
 
-- Added a grey segmented ring around the selected bend while its safe ranges are pending. The emphasis moves around the ring one segment at a time, and the ring stays still with reduced motion enabled.
+- The selected bend’s existing arrowheads turn grey while its safe ranges are pending. The arrowheads briefly enlarge one at a time around the bend, remain still with reduced motion enabled, and return to their axis colours when loading ends.
 
 ## Design 3D readout clearance (2026-12-10)
 

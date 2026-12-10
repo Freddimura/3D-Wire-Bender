@@ -4973,38 +4973,6 @@ body:not(.ws-program) .prg {
     transition: none;
   }
 }
-.rspin {
-  display: none;
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 30px;
-  height: 30px;
-  pointer-events: none;
-  overflow: visible;
-  fill: none;
-  stroke: #808080;
-  stroke-width: 2;
-}
-.rspin.on {
-  display: block;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .rspin.on path {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: rng-segment 1.12s linear infinite;
-    animation-delay: calc(var(--segment) * 140ms);
-  }
-}
-@keyframes rng-segment {
-  0%, 12.5%, 100% {
-    transform: scale(1);
-  }
-  6.25% {
-    transform: scale(1.45);
-  }
-}
 @keyframes rspin {
   to {
     transform: rotate(360deg);

@@ -2692,7 +2692,6 @@
     placeDims();
     placeTriad();
     placeIssPop();
-    placeRngSpin();
     placeFixChip();
   }
 
@@ -4998,20 +4997,61 @@
       RNG.sig === curSig()
     );
   }
-  function placeRngSpin() {
-    const e = document.getElementById('rSpin');
-    if (!e) return;
-    let on = false;
-    try {
-      if (rngWaiting() && C.P && C.P[sel]) {
-        const p = scr(C.P[sel]);
-        if (p.ok) {
-          on = true;
-          e.style.transform = `translate(${Math.round(p.x - 15)}px,${Math.round(p.y - 15)}px)`;
-        }
+  {
+    const gizmo = tc._gizmo;
+    const arrows = gizmo.gizmo.translate.children
+      .filter((mesh) => mesh.geometry.type === 'CylinderGeometry' && mesh.geometry.parameters.radiusTop === 0)
+      .map((mesh) => {
+        mesh.geometry.computeBoundingBox();
+        // The vendor shares axis materials with the shafts. Keep the arrowhead tint local.
+        mesh.material = mesh.material.clone();
+        return { mesh, center: mesh.geometry.boundingBox.getCenter(V3()), angle: 0 };
+      });
+    const update = gizmo.updateMatrixWorld.bind(gizmo);
+    const grey = new THREE.Color(0x808080);
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const offset = V3();
+    const dot = V3();
+    const visible = [];
+    let activeBend = -1;
+    let activeRun = null;
+    let started = 0;
+    gizmo.updateMatrixWorld = (force) => {
+      // TransformControls lays out the original heads and restores its axis colours each frame.
+      update(force);
+      if (!tc.object || !tc.visible || !rngWaiting()) {
+        activeBend = -1;
+        activeRun = null;
+        return;
       }
-    } catch (err) {}
-    if (e.classList.contains('on') !== on) e.classList.toggle('on', on);
+      const now = performance.now();
+      if (activeBend !== sel || activeRun !== RNG) {
+        activeBend = sel;
+        activeRun = RNG;
+        started = now;
+      }
+      visible.length = 0;
+      dot.copy(handle.position).project(camera);
+      for (const arrow of arrows) {
+        const mesh = arrow.mesh;
+        if (!mesh.visible) continue;
+        mesh.material.color.copy(grey);
+        if (reducedMotion.matches) continue;
+        offset.copy(arrow.center).applyMatrix4(mesh.matrixWorld).project(camera);
+        arrow.angle = Math.atan2((dot.y - offset.y) * vp.clientHeight, (offset.x - dot.x) * vp.clientWidth);
+        visible.push(arrow);
+      }
+      if (!visible.length) return;
+      visible.sort((a, b) => a.angle - b.angle);
+      const step = (now - started) / 140;
+      const { mesh, center } = visible[Math.floor(step) % visible.length];
+      const extra = 0.45 * Math.sin(Math.PI * (step % 1));
+      // Geometry includes the baked axis offset. Scale about the head's own center.
+      offset.copy(center).multiply(mesh.scale).applyQuaternion(mesh.quaternion);
+      mesh.position.addScaledVector(offset, -extra);
+      mesh.scale.multiplyScalar(1 + extra);
+      mesh.updateMatrixWorld(true);
+    };
   }
   function rngStop() {
     try {
@@ -5022,7 +5062,6 @@
     if (RNG.jobs) RNG.jobs.forEach((j) => j.cancel && j.cancel());
     RNG.jobs = new Set();
     RNG.busy = false;
-    document.getElementById('rSpin').classList.remove('on');
   }
   /* toggles beside the machine chip */
   const insT = document.createElement('div');
