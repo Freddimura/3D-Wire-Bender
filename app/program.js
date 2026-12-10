@@ -343,7 +343,7 @@
       err: css('--collision'),
       warn: css('--warn-bg'),
       ok: css('--ok'),
-      acc: css('--accent'),
+      acc: css('--ink'),
       vp: css('--viewport-bg', 1),
       gridMinor: css('--viewport-grid-minor'),
       gridMajor: css('--viewport-grid-major'),
@@ -357,8 +357,8 @@
     scene.background = TH.vp.clone();
     scene.fog.color.copy(TH.vp);
     wireTint();
-    curMat.color.copy(TH.acc);
-    ARROW.copy(TH.acc);
+    curMat.color.copy(TH.ink);
+    ARROW.copy(TH.ink);
     GH_BASE.copy(TH.mute);
     GH_HOT.copy(TH.ink);
     if (R) buildMachine(R.M);
@@ -562,6 +562,7 @@
   /* Program simulation wire: Studio Plum purple (--wire-program) when clear; red (--collision) on collisions/errors */
   const WIRE_OK = lin(0x6b2fa0),
     WIRE_BAD = lin(0xc92a2a),
+    WC_BASE = new THREE.Color().copy(WIRE_OK),
     WE_BASE = new THREE.Color(),
     WE_HIT = lin(0xc92a2a);
   const haloMat = new THREE.MeshBasicMaterial({
@@ -588,6 +589,7 @@
       okCol = TH.wire || WIRE_OK,
       errCol = TH.err || WIRE_BAD,
       c = bad ? errCol : okCol;
+    WC_BASE.copy(c);
     WE_HIT.copy(errCol);
     wireMat.color.copy(c);
     WE_BASE.copy(c).multiplyScalar(bad ? 0.25 : dark ? 0.18 : 0.12);
@@ -612,7 +614,7 @@
   mark.visible = false;
   gMark.add(mark);
   const curMat = new THREE.MeshBasicMaterial({
-    color: lin(0x642b8f),
+    color: lin(0x000000),
     depthTest: false,
     transparent: true,
     opacity: 0.9,
@@ -736,7 +738,7 @@
       if (m.kind === 'release') releaseIdx.set(m.bend, k);
     });
   }
-  const ARROW = lin(0x642b8f);
+  const ARROW = lin(0x000000);
   function headArrow(A0, A1) {
     disposeG(gCue);
     if (Math.abs(A1 - A0) < 0.5) return;
@@ -793,7 +795,7 @@
         false,
       ),
       mat = new THREE.MeshBasicMaterial({
-        color: TH.acc || lin(0x642b8f),
+        color: TH.ink || lin(0x000000),
         transparent: true,
         opacity: 0.22,
         depthWrite: false,
@@ -974,8 +976,10 @@
     wireMesh.visible = !!g;
     const c = S.clearance(s0, { P: R.P, T: R.T, M: R.M }),
       lvl = c.c < 0 ? 'err' : c.c < R.P.margin ? 'warn' : 'ok',
+      oldC = wireMat.color.clone(),
       oldE = wireMat.emissive.clone(),
       vis = [mark.visible, curMark.visible, gCue.visible, gTrail.visible];
+    wireMat.color.copy(lvl === 'err' ? TH.err || WIRE_BAD : WC_BASE);
     wireMat.emissive.copy(lvl === 'err' ? WE_HIT : WE_BASE);
     curMark.visible = false;
     gCue.visible = false;
@@ -1018,6 +1022,7 @@
     renderer.setViewport(0, 0, cw / pr, ch / pr);
     if (g) g.dispose();
     wireMesh.geometry = oldG;
+    wireMat.color.copy(oldC);
     wireMat.emissive.copy(oldE);
     [mark.visible, curMark.visible, gCue.visible, gTrail.visible] = vis;
     show();
@@ -1284,6 +1289,7 @@
       mark.scale.setScalar(Math.max(2, R.T.wireD * 1.2));
       markMat.color.copy(lvl === 'err' ? TH.err : TH.warn);
     } else mark.visible = false;
+    wireMat.color.copy(lvl === 'err' ? TH.err || WIRE_BAD : WC_BASE);
     wireMat.emissive.copy(lvl === 'err' ? WE_HIT : WE_BASE);
     const m = R.moves[st.k],
       b = R.bends.find((x) => x.i === m.bend),
@@ -3342,7 +3348,7 @@
   const LFIG = (
     inside,
   ) => `<svg viewBox="0 0 240 150" aria-label="How to measure an L-shaped test piece"><path d="M20 120 H130 A14 14 0 0 0 144 106 L190 30" fill="none" stroke="var(--rule)" stroke-width="8" stroke-linecap="square"/><path d="M20 120 H130 A14 14 0 0 0 144 106 L190 30" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-linecap="square"/>
-  ${inside ? `<path d="M118 120 A30 30 0 0 0 150 92" fill="none" stroke="var(--accent)" stroke-width="1.5"/><text x="96" y="104" font-size="13" fill="var(--accent)" font-family="var(--font-sans)">inside</text>` : `<path d="M175 120 H210" stroke="var(--muted)" stroke-dasharray="4 3"/><path d="M200 120 A60 60 0 0 0 172 72" fill="none" stroke="var(--accent)" stroke-width="1.5" transform="translate(-28 0)"/><text x="176" y="102" font-size="13" fill="var(--accent)" font-family="var(--font-sans)">bend</text>`}
+  ${inside ? `<path d="M118 120 A30 30 0 0 0 150 92" fill="none" stroke="var(--ink)" stroke-width="1.5"/><text x="96" y="104" font-size="13" fill="var(--ink)" font-family="var(--font-sans)">inside</text>` : `<path d="M175 120 H210" stroke="var(--muted)" stroke-dasharray="4 3"/><path d="M200 120 A60 60 0 0 0 172 72" fill="none" stroke="var(--ink)" stroke-width="1.5" transform="translate(-28 0)"/><text x="176" y="102" font-size="13" fill="var(--ink)" font-family="var(--font-sans)">bend</text>`}
   <text x="20" y="144" font-size="12" fill="var(--muted)" font-family="var(--font-sans)">${inside ? 'Inside angle between the legs (180° − bend)' : 'Bend angle: how far the leg turned from straight'}</text></svg>`;
   function wzChart(fit) {
     const W = 260,
@@ -3355,7 +3361,7 @@
       X = (v) => pad + (v / xm) * (W - pad - 8),
       Y = (v) => H - pad - (v / ym) * (H - pad - 8);
     return `<svg viewBox="0 0 ${W} ${H}" aria-label="Springback against bend angle"><line x1="${pad}" y1="${H - pad}" x2="${W - 6}" y2="${H - pad}" stroke="var(--rule)"/><line x1="${pad}" y1="6" x2="${pad}" y2="${H - pad}" stroke="var(--rule)"/>
-    <line x1="${X(0)}" y1="${Y(fit.c)}" x2="${X(xm)}" y2="${Y((fit.k / 100) * xm + fit.c)}" stroke="var(--ink)" stroke-width="1.5"/>${fit.pts.map((p) => `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3.5" fill="var(--accent)"/>`).join('')}
+    <line x1="${X(0)}" y1="${Y(fit.c)}" x2="${X(xm)}" y2="${Y((fit.k / 100) * xm + fit.c)}" stroke="var(--ink)" stroke-width="1.5"/>${fit.pts.map((p) => `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3.5" fill="var(--ink)"/>`).join('')}
     <text x="${W - 6}" y="${H - 8}" font-size="11" text-anchor="end" fill="var(--muted)" font-family="var(--font-mono)">bend °</text><text x="4" y="14" font-size="11" fill="var(--muted)" font-family="var(--font-mono)">springback °</text></svg>`;
   }
   function renderWizard() {

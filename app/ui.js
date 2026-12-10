@@ -27,6 +27,22 @@
       render();
     },
   };
+  /* Expose current workspace step via aria-current="page" without altering control.js */
+  function syncStepAria() {
+    document.querySelectorAll('nav.steps [data-wsbtn]').forEach((b) => {
+      if (b.classList.contains('on')) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
+  }
+  const stepsNav = document.querySelector('nav.steps');
+  if (stepsNav) {
+    new MutationObserver(syncStepAria).observe(stepsNav, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+    syncStepAria();
+  }
   /* ---------- one status line for routine messages; pop-ups only when there's something to do ---------- */
   const NEEDS =
     /could not|couldn.t|can.t |cannot|failed|error|not allowed|blocked|denied|refus|too large|lost|stopped/i;

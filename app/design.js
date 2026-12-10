@@ -1545,10 +1545,12 @@
     pk.children.filter((c) => c.name === 'XYZ').forEach((c) => pk.remove(c));
   } catch (e) {}
   const sphere = new THREE.SphereGeometry(1, 16, 12);
-  /* Crisp flat square reticle frame (outer 2.25, inner 1.92) for the active bend node */
-  const reticleGeo = (() => {
-    const o = 2.25,
-      i = 1.92;
+  /* Screen-pixel billboard geometries for Design bend nodes (v1.2):
+     8px --ink circular dot with 1px --viewport-bg outer keyline;
+     active bend adds centered 16x16px square reticle with 2px --ink stroke and 1px --viewport-bg outer keyline. */
+  const dotKeyGeo = new THREE.CircleGeometry(5, 32);
+  const dotGeo = new THREE.CircleGeometry(4, 32);
+  const sqFrameGeo = (o, i) => {
     const pos = [
       -o, o, 0, o, o, 0, o, i, 0, -o, o, 0, o, i, 0, -o, i, 0,
       -o, -i, 0, o, -i, 0, o, -o, 0, -o, -i, 0, o, -o, 0, -o, -o, 0,
@@ -1558,7 +1560,10 @@
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     return g;
-  })();
+  };
+  const reticleKeyGeo = sqFrameGeo(9, 8);
+  const reticleGeo = sqFrameGeo(8, 6);
+  const sharedGeos = new Set([sphere, dotKeyGeo, dotGeo, reticleKeyGeo, reticleGeo]);
   const probe = document.createElement('i');
   probe.style.display = 'none';
   document.body.appendChild(probe);
@@ -1575,11 +1580,12 @@
   function theme() {
     TH = {
       vp: css('--viewport-bg', 1),
+      vpLin: css('--viewport-bg'),
       gridMinor: css('--viewport-grid-minor'),
       gridMajor: css('--viewport-grid-major'),
       line: css('--line'),
       mute: css('--mute'),
-      acc: css('--accent'),
+      acc: css('--ink'),
       err: css('--collision'),
       warn: css('--warn-bg'),
       ok: css('--ok'),
@@ -1599,7 +1605,7 @@
     if (mode === 'draw') drawPreview();
   }
   // Geometry and vertex colors change on edits. Keep the viewport's wire shader alive.
-  // Moderate roughness (~0.45) preserves crisp cylindrical shading on #383633 (light) and #F2EBDC (dark).
+  // Moderate roughness (~0.45) preserves crisp cylindrical shading on shared purple wire (#6B2FA0 light / #C28FF0 dark).
   const wireMaterial = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
@@ -1611,7 +1617,7 @@
     for (const o of [...g.children]) {
       g.remove(o);
       o.traverse((x) => {
-        if (x.geometry && x.geometry !== sphere && x.geometry !== reticleGeo) x.geometry.dispose();
+        if (x.geometry && !sharedGeos.has(x.geometry)) x.geometry.dispose();
         if (x.material && x.material !== wireMaterial) x.material.dispose();
       });
     }
@@ -2023,43 +2029,62 @@
       }
     }
     C.P.forEach((p, i) => {
-      const v = C.V[i],
-        bendPt = i > 0 && i < C.n - 1,
-        col =
-          i === sel
-            ? TH.acc
-            : v.lvl === 'err'
-              ? TH.err
-              : v.lvl === 'warn'
-                ? TH.warn
-                : bendPt
-                  ? TH.acc
-                  : TH.ink;
-      const mk = new THREE.Mesh(
-        sphere,
-        new THREE.MeshBasicMaterial({ color: col, depthTest: false, toneMapped: false }),
+      const mk = new THREE.Group();
+      const baseOrder = i === sel ? 12 : 10;
+      const dotKey = new THREE.Mesh(
+        dotKeyGeo,
+        new THREE.MeshBasicMaterial({
+          color: TH.vpLin,
+          side: THREE.DoubleSide,
+          depthTest: false,
+          depthWrite: false,
+          toneMapped: false,
+        }),
       );
-      /* active bend node: crisp square Studio Plum reticle around the circular bend dot */
+      dotKey.renderOrder = baseOrder;
+      mk.add(dotKey);
+      const dot = new THREE.Mesh(
+        dotGeo,
+        new THREE.MeshBasicMaterial({
+          color: TH.ink,
+          side: THREE.DoubleSide,
+          depthTest: false,
+          depthWrite: false,
+          toneMapped: false,
+        }),
+      );
+      dot.renderOrder = baseOrder + 1;
+      mk.add(dot);
+      /* active bend node: centered 16x16px square reticle with 2px --ink stroke and 1px --viewport-bg outer keyline */
       if (i === sel) {
-        const reticle = new THREE.Mesh(
-          reticleGeo,
+        const retKey = new THREE.Mesh(
+          reticleKeyGeo,
           new THREE.MeshBasicMaterial({
-            color: TH.acc,
+            color: TH.vpLin,
             side: THREE.DoubleSide,
             depthTest: false,
+            depthWrite: false,
             toneMapped: false,
           }),
         );
-        reticle.userData.reticle = true;
-        reticle.quaternion.copy(camera.quaternion);
-        reticle.renderOrder = 6;
+        retKey.renderOrder = baseOrder + 2;
+        mk.add(retKey);
+        const reticle = new THREE.Mesh(
+          reticleGeo,
+          new THREE.MeshBasicMaterial({
+            color: TH.ink,
+            side: THREE.DoubleSide,
+            depthTest: false,
+            depthWrite: false,
+            toneMapped: false,
+          }),
+        );
+        reticle.renderOrder = baseOrder + 3;
         mk.add(reticle);
       }
       mk.position.copy(p);
       mk.userData.i = i;
       markScale(mk);
-      mk.userData.i = i;
-      mk.renderOrder = i === sel ? 5 : 3;
       G.marks.add(mk);
       if (n <= 24 || Math.abs(i - sel) <= 1)
         labelData.push({ p, t: String(i), c: 'lbl ix', dx: 15, dy: -15 });
@@ -2107,11 +2132,9 @@
   function markScale(only) {
     const f = (m) => {
       const i = m.userData.i,
-        k = i === sel ? 1.35 : i === hov ? 1.2 : 1;
-      m.scale.setScalar(Math.min(wpp(m.position) * 5.4 * k, Math.max(part.wireD * 1.15, 1) * k));
-      for (const c of m.children) {
-        if (c.userData && c.userData.reticle) c.quaternion.copy(camera.quaternion);
-      }
+        k = i === hov ? 1.125 : 1;
+      m.scale.setScalar(wpp(m.position) * k);
+      m.quaternion.copy(camera.quaternion);
     };
     if (only) f(only);
     else G.marks.children.forEach(f);
@@ -2402,12 +2425,12 @@
     const g = canvas.getContext('2d');
     g.fillStyle = cssStr('--bg');
     g.fillRect(0, 0, 128, 128);
-    g.strokeStyle = hovered ? cssStr('--accent') : cssStr('--rule');
+    g.strokeStyle = hovered ? cssStr('--ink') : cssStr('--rule');
     g.lineWidth = hovered ? 10 : 4;
     const inset = hovered ? 5 : 2;
     g.strokeRect(inset, inset, 128 - inset * 2, 128 - inset * 2);
-    g.fillStyle = hovered ? cssStr('--accent') : cssStr('--ink');
-    g.font = '500 22px "Inter","Helvetica Neue","IBM Plex Sans",system-ui,sans-serif';
+    g.fillStyle = cssStr('--ink');
+    g.font = `${hovered ? '600' : '500'} 22px "Inter","Helvetica Neue","IBM Plex Sans",system-ui,sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText(label, 64, 66);
@@ -3310,9 +3333,11 @@
     });
   });
   function planeBtns() {
-    $$('[data-pl]').forEach((b) =>
-      b.classList.toggle('on', mode === 'draw' && +b.dataset.pl === planeK),
-    );
+    $$('[data-pl]').forEach((b) => {
+      const on = mode === 'draw' && +b.dataset.pl === planeK;
+      b.classList.toggle('on', on);
+      if (b.tagName === 'BUTTON') b.setAttribute('aria-pressed', String(on));
+    });
   }
   function pickPlane(k) {
     planeK = k;
@@ -3747,6 +3772,7 @@
         +x.dataset.bi === i &&
         (x.classList.contains('bbb') || !document.querySelector(`#fbbS .bbb[data-bi="${i}"]`));
       x.classList.toggle('sel', on);
+      x.setAttribute('aria-pressed', String(on));
       if (on) x.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     });
   }
@@ -3764,6 +3790,9 @@
     $('#mSel').classList.toggle('on', m === 'select');
     $('#mDraw').classList.toggle('on', m === 'draw');
     $('#mMeas').classList.toggle('on', m === 'measure');
+    $('#mSel').setAttribute('aria-pressed', String(m === 'select'));
+    $('#mDraw').setAttribute('aria-pressed', String(m === 'draw'));
+    $('#mMeas').setAttribute('aria-pressed', String(m === 'measure'));
     $('#msBar').hidden = m !== 'measure';
     if (m !== 'measure' && mCur.length) {
       mCur = [];
@@ -3806,7 +3835,7 @@
         part.pts
           .map(
             (p, i) =>
-              `<tr class="${i === sel ? 'sel' : ''}"><td class="ix" data-row="${i}"><span class="dot ${lv(i)}"></span>${i}</td>${inp(i, 'x', p.x)}${inp(i, 'y', p.y)}${inp(i, 'z', p.z)}${i > 0 && i < n - 1 ? inp(i, 'r', p.r) : na(i === 0 ? 'start' : 'end')}</tr>`,
+              `<tr class="${i === sel ? 'sel' : ''}" aria-selected="${i === sel ? 'true' : 'false'}"><td class="ix" data-row="${i}"><span class="dot ${lv(i)}"></span>${i}</td>${inp(i, 'x', p.x)}${inp(i, 'y', p.y)}${inp(i, 'z', p.z)}${i > 0 && i < n - 1 ? inp(i, 'r', p.r) : na(i === 0 ? 'start' : 'end')}</tr>`,
           )
           .join('') +
         '</tbody>';
@@ -3816,7 +3845,7 @@
         part.pts
           .map((p, i) => {
             const v = C.V[i];
-            return `<tr class="${i === sel ? 'sel' : ''}"><td class="ix" data-row="${i}"><span class="dot ${lv(i)}"></span>${i}</td>${i === 0 ? na('start') + na('') + na('') : inp(i, 'L', v.L) + (i < n - 1 ? inp(i, 'R', v.R, 2) + inp(i, 'A', v.A, 2) : na('end') + na(''))}${i > 0 && i < n - 1 ? inp(i, 'r', p.r) : na('')}</tr>`;
+            return `<tr class="${i === sel ? 'sel' : ''}" aria-selected="${i === sel ? 'true' : 'false'}"><td class="ix" data-row="${i}"><span class="dot ${lv(i)}"></span>${i}</td>${i === 0 ? na('start') + na('') + na('') : inp(i, 'L', v.L) + (i < n - 1 ? inp(i, 'R', v.R, 2) + inp(i, 'A', v.A, 2) : na('end') + na(''))}${i > 0 && i < n - 1 ? inp(i, 'r', p.r) : na('')}</tr>`;
           })
           .join('') +
         '</tbody>';
@@ -3848,8 +3877,12 @@
     const i = e.target.dataset && e.target.dataset.i;
     if (i != null && +i !== sel) {
       sel = +i;
-      $$('#ptab tr').forEach((tr) => tr.classList.remove('sel'));
-      e.target.closest('tr').classList.add('sel');
+      const curRow = e.target.closest('tr');
+      $$('#ptab tbody tr').forEach((tr) => {
+        const isSel = tr === curRow;
+        tr.classList.toggle('sel', isSel);
+        tr.setAttribute('aria-selected', String(isSel));
+      });
       rebuild3D();
       hudIdle();
       $('#pIns').disabled = $('#pDel').disabled = false;
@@ -3880,7 +3913,7 @@
     setTimeout(commit, 0);
   });
 
-  /* ---------- Design 3D issues warning triangle & popover (v1.1) ---------- */
+  /* ---------- Design 3D issues warning triangle & popover (v1.2) ---------- */
   const dWarnEl = $('#dWarn'),
     dWarnBtn = $('#dWarnBtn'),
     dWarnPop = $('#dWarnPop'),
@@ -3889,12 +3922,22 @@
     dWarnPopN = $('#dWarnPopN');
   let dWarnPinned = false,
     dWarnTimer = 0;
+  function dWarnSize() {
+    if (!dWarnPop || !dWarnBtn || !vp) return;
+    const vpr = vp.getBoundingClientRect();
+    const btnr = dWarnBtn.getBoundingClientRect();
+    dWarnPop.style.maxWidth = Math.max(200, Math.floor(vpr.width - 24)) + 'px';
+    dWarnPop.style.maxHeight = Math.max(140, Math.floor(btnr.top - vpr.top - 20)) + 'px';
+  }
   function dWarnSet(open, pinned) {
     clearTimeout(dWarnTimer);
     if (pinned != null) dWarnPinned = !!pinned;
     if (!open) dWarnPinned = false;
     const show = !!open && !!dWarnEl && !dWarnEl.hidden;
-    if (dWarnPop) dWarnPop.hidden = !show;
+    if (dWarnPop) {
+      dWarnPop.hidden = !show;
+      if (show) dWarnSize();
+    }
     if (dWarnBtn) {
       dWarnBtn.setAttribute('aria-expanded', String(show && dWarnPinned));
       dWarnBtn.classList.toggle('pinned', show && dWarnPinned);
@@ -3945,9 +3988,11 @@
     });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !dWarnPop.hidden) {
+        const fromWithin = dWarnPop.contains(document.activeElement);
         e.stopPropagation();
+        e.stopImmediatePropagation();
         dWarnSet(false, false);
-        dWarnBtn.focus();
+        if (fromWithin || document.activeElement === dWarnBtn) dWarnBtn.focus();
       }
     });
   }
@@ -3978,7 +4023,19 @@
             .map((x, j) => {
               const sev = x.lvl === 'err' ? tr('Error') : x.lvl === 'warn' ? tr('Warning') : tr('Note');
               const ico = x.lvl === 'info' ? '#i-info' : '#i-warn';
-              return `<li class="${x.lvl}" data-j="${j}"><div class="dwarn-sev"><svg class="ic" aria-hidden="true"><use href="${ico}"/></svg><span>${esc(sev)}</span></div><span class="dwarn-msg">${esc(x.msg)}</span>${x.rec ? `<div class="rec"><span>${esc(x.rec)}</span>${x.fix ? `<button class="btn sm" type="button" data-fix="${j}">${esc(x.fixLbl || 'Fix')}</button>` : ''}</div>` : ''}</li>`;
+              const hasTarget = x.v != null || x.s != null;
+              const focusBtn = hasTarget
+                ? `<button class="btn sm" type="button" data-focus="${j}">${esc(tr('Focus'))}</button>`
+                : '';
+              const fixOneBtn = x.fix
+                ? `<button class="btn sm" type="button" data-fix="${j}">${esc(tr(x.fixLbl || 'Fix'))}</button>`
+                : '';
+              const recHtml = x.rec
+                ? `<div class="rec"><span>${esc(x.rec)}</span><span class="rec-btns">${focusBtn}${fixOneBtn}</span></div>`
+                : focusBtn || fixOneBtn
+                  ? `<div class="dwarn-acts">${focusBtn}${fixOneBtn}</div>`
+                  : '';
+              return `<li class="${x.lvl}" data-j="${j}"><div class="dwarn-sev"><svg class="ic" aria-hidden="true"><use href="${ico}"/></svg><span>${esc(sev)}</span></div><span class="dwarn-msg">${esc(x.msg)}</span>${recHtml}</li>`;
             })
             .join('')
         : '';
@@ -3993,7 +4050,8 @@
         fixOne(+fb.dataset.fix);
         return;
       }
-      const li = e.target.closest('[data-j]');
+      const foc = e.target.closest('[data-focus]');
+      const li = foc ? foc.closest('[data-j]') : e.target.closest('[data-j]');
       if (!li) return;
       const x = C.iss[+li.dataset.j];
       const i = x.v != null ? x.v : x.s != null ? x.s : -1;
@@ -4935,8 +4993,10 @@
     $('#tRng').classList.toggle('on', INS.rng);
     $('#tStrip').classList.toggle('on', INS.strip);
     $('#tReach').classList.toggle('on', INS.reach);
-    $('#tCol').setAttribute('aria-pressed', INS.col);
-    $('#tRng').setAttribute('aria-pressed', INS.rng);
+    $('#tCol').setAttribute('aria-pressed', String(INS.col));
+    $('#tRng').setAttribute('aria-pressed', String(INS.rng));
+    $('#tStrip').setAttribute('aria-pressed', String(INS.strip));
+    $('#tReach').setAttribute('aria-pressed', String(INS.reach));
     insT.hidden = true;
   }
   $('#tCol').onclick = () => {
@@ -5909,12 +5969,16 @@
     tabMode = 'xyz';
     $('#tXYZ').classList.add('on');
     $('#tLRA').classList.remove('on');
+    $('#tXYZ').setAttribute('aria-pressed', 'true');
+    $('#tLRA').setAttribute('aria-pressed', 'false');
     renderTable();
   };
   $('#tLRA').onclick = () => {
     tabMode = 'lra';
     $('#tLRA').classList.add('on');
     $('#tXYZ').classList.remove('on');
+    $('#tLRA').setAttribute('aria-pressed', 'true');
+    $('#tXYZ').setAttribute('aria-pressed', 'false');
     renderTable();
   };
 
@@ -9085,7 +9149,10 @@
     if (!b) return;
     mKind = b.dataset.mk;
     mCur = [];
-    $$('#msKind [data-mk]').forEach((x) => x.classList.toggle('on', x === b));
+    $$('#msKind [data-mk]').forEach((x) => {
+      x.classList.toggle('on', x === b);
+      x.setAttribute('aria-pressed', String(x === b));
+    });
     rebuild3D();
     measHud();
   });
@@ -9789,8 +9856,10 @@
   $('#bLbl').onclick = () => {
     showLabels = !showLabels;
     $('#bLbl').classList.toggle('on', showLabels);
+    $('#bLbl').setAttribute('aria-pressed', String(showLabels));
   };
   $('#bLbl').classList.add('on');
+  $('#bLbl').setAttribute('aria-pressed', 'true');
   $('#bUndo').onclick = undo;
   $('#bRedo').onclick = redo;
   orbit.addEventListener('change', () => {
@@ -10007,7 +10076,9 @@
     document.body.classList.toggle('nobrowser', !bOn());
     document.body.classList.toggle('noinsp', s.insp === false);
     $('#rBrowser').classList.toggle('on', bOn());
+    $('#rBrowser').setAttribute('aria-pressed', String(bOn()));
     $('#rInsp').classList.toggle('on', s.insp !== false);
+    $('#rInsp').setAttribute('aria-pressed', String(s.insp !== false));
     setTimeout(() => window.dispatchEvent(new Event('resize')), 20);
   }
   $('#rBrowser').onclick = () => {
@@ -10637,7 +10708,7 @@
       if (!L) continue;
       const lk = consAt('len', s0);
       out.push(
-        `<button class="bbs${s0 + 1 === sel ? ' sel' : ''}${cls('s' + s0)}" data-bi="${s0 + 1}" data-tip="${s0 === 0 ? 'Lead-in' : s0 === n - 2 ? 'Tail' : 'Straight ' + s0 + '–' + (s0 + 1)}: ${fmt(L.len, 1)} mm${L.straight >= 0 ? ', ' + fmt(L.straight, 1) + ' free' : ''}">${lk ? ic('lock') : ''}<span>${fmt(L.len, 1)}</span></button>`,
+        `<button class="bbs${s0 + 1 === sel ? ' sel' : ''}${cls('s' + s0)}" aria-pressed="${s0 + 1 === sel ? 'true' : 'false'}" data-bi="${s0 + 1}" data-tip="${s0 === 0 ? 'Lead-in' : s0 === n - 2 ? 'Tail' : 'Straight ' + s0 + '–' + (s0 + 1)}: ${fmt(L.len, 1)} mm${L.straight >= 0 ? ', ' + fmt(L.straight, 1) + ' free' : ''}">${lk ? ic('lock') : ''}<span>${fmt(L.len, 1)}</span></button>`,
       );
       const i = s0 + 1;
       if (i < n - 1) {
@@ -10647,7 +10718,7 @@
           si = step ? stepInfo(i, P[i].r) : null,
           la = consAt('ang', i);
         out.push(
-          `<button class="bbb${i === sel ? ' sel' : ''}${cls('p' + i)}" data-bi="${i}" data-bb="1" data-tip="Bend ${bendDn(i)}: ${fmt(v.theta / DEG, 1)}°, R ${fmt(P[i].r, 1)}${step ? ` (${si && si.N > 1 ? si.N + ' steps' : 'step bent'})` : ''}. Double-click: bend radius">${ic(step ? 'step' : 'bend')}<b>${fmt(v.theta / DEG, 0)}°</b><small>${bendDn(i)}</small>${la ? ic('lock') : ''}</button>`,
+          `<button class="bbb${i === sel ? ' sel' : ''}${cls('p' + i)}" aria-pressed="${i === sel ? 'true' : 'false'}" data-bi="${i}" data-bb="1" data-tip="Bend ${bendDn(i)}: ${fmt(v.theta / DEG, 1)}°, R ${fmt(P[i].r, 1)}${step ? ` (${si && si.N > 1 ? si.N + ' steps' : 'step bent'})` : ''}. Double-click: bend radius">${ic(step ? 'step' : 'bend')}<b>${fmt(v.theta / DEG, 0)}°</b><small>${bendDn(i)}</small>${la ? ic('lock') : ''}</button>`,
         );
       }
     }
@@ -10726,6 +10797,7 @@
       G.grid.visible = !G.grid.visible;
       G.axes.visible = G.grid.visible;
       $('#nGrid').classList.toggle('on', G.grid.visible);
+      $('#nGrid').setAttribute('aria-pressed', String(G.grid.visible));
       renderTree();
       return;
     }
@@ -10832,9 +10904,11 @@
     G.grid.visible = !G.grid.visible;
     G.axes.visible = G.grid.visible;
     $('#nGrid').classList.toggle('on', G.grid.visible);
+    $('#nGrid').setAttribute('aria-pressed', String(G.grid.visible));
     renderTree();
   };
   $('#nGrid').classList.add('on');
+  $('#nGrid').setAttribute('aria-pressed', 'true');
   panels();
 
   /* ---------- bridge for the Program workspace ---------- */
@@ -11006,7 +11080,7 @@
         gridMinor: TH.gridMinor ? srgb(TH.gridMinor) : '',
         gridMajor: TH.gridMajor ? srgb(TH.gridMajor) : '',
         wire: TH.wire ? srgb(TH.wire) : '',
-        accent: TH.acc ? srgb(TH.acc) : '',
+        marker: TH.ink ? srgb(TH.ink) : '',
       };
     },
     goDesign(i) {

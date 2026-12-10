@@ -69,12 +69,12 @@
               stroke-linecap="square"
               stroke-linejoin="miter"
             />
-            <circle cx="10" cy="19" r="2" fill="var(--accent)" stroke="none" />
-            <circle cx="10" cy="5" r="2" fill="var(--accent)" stroke="none" /></svg
+            <circle cx="10" cy="19" r="2" fill="currentColor" stroke="none" />
+            <circle cx="10" cy="5" r="2" fill="currentColor" stroke="none" /></svg
           >Wire Bender</div
         >
         <nav class="steps" aria-label="Workspace"
-          ><button class="step on" data-wsbtn="design" data-w="design"
+          ><button class="step on" data-wsbtn="design" data-w="design" aria-current="page"
             ><span class="sn">1</span
             ><span class="sl">Design<span class="sst"></span></span></button
           ><svg class="schev" viewBox="0 0 10 24" aria-hidden="true">
@@ -316,6 +316,7 @@
               ><button
                 class="frb"
                 id="mSel"
+                aria-pressed="true"
                 data-tip="Select, move and edit points (S). Double-click a bend for its radius."
                 data-key="S"
                 ><svg class="fi" aria-hidden="true"><use href="#i-sel" /></svg
@@ -323,6 +324,7 @@
               ><button
                 class="frb"
                 id="mDraw"
+                aria-pressed="false"
                 data-tip="Draw the wire point by point on a plane (D)"
                 data-key="D"
                 ><svg class="fi" aria-hidden="true"><use href="#i-line" /></svg
@@ -460,6 +462,7 @@
               ><button
                 class="frb adv"
                 id="mMeas"
+                aria-pressed="false"
                 data-tip="Distance or angle between points on the wire (M)"
                 data-key="M"
                 ><svg class="fi" aria-hidden="true"><use href="#i-meas" /></svg
@@ -516,15 +519,21 @@
               ><button
                 class="frb"
                 id="rMode"
+                aria-pressed="false"
                 title="Show or hide the advanced tools (constraints, measure, drawing, import/export buttons, the timeline…)"
                 ><svg class="fi" aria-hidden="true"><use href="#i-panel" /></svg
                 ><span>More tools</span></button
-              ><button class="frb" id="rBrowser" data-tip="Show or hide the browser tree"
+              ><button
+                class="frb"
+                id="rBrowser"
+                aria-pressed="false"
+                data-tip="Show or hide the browser tree"
                 ><svg class="fi" aria-hidden="true"><use href="#i-tree" /></svg
                 ><span>Browser</span></button
               ><button
                 class="frb"
                 id="rInsp"
+                aria-pressed="true"
                 data-tip="Show or hide the panel with points, checks, machine and library"
                 ><svg class="fi" aria-hidden="true"><use href="#i-panel" /></svg
                 ><span>Inspector</span></button
@@ -579,8 +588,8 @@
             <span class="fpal">SKETCH</span>
             <div class="seg" id="msBar" role="group" aria-label="Measure" hidden
               ><span id="msKind" style="display: contents"
-                ><button class="btn on" data-mk="dist">Distance</button
-                ><button class="btn" data-mk="ang">Angle</button></span
+                ><button class="btn on" data-mk="dist" aria-pressed="true">Distance</button
+                ><button class="btn" data-mk="ang" aria-pressed="false">Angle</button></span
               ><button class="btn" id="msClear">Clear</button></div
             >
             <div
@@ -589,8 +598,9 @@
               aria-label="Sketch plane"
               id="planeSeg"
               title="Plane for the next line. Press P to pick again."
-              ><button class="btn" data-pl="2">XY</button><button class="btn" data-pl="1">XZ</button
-              ><button class="btn" data-pl="0">YZ</button></div
+              ><button class="btn" data-pl="2" aria-pressed="false">XY</button
+              ><button class="btn" data-pl="1" aria-pressed="false">XZ</button
+              ><button class="btn" data-pl="0" aria-pressed="false">YZ</button></div
             >
           </div>
           <button
@@ -606,9 +616,9 @@
             ><button class="fnb" data-view="fit" data-tip="Fit to the part (F)"
               ><svg class="fi"><use href="#i-fit" /></svg></button
             ><span class="fsep"></span>
-            <button class="fnb" id="bLbl" data-tip="Dimensions in the view"
+            <button class="fnb" id="bLbl" aria-pressed="true" data-tip="Dimensions in the view"
               ><svg class="fi"><use href="#i-lbl" /></svg></button
-            ><button class="fnb" id="nGrid" data-tip="Grid and axes"
+            ><button class="fnb" id="nGrid" aria-pressed="true" data-tip="Grid and axes"
               ><svg class="fi"><use href="#i-grid" /></svg></button
             ><span class="fsep"></span>
             <select id="snap" aria-label="Grid snap" data-tip="Snap step"
@@ -620,6 +630,39 @@
             ></div
           >
           <div class="dwarn" id="dWarn" hidden>
+            <button
+              class="dwarn-btn"
+              id="dWarnBtn"
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="dWarnPop"
+              aria-label="Design issues"
+              title="Design issues"
+            >
+              <svg class="dwarn-tri" width="56" height="56" viewBox="0 0 56 56" aria-hidden="true">
+                <defs>
+                  <clipPath id="design-issues-triangle-clip">
+                    <path d="M28 5 L53 48.30 H3 Z" />
+                  </clipPath>
+                </defs>
+                <path
+                  class="dwarn-tri-shape"
+                  d="M28 5 L53 48.30 H3 Z"
+                  fill="var(--warn-bg)"
+                  stroke="var(--warn-icon)"
+                  stroke-width="4"
+                  stroke-linejoin="miter"
+                  clip-path="url(#design-issues-triangle-clip)"
+                />
+                <path
+                  class="dwarn-tri-glyph"
+                  d="M25 21 H31 L30 34 H26 Z M26 37 H30 V41 H26 Z"
+                  fill="var(--warn-icon)"
+                />
+              </svg>
+              <span class="dwarn-cnt mono" id="dWarnCnt" aria-hidden="true">0</span>
+            </button>
             <div class="dwarn-pop" id="dWarnPop" hidden role="region" aria-label="Design issues">
               <div class="dwarn-hd">
                 <span class="dwarn-ht">ISSUES <b class="mono" id="dWarnPopN">0</b></span>
@@ -640,29 +683,6 @@
                 <ul class="iss dwarn-list" id="iss"></ul>
               </div>
             </div>
-            <button
-              class="dwarn-btn"
-              id="dWarnBtn"
-              type="button"
-              aria-haspopup="dialog"
-              aria-expanded="false"
-              aria-controls="dWarnPop"
-              aria-label="Design issues"
-              title="Design issues"
-            >
-              <svg class="dwarn-tri" viewBox="0 0 36 32" aria-hidden="true">
-                <defs>
-                  <clipPath id="dWarnClip">
-                    <polygon points="18,2 34,30 2,30" />
-                  </clipPath>
-                </defs>
-                <polygon class="dwarn-poly" points="18,2 34,30 2,30" />
-                <polygon class="dwarn-inner" points="18,2 34,30 2,30" clip-path="url(#dWarnClip)" />
-                <line class="dwarn-bang" x1="18" y1="12" x2="18" y2="20.5" />
-                <rect class="dwarn-dot" x="16.9" y="23" width="2.2" height="2.2" />
-              </svg>
-              <span class="dwarn-cnt mono" id="dWarnCnt">0</span>
-            </button>
           </div>
           <div class="fbb" id="fbb" role="toolbar" aria-label="Bends, in wire order"
             ><span class="fbbh">BENDS</span><div class="fbbs" id="fbbS"></div
@@ -778,8 +798,8 @@
               <h3
                 >Points
                 <span class="seg" role="group" aria-label="Table mode"
-                  ><button class="btn sm on" id="tXYZ">X Y Z</button
-                  ><button class="btn sm" id="tLRA">L · Rot · Bend</button></span
+                  ><button class="btn sm on" id="tXYZ" aria-pressed="true">X Y Z</button
+                  ><button class="btn sm" id="tLRA" aria-pressed="false">L · Rot · Bend</button></span
                 ></h3
               >
               <div class="scroll"><table id="ptab"></table></div>

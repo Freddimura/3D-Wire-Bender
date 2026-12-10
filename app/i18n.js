@@ -447,6 +447,7 @@
     Error: 'Fehler',
     Warning: 'Warnung',
     Note: 'Hinweis',
+    Focus: 'Fokus',
   };
   const SKIP = 'script,style,textarea,code,pre,#clog,#pG,#cInfo,.gc,.raw';
   const dec = (s) => s.replace(/(?<![\d.\w])(\d+)\.(\d+)(?![.\d])/g, '$1,$2');
