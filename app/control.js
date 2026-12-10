@@ -740,6 +740,9 @@
     get connected() {
       return !!G.connected;
     },
+    get connecting() {
+      return !!G.connecting;
+    },
     get _G() {
       return G;
     },

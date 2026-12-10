@@ -6,19 +6,20 @@
   const steps = [
     {
       workspace: 'design',
-      target: '#bEx, [data-frm="shapes"]',
+      targets: ['#bEx', '[data-frm="shapes"]'],
       title: '1 / 3 · Design',
       text: 'Use File to create, open or import a part. For a quick start, open Shapes → Examples and choose L bracket.',
     },
     {
       workspace: 'program',
-      target: '#pMore, #pChip',
+      targets: ['#pMore', '#pChip'],
       title: '2 / 3 · Program',
-      text: 'Open Program to simulate your part, or choose More actions → Simulate again. Review the bend order in Bends and check Closest approach for small gaps or contact.',
+      text: 'Program simulates your part. In Plan, choose More actions → Simulate again to rerun it. Review Bends for the bend order and Closest approach for small gaps or contact.',
+      chipText: 'The status chip shows simulation progress and results. In compact view, scroll below the preview to Plan → More actions to rerun. Check Bends for the bend order and Closest approach for small gaps or contact.',
     },
     {
       workspace: 'control',
-      target: '#hSim',
+      targets: ['#hSim'],
       title: '3 / 3 · Control',
       text: 'Control takes your reviewed plan from simulation to running a job. Choose Try the simulator to practise the workflow without a machine.',
     },
@@ -42,11 +43,21 @@
 
   function place() {
     if (!dialog.open) return;
-    const rects = steps[index].target.split(',').map((selector) => $(selector.trim()))
-      .filter((element) => element?.checkVisibility({ visibilityProperty: true }))
-      .map((element) => element.getBoundingClientRect());
-    const rect = rects.find((r) => r.width && r.height &&
-      r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight);
+    const step = steps[index];
+    let rect;
+    let copy = step.text;
+    for (const selector of step.targets) {
+      const element = $(selector);
+      if (!element?.checkVisibility({ visibilityProperty: true })) continue;
+      const area = element.getBoundingClientRect();
+      if (!area.width || !area.height ||
+        area.left < 0 || area.top < 0 || area.right > innerWidth || area.bottom > innerHeight) continue;
+      rect = area;
+      if (selector === '#pChip') copy = step.chipText;
+      break;
+    }
+    const localized = t(copy);
+    if (description.textContent !== localized) description.textContent = localized;
     ring.hidden = !rect;
     if (rect) {
       Object.assign(ring.style, {
@@ -72,11 +83,10 @@
     const step = steps[index];
     preview(step.workspace);
     heading.textContent = t(step.title);
-    description.textContent = t(step.text);
     back.disabled = index === 0;
     next.textContent = t(index === steps.length - 1 ? 'Finish' : 'Next');
     observer.disconnect();
-    document.querySelectorAll(step.target).forEach((element) => observer.observe(element));
+    document.querySelectorAll(step.targets.join(',')).forEach((element) => observer.observe(element));
     place();
     // Read the new heading and instructions before the navigation buttons.
     heading.focus();
@@ -84,6 +94,14 @@
 
   function start(focus) {
     if (dialog.open) return;
+    const control = window.WBControl;
+    if (control.connected || control.connecting) {
+      if (focus) {
+        focus.focus();
+        window.WBMsg(t('Disconnect in Control, then choose Help → Replay getting started tour.'), { pop: true });
+      }
+      return;
+    }
     returnWorkspace = $('.steps .on').dataset.wsbtn;
     returnFocus = focus || document.activeElement;
     index = 0;

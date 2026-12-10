@@ -53,6 +53,10 @@ test('Electron first-run tour supports keyboard navigation, Finish and replay', 
     await page.keyboard.press('Enter');
     await assertStep(page, '2 / 3 · Program', 'program');
     await page.locator('#firstRunTourRing').waitFor();
+    assert.match(await page.locator('#firstRunTourText').textContent(), /status chip shows simulation progress and results/);
+    const ring = await page.locator('#firstRunTourRing').boundingBox();
+    const chip = await page.locator('#pChip').boundingBox();
+    assert.ok(Math.abs(ring.x - (chip.x - 4)) < 1 && Math.abs(ring.y - (chip.y - 4)) < 1);
     assert.equal(await page.evaluate(() => Boolean(window.WBProgram.plan())), false);
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
@@ -158,18 +162,15 @@ test(
       page.on('console', (message) => {
         if (message.type() === 'error') errors.push(message.text());
       });
-      // Reload with listeners attached so startup errors count too.
+      // Start connecting before the first-run animation frame on reload.
+      await page.addInitScript(() => {
+        document.addEventListener('DOMContentLoaded', () => document.querySelector('#hSim').click());
+      });
       await page.reload();
-      await tour(page).getByRole('button', { name: 'Skip', exact: true }).click();
-
       await page.locator('[data-wsbtn="control"]').click();
-      await page.getByRole('button', { name: 'Try the simulator', exact: true }).click();
-      await page
-        .locator('#cBig')
-        .filter({ hasText: /^Home$/ })
-        .click();
-      await page.getByRole('button', { name: 'It is within 160°: home' }).click();
-      await page.locator('#cBig').filter({ hasText: 'Open a program' }).waitFor();
+      await page.waitForFunction(() => window.WBControl.connected);
+      assert.equal(await tour(page).isVisible(), false);
+      assert.equal(await page.evaluate(() => window.localStorage.getItem('wirecam.firstRunTour')), null);
 
       await page.locator('[data-wsbtn="design"]').click();
       await page.getByRole('button', { name: /^SHAPES/ }).click();
@@ -184,13 +185,31 @@ test(
       await page.evaluate(() => { window.planBeforeTour = window.WBProgram.plan(); });
       await page.locator('#bHelp').click();
       await page.getByRole('button', { name: 'Replay getting started tour' }).click();
+      await page.locator('#toast').filter({ hasText: 'Disconnect in Control, then choose Help' }).waitFor();
+      assert.equal(await tour(page).isVisible(), false);
+      assert.equal(await page.locator('.steps .on').getAttribute('data-wsbtn'), 'program');
+      assert.equal(await page.evaluate(() => window.WBControl.connected), true);
+      assert.equal(await page.evaluate(() => window.localStorage.getItem('wirecam.firstRunTour')), null);
+
+      await page.locator('[data-wsbtn="control"]').click();
+      await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
+      await page.waitForFunction(() => !window.WBControl.connected);
+      await page.locator('[data-wsbtn="program"]').click();
+      await page.locator('#bHelp').click();
+      await page.getByRole('button', { name: 'Replay getting started tour' }).click();
       await assertStep(page, '1 / 3 · Design', 'design');
       await tour(page).getByRole('button', { name: 'Next', exact: true }).click();
       await tour(page).getByRole('button', { name: 'Next', exact: true }).click();
-      assert.equal(await page.locator('#firstRunTourRing').isVisible(), false, 'simulator button is hidden while connected');
       await tour(page).getByRole('button', { name: 'Finish', exact: true }).click();
       assert.equal(await page.locator('.steps .on').getAttribute('data-wsbtn'), 'program');
       assert.equal(await page.evaluate(() => window.planBeforeTour === window.WBProgram.plan()), true);
+
+      await page.locator('[data-wsbtn="control"]').click();
+      await page.getByRole('button', { name: 'Try the simulator', exact: true }).click();
+      await page.locator('#cBig').filter({ hasText: /^Home$/ }).click();
+      await page.getByRole('button', { name: 'It is within 160°: home' }).click();
+      await page.locator('#cBig').filter({ hasText: 'Open a program' }).waitFor();
+      await page.locator('[data-wsbtn="program"]').click();
       await page.locator('#pSend').click();
       await page.getByRole('button', { name: 'Looks right — send' }).click();
       await page.locator('#rStart').click();
