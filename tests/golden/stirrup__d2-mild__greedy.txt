@@ -1,0 +1,79 @@
+{
+  "bends": [
+    {
+      "dn": 1,
+      "i": 1,
+      "pt": 1,
+      "s": 1
+    },
+    {
+      "dn": 2,
+      "i": 2,
+      "pt": 2,
+      "s": -1
+    },
+    {
+      "dn": 3,
+      "i": 3,
+      "pt": 3,
+      "s": -1
+    },
+    {
+      "dn": 4,
+      "i": 4,
+      "pt": 4,
+      "s": 1
+    }
+  ],
+  "coll": 0,
+  "errors": [],
+  "hit": null,
+  "minC": 3,
+  "minPrim": "pin −y",
+  "ok": true,
+  "rev": false,
+  "rho": 0,
+  "time": 10.6694,
+  "warn": 0
+}
+--- G-code ---
+; Stirrup  (Wire Bender v2)
+; Wire D2 mm Mild steel | tooling set T2 (pin head D13, $100 66) | nozzle bore 2.1 mm, exit R 1.5 | bend R 2.5 (centreline)
+; Springback 0.82 % + 2.07 deg (physics) | lost motion 1.2 deg | developed length 235.7 mm
+; Simulated: no collisions, closest 3 mm (Pin -Y); shape within 0.01 mm of the design
+; Before running: home ($H) and check G54: Z0 = pins straddle the wire, A0 = bend plane horizontal.
+; X counts the wire fed from the tip at the nozzle exit (G92 X0 below).
+G21 G90 G94
+G92 X0
+G1 Y0 F1200
+G1 Z0 F7200
+G1 A0 F7200
+M0 (Fit tooling set T2 pins, rolls, guides and the 2.1 x 6 nozzle bushing. Load D2 mm Mild steel wire with the tip flush with the nozzle. Then press Resume.)
+; --- Bend 1 of 4 (point 1): +90 deg (disc 94.01 deg incl. springback 2.81 + lost motion 1.2), plane A 0 deg
+G1 X29.927 Y10 F3786   ; feed + pins up
+G1 Z94.015 F7200        ; bend
+G1 Z90 F7200            ; release
+; --- Bend 2 of 4 (point 2): -90 deg (disc 94.01 deg incl. springback 2.81 + lost motion 1.2), plane A 0 deg
+G1 Y0 F1200             ; pins down
+G1 X88.854 Z-0 F7302   ; feed + disc to the wire
+G1 Y10 F1200            ; pins up
+G1 Z-94.015 F7200       ; bend
+G1 Z-90 F7200           ; release
+; --- Bend 3 of 4 (point 3): -90 deg (disc 94.01 deg incl. springback 2.81 + lost motion 1.2), plane A 0 deg
+G1 Y0 F1200             ; pins down
+G1 X147.781 Z-0 F7302  ; feed + disc to the wire
+G1 Y10 F1200            ; pins up
+G1 Z-94.015 F7200       ; bend
+G1 Z-90 F7200           ; release
+; --- Bend 4 of 4 (point 4): +90 deg (disc 94.01 deg incl. springback 2.81 + lost motion 1.2), plane A 0 deg
+G1 Y0 F1200             ; pins down
+G1 X206.708 Z-0 F7302  ; feed + disc to the wire
+G1 Y10 F1200            ; pins up
+G1 Z94.015 F7200        ; bend
+G1 Z90 F7200            ; release
+G1 Y0 F1200             ; pins down
+; --- Tail: feed out, then cut at the nozzle
+G1 X235.708 Z0 F7565   ; tail feed + disc back to 0
+M0 (Cut the part off at the nozzle and take it out. Then press Resume to finish.)
+G92.1
+M30

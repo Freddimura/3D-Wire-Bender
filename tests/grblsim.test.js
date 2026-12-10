@@ -1,0 +1,188 @@
+/* Protocol tests for the built-in GRBL simulator (app/grblsim.js). The app's homing, streaming,
+   feed hold and probe logic are developed against this simulator, so it must keep answering the way
+   GRBL 1.1 / Rabbit GRBL does. Runs with a fake clock: no timers, no waiting. */
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { SimGrbl } = require('../app/grblsim.js');
+const { loadExamples, loadSim } = require('./helpers');
+
+/* A simulator on a fake clock. send() writes bytes; run(ms) advances time in 20 ms ticks like the app. */
+function board(opt = {}) {
+  let t = 0;
+  let out = '';
+  const g = new SimGrbl((s) => { out += s; }, { manual: true, now: () => t, ...opt });
+  const api = {
+    g,
+    send(s) { g.input(Buffer.from(s)); return api; },
+    run(ms) { for (let k = 0; k < ms; k += 20) { t += 20; g.tick(); } return api; },
+    take() { const o = out; out = ''; return o.split(/\r?\n/).filter(Boolean); },
+    status() { out = ''; g.report(); return api.take()[0]; },
+    mpos() { return /MPos:([^|]+)/.exec(api.status())[1].split(',').map(Number); },
+    state() { return /^<([A-Za-z]+)/.exec(api.status())[1]; },
+  };
+  api.banner = api.take(); // the boot banner, kept apart so tests see only the replies to what they send
+  return api;
+}
+
+test('boots with the GRBL 1.1 banner and answers $I', () => {
+  const b = board();
+  assert.match(b.banner[0], /^Grbl 1\.1h \['\$' for help\]$/);
+  assert.deepEqual(b.send('$I\n').take(), ['[VER:1.1h.20190825:Wire bender simulator]', '[OPT:V,15,128]', 'ok']);
+});
+
+test('status report has the fields the app parses', () => {
+  const s = board().status();
+  assert.match(s, /^<Idle\|MPos:0\.000,0\.000,0\.000,0\.000\|FS:0,0\|WCO:[^|]+\|Pn:P\|Bf:15,127>$/);
+});
+
+test('G1 moves at the programmed feed and ends Idle at the target', () => {
+  const b = board();
+  b.send('G21 G90 G94\nG1 X10 F600\n');
+  assert.deepEqual(b.take(), ['ok', 'ok']);
+  assert.equal(b.state(), 'Run');
+  b.run(500); // 600 mm/min = 10 mm/s: 5 mm after 0.5 s
+  assert.ok(Math.abs(b.mpos()[0] - 5) < 0.3, `X after 0.5 s: ${b.mpos()[0]}`);
+  b.run(1000);
+  assert.deepEqual(b.mpos(), [10, 0, 0, 0]);
+  assert.equal(b.state(), 'Idle');
+});
+
+test('G1 without a feed rate is error:22', () => {
+  assert.deepEqual(board().send('G1 X5\n').take(), ['error:22']);
+});
+
+test('unsupported G-code is error:20, bad words error:1, unknown $ is error:3', () => {
+  const b = board();
+  assert.deepEqual(b.send('G2 X1 Y1 I1 F100\n').take(), ['error:20']);
+  assert.deepEqual(b.send('X1..2\n').take(), ['error:1']);
+  assert.deepEqual(b.send('$Q\n').take(), ['error:3']);
+});
+
+test('feed hold (!) stops motion and cycle start (~) resumes it', () => {
+  const b = board();
+  b.send('G1 X20 F1200\n').take();
+  b.run(200);
+  b.send('!');
+  assert.equal(b.state(), 'Hold');
+  const x = b.run(40).mpos()[0];
+  b.run(1000);
+  assert.equal(b.mpos()[0], x, 'no motion while held');
+  b.send('~');
+  b.run(2000);
+  assert.deepEqual(b.mpos(), [20, 0, 0, 0]);
+  assert.equal(b.state(), 'Idle');
+});
+
+test('M0 answers ok only after cycle start, and blocks the lines behind it', () => {
+  const b = board();
+  b.send('G1 X5 F6000\nM0\nG1 X8\n');
+  assert.deepEqual(b.take(), ['ok'], 'only the move is acknowledged');
+  b.run(500);
+  assert.equal(b.state(), 'Hold');
+  assert.deepEqual(b.take(), []);
+  b.send('~');
+  assert.deepEqual(b.take(), ['ok', 'ok'], 'M0 then the queued move');
+  b.run(500);
+  assert.deepEqual(b.mpos(), [8, 0, 0, 0]);
+});
+
+test('settings: $x=val is accepted when idle, refused while moving, unknown numbers are error:3', () => {
+  const b = board();
+  assert.deepEqual(b.send('$100=66\n').take(), ['ok']);
+  assert.ok(b.send('$$\n').take().includes('$100=66'));
+  assert.deepEqual(b.send('$999=1\n').take(), ['error:3']);
+  b.send('G1 X50 F600\n').take();
+  assert.deepEqual(b.send('$100=70\n').take(), ['error:8']);
+});
+
+test('the default settings match the machine (v2.8 homing setup)', () => {
+  const S = board().g.S;
+  assert.equal(S[21], 0, 'hard limits off: the sector switches are active over half the travel');
+  assert.equal(S[22], 1, 'homing on');
+  assert.equal(S[23], 14, 'Y, Z, A home negative');
+});
+
+test('$H homes all axes to 0 after the homing time', () => {
+  const b = board();
+  b.send('G1 X4 Y3 Z10 A20 F3000\n').run(2000).take();
+  b.send('$H\n');
+  assert.equal(b.state(), 'Home');
+  assert.deepEqual(b.take(), []);
+  b.run(1600);
+  assert.deepEqual(b.take(), ['ok']);
+  assert.deepEqual(b.mpos(), [0, 0, 0, 0]);
+  assert.equal(b.state(), 'Idle');
+});
+
+test('$H with a sector switch already active ends in ALARM:8; the board is then locked until $X', () => {
+  const b = board();
+  b.send('G1 Z-30 F3000\n').run(2000).take();
+  assert.match(b.status(), /Pn:P?Z/, 'Z switch active below the pull-off');
+  b.send('$H\n').run(1600);
+  assert.ok(b.take().includes('ALARM:8'));
+  assert.equal(b.state(), 'Alarm');
+  assert.deepEqual(b.send('G1 X1 F100\n').take(), ['error:9']);
+  assert.deepEqual(b.send('$X\n').take(), ['[MSG:Caution: Unlocked]', 'ok']);
+  assert.deepEqual(b.send('G1 X1 F100\n').take(), ['ok']);
+});
+
+test('soft reset (Ctrl-X) during motion raises ALARM:3', () => {
+  const b = board();
+  b.send('G1 X50 F600\n').run(100).take();
+  b.send('\x18');
+  assert.ok(b.take().includes('ALARM:3'));
+  assert.equal(b.state(), 'Alarm');
+});
+
+test('G92 X0 sets the wire zero without moving (the trim-cut zero for X)', () => {
+  const b = board();
+  b.send('G1 X12 F6000\n').run(500).take();
+  assert.deepEqual(b.send('G92 X0\n').take(), ['ok']);
+  assert.match(b.status(), /WCO:12\.000,/);
+  b.send('G1 X3\n').run(500);
+  assert.deepEqual(b.mpos(), [15, 0, 0, 0]);
+});
+
+test('G38.5 probes for the rod tail: stops with PRB:...:1 when the wire leaves the sensor', () => {
+  let wire = true;
+  const b = board({ wire: () => wire });
+  b.send('G38.5 X100 F600\n').take();
+  b.run(1000);
+  assert.match(b.status(), /Pn:P/, 'wire present');
+  wire = false;
+  b.run(20);
+  const lines = b.take();
+  const prb = lines.find((l) => l.startsWith('[PRB:'));
+  assert.ok(prb && prb.endsWith(':1]'), `probe trip: ${lines}`);
+  assert.equal(b.state(), 'Idle');
+  assert.ok(b.mpos()[0] < 100);
+});
+
+test('the planner rings the buffer: at most 15 blocks are queued, the rest wait for room', () => {
+  const b = board();
+  const lines = Array.from({ length: 30 }, (_, i) => `G1 X${i + 1} F60000`).join('\n') + '\n';
+  b.send(lines);
+  assert.equal(b.take().length, 15);
+  assert.match(b.status(), /Bf:0,127/);
+  b.run(5000);
+  assert.equal(b.take().length, 15);
+  assert.deepEqual(b.mpos(), [30, 0, 0, 0]);
+});
+
+test('every Design example\'s G-code is accepted by the simulator in check mode ($C)', () => {
+  const S = loadSim();
+  const P = S.cleanProfile(null);
+  for (const ex of loadExamples()) {
+    const part = { name: ex.n, material: 'Mild steel', wireD: 2, pts: ex.p.map(([x, y, z]) => ({ x, y, z, r: P.defR })) };
+    const gcode = S.gcode(S.plan(part, P, { optimize: false }));
+    const b = board();
+    assert.deepEqual(b.send('$C\n').take(), ['[MSG:Enabled]', 'ok']);
+    const sent = gcode.split(/\r?\n/).map((l) => l.replace(/;.*$/, '').trim()).filter(Boolean);
+    const replies = [];
+    for (const l of sent) { b.send(l + '\n'); replies.push(...b.take()); }
+    const bad = replies.filter((r) => r !== 'ok');
+    assert.deepEqual(bad, [], `${ex.n}: the simulator refused lines of the generated G-code`);
+    assert.equal(replies.length, sent.length, `${ex.n}: one ok per line`);
+  }
+});

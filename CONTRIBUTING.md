@@ -11,22 +11,28 @@ Thanks for helping. This is a DIY machine, so the most valuable contributions ar
 
 ## Working on the app
 
-The app is plain HTML and JavaScript with no build step and no dependencies to install.
+The app (`app/`) is plain HTML and JavaScript with no build step. It runs inside the Electron shell in `desktop/`. You need Node.js 22+.
 
 ```sh
-cd app
-python3 -m http.server 8000     # then open http://localhost:8000 in Chrome or Edge
+npm install
+npm start          # run the app
+npm run check      # lint + tests (run before every pull request)
 ```
 
-Where things live:
+AI coding agents: read [CLAUDE.md](CLAUDE.md) first.
+
+Where things live (in `app/` unless noted):
 
 | File | Purpose |
 |---|---|
+| `../desktop/` | Electron shell: window, native serial, disk storage, file dialogs |
+| `host.js` | Mirrors settings to disk through the desktop shell |
 | `index.html` | Page markup, styles and the **Design** workspace |
 | `sim.js` | Bend planner and simulator (no DOM, also runs in Node) |
 | `program.js` | **Program** workspace (CAM UI, 3D playback, G-code) |
 | `planworker.js` | Runs `sim.js` in a web worker |
-| `control.js` | **Control** workspace (GRBL sender, simulator, jog, homing) |
+| `grblsim.js` | Built-in GRBL simulator (no DOM, also runs in Node) |
+| `control.js` | **Control** workspace (GRBL sender, jog, homing) |
 | `feed.js` | Feed monitor (Pico), rod changes, closed-loop length |
 | `setup.js` | Automatic first setup of a new board |
 | `mtest.js` | Machine tests (steps/mm, backlash, homing repeatability, top speed) |
@@ -38,12 +44,13 @@ Where things live:
 
 Before you open a pull request:
 
-1. Load the app and check the browser console for errors.
-2. Try the change in the simulator (Control › *Try the simulator*): connect, home, run a part from Program.
-3. If you touch `sim.js`, compare a few example parts (Design › Shapes › Examples) before and after: collisions, closest approach and cycle time should only change where you meant them to.
-4. Keep `app/` runnable straight from the folder (no bundler, no new CDN hosts without a good reason).
+1. Run `npm run check` (ESLint + the Node test suite in `tests/`). CI runs the same on every pull request.
+2. Run the app (`npm start`) and check the DevTools console for errors.
+3. Try the change in the simulator (Control › *Try the simulator*): connect, home, run a part from Program.
+4. If you touch `sim.js`, the golden tests compare every example part (Design › Shapes › Examples) with `tests/golden/`: collisions, closest approach, cycle time and G-code. If the change is intended, run `npm run test:golden:update` and explain the `tests/golden/` diff in the pull request.
+5. Keep `app/` runnable straight from the folder (no bundler, no new CDN hosts without a good reason).
 
-The browser test suite used during development is not in the repo yet; adding it under `tests/` is a welcome contribution.
+The tests cover the planner (`sim.js`), the GRBL simulator (`grblsim.js`), the importers and static checks on `index.html`. The UI itself is not tested automatically yet; end-to-end tests are a welcome contribution.
 
 ## Safety
 

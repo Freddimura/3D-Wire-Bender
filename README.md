@@ -27,11 +27,12 @@ Wire Bender is a standalone desktop application for **Windows** and **macOS** (1
 
 ### From source (development)
 
-Requires Node.js 20+:
+Requires Node.js 22+:
 
 ```sh
 npm install
 npm start
+npm run check   # lint + tests
 ```
 
 ### Build installers

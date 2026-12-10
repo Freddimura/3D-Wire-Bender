@@ -55,80 +55,8 @@ class BridgeTransport{constructor(port,o){this.port=port;this.dtr=!!(o&&o.dtr);t
   write(bytes){const s=serialHost();if(s&&this.id!=null)s.write(this.id,bytes)}
   async close(){const s=serialHost(),id=this.id;this.id=null;if(s&&id!=null)await s.close(id)}}
 
-/* ---------- simulator: a small virtual GRBL 1.1 with 4 axes ---------- */
-class SimGrbl{
-  constructor(out){this.out=out;this.n=4;this.pos=[0,0,0,0,0,0];this.g54=[0,0,0,0,0,0];this.g92=[0,0,0,0,0,0];this.wcoNow=true;this.waitM0=false;this.abs=true;this.mode=0;this.feed=0;this.st='Idle';this.sub='';this.plan=[];this.lines=[];this.rx='';this.ov=[100,100,100];this.check=false;this.cnt=0;this.home=null;
-    this.S={0:10,1:25,50:0,51:0,52:0,53:0,2:0,3:0,4:0,5:0,6:0,10:1,11:0.010,12:0.002,13:0,20:0,21:0,22:1,23:14,24:60,25:600,26:250,27:2,30:1000,31:0,32:0};AXK.forEach((k,i)=>{this.S[100+i]=[69.84,533.333,88.889,177.778,80,80][i];this.S[110+i]=3000;this.S[120+i]=200;this.S[130+i]=500;this.S[180+i]=0});
-    this.last=performance.now();this.timer=setInterval(()=>this.tick(),20);setTimeout(()=>this.boot(),250);window.WBControl&&(WBControl._sim=this)}
-  get wco(){return this.g54.map((v,i)=>v+this.g92[i])}
-  boot(){this.say("\r\nGrbl 1.1h ['$' for help]");this.say('[MSG:Simulator: no machine is attached]')}
-  say(s){this.out(s+'\r\n')}
-  stop(){clearInterval(this.timer)}
-  input(bytes){for(const b of bytes){
-      if(b===0x3f)this.report();else if(b===0x21){if(this.st==='Run'){this.st='Hold';this.sub='1'}else if(this.st==='Jog')this.jogCancel()}
-      else if(b===0x7e){if(this.st==='Hold'){const p=this.plan[0];if(p&&p.pause&&p.held){this.plan.shift();this.waitM0=false;this.say('ok')}this.st=this.plan.length?'Run':'Idle';this.sub=''}}
-      else if(b===0x18)this.reset();else if(b===0x85)this.jogCancel();
-      else if(b>=0x90&&b<=0x94){const d={0x90:0,0x91:10,0x92:-10,0x93:1,0x94:-1}[b];this.ov[0]=d===0?100:Math.max(10,Math.min(200,this.ov[0]+d))}
-      else if(b>=0x95&&b<=0x97)this.ov[1]={0x95:100,0x96:50,0x97:25}[b];
-      else if(b===10){this.lines.push(this.rx);this.rx=''}else if(b!==13&&b<0x80)this.rx+=String.fromCharCode(b)}
-    this.process()}
-  jogCancel(){if(this.st==='Jog'||this.plan.some(p=>p.jog)){this.plan=this.plan.filter(p=>!p.jog);if(!this.plan.length){this.st='Idle';this.sub=''}}}
-  reset(){const moving=(this.st==='Run'||this.st==='Jog'||this.st==='Home')&&this.plan.length;this.plan=[];this.lines=[];this.rx='';this.home=null;this.waitM0=false;this.g92=[0,0,0,0,0,0];this.wcoNow=true;this.abs=true;this.ov=[100,100,100];this.check=false;this.sub='';
-    this.st=moving||this.st==='Alarm'?'Alarm':'Idle';this.say("\r\nGrbl 1.1h ['$' for help]");if(moving)this.say('ALARM:3');if(this.st==='Alarm')this.say("[MSG:'$H'|'$X' to unlock]")}
-  /* v2.8 sensors: wire on the probe input; Y/Z/A sector switches (active below the pull-off point; A only down to −180°) */
-  sw(){const p=this.pos,o=+this.S[27]||0,e=1e-3;return {Y:p[1]<-o-e,Z:p[2]<-o-e,A:p[3]<-o-e&&p[3]>-180-o}}
-  /* inputs as GRBL reports them: $5 inverts all limit inputs, $6 the probe (a wrong setting shows up as inputs that read active when they aren't); estop = E-stop on LIM X */
-  pins(){const w=this.sw(),inv=+this.S[5]===1,pi=+this.S[6]===1,wire=!(window.WBFeed&&WBFeed.simWire)||WBFeed.simWire(),f=v=>inv?!v:v;
-    return ((wire!==pi)?'P':'')+(f(!!this.estop)?'X':'')+(f(w.Y)?'Y':'')+(f(w.Z)?'Z':'')+(f(w.A)?'A':'')}
-  planned(){return this.plan.length?this.plan[this.plan.length-1].to||this.planned0():this.pos.slice()}
-  planned0(){for(let i=this.plan.length-1;i>=0;i--)if(this.plan[i].to)return this.plan[i].to.slice();return this.pos.slice()}
-  process(){while(this.lines.length&&!this.home&&!this.waitM0&&this.plan.length<15){const l=this.lines.shift();const r=this.exec(l.replace(/\s+/g,'').toUpperCase());if(r!=null)this.say(r)}}
-  report(){const run=this.st==='Run'||this.st==='Jog';let s=`<${this.st}${this.sub!==''?':'+this.sub:''}|MPos:${this.pos.slice(0,this.n).map(v=>v.toFixed(3)).join(',')}|FS:${run?Math.round(this.curRate||0):0},0`;
-    if(this.cnt%10===0||this.wcoNow){this.wcoNow=false;s+=`|WCO:${this.wco.slice(0,this.n).map(v=>v.toFixed(3)).join(',')}`}if(this.cnt%10===1)s+=`|Ov:${this.ov.join(',')}`;{const pn=this.pins();if(pn)s+='|Pn:'+pn}s+=`|Bf:${15-this.plan.length},127>`;this.cnt++;this.say(s)}
-  exec(l){if(!l)return 'ok';const alarmOK=/^\$(X|H|\$|I|G|#|N|C|\d+=)/.test(l)||l==='$';
-    if(this.st==='Alarm'&&!alarmOK)return 'error:9';
-    if(l==='$')return '[HLP:$$ $# $G $I $N $x=val $Nx=line $J=line $SLP $C $X $H ~ ! ? ctrl-x]\r\nok';
-    if(l==='$$'){return Object.keys(this.S).map(Number).sort((a,b)=>a-b).map(k=>`$${k}=${Number.isInteger(this.S[k])?this.S[k]:this.S[k].toFixed(3)}`).join('\r\n')+'\r\nok'}
-    if(l==='$I')return '[VER:1.1h.20190825:Wire bender simulator]\r\n[OPT:V,15,128]\r\nok';
-    if(l==='$G')return `[GC:G${this.mode} G54 G17 G21 ${this.abs?'G90':'G91'} G94 M5 M9 T0 F${this.feed} S0]\r\nok`;
-    if(l==='$#')return `[G54:${this.g54.slice(0,this.n).map(v=>v.toFixed(3)).join(',')}]\r\n[G92:${this.g92.slice(0,this.n).map(v=>v.toFixed(3)).join(',')}]\r\nok`;
-    if(l==='$X'){if(this.st==='Alarm'){this.st='Idle';this.say('[MSG:Caution: Unlocked]')}return 'ok'}
-    if(l==='$H'){if(!this.S[22])return 'error:5';const w=this.sw();this.st='Home';this.home={t:performance.now()+1500,fail:w.Y||w.Z||w.A};return null}
-    if(l==='$C'){this.check=!this.check;this.st=this.check?'Check':'Idle';if(!this.check){this.say('[MSG:Disabled]');this.reset();return null}this.say('[MSG:Enabled]');return 'ok'}
-    let m=/^\$(\d+)=([-+]?[\d.]+)$/.exec(l);if(m){if(this.st!=='Idle'&&this.st!=='Alarm')return 'error:8';if(!(+m[1] in this.S))return 'error:3';this.S[+m[1]]=+m[2];return 'ok'}
-    if(l.startsWith('$J=')){const w=this.words(l.slice(3));if(!w)return 'error:16';const abs=!w.G.includes(91)&&(w.G.includes(90)||this.abs);const to=this.planned0();let any=false;
-      for(let i=0;i<this.n;i++){const v=w[AXK[i]];if(v!=null){any=true;to[i]=w.G.includes(53)?v:abs?v+this.wco[i]:to[i]+v}}if(!any||!(w.F>0))return 'error:16';
-      if(this.st!=='Idle'&&this.st!=='Jog')return 'error:8';this.plan.push({to,rate:w.F,jog:true});this.st='Jog';return 'ok'}
-    if(l.startsWith('$'))return 'error:3';
-    /* M0/M1: wait for the motion before it, hold, and only answer ok after cycle start (as GRBL 1.1 does) */
-    if(/^(N\d+)?M0*[01](?!\d)/.test(l.replace(/\(.*?\)/g,''))){if(this.check)return 'ok';this.plan.push({pause:true});this.waitM0=true;if(this.st==='Idle')this.st='Run';return null}
-    const w=this.words(l);if(!w)return 'error:1';
-    for(const g of w.G){if(![0,1,4,10,17,20,21,38.5,53,54,90,91,92,92.1,93,94].includes(g))return 'error:20'}
-    if(w.G.includes(92.1)){this.g92=[0,0,0,0,0,0];this.wcoNow=true;return 'ok'}
-    if(w.G.includes(90))this.abs=true;if(w.G.includes(91))this.abs=false;if(w.F!=null)this.feed=w.F;
-    if(w.G.includes(0))this.mode=0;if(w.G.includes(1))this.mode=1;
-    if(w.G.includes(4)){if(w.P==null)return 'error:28';if(!this.check)this.plan.push({dwell:w.P});if(this.st==='Idle')this.st='Run';return 'ok'}
-    const hasAx=AXK.some(k=>w[k]!=null);
-    if(w.G.includes(10)){if(w.L!==20&&w.L!==2)return 'error:20';const p=this.planned0();for(let i=0;i<this.n;i++){const v=w[AXK[i]];if(v!=null)this.g54[i]=w.L===20?p[i]-v-this.g92[i]:v}this.wcoNow=true;return 'ok'}
-    if(w.G.includes(92)){const p=this.planned0();for(let i=0;i<this.n;i++){const v=w[AXK[i]];if(v!=null)this.g92[i]=p[i]-v-this.g54[i]}this.wcoNow=true;return 'ok'}
-    if(!hasAx)return 'ok';
-    if(this.mode===1&&!(this.feed>0))return 'error:22';
-    const to=this.planned0();for(let i=0;i<this.n;i++){const v=w[AXK[i]];if(v!=null)to[i]=w.G.includes(53)?v:this.abs?v+this.wco[i]:to[i]+v}
-    if(w.G.includes(38.5)){if(!(w.F>0))return 'error:22';if(!this.check){this.plan.push({to,rate:w.F,probe:true});if(this.st==='Idle')this.st='Run'}return 'ok'}
-    if(!this.check){this.plan.push({to,rate:this.mode===0?this.S[110]:this.feed,rapid:this.mode===0});if(this.st==='Idle')this.st='Run'}return 'ok'}
-  words(l){const w={G:[]};const re=/([A-Z])([-+]?\d*\.?\d+)/g;let m,used=0;while((m=re.exec(l))){used+=m[0].length;const k=m[1],v=+m[2];if(k==='G')w.G.push(v);else if(k==='M'||k==='N'||k==='T'||k==='S')continue;else w[k]=v}
-    return used===l.replace(/\(.*?\)|;.*$/g,'').length?w:null}
-  tick(){const now=performance.now(),dt=Math.min(0.5,(now-this.last)/1000);this.last=now;
-    if(this.home){if(now>=this.home.t&&this.home.fail){this.home=null;this.st='Alarm';this.lines=[];this.say('ALARM:8');this.say('[MSG:Sim: a switch was already active at the start, so the pull-off could not clear it]');this.say("\r\nGrbl 1.1h ['$' for help]");this.say("[MSG:'$H'|'$X' to unlock]");return}if(now>=this.home.t){this.pos=[0,0,0,0,0,this.pos[5]];this.home=null;this.st='Idle';this.say('ok');this.process()}return}
-    if(this.st==='Hold'){this.sub='0';this.curRate=0;return}
-    if(this.st!=='Run'&&this.st!=='Jog'){this.curRate=0;return}
-    const p=this.plan[0];if(!p){this.st='Idle';this.curRate=0;return}
-    if(p.pause){p.held=true;this.st='Hold';this.sub='0';this.curRate=0;return}
-    if(p.dwell!=null){p.dwell-=dt*1000;if(p.dwell<=0){this.plan.shift();this.process()}return}
-    const d=p.to.map((v,i)=>v-this.pos[i]),L=Math.hypot(...d);const rate=p.rate*(p.rapid?this.ov[1]:p.jog?100:this.ov[0])/100;this.curRate=rate;const step=rate/60*dt;
-    if(p.probe&&window.WBFeed&&WBFeed.simWire&&!WBFeed.simWire()){this.say(`[PRB:${this.pos.slice(0,this.n).map(v=>v.toFixed(3)).join(',')}:1]`);this.plan.shift();if(!this.plan.length)this.st='Idle';this.process();return}
-    if(L<=step||L<1e-9){if(p.probe)this.say(`[PRB:${p.to.slice(0,this.n).map(v=>v.toFixed(3)).join(',')}:0]`);this.pos=p.to.slice();this.plan.shift();if(!this.plan.length&&(this.st==='Run'||this.st==='Jog'))this.st='Idle';this.process()}else{this.pos=this.pos.map((v,i)=>v+d[i]/L*step)}}}
-class SimTransport{constructor(){this.name='Simulator'}async open(){this.sim=new SimGrbl(t=>setTimeout(()=>this.onData&&this.onData(t),1))}write(bytes){this.sim&&this.sim.input(bytes)}async close(){if(this.sim)this.sim.stop();this.sim=null}}
+/* ---------- simulator: a small virtual GRBL 1.1 with 4 axes (grblsim.js) ---------- */
+class SimTransport{constructor(){this.name='Simulator'}async open(){this.sim=new WBGrblSim.SimGrbl(t=>setTimeout(()=>this.onData&&this.onData(t),1))}write(bytes){this.sim&&this.sim.input(bytes)}async close(){if(this.sim)this.sim.stop();this.sim=null}}
 
 /* ---------- GRBL protocol engine ---------- */
 const G={link:null,connected:false,connecting:false,st:'Disconnected',sub:'',mpos:[],wco:[0,0,0,0,0,0],fs:[0,0],ov:[100,100,100],bf:null,pins:'',ver:'',opt:'',inflight:[],queue:[],job:null,settings:{},gc:'',rxbuf:'',poll:null,lastStatus:0};
@@ -715,6 +643,7 @@ function renderCharts(){const box=$('#logCharts');if(!box)return;const L=RUNLOG.
   <figure><figcaption>Where runs stopped <small>${sk.reduce((a,k)=>a+stops[k],0)} stops</small></figcaption>${sk.length?svgBars(sk.map(k=>stops[k]),sk.map(k=>k.replace('bend ','B')),{fmt:v=>v+'×',title:'Stops per bend',cls:()=>'b w'}):'<p class="hint">No stopped runs. Good.</p>'}</figure>
   <figure><figcaption>Springback drift <small>measured − wanted, mean per part</small></figcaption>${meas.length>1?svgLine(dev,{fmt:v=>(v>=0?'+':'')+v.toFixed(2)+'°',zero:0,lo:-0.5,hi:0.5,title:'Springback drift'}):'<p class="hint">Measure a few finished parts on the run screen to see drift.</p>'}</figure></div>`}
 document.addEventListener('change',e=>{if(e.target.id==='logPart'){$('#logCharts').dataset.part=e.target.value;renderCharts()}});
+// eslint-disable-next-line no-func-assign -- deliberate: wrap renderLog so the run-log charts redraw with it
 const _renderLog=renderLog;renderLog=function(){_renderLog();try{renderCharts()}catch(e){console.warn(e)}};renderCharts();
 
 })();

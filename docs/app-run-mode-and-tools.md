@@ -4,6 +4,13 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Round 30: tests in the repo, CI, agent guide (2026-12-10)
+- **GRBL simulator in its own file** (`grblsim.js`, `WBGrblSim.SimGrbl`), moved out of `control.js` unchanged except for an injectable clock, a `manual` mode without timers and an optional inlet-wire source, so it runs in Node. Control › *Try the simulator* uses it as before.
+- **Node test suite** in `tests/` (`npm test`, no browser): golden snapshots of every Design example through `sim.js` (`tests/golden/`, 2 wires × first plan / whole-part search, search bounded by count so it is repeatable), the GRBL simulator's protocol (status, errors, hold/resume, M0, homing and ALARM:8, soft reset, G92, G38.5, buffer), the examples' G-code in check mode, DXF/LRA/STEP importers, and static checks on `index.html`.
+- **ESLint** (`npm run lint`, correctness rules only; `window.WB*` globals listed in `eslint.config.js`). It found duplicate keys in `i18n.js`: the earlier copies are removed (the later ones already won, so the German texts are unchanged).
+- **CI** (`.github/workflows/ci.yml`): lint and tests on Ubuntu and Windows for every push to `main` and every pull request.
+- `CLAUDE.md` / `AGENTS.md`: guide for AI coding agents (commands, safety rules, module map, conventions).
+
 ## Round 29: tours, consistent switches, quicker feel (2026-12-09)
 - **Tours per workspace** (`TOURS` in index.html): Help › *Tour of this workspace* starts the tour of the workspace you're in. Each has 4 steps (Design: drawing, click-to-edit dimensions, live check and fix suggestions, bend bar and History; Program: tiles, timeline and replay, Follow/Cabinet, Send; Control: connect and first setup, the big button, jog, queue). Steps whose element isn't on screen are skipped. Never automatic.
 - **Consistent switches** (`feel.js`):
