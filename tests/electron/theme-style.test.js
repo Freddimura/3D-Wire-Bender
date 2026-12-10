@@ -277,6 +277,106 @@ test('Where next animates its real inner sectors and restores the calculated ove
   }
 });
 
+
+test('Bend radius editor keeps both modes usable at desktop and compact sizes', { timeout: 60_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'wb-radius-'));
+  let app;
+  try {
+    await seedDismissedTour(profile);
+    app = await launch(profile);
+    const page = await app.firstWindow();
+    await page.locator('#fbb').waitFor();
+    await page.evaluate(() => {
+      window.WB.setPts([
+        { x: 0, y: 0, z: 0, r: 2.5 },
+        { x: 60, y: 0, z: 0, r: 2.5 },
+        { x: 60, y: 12, z: 0, r: 2.5 },
+      ]);
+    });
+    const dialog = page.locator('#cmd');
+    const details = dialog.locator('.beinfo');
+    const footer = dialog.locator('.fcfoot');
+    const evidence = process.env.WB_DESIGN_EVIDENCE;
+    if (evidence) await mkdir(evidence, { recursive: true });
+
+    const canvas = page.locator('#vp');
+    const assertFooterInCanvas = async () => {
+      const bounds = await footer.boundingBox();
+      const viewport = await canvas.boundingBox();
+      assert.ok(bounds.y + bounds.height <= viewport.y + viewport.height + 1, 'radius footer is in view');
+      assert.ok(bounds.x >= viewport.x - 1 && bounds.x + bounds.width <= viewport.x + viewport.width + 1,
+        'radius footer fits across the canvas');
+    };
+
+    await resizeDesign(app, page, 1440, 900);
+    await page.locator('#fbbS [data-bb]').first().dblclick();
+    const title = await dialog.locator('.fch').boundingBox();
+    await page.mouse.move(title.x + 30, title.y + title.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(title.x + 480, title.y + title.height / 2 + 450);
+    await page.mouse.up();
+    assert.ok((await dialog.boundingBox()).y > title.y + 150, 'title drag moves the dialog down');
+    await resizeDesign(app, page, 900, 600);
+    await assertFooterInCanvas();
+    if (evidence) await canvas.screenshot({ path: join(evidence, 'radius-drag-resize-machine.png') });
+    await dialog.locator('[data-bem="big"]').click();
+    await assertFooterInCanvas();
+    if (evidence) await canvas.screenshot({ path: join(evidence, 'radius-drag-resize-larger.png') });
+    await dialog.locator('#cmdCancel').click();
+    await dialog.waitFor({ state: 'hidden' });
+
+    for (const [width, height] of [[1440, 900], [900, 600]]) {
+      await resizeDesign(app, page, width, height);
+      for (const theme of ['light', 'dark']) {
+        if ((await page.locator('html').getAttribute('data-theme')) !== theme) {
+          await page.locator('#bTheme').click();
+        }
+        await page.locator('#fbbS [data-bb]').first().dblclick();
+        await dialog.locator('[data-bem="std"]').click();
+        assert.match(await details.textContent(), /Bent in one stroke/);
+        assert.equal(await dialog.locator('#beR').count(), 0);
+        if (width === 900) {
+          const body = await dialog.locator('#cmdB').boundingBox();
+          const box = await details.boundingBox();
+          assert.ok(box.y + box.height <= body.y + body.height + 1, 'machine radius details fit in compact view');
+        }
+        if (evidence) {
+          await dialog.locator('#cmdB').evaluate((el) => { el.scrollTop = 0; });
+          await page.locator('#vp').screenshot({ path: join(evidence, `radius-machine-${width}-${theme}.png`) });
+        }
+
+        await dialog.locator('[data-bem="big"]').click();
+        assert.equal(await dialog.locator('[data-bem="big"]').getAttribute('aria-checked'), 'true');
+        await dialog.locator('[data-ber="8"]').click();
+        assert.equal(Number(await dialog.locator('#beR').inputValue()), 8);
+        assert.match(await details.textContent(), /steps/);
+        assert.match(await details.locator('.warn').textContent(), /shorter than the minimum/);
+        const boxStyle = await details.evaluate((el) => {
+          const s = getComputedStyle(el);
+          return [s.borderTopStyle, s.borderRightStyle, s.borderBottomStyle, s.borderLeftStyle, s.paddingTop];
+        });
+        assert.deepEqual(boxStyle, ['solid', 'solid', 'solid', 'solid', '8px']);
+        await assertFooterInCanvas();
+        await details.scrollIntoViewIfNeeded();
+        assert.ok(await details.isVisible());
+        if (evidence) {
+          if (width === 900) {
+            await page.locator('#vp').screenshot({ path: join(evidence, `radius-details-${width}-${theme}.png`) });
+          }
+          await dialog.locator('#cmdB').evaluate((el) => { el.scrollTop = 0; });
+          await page.locator('#vp').screenshot({ path: join(evidence, `radius-larger-${width}-${theme}.png`) });
+        }
+        await dialog.locator('#cmdOK').click();
+        await dialog.waitFor({ state: 'hidden' });
+        assert.equal(await page.evaluate(() => window.WB.part().pts[1].r), 8);
+      }
+    }
+  } finally {
+    if (app) await app.close();
+    await rm(profile, { recursive: true, force: true });
+  }
+});
+
 test('Design 3D readouts stay within the canvas and clear of the bottom toolbars', { timeout: 60_000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'wire-bender-readouts-'));
   let app;
@@ -698,15 +798,12 @@ test(
 
       // 4. Design layout checks, inverted POINTS row / BENDS pill, and borderless 3D measurement & angle labels
       await page.locator('#ptab tr td.ix').nth(3).click();
-      await page.locator('#vp .insbar').waitFor({ state: 'visible', timeout: 15_000 });
+      assert.equal(await page.locator('#vp .insbar, #vp .bstrip, #tStrip, #ibShow').count(), 0);
       const designLayout = await page.evaluate(() => {
-        const insbar = document.querySelector('#vp .insbar');
-        const hud = document.querySelector('#vp .hud');
         const fbb = document.getElementById('fbb');
         const tabHint = document.getElementById('tabHint');
         const pane = document.getElementById('p-shape');
         const dside = document.querySelector('.dside');
-        const hudVisible = getComputedStyle(hud).display !== 'none';
         const selRow = document.querySelector('#ptab tbody tr.sel');
         const selIx = selRow.querySelector('td.ix');
         const selRowStyle = getComputedStyle(selIx);
@@ -730,9 +827,6 @@ test(
             };
           });
         return {
-          hudVisible,
-          hudRect: hudVisible ? hud.getBoundingClientRect().toJSON() : null,
-          insbarRect: insbar.getBoundingClientRect().toJSON(),
           fbbRect: fbb.getBoundingClientRect().toJSON(),
           tabHintText: tabHint.textContent.trim(),
           tabHintRect: tabHint.getBoundingClientRect().toJSON(),
@@ -753,17 +847,6 @@ test(
           lbls,
         };
       });
-      if (designLayout.hudVisible) {
-        assert.equal(
-          rectsOverlap(designLayout.hudRect, designLayout.insbarRect),
-          false,
-          '.hud must not overlap visible .insbar',
-        );
-      }
-      assert.ok(
-        designLayout.insbarRect.bottom <= designLayout.fbbRect.top + 1,
-        '.insbar must sit cleanly above the bottom bends bar (#fbb)',
-      );
       assert.match(designLayout.tabHintText, /bend radius at that point\./);
       assert.ok(
         designLayout.tabHintRect.bottom <= designLayout.paneRect.bottom + 1 &&
@@ -807,10 +890,9 @@ test(
       await page.locator('#dWarn').waitFor({ state: 'visible', timeout: 10_000 });
       await page.waitForFunction(() => {
         const check = window.WB.insDbg();
-        return check.sig && !check.job && check.trace;
+        return check.sig && !check.job && check.ins > 0;
       });
       await page.locator('#ptab tr td.ix').nth(2).click();
-      await page.locator('#vp .insbar').waitFor({ state: 'visible', timeout: 10_000 });
 
       const warnTrigger = await page.evaluate(() => {
         const btn = document.getElementById('dWarnBtn');
@@ -821,7 +903,6 @@ test(
         const rect = btn.getBoundingClientRect().toJSON();
         const svgRect = svg.getBoundingClientRect().toJSON();
         const cntRect = cnt.getBoundingClientRect().toJSON();
-        const insbar = document.querySelector('#vp .insbar').getBoundingClientRect().toJSON();
         const fbb = document.getElementById('fbb').getBoundingClientRect().toJSON();
         const bs = getComputedStyle(btn);
         const ts = getComputedStyle(tri);
@@ -837,7 +918,6 @@ test(
           rect,
           svgRect,
           cntRect,
-          insbar,
           fbb,
           radius: bs.borderRadius,
           triFill: ts.fill,
@@ -878,12 +958,6 @@ test(
         warnTrigger.rect.bottom <= warnTrigger.fbb.top + 1,
         'warning triangle must sit above BENDS strip (#fbb)',
       );
-      assert.equal(
-        rectsOverlap(warnTrigger.rect, warnTrigger.insbar),
-        false,
-        'warning triangle must not overlap visible .insbar',
-      );
-
       // Hover opens popover without pinning and increases clipped triangle stroke-width to 6px; moving away closes
       await page.locator('#dWarnBtn').hover();
       await page.locator('#dWarnPop').waitFor({ state: 'visible', timeout: 5_000 });
@@ -913,7 +987,6 @@ test(
         const ps = getComputedStyle(pop);
         const vp = document.getElementById('vp').getBoundingClientRect().toJSON();
         const popRect = pop.getBoundingClientRect().toJSON();
-        const insbar = document.querySelector('#vp .insbar').getBoundingClientRect().toJSON();
         const items = [...document.querySelectorAll('#iss .dwarn-msg')].map((el) => el.textContent.trim()).filter(Boolean);
         return {
           ariaExpanded: btn.getAttribute('aria-expanded'),
@@ -923,7 +996,6 @@ test(
           shadow: ps.boxShadow,
           vp,
           popRect,
-          insbar,
           items,
         };
       });
@@ -934,12 +1006,6 @@ test(
       assert.equal(popInfo.shadow, 'none');
       assert.ok(popInfo.items.length >= 1, 'expected non-empty #iss .dwarn-msg items inside popover');
       assert.ok(popInfo.popRect.top >= popInfo.vp.top - 1, 'popover clipped above Design viewport');
-      assert.equal(
-        rectsOverlap(popInfo.popRect, popInfo.insbar),
-        false,
-        'pinned issues popover must not overlap visible .insbar',
-      );
-
       // Tab from trigger enters popover actions, then Escape from inside closes popover and returns focus to trigger
       await page.locator('#dWarnBtn').focus();
       await page.keyboard.press('Tab');
@@ -979,8 +1045,6 @@ test(
           const svg = await trigger.locator('svg').boundingBox();
           const canvas = await page.locator('#vp').boundingBox();
           assert.ok(!rectsOverlap(warning, await page.locator('#vp .fnav').boundingBox()));
-          const strip = await page.locator('#vp .bstrip').boundingBox();
-          if (strip) assert.ok(!rectsOverlap(warning, strip));
           assert.ok(svg.width >= 56 && svg.width <= 280);
           if (width === 900) assert.ok(svg.width < 280);
           await trigger.hover();

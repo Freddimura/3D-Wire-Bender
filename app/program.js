@@ -4390,33 +4390,15 @@
         onp,
       );
     },
-    /* Design's live check: the whole plan (no stop at the first hit), where each piece of the part comes closest, and a trace to rebuild it */
+    /* Design's live check uses an uncached whole-part plan for per-piece clearances. */
     inspect(part, onp) {
-      return planJob(part, P, { record: true, insight: true }, onp);
-    },
-    replay(part, sum) {
-      if (!sum || !sum.trace) return null;
-      try {
-        return withSearch(S.plan(part, P, { force: sum.force, replay: sum.trace }), sum);
-      } catch (e) {
-        console.warn('replay', e);
-        return null;
-      }
+      return planJob(part, P, { insight: true, cache: false }, onp);
     },
     machineName() {
       if (P.machine && P.machine.name) return P.machine.name;
       if (P.model && P.model.length) return 'imported collision model';
       if (P.simpleModel) return 'simple model';
       return builtin ? builtin.name : 'built-in model';
-    },
-    ghostSrc() {
-      const src = meshSrc();
-      return {
-        parts: src ? src.parts.filter((p) => p.group !== 'ignore') : null,
-        liftOffset: src ? src.liftOffset || 0 : 0,
-        lift: P.lift,
-        key: src ? (src.name || '') + src.parts.length : 'none',
-      };
     },
     /* how many plans can run at once (workers) */
     par: () => planningWorkers.parallelism,
