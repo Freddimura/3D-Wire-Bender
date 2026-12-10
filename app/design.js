@@ -1323,12 +1323,19 @@
     rebuild3D();
     if (mode === 'draw') drawPreview();
   }
+  // Geometry and vertex colors change on edits. Keep the viewport's wire shader alive.
+  const wireMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    metalness: 0.35,
+    roughness: 0.42,
+  });
   const disposeG = (g) => {
     for (const o of [...g.children]) {
       g.remove(o);
       o.traverse((x) => {
         if (x.geometry && x.geometry !== sphere) x.geometry.dispose();
-        if (x.material) x.material.dispose();
+        if (x.material && x.material !== wireMaterial) x.material.dispose();
       });
     }
   };
@@ -1676,18 +1683,7 @@
         }
       }
       const g = tubeGeo(path, cols, part.wireD / 2);
-      if (g)
-        G.wire.add(
-          new THREE.Mesh(
-            g,
-            new THREE.MeshStandardMaterial({
-              color: 0xffffff,
-              vertexColors: true,
-              metalness: 0.35,
-              roughness: 0.42,
-            }),
-          ),
-        );
+      if (g) G.wire.add(new THREE.Mesh(g, wireMaterial));
       const ln = mkLine(C.P, TH.mute, true, 0.5, Math.max(1.2, diag * 0.01));
       ln.material.depthTest = true;
       ln.renderOrder = 0;
