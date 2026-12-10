@@ -101,7 +101,7 @@ test(
       });
       await dispatchFileDrop(page, 'dropped-hook.json', samplePart, 'application/json');
       await page.waitForFunction(() => window.WB.part().name === 'Dropped hook');
-      assert.equal(await page.locator('.steps .on').getAttribute('data-wsbtn'), 'design');
+      await page.locator('.steps .on[data-wsbtn="design"]').waitFor();
       assert.equal(await page.locator('#fileDropOverlay').isVisible(), false);
       assert.equal(await page.evaluate(() => window.WB.part().pts.length), 3);
       assert.ok(page.url().startsWith('app://wire-bender/index.html'));
@@ -110,8 +110,8 @@ test(
       const sampleGcode = '; Sample dropped program\nG21\nG90\nG1 X30 F1200\nG1 Z90 F1800\n';
       await dispatchFileDrop(page, 'dropped-job.nc', sampleGcode, 'text/plain');
       await page.waitForFunction(() => window.WBControl._G.job?.name === 'dropped-job.nc');
-      assert.equal(await page.locator('.steps .on').getAttribute('data-wsbtn'), 'control');
-      assert.equal(await page.locator('#jName').textContent(), 'dropped-job.nc');
+      await page.locator('.steps .on[data-wsbtn="control"]').waitFor();
+      await page.locator('#jName').filter({ hasText: 'dropped-job.nc' }).waitFor();
       assert.equal(await page.evaluate(() => window.WBControl._G.job.state), 'ready');
       assert.equal(await page.evaluate(() => window.WBControl._G.job.sent), 0);
       assert.ok(page.url().startsWith('app://wire-bender/index.html'));
@@ -176,10 +176,11 @@ test(
       );
 
       // 6. Rapid window resizes flush cleanly to window-state.json on close
-      await app.evaluate(({ BrowserWindow }) => {
+      const targetBounds = await app.evaluate(({ BrowserWindow }) => {
         const win = BrowserWindow.getAllWindows()[0];
         win.setSize(980, 660);
         win.setSize(1040, 720);
+        return win.getBounds();
       });
       assert.deepEqual(errors, [], 'renderer errors');
 
@@ -187,6 +188,8 @@ test(
       app = null;
 
       const winState = JSON.parse(await readFile(join(profile, 'data', 'window-state.json'), 'utf8'));
+      assert.equal(winState.width, targetBounds.width);
+      assert.equal(winState.height, targetBounds.height);
       assert.equal(winState.width, 1040);
       assert.equal(winState.height, 720);
     } finally {
