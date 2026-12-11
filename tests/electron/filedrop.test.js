@@ -182,6 +182,16 @@ test(
         win.setSize(1040, 720);
         return win.getBounds();
       });
+      // the X server applies the two resizes on its own schedule: wait until the window really is the last size
+      for (let i = 0; i < 100; i++) {
+        const b = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds());
+        if (b.width === targetBounds.width && b.height === targetBounds.height) break;
+        await page.waitForTimeout(50);
+      }
+      await page.waitForFunction(([w, h]) => window.innerWidth === w && window.innerHeight <= h, [
+        targetBounds.width,
+        targetBounds.height,
+      ]);
       assert.deepEqual(errors, [], 'renderer errors');
 
       await app.close();
