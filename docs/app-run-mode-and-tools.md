@@ -14,6 +14,13 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Desktop app: no change in behaviour. The `app://` handler now reads files through `desktop/static.js`, shared with the web server.
 - Tested: `tests/web-server.test.js` (files, types, nothing outside `app/`), `tests/web/smoke.test.js` in Chromium (simulator-only Control, library survives a reload, download, and the full L bracket run on the simulator), and the Electron tests.
 
+## Audit bug fixes, part 3 (2026-12-11)
+
+- Saving: when a file cannot be written (full disk, read-only folder) the app says so. Before, nothing happened and no message appeared.
+- Design: keyboard shortcuts (Delete, arrows, Ctrl+Z, tool keys) are ignored while a dialog or Settings is open, so they no longer edit the part behind it.
+- CSV and XYZ import: a table with semicolons between the columns reads the comma as the decimal mark (`10,5;20,0;0`).
+- Storage: settings and part files are flushed to disk before they replace the old file, so a power cut cannot leave an empty file.
+
 ## Audit bug fixes, part 2 (2026-12-11)
 
 - Design: bend corrections follow their point. Inserting, deleting or reversing points used to leave the corrections on the old point numbers, so they landed on the wrong bends; a correction whose point is deleted is dropped. Undo restores them with the part.

@@ -9466,9 +9466,10 @@
         delete p.id;
       } else {
         const pts = [];
+        /* a table with semicolons between the columns uses the comma as its decimal mark (German CSV) */
+        const semi = /;/.test(t);
         t.split(/\r?\n/).forEach((l) => {
-          const v = l
-            .split(/[\s,;]+/)
+          const v = (semi ? l.replace(/,/g, '.').split(/[\s;]+/) : l.split(/[\s,;]+/))
             .filter(Boolean)
             .map(Number);
           if (v.length >= 3 && v.slice(0, 3).every(isFinite))
@@ -9547,6 +9548,11 @@
     const tg = e.target.tagName;
     const typing = tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT';
     const mod = e.ctrlKey || e.metaKey;
+    /* a dialog is open: Delete, arrows, Ctrl+Z and the tool keys must not edit the part behind it */
+    if (e.key !== 'Escape') {
+      const ask = document.getElementById('askOv');
+      if (!$('#modal').hidden || !$('#setOv').hidden || (ask && !ask.hidden)) return;
+    }
     if (e.key === 'Escape' && msel.size > 1 && !typing) {
       msel.clear();
       rebuild3D();
