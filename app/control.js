@@ -137,6 +137,7 @@
   /* ---------- transports (native Electron SerialPort + built-in GRBL simulator) ---------- */
   const enc = new TextEncoder();
   const serialHost = () => window.WBHost && window.WBHost.serial;
+  /* false in the browser version (webhost.js has no serial): only the simulator connects there */
   const bridgeOK = () => !!serialHost();
   async function listPorts() {
     const s = serialHost();
@@ -604,7 +605,7 @@
   let ports = [],
     portSel = LS.get('wirecam.port') || '';
   function pickTransport() {
-    return cfg.transport === 'sim' ? 'sim' : 'bridge';
+    return cfg.transport === 'sim' || !bridgeOK() ? 'sim' : 'bridge';
   }
   async function refreshPorts() {
     if (!bridgeOK()) return;
@@ -1021,7 +1022,8 @@
       k = pickTransport(),
       box = $('#cConn');
     if (!box) return;
-    $('#cTrans').value = cfg.transport;
+    $('#cTrans').value = k;
+    $('#cTrans').querySelector('[value="bridge"]').disabled = !bridgeOK();
     $('#cBaud').value = String(cfg.baud);
     $('#cPortRow').hidden = k !== 'bridge';
     $('#cPort').innerHTML = ports.length
@@ -1042,8 +1044,9 @@
     });
     $('#cInfo').textContent = c ? `${G.link ? G.link.name : ''}${G.ver ? ' · ' + G.ver : ''}` : '';
     const note = $('#cNote');
-    note.textContent =
-      k === 'sim'
+    note.textContent = !bridgeOK()
+      ? 'This is the browser version: it runs the built-in simulator. Use the desktop app to connect the bender.'
+      : k === 'sim'
         ? 'The simulator acts like GRBL with 4 axes, so you can try everything without the machine.'
         : '';
     renderHero();
@@ -2504,7 +2507,9 @@
     const needHome =
       G.connected && G.st !== 'Door' && (G.st === 'Alarm' || ((G.settings || {})[22] === '1' && !G.homed));
     const btns = !G.connected
-      ? '<button class="btn pri" data-rr="conn">Connect to the bender</button><button class="btn" data-rr="sim">Try the simulator</button>'
+      ? bridgeOK()
+        ? '<button class="btn pri" data-rr="conn">Connect to the bender</button><button class="btn" data-rr="sim">Try the simulator</button>'
+        : '<button class="btn pri" data-rr="sim">Try the simulator</button>'
       : needHome && !HM.busy
         ? '<button class="btn pri" data-rr="home">Home</button>'
         : '';
@@ -3708,6 +3713,14 @@
     h.hidden = !!(G.connected || G.connecting);
     if (h.hidden) return;
     $('#hConnect').textContent = 'Connect to the bender';
+    if (!bridgeOK()) {
+      /* the browser version: no USB serial, so the simulator is the one way in */
+      $('#hConnect').hidden = true;
+      $('#hHelp').hidden = true;
+      $('#hSim').classList.add('pri');
+      $('#hHint').textContent =
+        'This is the browser version: try everything on the built-in simulator, which behaves like GRBL with 4 axes. Use the desktop app to connect the bender.';
+    }
   }
   document.addEventListener('click', (e) => {
     if (!e.target.closest) return;

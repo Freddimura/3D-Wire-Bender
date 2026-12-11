@@ -61,8 +61,8 @@ module.exports = [
     languageOptions: { globals: { ...globals.worker, ...APP_GLOBALS } },
   },
   {
-    /* Electron main and preload, the tests and this config: CommonJS on Node. */
-    files: ['desktop/**/*.js', 'tests/**/*.js', 'eslint.config.js'],
+    /* Electron main and preload, the browser version's server, the tests and this config: CommonJS on Node. */
+    files: ['desktop/**/*.js', 'web/**/*.js', 'tests/**/*.js', 'eslint.config.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'commonjs',

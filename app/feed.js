@@ -228,8 +228,11 @@
     if (FM.connected || FM.connecting) return;
     const C = I();
     if (!C) return;
+    /* the browser version has no USB serial (C.bridgeOK() is false there): the Pico simulator stands in */
     const kind =
-      FC.transport === 'sim' || (FC.transport === 'auto' && C.cfg().transport === 'sim')
+      FC.transport === 'sim' ||
+      (FC.transport === 'auto' && C.cfg().transport === 'sim') ||
+      !C.bridgeOK()
         ? 'sim'
         : 'bridge';
     if (kind === 'bridge' && !FC.port) {

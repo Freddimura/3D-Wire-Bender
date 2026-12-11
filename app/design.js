@@ -5996,7 +5996,11 @@
         tourStart();
       };
     const d = $('#appDataDir');
-    if (d) d.onclick = () => window.WBHost && window.WBHost.app.openDataDir();
+    if (d) {
+      /* the browser version keeps its data in the browser: there is no folder to open */
+      d.hidden = !(window.WBHost && window.WBHost.isDesktop);
+      d.onclick = () => window.WBHost && window.WBHost.app.openDataDir();
+    }
   }
   function resolvedTheme() {
     if (APP.shop || APP.theme === 'dark') return 'dark';

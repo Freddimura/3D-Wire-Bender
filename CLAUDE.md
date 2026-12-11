@@ -15,16 +15,19 @@ developed against built-in GRBL and Pico simulators.
 ```sh
 npm install                 # Node 22+
 npm start                   # run the desktop app (Electron)
+npm run web                 # serve the app for a browser tab at http://localhost:8137 (design + simulators only)
 npm run check               # lint + headless tests: run this before you call a change done
 npm test                    # node --test "tests/*.test.js" (~25 s, no browser, no Electron)
 npm run test:e2e             # launch Electron and run an example on the built-in simulator
+npm run test:web             # the same run in Chromium against the browser version
 npm run lint                # ESLint, correctness rules only
 npm run test:golden:update  # regenerate tests/golden/ after an INTENDED planner change
 npm run dist:win            # build the installer (dist:mac on a Mac)
 ```
 
 CI (`.github/workflows/ci.yml`) runs `lint` and `test` on Ubuntu and Windows for every push to `main`
-and every pull request. The Electron smoke test runs in a separate Ubuntu job using Xvfb.
+and every pull request. The Electron smoke test runs in a separate Ubuntu job using Xvfb, and the
+browser smoke test in another.
 `build.yml` builds installers on `v*` tags only.
 
 If `npm install` leaves Electron without its binary (npm 11 can skip install scripts:
@@ -54,9 +57,10 @@ If `npm install` leaves Electron without its binary (npm 11 can skip install scr
 
 | Path | What |
 |---|---|
-| `desktop/` | Electron shell: `main.js` (window, `app://` protocol, menus, IPC), `preload.js` (exposes `window.WBHost`), `serial.js` (native serialport), `store.js` (atomic disk storage). CommonJS. |
+| `desktop/` | Electron shell: `main.js` (window, `app://` protocol, menus, IPC), `preload.js` (exposes `window.WBHost`), `serial.js` (native serialport), `store.js` (atomic disk storage), `static.js` (reads the files in `app/`, shared with `web/`). CommonJS. |
+| `web/` | `serve.js`: local static server for the browser version (`npm run web`). No serial, so no machine control. CommonJS. |
 | `app/` | The whole UI and engine, loaded by `app/index.html`. |
-| `tests/` | Node tests and planner snapshots in `tests/golden/`. The Playwright Electron smoke test lives in `tests/electron/`. |
+| `tests/` | Node tests and planner snapshots in `tests/golden/`. The Playwright Electron smoke test lives in `tests/electron/`, the browser one in `tests/web/`. |
 | `firmware/pico/main.py` | MicroPython feed monitor (encoder counts, buttons, driver alarms, lid). |
 | `docs/` | Design notes, dated. **Later notes win where they disagree with earlier ones** (e.g. `app-plan.md` sections for CAD v1.5 are history; "CAD v2.8 status" wins). |
 | `cad/` | Machine CAD, not added yet. |
@@ -68,7 +72,8 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 
 | File | Defines | Role | Runs in Node? |
 |---|---|---|---|
-| `host.js` | `WBSaveFile` | Mirrors `localStorage` `wirecam.*` keys to disk via `WBHost` (preload). Needs Electron. | no |
+| `webhost.js` | `WBHost` (browser only) | Stands in for the preload when the page runs in a browser tab: parts in IndexedDB, saving downloads the file, **no `serial`** (so Control offers the simulator only). Does nothing in Electron. | no |
+| `host.js` | `WBSaveFile` | Mirrors `localStorage` `wirecam.*` keys to disk via `WBHost` (preload; a no-op in the browser, where `localStorage` is the store). | no |
 | `ui.js` | `WBMsg`, `WBAsk`, `WBStatus` | Messages, dialogs, status line | no |
 | `feel.js` | `WBBusy` | Switches, busy indicators | no |
 | `vendor/three/*` | `THREE` | 3D rendering | no |
@@ -126,7 +131,8 @@ See `tests/sim.golden.test.js` for a working example.
 
 Settings live in `localStorage` under `wirecam.*` keys; `host.js` mirrors them to
 `<app data>/data/settings.json` through `desktop/store.js`. The parts library is stored as
-`data/parts/*.json` through `WBHost.parts`. Changing a stored shape needs a migration in the `clean*`
+`data/parts/*.json` through `WBHost.parts`. In the browser version (`webhost.js`) the settings stay in
+`localStorage` and the parts go to IndexedDB (`wire-bender` / `parts`). Changing a stored shape needs a migration in the `clean*`
 function that reads it (`cleanProfile`, `cleanC`, …), because users' existing files must keep loading.
 
 ## Testing a change
@@ -135,6 +141,8 @@ function that reads it (`cleanProfile`, `cleanC`, …), because users' existing 
 2. For UI or Control changes run `npm run test:e2e`. It connects to the built-in simulator, homes it,
    plans the L bracket and runs it through the on-screen prompts. The test uses a temporary Electron profile
    with native serial disabled. On Linux without a display, use `xvfb-run --auto-servernum npm run test:e2e`.
+   If you touched anything the browser version shares (`webhost.js`, `host.js`, `WBHost` call sites, `web/`),
+   also run `npm run test:web` (headless Chromium; `WB_CHROMIUM=<path>` uses another Chromium binary).
 3. Use `npm start` to exercise UI changes outside that workflow. Other coverage gaps include SVG import,
    the Pico simulator (`SimFeed` in `feed.js`), firmware, and real hardware.
 

@@ -68,3 +68,37 @@ jobs:
           name: electron-smoke-trace
           path: test-results/
           if-no-files-found: ignore
+
+  web-smoke:
+    name: Browser simulator smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          # This job runs the page in Chromium; the Electron binary is not needed.
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run the browser smoke test
+        run: npm run test:web
+
+      - name: Upload smoke test failure trace
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-smoke-trace
+          path: test-results/
+          if-no-files-found: ignore
