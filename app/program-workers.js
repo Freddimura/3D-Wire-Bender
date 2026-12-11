@@ -11,6 +11,7 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
       Math.min(6, ((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2) - 1),
     ),
     id: 0,
+    stalls: 0,
     ok: typeof Worker !== 'undefined',
   };
   function poolWorker() {
@@ -27,6 +28,7 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
         return;
       }
       w.busy = null;
+      POOL.stalls = 0;
       if (m.t === 'done') j.res(m.res);
       else if (m.t === 'cancelled') j.res(null);
       else j.rej(new Error(m.msg));
@@ -55,7 +57,8 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
         try {
           w.terminate();
         } catch (_) {}
-        POOL.ok = false;
+        /* one slow plan only replaces that worker; the page plans by itself after three stalls in a row */
+        if (++POOL.stalls >= 3) POOL.ok = false;
         w.busy = null;
         j.fallback();
         poolNext();
