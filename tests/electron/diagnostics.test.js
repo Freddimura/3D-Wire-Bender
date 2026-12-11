@@ -87,8 +87,9 @@ test('Uncaught errors and page crashes end up in Save diagnostics', { timeout: 9
 
     // 2. the page process crashes: logged, the window offers to reload, the report lists the crash
     step('crash the page');
+    // kill the page's process from outside, as a crash would (forcefullyCrashRenderer is ignored on some machines)
     await within(10_000, 'crash the page', app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer()));
+      process.kill(BrowserWindow.getAllWindows()[0].webContents.getOSProcessId(), 'SIGKILL')));
     step('wait for the reload');
     // Playwright drops a crashed page, so the reloaded page is read through the main process
     const inPage = (js) =>
