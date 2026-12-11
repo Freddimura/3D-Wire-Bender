@@ -4778,6 +4778,8 @@
       ['-'],
       ['setx', 'Export the whole setup…', 'Machine, tooling, calibration, library, settings'],
       ['seti', 'Import a setup…', ''],
+      ['-'],
+      ['diag', 'Save diagnostics…', 'A report of errors, crashes and settings to send when something goes wrong'],
     ];
     m.innerHTML = it
       .map(([k, t, d]) =>
@@ -4892,11 +4894,16 @@
         if (t) t.click();
         return;
       }
+      if (k === 'diag') return window.WBDiag && window.WBDiag.save();
       if (!['new', 'lib', 'copy', 'imp', 'exp', 'setx', 'seti'].includes(k)) return;
       if (k !== 'copy' && k !== 'setx' && k !== 'seti') go('design');
       fileAct(k);
     });
   async function fileAct(k) {
+    if (k === 'diag') {
+      if (window.WBDiag) window.WBDiag.save();
+      return;
+    }
     if (k === 'new') newBlank();
     else if (k === 'lib') showTab('lib');
     else if (k === 'copy') savePart(true);

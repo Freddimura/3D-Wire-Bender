@@ -17,7 +17,7 @@ const APP_GLOBALS = Object.fromEntries([
   'WBFeedDebug', 'WBFeedGate', 'WBFeedPrb', 'WBFeedStatus', 'WBGrblSim', 'WBHome', 'WBHoming', 'WBHost', 'WBI18N',
   'WBImp', 'WBMach', 'WBMsg', 'WBNotify', 'WBProgram', 'WBRun', 'WBSaveFile', 'WBSetup', 'WBSim',
   'WBSetupBackup', 'WBShapes', 'WBStatus', 'WBStep', 'WBStepOut', 'WBTests', 'WBToast', 'WBTool', 'WBU', 'occtimportjs',
-  'WBControlCharts', 'WBControlReference', 'WBDesignCore', 'WBExamples', 'WBProgramPhoto', 'WBProgramWorkers',
+  'WBControlCharts', 'WBControlReference', 'WBDesignCore', 'WBDiag', 'WBExamples', 'WBProgramPhoto', 'WBProgramWorkers',
 ].map((k) => [k, 'writable']));
 
 /* Mistakes: code that does not do what it says. Applies everywhere, tests included. */

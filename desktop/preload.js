@@ -100,5 +100,9 @@ contextBridge.exposeInMainWorld('WBHost', {
     openDataDir() {
       return ipcRenderer.invoke('app:openDataDir');
     },
+    // crashes the page could not report itself (desktop/crashlog.js), for File › Save diagnostics…
+    crashLog() {
+      return ipcRenderer.invoke('app:crashLog');
+    },
   },
 });
