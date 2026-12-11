@@ -23,7 +23,8 @@ const APP_GLOBALS = Object.fromEntries([
 /* Mistakes: code that does not do what it says. Applies everywhere, tests included. */
 const CORRECTNESS = {
   ...js.configs.recommended.rules,
-  'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none' }],
+  /* `const { id, ...rest } = part` leaves a name out on purpose */
+  'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none', ignoreRestSiblings: true }],
   /* an empty block needs a comment that says why nothing happens there (a catch most of all) */
   'no-empty': 'error',
   eqeqeq: ['error', 'always', { null: 'ignore' }],

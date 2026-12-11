@@ -33,7 +33,7 @@
   function appSave() {
     LS.set('wirecam.app', APP);
   }
-  let baseTitle = document.title;
+  const baseTitle = document.title;
   window.WBNotify = (title, body, o = {}) => {
     try {
       if (APP.sound) {
@@ -53,13 +53,17 @@
           os.stop(t + i * 0.12 + 0.3);
         });
       }
-    } catch (e) {}
+    } catch (e) {
+      /* no sound (audio blocked or not available): the notice still shows */
+    }
     if (document.hidden) {
       document.title = (o.bad ? '! ' : '✓ ') + baseTitle;
       if (APP.notify && window.Notification && Notification.permission === 'granted')
         try {
           new Notification(title, { body, tag: 'wirecam' });
-        } catch (e) {}
+        } catch (e) {
+          /* notifications blocked: the title mark above still shows */
+        }
     }
   };
   document.addEventListener('visibilitychange', () => {
@@ -86,7 +90,7 @@
 
   /* ---------- state ---------- */
   const { MDEF, MFIELDS, cleanM } = DCore;
-  let M = cleanM(LS.get('wirecam.machine'));
+  const M = cleanM(LS.get('wirecam.machine'));
   const { sample } = DCore;
   const cleanPart = (o) => DCore.cleanPart(o, M.defR);
   let part = LS.get('wirecam.draft');
@@ -101,8 +105,8 @@
     showLabels = true,
     tabMode = 'xyz',
     C = null;
-  let hist = [],
-    fut = [],
+  const hist = [];
+  let fut = [],
     lastSig = JSON.stringify(part),
     savedSig = LS.get('wirecam.savedSig') || '';
   const sig = () => {
@@ -115,7 +119,7 @@
   };
 
   /* ---------- geometry ---------- */
-  const { perp, sang, segDist } = DCore;
+  const { perp } = DCore;
   /* the live check under the view (design-core.js); stepTool is defined further down */
   function compute() {
     return DCore.compute(part, M, {
@@ -225,8 +229,8 @@
   function rebuildLRA(rows) {
     const n = rows.length,
       p0 = part.pts[0];
-    let p = V3(p0.x, p0.y, p0.z),
-      d = C.d0.clone(),
+    let p = V3(p0.x, p0.y, p0.z);
+    const d = C.d0.clone(),
       m = C.m0.clone();
     const out = [{ ...p0 }];
     for (let i = 1; i < n; i++) {
@@ -252,7 +256,6 @@
    Points carry a short id (k) so locks survive edits. Locks: segment length, bend angle, segment along an axis.
    Values are numbers or expressions of the part's parameters (W, W/2+5). The solver keeps the point being edited
    fixed and moves the rest of the part rigidly: straights slide, bends turn the far side. */
-  const { newK } = DCore;
   const ensureIds = () => DCore.ensureIds(part);
   const evalExpr = (e) => DCore.evalExpr(e, part.params);
   let consErr = 0;
@@ -278,7 +281,7 @@
     const P = part.pts,
       n = P.length;
     if (n < 2) return toast('Draw the part first');
-    let i = sel;
+    const i = sel;
     if (t === 'ang') {
       if (!(i > 0 && i < n - 1)) return toast('Select a bend point first');
       if (consAt('ang', i)) return toast('That bend is already locked');
@@ -531,13 +534,17 @@
     if (part.corr || part.corrLog)
       try {
         corrFollow(JSON.parse(lastSig));
-      } catch (e) {}
+      } catch (e) {
+        /* corrections that cannot be carried over are left as they are */
+      }
     const s = JSON.stringify(part);
     if (s !== lastSig) {
       let prev = null;
       try {
         prev = JSON.parse(lastSig);
-      } catch (e) {}
+      } catch (e) {
+        /* no earlier state to compare: the step gets a general label */
+      }
       hist.push({ s: lastSig, l: curLabel });
       if (hist.length > 300) hist.shift();
       fut = [];
@@ -590,7 +597,9 @@
     try {
       const q = camera.quaternion;
       vk = [q.x, q.y, q.z, q.w].map((v) => v.toFixed(2)).join();
-    } catch (e) {}
+    } catch (e) {
+      /* no camera yet: the picture is stored without a view direction */
+    }
     const key = vk + '|' + js;
     if (histPics.has(key)) return histPics.get(key);
     let svg = '';
@@ -624,7 +633,9 @@
           ]);
         svg = `<svg class="hthumb" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><polyline points="${P.map((a) => a.join(',')).join(' ')}"/><circle cx="${P[0][0]}" cy="${P[0][1]}" r="1.8"/></svg>`;
       }
-    } catch (e) {}
+    } catch (e) {
+      /* a step that cannot be drawn gets the empty picture below */
+    }
     if (!svg)
       svg =
         '<svg class="hthumb" viewBox="0 0 56 40" width="56" height="40" aria-hidden="true"></svg>';
@@ -704,7 +715,9 @@
       const pm = new THREE.PMREMGenerator(renderer);
       envSize(pm);
       scene.environment = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
-    } catch (e) {}
+    } catch (e) {
+      /* no environment map: the part is drawn with the plain lights */
+    }
   }
   scene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 0.5));
   const sun = new THREE.DirectionalLight(0xffffff, 0.7);
@@ -730,7 +743,9 @@
   try {
     const pk = tc._gizmo.picker.translate;
     pk.children.filter((c) => c.name === 'XYZ').forEach((c) => pk.remove(c));
-  } catch (e) {}
+  } catch (e) {
+    /* the gizmo is built differently in this three.js: its XYZ picker is left in place */
+  }
   const sphere = new THREE.SphereGeometry(1, 16, 12);
   /* Screen-pixel billboard geometries for Design bend nodes (v1.2):
      8px --ink circular dot with 1px --viewport-bg outer keyline;
@@ -898,7 +913,7 @@
       T.push(t.normalize());
     }
     const N = [];
-    let nr = perp(T[0]);
+    const nr = perp(T[0]);
     N.push(nr.clone());
     for (let i = 1; i < n; i++) {
       const ax = T[i - 1].clone().cross(T[i]),
@@ -1016,7 +1031,9 @@
     try {
       drawMsel();
       drawSteps();
-    } catch (e) {}
+    } catch (e) {
+      /* the selection and step marks are extras: the part itself is drawn */
+    }
   }
   function drawSteps() {
     const g =
@@ -1043,7 +1060,7 @@
           n = a.clone().cross(b).normalize(),
           tR = r * Math.tan(v.theta / 2),
           h = r * Math.tan(si.d / 2);
-        let q = v.p.clone().addScaledVector(a, -tR + h),
+        const q = v.p.clone().addScaledVector(a, -tR + h),
           dir = a.clone();
         const mat = new THREE.MeshBasicMaterial({
             color: TH.acc,
@@ -1810,7 +1827,9 @@
     camera.updateProjectionMatrix();
     try {
       rebuild3D0();
-    } catch (e) {}
+    } catch (e) {
+      /* a frame that fails to rebuild is drawn again on the next change */
+    }
     if (!sized) {
       sized = true;
       goView(HOME, true, true);
@@ -1825,7 +1844,9 @@
   renderer.domElement.addEventListener('webglcontextrestored', () => {
     try {
       rebuild3D();
-    } catch (e) {}
+    } catch (e) {
+      /* a frame that fails to rebuild is drawn again on the next change */
+    }
   });
   function wake3D() {
     const w = vp.clientWidth,
@@ -1834,16 +1855,22 @@
     try {
       const gl = renderer.getContext();
       if (gl && gl.isContextLost && gl.isContextLost()) renderer.forceContextRestore();
-    } catch (e) {}
+    } catch (e) {
+      /* the context state cannot be read: carry on with the resize */
+    }
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     try {
       rebuild3D0();
-    } catch (e) {}
+    } catch (e) {
+      /* a frame that fails to rebuild is drawn again on the next change */
+    }
     try {
       frame3D();
-    } catch (e) {}
+    } catch (e) {
+      /* a frame that fails to draw is drawn again on the next change */
+    }
   }
   {
     let wasAway = false;
@@ -2126,7 +2153,9 @@
     DS = null;
     try {
       reachStart();
-    } catch (er) {}
+    } catch (er) {
+      /* the reach overlay is an extra: drawing goes on without it */
+    }
     const ai = anchorIdx(),
       a = ai >= 0 ? P3(ai) : null;
     hoverK = null;
@@ -2166,8 +2195,8 @@
       return;
     }
     const ref = refDir(prev, P);
-    let v = r.p.clone().sub(a),
-      L = v.length(),
+    const v = r.p.clone().sub(a);
+    let L = v.length(),
       d = L > 1e-9 ? v.clone().divideScalar(L) : ref.clone();
     if (lockA != null) {
       const s = Math.sign(P.n.dot(ref.clone().cross(d))) || 1;
@@ -2219,12 +2248,12 @@
   function sketchGuides(a, p, P) {
     const n = part.pts.length;
     if (n < 2) return null;
-    let v = p.clone().sub(a),
-      L = v.length();
+    const v = p.clone().sub(a);
+    let L = v.length();
     if (L < 1e-6) return null;
+    const tag = [],
+      seg = [];
     let d = v.clone().divideScalar(L),
-      tag = [],
-      seg = [],
       mir = null,
       ok = false;
     const tol = 3 * DEG;
@@ -2336,7 +2365,7 @@
       G.prev.add(mkLine([a, a.clone().addScaledVector(ref, rr * 1.35)], TH.mute, true, 0.9, s * 5));
       if (DS.L > 1e-6) {
         const ang = Math.acos(clamp(ref.dot(DS.d), -1, 1));
-        let ax = ref.clone().cross(DS.d);
+        const ax = ref.clone().cross(DS.d);
         if (ax.length() > 1e-9 && ang > EPS) {
           ax.normalize();
           if (Math.abs(ang / DEG - 90) < 0.05) {
@@ -3026,7 +3055,7 @@
         const L = [...labEl.querySelectorAll('[data-edit]')].filter(
           (x) => x.style.display !== 'none',
         );
-        let k = L.findIndex((x) => x.dataset.edit === cur);
+        const k = L.findIndex((x) => x.dataset.edit === cur);
         const nx = L[(k + (e.shiftKey ? -1 : 1) + L.length) % L.length];
         if (nx) nx.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       }, 30);
@@ -3145,7 +3174,9 @@
         ni.focus();
         try {
           ni.select();
-        } catch (e) {}
+        } catch (e) {
+          /* this field type has no text selection */
+        }
       }
     }
     $('#pIns').disabled = sel < 0;
@@ -3418,10 +3449,14 @@
       if (FXA.st === 'busy' && FXA.base !== JSON.stringify(part.pts) && FX && FX.headless)
         fxAutoCancel();
       fixChipRender();
-    } catch (e) {}
+    } catch (e) {
+      /* the fix chip is an extra: the check result is shown without it */
+    }
     try {
       if (RNG.sig !== curSig()) rngStop();
-    } catch (e) {}
+    } catch (e) {
+      /* the range overlay is an extra: the check result is shown without it */
+    }
   }
   function machCheck() {
     const el = $('#dMach');
@@ -3437,7 +3472,9 @@
         mcJob = null;
         try {
           WBBusy.clear('check');
-        } catch (e) {}
+        } catch (e) {
+          /* the busy bar is an extra: the work goes on without it */
+        }
         job.cancel?.();
       }
       machShow();
@@ -3448,7 +3485,9 @@
     if (mcJob && mcJob.cancel) mcJob.cancel();
     try {
       WBBusy.set('check', null);
-    } catch (e) {}
+    } catch (e) {
+      /* the busy bar is an extra: the work goes on without it */
+    }
     el.hidden = false;
     el.className = 'dmach run';
     el.textContent = 'Machine: checking…';
@@ -3467,7 +3506,9 @@
         mcJob = null;
         try {
           WBBusy.clear('check');
-        } catch (e) {}
+        } catch (e) {
+          /* the busy bar is an extra: the work goes on without it */
+        }
         mcRes = r;
         mcSig = sig;
         machShow();
@@ -3478,7 +3519,9 @@
         if (mode === 'draw')
           try {
             reachStart();
-          } catch (e) {}
+          } catch (e) {
+            /* the reach overlay is an extra: drawing goes on without it */
+          }
       })
       .catch(() => {
         if (mcJob === job) {
@@ -3486,7 +3529,9 @@
           el.hidden = true;
           try {
             WBBusy.clear('check');
-          } catch (e) {}
+          } catch (e) {
+            /* the busy bar is an extra: the work goes on without it */
+          }
         }
       });
   }
@@ -3502,7 +3547,9 @@
     setTimeout(() => {
       try {
         insTRender();
-      } catch (e) {}
+      } catch (e) {
+        /* the insight strip is an extra: it redraws on the next check */
+      }
     }, 0);
     if (r.errors.length) {
       el.className = 'dmach err';
@@ -3738,7 +3785,9 @@
     RNG = run;
     try {
       WBBusy.set('rng', 0);
-    } catch (e) {}
+    } catch (e) {
+      /* the busy bar is an extra: the work goes on without it */
+    }
     const rows = lraRows(),
       dims = [];
     for (let i = 0; i < C.n - 1; i++)
@@ -3856,7 +3905,9 @@
       if (RNG.done >= RNG.total) RNG.busy = false;
       try {
         RNG.busy ? WBBusy.set('rng', RNG.done / RNG.total) : WBBusy.clear('rng');
-      } catch (e) {}
+      } catch (e) {
+        /* the busy bar is an extra: the work goes on without it */
+      }
       if (!redraw)
         redraw = requestAnimationFrame(() => {
           redraw = 0;
@@ -3889,7 +3940,9 @@
   function rngStop() {
     try {
       WBBusy.clear('rng');
-    } catch (e) {}
+    } catch (e) {
+      /* the busy bar is an extra: the work goes on without it */
+    }
     RNG.tok++;
     if (RNG.busy) RNG.sig = '';
     if (RNG.jobs) RNG.jobs.forEach((j) => j.cancel && j.cancel());
@@ -4001,7 +4054,7 @@
   dragTag.hidden = true;
   dragTag.setAttribute('aria-live', 'polite');
   vp.appendChild(dragTag);
-  let DC = { job: null, pending: false, sig: '', x: 0, y: 0, hideT: null };
+  const DC = { job: null, pending: false, sig: '', x: 0, y: 0, hideT: null };
   function dragCheck(x, y) {
     DC.x = x;
     DC.y = y;
@@ -4984,7 +5037,9 @@
             try {
               await diskSavePart(id, rec);
               n++;
-            } catch (e) {}
+            } catch (e) {
+              /* a part that cannot be saved is skipped: the message below counts the ones that were */
+            }
           }
           toast(`Imported ${n} parts and the settings. Reloading…`);
           setTimeout(() => location.reload(), 1200);
@@ -5037,7 +5092,9 @@
     if (window.WBProgram && WBProgram.refreshUI)
       try {
         WBProgram.refreshUI();
-      } catch (e) {}
+      } catch (e) {
+        /* Program redraws its panels itself when it is opened */
+      }
     const B = setBlocks(),
       main = $('#setMain');
     main.innerHTML = '';
@@ -5092,7 +5149,9 @@
     if (window.WBProgram && WBProgram.refreshUI)
       try {
         WBProgram.refreshUI();
-      } catch (e) {}
+      } catch (e) {
+        /* Program redraws its panels itself when it is opened */
+      }
   }
   const G2 = () => (window.WBControl ? WBControl._G : {});
   function appSetHTML() {
@@ -5168,7 +5227,9 @@
     setTimeout(() => {
       try {
         addSegVis();
-      } catch (e) {}
+      } catch (e) {
+        /* only the visibility of the Add segment button depends on this */
+      }
     }, 0);
     document.body.classList.toggle('expert', !!APP.expert);
     const b = document.getElementById('rMode');
@@ -5493,8 +5554,8 @@
     } else if (t.id === 'famSave') {
       const keep = JSON.stringify(part),
         rows = (part.family || { rows: [] }).rows;
-      let n = 0,
-        bad = [];
+      let n = 0;
+      const bad = [];
       for (const r of rows) {
         part = JSON.parse(keep);
         famApplyRow(r);
@@ -5844,7 +5905,7 @@
       height: r.height + 2 * pad + 'px',
     });
     /* dim everything except the spotlight with four panels around it */
-    let dims = [...document.querySelectorAll('.tourdim')];
+    const dims = [...document.querySelectorAll('.tourdim')];
     while (dims.length < 4) {
       const d = document.createElement('div');
       d.className = 'tourdim';
@@ -5871,8 +5932,8 @@
     card.innerHTML = `<h4>${esc(t)} <span class="hint">${tourI + 1} of ${TOUR.length}</span></h4><p>${esc(d)}</p><div class="row"><button class="btn sm" id="tourX">Skip</button>${tourI ? '<button class="btn sm" id="tourB">Back</button>' : ''}<button class="btn sm pri" id="tourN">${tourI === TOUR.length - 1 ? 'Done' : 'Next'}</button></div>`;
     const cw = card.offsetWidth,
       ch = card.offsetHeight;
-    let x = Math.min(window.innerWidth - cw - 12, Math.max(12, r.left)),
-      y = r.bottom + 14;
+    const x = Math.min(window.innerWidth - cw - 12, Math.max(12, r.left));
+    let y = r.bottom + 14;
     if (y + ch > window.innerHeight - 12) y = Math.max(12, r.top - ch - 14);
     card.style.left = x + 'px';
     card.style.top = y + 'px';
@@ -5998,6 +6059,7 @@
     });
     await t('G-code is plain ASCII with a feed on every move', () => {
       const g = WBSim.gcode(R1);
+      // eslint-disable-next-line no-control-regex -- the range is the check: G-code must be plain ASCII
       if (/[^\x00-\x7f]/.test(g)) return false;
       const bad = g.split('\n').filter((l) => /^G1 /.test(l) && !/ F\d/.test(l));
       return bad.length ? false : `${g.split('\n').length} lines`;
@@ -6072,7 +6134,7 @@
   const shLS = () => LS.get('wirecam.shapes') || {};
   const { SHAPES, coilGeom } = window.WBShapes.make(() => ({ M, wireD: part.wireD }));
 
-  var SH = null;
+  let SH = null;
   function shapeOpen(id) {
     const def = SHAPES[id];
     if (!def) return;
@@ -6559,13 +6621,19 @@
   function fxaEmit() {
     try {
       FXA.st === 'busy' ? WBBusy.set('fix', null) : WBBusy.clear('fix');
-    } catch (e) {}
+    } catch (e) {
+      /* the busy bar is an extra: the work goes on without it */
+    }
     try {
       window.WBProgram && WBProgram.fixUpdate && WBProgram.fixUpdate();
-    } catch (e) {}
+    } catch (e) {
+      /* Program is not loaded yet, or its issue list redraws on the next plan */
+    }
     try {
       fixChipRender();
-    } catch (e) {}
+    } catch (e) {
+      /* the fix chip is an extra: it redraws on the next check */
+    }
   }
   /* ---------- fix chip: when the part hits the machine, the smallest change that clears is shown on the part, next to the hit ---------- */
   const fixChip = document.createElement('div');
@@ -6766,7 +6834,9 @@
     let r = null;
     try {
       r = await job;
-    } catch (e) {}
+    } catch (e) {
+      /* a cancelled or failed check counts as no result (r stays null) */
+    }
     if (!FX || FX.tok !== tok) return;
     FX.job = null;
     if (!r) {
@@ -7465,7 +7535,9 @@
       let r = null;
       try {
         r = await job;
-      } catch (e) {}
+      } catch (e) {
+        /* a cancelled or failed check counts as no result (r stays null) */
+      }
       if (!FX || FX.tok !== tok || !r) return;
       FX.job = null;
       if (c.pts !== pts) return; // a newer value is on its way
@@ -7909,7 +7981,7 @@
         ? `<option value="-"${libFolder === '-' ? ' selected' : ''}>No folder</option>`
         : '');
     const q = libQ.trim().toLowerCase();
-    let list = all.filter(
+    const list = all.filter(
       (d) =>
         (!libFolder || (libFolder === '-' ? !d.folder : d.folder === libFolder)) &&
         (!q ||
@@ -8360,7 +8432,7 @@
     if (!s) return;
     const rad = $('#stepRad'),
       org = $('#stepOrigin');
-    let pts = s.r.pts.map((q) => ({ ...q }));
+    const pts = s.r.pts.map((q) => ({ ...q }));
     if (rad && rad.checked) pts.forEach((q) => (q.r = s.mr));
     if (org && org.checked) {
       const o = { ...pts[0] };
@@ -8627,7 +8699,7 @@
   });
 
   /* ---------- Fusion-style shell: ribbon menus, browser tree, timeline, nav bar, command dialog, context menu ---------- */
-  var ic = (n) => `<svg class="fi" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+  const ic = (n) => `<svg class="fi" aria-hidden="true"><use href="#i-${n}"/></svg>`;
   /* ribbon: tool groups open a menu listing every tool in the group with its shortcut */
   const frMenu = $('#frMenu');
   $('#ribbon').addEventListener('click', (e) => {
@@ -9120,7 +9192,7 @@
         n = a.clone().cross(b).normalize(),
         tR = r * Math.tan(v.theta / 2),
         h = r * Math.tan(si.d / 2);
-      let q2 = v.p.clone().addScaledVector(a, -tR + h),
+      const q2 = v.p.clone().addScaledVector(a, -tR + h),
         dir = a.clone();
       const poly = [v.p.clone().addScaledVector(a, -tR)],
         dots = [];
@@ -9341,7 +9413,7 @@
   );
 
   /* ---------- browser tree ---------- */
-  var brOpen = new Set(LS.get('wirecam.tree') || ['bends', 'straights']);
+  const brOpen = new Set(LS.get('wirecam.tree') || ['bends', 'straights']);
   /* ---------- bend bar: the bends and straights in wire order under the view, like Fusion's timeline ----------
    Click selects (same as the Browser did), double-click a bend opens its radius, the colours are the machine
    clearance of that piece (red: hits, amber: under 5 mm) when the live check has run. */
@@ -9495,7 +9567,7 @@
   });
 
   /* ---------- timeline ---------- */
-  var tlIcon = (l) =>
+  const tlIcon = (l) =>
     /^Add|^New|Line/.test(l)
       ? 'line'
       : /^Move|^Change \d+ points/.test(l)
