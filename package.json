@@ -15,7 +15,7 @@
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=app/sim.js --test-coverage-include=app/grblsim.js --test-coverage-include=app/homing.js --test-coverage-include=app/importers.js --test-coverage-include=app/stepwire.js --test-coverage-include=app/stepexport.js --test-coverage-include=desktop/store.js --test-coverage-include=desktop/static.js --test-coverage-lines=77 --test-coverage-branches=75 --test-coverage-functions=82 \"tests/*.test.js\"",
     "lint": "eslint .",
     "lint:prune": "eslint . --prune-suppressions",
-    "lint:rebaseline": "eslint . --suppress-all && eslint . --prune-suppressions",
+    "lint:rebaseline": "eslint . --suppress-all --pass-on-unpruned-suppressions && eslint . --prune-suppressions",
     "lint:baseline": "node tools/lint-baseline.js",
     "typecheck": "tsc -p tsconfig.json",
     "format": "prettier --write \"**/*.js\"",

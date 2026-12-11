@@ -1,6 +1,6 @@
 # Code quality audit and plan
 
-Dated 2026-12-11, against `main` at `85212b1` (after the bug audit and pull requests 25 to 42).
+Dated 2026-12-11, against `main` at `c7d4215` (after the bug audit and pull requests 25 to 43).
 This is about how the code is built, not about bugs: the bug audit is a separate report. The rules for new
 code are in [coding-standards.md](coding-standards.md).
 
@@ -19,15 +19,15 @@ because it is protected code.
 | What | Now |
 |---|---|
 | First-party code | 31,700 lines of JavaScript in `app/`, 965 in `desktop/`, 5,100 in `tests/`, 7,466 lines of CSS, 2,084 of HTML, 288 of firmware |
-| Largest files | `design.js` 10,770, `program.js` 4,857, `sim.js` 4,050, `control.js` 3,762, `feed.js` 1,233 |
+| Largest files | `design.js` 9,726, `program.js` 4,857, `sim.js` 4,050, `control.js` 3,762, `feed.js` 1,233 |
 | Functions over the complexity limit (20) | 89. Worst: `planGen` 168, `runNow` 142, `runPlan` 128, `clearance` 91, `SimGrbl.exec` 82 |
 | Functions over 150 lines | 21. Worst: `planGen` 1,034 lines, `runPlan` 560 |
-| Node tests | 156, all passing, 10 s |
+| Node tests | 168, all passing, 10 s |
 | Engine line coverage | 80 % (`stepexport.js` 99, `homing.js` 98, `store.js` 93, `stepwire.js` 91, `grblsim.js` 89, `importers.js` 77, `sim.js` 74) |
 | Workspace files with Node tests | none (`control.js`, `program.js`, `feed.js`, `mtest.js`, `setup.js`; `design.js` 6 %) |
 | Electron and browser tests | 18, on Ubuntu only. The app ships on Windows and macOS |
-| Findings under the new lint rules | 375, recorded in the baseline. 153 in `design.js`, 62 in `sim.js` |
-| Type errors with a JSDoc type check | 0 in the 11 files now checked, 26 in `sim.js`, the DOM files not tried |
+| Findings under the new lint rules | 379, recorded in the baseline. 148 in `design.js`, 62 in `sim.js` |
+| Type errors with a JSDoc type check | 0 in the 12 files now checked, 26 in `sim.js`, the DOM files not tried |
 | Files off the Prettier format | 30 of 59 (most of the lines are in the tests) |
 | Dependencies | Electron 35 (current is 45), `electron-builder` 25 (26), `serialport` 12 (13). `npm audit`: 0 findings in the runtime dependency (`serialport`), 24 in development and build tools, Electron 35 among them |
 
@@ -94,7 +94,7 @@ No behaviour change. From here on, new code cannot add to F3, F4, F9 or F12.
 
 | Step | Work | Fixes | Notes |
 |---|---|---|---|
-| 10 | `design.js` split | F4 | Under way in "Add diagnostics, STEP export and cleanups". |
+| 10 | `design.js` split | F4 | Started in pull request 43 (`design-core.js`, `design-shapes.js`, `setup-backup.js`): 9,726 lines are left. Continue section by section. |
 | 11 | `sim.js`: split `planGen` and `runPlan` into named phases (prepare, order search, per-bend move building, checks), then split the file along its existing sections (tooling and materials, accuracy and calibration, nesting, collision model and distance, kinematics, planner, G-code) | F3, F4 | The golden files must not change. `planworker.js` and the Node tests load the parts in order. |
 | 12 | `control.js`: after step 6, move out the run screen, the pre-flight check, the queue and nesting, the run log and the setup wizard. Split `runNow` into "work out what to show" (pure, tested) and "write it to the page" | F3, F4 | Homing stays where it is unless the owner asks. |
 | 13 | `program.js`: move out tooling and the calibration wizard, the hardware insights, the machine import, the 3D view | F4 | Same recipe as the `design.js` split. |

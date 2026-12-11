@@ -38,9 +38,25 @@
       "count": 1
     }
   },
+  "app/design-core.js": {
+    "complexity": {
+      "count": 4
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-new-func": {
+      "count": 1
+    }
+  },
+  "app/design-shapes.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
   "app/design.js": {
     "complexity": {
-      "count": 31
+      "count": 26
     },
     "max-depth": {
       "count": 1
@@ -49,25 +65,22 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 5
+      "count": 4
     },
     "no-control-regex": {
       "count": 1
     },
     "no-empty": {
-      "count": 37
+      "count": 36
     },
     "no-loop-func": {
       "count": 6
-    },
-    "no-new-func": {
-      "count": 1
     },
     "no-shadow": {
       "count": 35
     },
     "no-unused-vars": {
-      "count": 1
+      "count": 4
     },
     "no-var": {
       "count": 10
@@ -220,6 +233,14 @@
     },
     "prefer-const": {
       "count": 3
+    }
+  },
+  "app/setup-backup.js": {
+    "complexity": {
+      "count": 1
+    },
+    "no-empty": {
+      "count": 1
     }
   },
   "app/setup.js": {
