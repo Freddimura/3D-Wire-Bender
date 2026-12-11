@@ -12,6 +12,10 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Parts that cannot be a solid are refused with the reason: a bend radius of half the wire diameter or less (including sharp corners), bends that overlap on a short straight, or a point that turns the wire straight back.
 - Tested: `tests/stepexport.test.js` exports every example and reads it back with the app's own STEP import (same points, radii and diameter) and with OpenCascade (one closed body, volume within 0.2 %).
 
+## LRA import with decimal commas (2026-12-11)
+
+- An LRA table with semicolons between the columns reads a comma as the decimal mark (`40,5;0;90`), the same rule as CSV import. Rows with commas between the columns read as before.
+
 ## Audit bug fixes, part 4 (2026-12-11)
 
 - Machine import: plates thinner than the collision grid (about 1 mm) no longer drop out of an imported machine's collision boxes. The fill now looks along all three axes.
