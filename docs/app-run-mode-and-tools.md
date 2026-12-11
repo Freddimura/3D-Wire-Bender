@@ -6,6 +6,12 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Design logic in its own files, with tests (2026-12-11)
+
+- No change in behaviour. `app/design.js` (10,749 lines) is split: the part logic moved to `design-core.js` (part and machine records, the live check under the view, bend arcs, parameter expressions, dimension locks), the parametric shapes to `design-shapes.js`, and the setup backup checks to `setup-backup.js`. These run in Node, so they are tested without the page; `design.js` keeps the interface (9,705 lines).
+- The moved code is unchanged apart from taking the part and machine as arguments instead of reading them from the page.
+- Tested: new `tests/design-core.test.js` (12 tests: records, tangents and straights, every check message and its fix, bend arcs, expressions refusing code, locks, every shape), the existing suites, and every shape opened and applied in the desktop app.
+
 ## Feed monitor firmware 1.1: Ctrl-C no longer stops it (2026-12-11)
 
 - `firmware/pico/main.py`: a Ctrl-C byte (0x03) on the USB port used to end the script and leave the driver alarms, the lid and the buttons unwatched. It is now ignored while the monitor runs. To stop the script for an update (Thonny, mpremote), hold the feed hold button while plugging the Pico in. The serial protocol is unchanged.

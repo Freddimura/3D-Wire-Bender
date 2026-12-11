@@ -10,8 +10,8 @@ const APP_GLOBALS = Object.fromEntries([
   'THREE', 'WB', 'WBAsk', 'WBBusy', 'WBControl', 'WBDraw', 'WBFeed', 'WBFeedAck', 'WBFeedBlock',
   'WBFeedDebug', 'WBFeedGate', 'WBFeedPrb', 'WBFeedStatus', 'WBGrblSim', 'WBHome', 'WBHoming', 'WBHost', 'WBI18N',
   'WBImp', 'WBMach', 'WBMsg', 'WBNotify', 'WBProgram', 'WBRun', 'WBSaveFile', 'WBSetup', 'WBSim',
-  'WBStatus', 'WBStep', 'WBTests', 'WBToast', 'WBTool', 'WBU', 'occtimportjs',
-  'WBControlCharts', 'WBControlReference', 'WBExamples', 'WBProgramPhoto', 'WBProgramWorkers',
+  'WBSetupBackup', 'WBShapes', 'WBStatus', 'WBStep', 'WBTests', 'WBToast', 'WBTool', 'WBU', 'occtimportjs',
+  'WBControlCharts', 'WBControlReference', 'WBDesignCore', 'WBExamples', 'WBProgramPhoto', 'WBProgramWorkers',
 ].map((k) => [k, 'writable']));
 
 const CORRECTNESS = {

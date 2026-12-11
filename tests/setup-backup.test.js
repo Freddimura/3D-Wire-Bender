@@ -11,7 +11,7 @@ const {
   validateSetupBackup,
   applySetupBackup,
   retryLibraryImport,
-} = require('../app/design.js');
+} = require('../app/setup-backup.js');
 
 function makeStorage(initial = {}) {
   const map = new Map(Object.entries(initial));
