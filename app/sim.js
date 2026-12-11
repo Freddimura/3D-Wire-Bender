@@ -1415,35 +1415,57 @@
     CSK = new Uint8Array(64);
   const CNEAR = [];
   let SDT = 0;
-  function pDistF(x, y, z, q) {
-    if (q.t === 'box') {
-      const mn = q.min,
-        mx = q.max,
-        dx = Math.max(mn[0] - x, 0, x - mx[0]),
-        dy = Math.max(mn[1] - y, 0, y - mx[1]),
-        dz = Math.max(mn[2] - z, 0, z - mx[2]);
-      return Math.sqrt(dx * dx + dy * dy + dz * dz);
-    }
-    const ax = q.ax,
-      i1 = q.i1,
-      i2 = q.i2,
-      c = q.c,
-      u = ax === 0 ? x : ax === 1 ? y : z,
-      v = (i1 === 0 ? x : i1 === 1 ? y : z) - c[0],
-      w = (i2 === 0 ? x : i2 === 1 ? y : z) - c[1],
-      rad = Math.max(Math.sqrt(v * v + w * w) - q.r, 0),
-      a = Math.max(q.lo - u, 0, u - q.hi);
+  /* pDist() for a box and for a cylinder with its numbers passed in, so the search below reads none of them per step */
+  function evBox(x, y, z, n0, n1, n2, x0, x1, x2) {
+    const dx = Math.max(n0 - x, 0, x - x0),
+      dy = Math.max(n1 - y, 0, y - x1),
+      dz = Math.max(n2 - z, 0, z - x2);
+    return Math.sqrt(dx * dx + dy * dy + dz * dz);
+  }
+  function evCyl(u, v, w, c0, c1, r, lo, hi) {
+    v -= c0;
+    w -= c1;
+    const rad = Math.max(Math.sqrt(v * v + w * w) - r, 0),
+      a = Math.max(lo - u, 0, u - hi);
     return Math.sqrt(rad * rad + a * a);
   }
-  /* segDist() for a segment given by its ends; returns the distance and leaves the parameter in SDT */
+  /* segDist() for a segment given by its ends; returns the distance and leaves the parameter in SDT. A cylinder's axis
+     coordinates are picked from the ends once (a + d·t picks the same numbers as picking from the point a + d·t). */
   function segDistF(ax, ay, az, bx, by, bz, q) {
     const dx = bx - ax,
       dy = by - ay,
       dz = bz - az,
       L = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    let best = pDistF(ax + dx * 0, ay + dy * 0, az + dz * 0, q),
+    if (q.t === 'box') {
+      const mn = q.min,
+        mx = q.max;
+      return segRunBox(ax, ay, az, dx, dy, dz, L, mn[0], mn[1], mn[2], mx[0], mx[1], mx[2]);
+    }
+    const A = q.ax,
+      i1 = q.i1,
+      i2 = q.i2,
+      c = q.c;
+    return segRunCyl(
+      A === 0 ? ax : A === 1 ? ay : az,
+      i1 === 0 ? ax : i1 === 1 ? ay : az,
+      i2 === 0 ? ax : i2 === 1 ? ay : az,
+      A === 0 ? dx : A === 1 ? dy : dz,
+      i1 === 0 ? dx : i1 === 1 ? dy : dz,
+      i2 === 0 ? dx : i2 === 1 ? dy : dz,
+      L,
+      c[0],
+      c[1],
+      q.r,
+      q.lo,
+      q.hi,
+    );
+  }
+  /* the golden-section search of segDist(), once for a box (p0..p5 = min, max) and once for a cylinder (p0..p4 = c0, c1, r, lo,
+     hi) */
+  function segRunBox(ax, ay, az, dx, dy, dz, L, p0, p1, p2, p3, p4, p5) {
+    let best = evBox(ax + dx * 0, ay + dy * 0, az + dz * 0, p0, p1, p2, p3, p4, p5),
       bt = 0;
-    const fe = pDistF(ax + dx * 1, ay + dy * 1, az + dz * 1, q);
+    const fe = evBox(ax + dx * 1, ay + dy * 1, az + dz * 1, p0, p1, p2, p3, p4, p5);
     if (fe < best) {
       best = fe;
       bt = 1;
@@ -1458,21 +1480,68 @@
       hi = 1,
       x1 = hi - g,
       x2 = g,
-      f1 = pDistF(ax + dx * x1, ay + dy * x1, az + dz * x1, q),
-      f2 = pDistF(ax + dx * x2, ay + dy * x2, az + dz * x2, q);
+      f1 = evBox(ax + dx * x1, ay + dy * x1, az + dz * x1, p0, p1, p2, p3, p4, p5),
+      f2 = evBox(ax + dx * x2, ay + dy * x2, az + dz * x2, p0, p1, p2, p3, p4, p5);
     for (let k = 0; k < 60 && hi - lo > tol; k++) {
       if (f1 <= f2) {
         hi = x2;
         x2 = x1;
         f2 = f1;
         x1 = hi - g * (hi - lo);
-        f1 = pDistF(ax + dx * x1, ay + dy * x1, az + dz * x1, q);
+        f1 = evBox(ax + dx * x1, ay + dy * x1, az + dz * x1, p0, p1, p2, p3, p4, p5);
       } else {
         lo = x1;
         x1 = x2;
         f1 = f2;
         x2 = lo + g * (hi - lo);
-        f2 = pDistF(ax + dx * x2, ay + dy * x2, az + dz * x2, q);
+        f2 = evBox(ax + dx * x2, ay + dy * x2, az + dz * x2, p0, p1, p2, p3, p4, p5);
+      }
+      if (f1 === 0 || f2 === 0) break;
+    }
+    if (f1 < best) {
+      best = f1;
+      bt = x1;
+    }
+    if (f2 < best) {
+      best = f2;
+      bt = x2;
+    }
+    SDT = bt;
+    return best;
+  }
+  function segRunCyl(ax, ay, az, dx, dy, dz, L, p0, p1, p2, p3, p4) {
+    let best = evCyl(ax + dx * 0, ay + dy * 0, az + dz * 0, p0, p1, p2, p3, p4),
+      bt = 0;
+    const fe = evCyl(ax + dx * 1, ay + dy * 1, az + dz * 1, p0, p1, p2, p3, p4);
+    if (fe < best) {
+      best = fe;
+      bt = 1;
+    }
+    if (L < 1e-9 || best === 0) {
+      SDT = bt;
+      return best;
+    }
+    const g = 0.6180339887498949,
+      tol = Math.max(1e-7, 0.004 / L);
+    let lo = 0,
+      hi = 1,
+      x1 = hi - g,
+      x2 = g,
+      f1 = evCyl(ax + dx * x1, ay + dy * x1, az + dz * x1, p0, p1, p2, p3, p4),
+      f2 = evCyl(ax + dx * x2, ay + dy * x2, az + dz * x2, p0, p1, p2, p3, p4);
+    for (let k = 0; k < 60 && hi - lo > tol; k++) {
+      if (f1 <= f2) {
+        hi = x2;
+        x2 = x1;
+        f2 = f1;
+        x1 = hi - g * (hi - lo);
+        f1 = evCyl(ax + dx * x1, ay + dy * x1, az + dz * x1, p0, p1, p2, p3, p4);
+      } else {
+        lo = x1;
+        x1 = x2;
+        f1 = f2;
+        x2 = lo + g * (hi - lo);
+        f2 = evCyl(ax + dx * x2, ay + dy * x2, az + dz * x2, p0, p1, p2, p3, p4);
       }
       if (f1 === 0 || f2 === 0) break;
     }

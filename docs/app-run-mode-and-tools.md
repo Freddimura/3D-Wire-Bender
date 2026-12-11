@@ -24,6 +24,15 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Fonts: Geist and Geist Mono (SIL OFL 1.1, `app/vendor/fonts/OFL-Geist.txt`) replace IBM Plex, with real 400–700 weights. Before this, the bundled Plex 500 and 600 pointed at the 400 file (synthesised bold), and Macs showed Helvetica Neue.
 - Motion: tokens `--m-fast` 90 ms, `--m` 160 ms, `--m-slow` 240 ms with one easing. Workspaces fade in, the step underline glides, buttons sink 1 px when pressed, menus unroll, dialogs rise in, `<details>` sections open to their height, status colours crossfade, toasts rise in, and the Design wire traces itself once when a different part is opened. The Control progress bars (`#rBar`, `#jBar`) scale instead of changing width, so updates skip page layout.
 - While a program runs (`body.running`), all of this is off; only progress bars and busy spinners move. Reduce motion (system or Settings) turns it all off.
+## Faster Program and planner, part 2 (2026-12-11)
+
+Measured like the entry below (software rendering, medians of 4 launches), main → this change:
+
+- Program at rest: the target's glow sweeps twice after the target appears or you use the view (click, drag, wheel, key), then rests with the glow past the tip until the view is used again. A still Program view no longer redraws the whole machine 20 times a second: idle CPU about 97 → 2, and switching from Program to Control fell from about 0.9 s to 0.03 s (the switch used to wait for queued Program frames).
+- First visit to Program: about 0.69 s → 0.38 s. The machine's shapes and edge lines are made once and reused by every later plan, and the shaders the machine, target and cues need are compiled while the app is idle after launch.
+- Planner: the segment distance search is written out once for boxes and once for cylinders. 12 examples: greedy 0.47 → 0.34 s, quick 0.33 → 0.25 s, whole-part search 8.0 → 5.3 s. Results are bit-identical (golden tests, plus 350 random parts compared against the previous planner).
+- Launch time is unchanged (about 2 s here); most of what is left is Electron itself and compiling Design's first shaders.
+
 ## Faster start, planner and workspace switches (2026-12-11)
 
 Measured on the Linux test machine with software rendering (no GPU), medians of 4 to 5 launches, before → after:

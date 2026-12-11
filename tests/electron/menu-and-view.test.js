@@ -142,3 +142,69 @@ test('Run screen says what blocks Start and offers the next step', { timeout: 12
     await rm(profile, { recursive: true, force: true, maxRetries: 5 });
   }
 });
+
+test('A still Program view stops drawing once the target glow rests, and the first plan compiles no shaders', { timeout: 90_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'wire-bender-pidle-'));
+  let app;
+  try {
+    app = await launch(profile);
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(30_000);
+    await page.waitForFunction(() => Boolean(window.WB && window.WBProgram));
+    // count shader links in Program's view from here on (its 3D view warms up while the app is idle)
+    await page.evaluate(() => {
+      window.__links = 0;
+      for (const C of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) {
+        const link = C.prototype.linkProgram;
+        C.prototype.linkProgram = function (p) {
+          if (this.canvas.closest('#pgl')) window.__links++;
+          return link.call(this, p);
+        };
+      }
+    });
+    await page.waitForTimeout(8000);
+    await page.evaluate(() => (window.__links = 0));
+    await page.locator('[data-wsbtn="program"]').click();
+    await page.waitForFunction(() => window.WBProgram.plan());
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    assert.equal(await page.evaluate(() => window.__links), 0, 'the first plan uses shaders compiled ahead');
+
+    // the glow sweeps twice (about 10 s), then the view draws nothing until it is used
+    await page.waitForTimeout(11_000);
+    const draws = await page.evaluate(async () => {
+      const gl = document.querySelector('#pgl canvas').getContext('webgl2');
+      let n = 0;
+      const clear = gl.clear.bind(gl);
+      gl.clear = (...a) => {
+        n++;
+        return clear(...a);
+      };
+      await new Promise((r) => setTimeout(r, 1500));
+      return n;
+    });
+    assert.equal(draws, 0, `a still Program view drew ${draws} times in 1.5 s`);
+
+    // using the view wakes the glow again
+    const box = await page.locator('#pgl canvas').boundingBox();
+    await page.mouse.wheel(0, 0);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 30, box.y + box.height / 2);
+    await page.mouse.up();
+    const after = await page.evaluate(async () => {
+      const gl = document.querySelector('#pgl canvas').getContext('webgl2');
+      let n = 0;
+      const clear = gl.clear.bind(gl);
+      gl.clear = (...a) => {
+        n++;
+        return clear(...a);
+      };
+      await new Promise((r) => setTimeout(r, 1000));
+      return n;
+    });
+    assert.ok(after > 0, 'the view draws again after it is used');
+  } finally {
+    await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
