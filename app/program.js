@@ -3720,7 +3720,14 @@
   $('#wizX').onclick = () => ($('#wiz').hidden = true);
 
   /* ---------- measure and correct ---------- */
-  let meas = {};
+  let meas = {},
+    /* measurements already used for the springback calibration (point -> value), so Calibrate
+       followed by Apply does not count the same bends twice */
+    measLearned = {},
+    measPts = '';
+  /* a typed angle this far from the drawn one is a typo (9 for 90), not springback */
+  const MEAS_MAX_OFF = 30;
+  const measOff = (g, v) => Math.abs(g.theta - v) >= MEAS_MAX_OFF;
   function renderMeasure() {
     const t = $('#mTab');
     if (!R || !bendGroups.length) {
@@ -3898,11 +3905,18 @@
     const corr = { ...(curPart().corr || {}) },
       log = JSON.parse(JSON.stringify(WB.corrLog ? WB.corrLog() : {}));
     let n = 0;
-    const byDn = {};
+    const byDn = {},
+      off = [];
     for (const g of bendGroups) {
       const m = meas[g.pt];
-      if (m != null) byDn[g.dn] = $('#mInside').checked ? 180 - m : m;
+      if (m == null) continue;
+      const v = $('#mInside').checked ? 180 - m : m;
+      if (measOff(g, v)) off.push(g.dn);
+      else if (measLearned[g.pt] !== m) byDn[g.dn] = v;
     }
+    if (off.length)
+      return ($('#mMsg').textContent =
+        `Bend ${off.join(', ')}: the measured angle is ${MEAS_MAX_OFF}° or more away from the drawing. Check for a typo (or the inside/bend angle switch); nothing was applied.`);
     const L = learnSb(byDn);
     for (const g of bendGroups) {
       const m = meas[g.pt];
@@ -3920,6 +3934,7 @@
     if (!n) return ($('#mMsg').textContent = 'Enter at least one measured angle.');
     window.WB.setCorr(corr, log);
     meas = {};
+    measLearned = {};
     $('#mMsg').textContent =
       `Corrections updated for ${n} bend${n > 1 ? 's' : ''}. Each bend keeps its last 12 measurements; from the second run on, a correction moves 60 % of the way. Save the part in Design to keep them.${L ? ` Springback learned from ${L.total} bends: ${fx(L.k, 2)} % + ${fx(L.c, 2)}°${L.conf.sd != null ? `, ±${fx(L.conf.ci, 1)}°` : ''}.` : ''}`;
     toast('Corrections applied');
@@ -3929,6 +3944,7 @@
     if (window.WB && window.WB.setCorr) {
       window.WB.setCorr({}, {});
       meas = {};
+      measLearned = {};
       $('#mMsg').textContent = 'Corrections cleared.';
     }
   };
@@ -3936,16 +3952,23 @@
     if (!R) return;
     const T = R.T,
       byDn = {};
+    const used = [];
     for (const g of bendGroups) {
       const m = meas[g.pt];
-      if (m == null || g.step) continue;
-      byDn[g.dn] = $('#mInside').checked ? 180 - m : m;
+      if (m == null || g.step || measLearned[g.pt] === m) continue;
+      const v = $('#mInside').checked ? 180 - m : m;
+      if (measOff(g, v))
+        return ($('#mMsg').textContent =
+          `Bend ${g.dn}: the measured angle is ${MEAS_MAX_OFF}° or more away from the drawing. Check for a typo; nothing was learned.`);
+      byDn[g.dn] = v;
+      used.push([g.pt, m]);
     }
     if (!Object.keys(byDn).length)
       return ($('#mMsg').textContent =
-        'Enter measured angles for normal (not step-bent) bends first.');
+        'Enter new measured angles for normal (not step-bent) bends first.');
     const L = learnSb(byDn);
     if (!L) return;
+    for (const [pt, m] of used) measLearned[pt] = m;
     renderTool();
     invalidate();
     $('#mMsg').textContent =
@@ -4807,6 +4830,15 @@
     syncDesign();
     const s = JSON.stringify(curPart());
     if (s === lastSig) return;
+    /* typed measurements belong to the bends they were typed for: another part or changed points drop them */
+    {
+      const ps = JSON.stringify(curPart().pts || []);
+      if (ps !== measPts) {
+        measPts = ps;
+        meas = {};
+        measLearned = {};
+      }
+    }
     over = { fwd: {}, rev: {} };
     rhoOpt = null;
     search = null;
