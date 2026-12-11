@@ -207,7 +207,9 @@
     MODEL_GEN++;
     try {
       PREFIX.clear();
-    } catch (e) {}
+    } catch (e) {
+      /* nothing cached yet */
+    }
     BUILTIN_MODEL = Array.isArray(m) && m.length ? cleanModel(m) : null;
     return !!BUILTIN_MODEL;
   }
@@ -527,7 +529,7 @@
       [90, 135],
       [135, 181],
     ].map((r) => ({ r, n: 0, e: 0 }));
-    const res = pts.map((q, i) => {
+    pts.forEach((q, i) => {
       const pred = (q[0] - T.lost - cc) / (1 + k),
         e = q[1] - pred;
       sw += w[i];
@@ -537,7 +539,6 @@
         b.n++;
         b.e += e;
       }
-      return e;
     });
     const sd =
         Math.sqrt(se / Math.max(1e-9, sw)) * Math.sqrt(pts.length / Math.max(1, pts.length - 2)),
@@ -796,7 +797,7 @@
       ...new Set((used || []).map((a) => Math.round(a / 5) * 5).filter((a) => a >= 5 && a <= hi)),
     ];
     if (!U.length) U = [30, 60, 90, 120].filter((a) => a <= hi);
-    const add = (M, th, wt) => {
+    const addBend = (M, th, wt) => {
       const x = [1, th / 100];
       return [
         [M[0][0] + wt * x[0] * x[0], M[0][1] + wt * x[0] * x[1]],
@@ -820,9 +821,9 @@
       [0, 1 / 4],
     ];
     pts.forEach((q, i) => {
-      M = add(M, q[1], w[i] / (sres * sres));
+      M = addBend(M, q[1], w[i] / (sres * sres));
     });
-    const unc = (M) => Math.max(...U.map((u) => 2 * Math.sqrt(pv(M, u)))),
+    const unc = (info) => Math.max(...U.map((u) => 2 * Math.sqrt(pv(info, u)))),
       before = unc(M),
       goal = Math.max(0.3, tol / 3),
       out = [];
@@ -834,7 +835,7 @@
         bs = Infinity;
       for (const a of cands) {
         if (out.some((x) => Math.abs(x.angle - a) < 15)) continue;
-        const M2 = add(M, a, 1 / (sres * sres)),
+        const M2 = addBend(M, a, 1 / (sres * sres)),
           sc = U.reduce((s, u) => s + pv(M2, u), 0);
         if (sc < bs - 1e-12) {
           bs = sc;
@@ -842,7 +843,7 @@
         }
       }
       if (best == null) break;
-      M = add(M, best, 1 / (sres * sres));
+      M = addBend(M, best, 1 / (sres * sres));
       out.push({ angle: best, why: 'narrows the fit at the angles you use' });
     }
     for (const b of cf.bands || [])
@@ -853,7 +854,7 @@
             angle: mid,
             why: `bends of ${b.r[0]}–${Math.min(180, b.r[1])}° are off by ${fx(b.mean, 1)}° on average`,
           });
-          M = add(M, mid, 1 / (sres * sres));
+          M = addBend(M, mid, 1 / (sres * sres));
         }
       }
     out.sort((a, b) => a.angle - b.angle);
@@ -1115,7 +1116,7 @@
       L = Math.max(0.004, (Math.max(0, lfree) + 2 * T.Rc + T.rn) / 1000);
     const wn = (3.516 * (d / 4) * (T.cbar || 5050)) / (L * L),
       w = ((P.whip / 1000) * wn) / L;
-    let F = ((w * 180) / Math.PI) * 60;
+    const F = ((w * 180) / Math.PI) * 60;
     const hi = T.force && T.force.pct > 60 ? P.bendF : Math.max(P.bendF, +P.bendMax || P.bendF),
       lo = Math.min(P.bendF, +P.bendMin || 600);
     return Math.round(clamp(F, lo, hi) / 10) * 10;
@@ -1426,9 +1427,9 @@
     if (g === 'fixed') return p;
     const ca = Math.cos(S.A * DEG),
       sa = Math.sin(S.A * DEG);
-    let x = p[0],
-      y = p[1] * ca + p[2] * sa,
-      z = -p[1] * sa + p[2] * ca;
+    const x = p[0],
+      y = p[1] * ca + p[2] * sa;
+    let z = -p[1] * sa + p[2] * ca;
     if (g === 'head') return [x, y, z];
     z -= S.Y - P.lift;
     if (g === 'lift') return [x, y, z];
@@ -2165,7 +2166,6 @@
       cr = Math.cos(rho * DEG),
       sr = Math.sin(rho * DEG);
     const Y = [0, cr, sr],
-      Z = [0, -sr, cr],
       Xm = [-1, 0, 0],
       Bm = cross(Xm, Y),
       o = Pts[n - 1];
@@ -3063,7 +3063,7 @@
       const pk = [];
       let i0 = 1;
       if (pcOn) {
-        let h = hashStr(
+        const h = hashStr(
           pcBase +
             '|' +
             (+rho).toFixed(6) +
@@ -3139,7 +3139,7 @@
         const th = G.th[i] / DEG,
           sbv = (th * T.sb.k) / 100 + T.sb.c,
           Xi = G.e[i] - T.rn;
-        let zc = Math.max(0.1, th + sbv + T.lost + cr);
+        const zc = Math.max(0.1, th + sbv + T.lost + cr);
         const bend = {
           i,
           pt,
@@ -3286,10 +3286,9 @@
             }
           }
         }
-        const lastStep = !st || st.k === st.N;
         const build = (c, St, up) => {
           const seq = [];
-          const add = (m) => {
+          const addMove = (m) => {
             if (m.V >= 1e-9 || m.kind === 'bend') seq.push(m);
             St = m.end;
           };
@@ -3314,24 +3313,24 @@
           };
           let f;
           if (c.order === 'down') {
-            add(mvRot(St, c.A, ctx));
+            addMove(mvRot(St, c.A, ctx));
             f = toFork(c.A);
             if (St.Y > 1e-9) St = { ...St, forkLen: forkReach(St.W, c.A, T, P) };
-            if (Math.abs(f.zs - St.Z) > 0.01) add(dm(f.zs));
+            if (Math.abs(f.zs - St.Z) > 0.01) addMove(dm(f.zs));
             St = { ...St, forkLen: forkReach(St.W, St.A, T, P) };
-            add(mvLift(St, P.lift, ctx));
+            addMove(mvLift(St, P.lift, ctx));
           } else {
             f = toFork(St.A);
-            if (Math.abs(f.zs - St.Z) > 0.01) add(dm(f.zs));
+            if (Math.abs(f.zs - St.Z) > 0.01) addMove(dm(f.zs));
             St = { ...St, forkLen: forkReach(St.W, St.A, T, P) };
-            add(mvLift(St, P.lift, ctx));
-            add(mvRot(St, c.A, ctx));
+            addMove(mvLift(St, P.lift, ctx));
+            addMove(mvRot(St, c.A, ctx));
           }
           const [bm, rm] = mvBend(St, { s: c.s, zcmd: zcB, theta: th, sb: sbv, lost: lostB }, ctx);
           if (P.dwell > 0) bm.dwell = P.dwell;
-          add(bm);
-          add(rm);
-          if (!up) add(mvLift(St, stayLow ? yLow : 0, ctx));
+          addMove(bm);
+          addMove(rm);
+          if (!up) addMove(mvLift(St, stayLow ? yLow : 0, ctx));
           return { seq, end: St, psi: f.psi, zc: zcB, lost: lostB };
         };
         const choose = function* (S, up) {
@@ -3721,8 +3720,8 @@
         );
     }
     if (P.lidMode === 2) prompt('Close the lid of the machine. Then press Resume.');
-    let cur = resume && R.moves[k0] ? { ...R.moves[k0].start } : { X: 0, Y: 0, Z: 0, A: 0 },
-      lastB = -1;
+    const cur = resume && R.moves[k0] ? { ...R.moves[k0].start } : { X: 0, Y: 0, Z: 0, A: 0 };
+    let lastB = -1;
     const nb = R.nDesign || R.bends.length;
     R.moves.forEach((m, k) => {
       R.lineOf[k] = -1;

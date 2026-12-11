@@ -4,6 +4,7 @@
    - WBBusy: a thin progress bar at the top while anything simulates
    - the active-step underline glides between workspaces */
 (function () {
+  'use strict';
   /* ---------- two-way choices: <select> with exactly two options -> sliding pill ---------- */
   const short = (t) => {
     const s = String(t)
@@ -194,6 +195,7 @@
 
 /* the active-step underline glides between Design, Program and Control (styles: nav.steps .stepmark) */
 (function () {
+  'use strict';
   const nav = document.querySelector('nav.steps');
   if (!nav || !window.ResizeObserver) return;
   const m = document.createElement('i');

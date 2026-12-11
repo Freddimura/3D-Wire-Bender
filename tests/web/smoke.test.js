@@ -1,6 +1,6 @@
 /* The browser version (npm run web): the page served over http in Chromium, with webhost.js standing in
    for the desktop preload. Set WB_CHROMIUM to a Chromium binary to use it instead of Playwright's own. */
-/* global document, window */
+/* global window */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { mkdir } = require('node:fs/promises');

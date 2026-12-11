@@ -1,12 +1,4 @@
 {
-  "app/control-charts.js": {
-    "radix": {
-      "count": 2
-    },
-    "strict": {
-      "count": 2
-    }
-  },
   "app/control.js": {
     "complexity": {
       "count": 12
@@ -30,11 +22,6 @@
       "count": 2
     },
     "prefer-const": {
-      "count": 1
-    }
-  },
-  "app/decimal-input.js": {
-    "strict": {
       "count": 1
     }
   },
@@ -67,39 +54,18 @@
     "max-lines-per-function": {
       "count": 4
     },
-    "no-control-regex": {
-      "count": 1
-    },
-    "no-empty": {
-      "count": 36
-    },
     "no-loop-func": {
       "count": 6
     },
     "no-shadow": {
       "count": 35
     },
-    "no-unused-vars": {
-      "count": 4
-    },
     "no-var": {
-      "count": 10
-    },
-    "prefer-const": {
-      "count": 23
-    },
-    "strict": {
-      "count": 1
+      "count": 6
     }
   },
   "app/drawing.js": {
     "max-lines-per-function": {
-      "count": 1
-    },
-    "no-useless-escape": {
-      "count": 1
-    },
-    "strict": {
       "count": 1
     }
   },
@@ -112,16 +78,6 @@
     },
     "no-empty": {
       "count": 2
-    }
-  },
-  "app/feel.js": {
-    "strict": {
-      "count": 2
-    }
-  },
-  "app/filedrop.js": {
-    "no-empty": {
-      "count": 1
     }
   },
   "app/grblsim.js": {
@@ -140,16 +96,8 @@
       "count": 1
     }
   },
-  "app/host.js": {
-    "no-empty": {
-      "count": 1
-    }
-  },
   "app/i18n.js": {
     "no-empty": {
-      "count": 1
-    },
-    "strict": {
       "count": 1
     }
   },
@@ -165,12 +113,6 @@
     },
     "no-loop-func": {
       "count": 1
-    },
-    "prefer-const": {
-      "count": 2
-    },
-    "strict": {
-      "count": 1
     }
   },
   "app/machproc.js": {
@@ -181,21 +123,11 @@
       "count": 4
     }
   },
-  "app/machworker.js": {
-    "strict": {
-      "count": 1
-    }
-  },
   "app/mtest.js": {
     "no-alert": {
       "count": 1
     },
     "no-empty": {
-      "count": 1
-    }
-  },
-  "app/planworker.js": {
-    "strict": {
       "count": 1
     }
   },
@@ -207,15 +139,6 @@
   "app/program-workers.js": {
     "max-lines-per-function": {
       "count": 1
-    },
-    "no-empty": {
-      "count": 3
-    },
-    "no-var": {
-      "count": 2
-    },
-    "strict": {
-      "count": 2
     }
   },
   "app/program.js": {
@@ -225,21 +148,12 @@
     "max-lines": {
       "count": 1
     },
-    "no-empty": {
-      "count": 20
-    },
     "no-shadow": {
-      "count": 3
-    },
-    "prefer-const": {
       "count": 3
     }
   },
   "app/setup-backup.js": {
     "complexity": {
-      "count": 1
-    },
-    "no-empty": {
       "count": 1
     }
   },
@@ -267,20 +181,11 @@
     "max-params": {
       "count": 4
     },
-    "no-empty": {
-      "count": 1
-    },
     "no-loop-func": {
       "count": 1
     },
     "no-shadow": {
-      "count": 6
-    },
-    "no-unused-vars": {
       "count": 3
-    },
-    "prefer-const": {
-      "count": 6
     }
   },
   "app/stepexport.js": {
@@ -297,17 +202,6 @@
     },
     "max-lines-per-function": {
       "count": 2
-    },
-    "no-shadow": {
-      "count": 1
-    },
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "app/ui.js": {
-    "no-empty": {
-      "count": 1
     }
   },
   "desktop/main.js": {
@@ -318,36 +212,6 @@
   "desktop/serial.js": {
     "no-empty": {
       "count": 2
-    }
-  },
-  "desktop/store.js": {
-    "no-empty": {
-      "count": 2
-    }
-  },
-  "tests/drawing.test.js": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "tests/electron/menu-and-view.test.js": {
-    "no-shadow": {
-      "count": 1
-    }
-  },
-  "tests/electron/theme-style.test.js": {
-    "no-shadow": {
-      "count": 9
-    }
-  },
-  "tests/stepexport.test.js": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "tests/web/smoke.test.js": {
-    "no-unused-vars": {
-      "count": 1
     }
   }
 }

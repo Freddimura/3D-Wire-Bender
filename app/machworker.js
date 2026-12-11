@@ -1,5 +1,6 @@
 /* Wire Bender: reads a machine STEP file off the main thread (OpenCascade via occt-import-js, LGPL; see license.occt*.txt)
    and turns it into parts with collision boxes (machproc.js). */
+'use strict';
 importScripts('occt-import-js.js', 'machproc.js');
 let occtP = null;
 onmessage = async (ev) => {

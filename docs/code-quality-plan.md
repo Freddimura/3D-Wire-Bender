@@ -54,7 +54,7 @@ because it is protected code.
 | F8 | No types | No JSDoc types anywhere. The core shapes (part, profile, plan, job) are documented in prose only. `sim.js` hangs extra properties on arrays (`pts.idx`, `pts.rad`). |
 | F9 | Errors swallowed | 86 empty blocks, mostly `catch (e) {}` with no reason given. |
 | F10 | HTML is built from strings | 183 `innerHTML =` assignments, 81 inline `style="…"` in JavaScript and 67 in `index.html`. Each one relies on a hand-placed `esc()`. |
-| F11 | Storage keys are scattered | 31 `wirecam.*` keys as string literals in 7 files, with no list of what is stored and who owns it. |
+| F11 | Storage keys are string literals | 31 `wirecam.*` keys as string literals in 7 files. The list of what is stored does exist: `SETUP_BACKUP_KEYS` in `setup-backup.js` names every key that goes into a setup backup, with its check, and a test in `tests/setup-backup.test.js` fails when a key in `app/` is in neither that list nor the test's list of keys that stay out. (The first version of this audit missed that test.) |
 | F12 | Strict mode is missing in 9 files | Including `design.js` and `importers.js`. |
 | F13 | Test gaps | `tolPredict`, `calPlan`, `nestRods`, `rodSim` and `insight` in `sim.js` have no test. `drawing.js` 25 %, `machproc.js` 54 %. The Pico firmware has none. One Electron test is 740 lines long. 8 `waitForTimeout` calls. |
 | F14 | Tooling drift | The formatting commit in `.git-blame-ignore-revs` was squashed, so the hash is not in `main`. No Prettier config existed. CSP allows `'unsafe-inline'` scripts although the page has none. |
@@ -76,10 +76,10 @@ No behaviour change. From here on, new code cannot add to F3, F4, F9 or F12.
 | Step | Work | Fixes | Notes |
 |---|---|---|---|
 | 1 | One formatting commit with Prettier, add its hash to `.git-blame-ignore-revs`, turn on `format:check` in CI | F14 | Do it when no other pull request is open, and merge it without squashing, or the hash is lost again. |
-| 2 | Burn down the easy part of the lint baseline: `prefer-const` (39), `no-var` (14), unused variables (5), `radix`, a reason or a real handler in each empty `catch` (86), shadowed names (58) | F9 | Leaves about 170 findings, all size and complexity. |
-| 3 | `'use strict'` in the 9 files that lack it | F12 | `design.js` after its split. Run the Electron tests: strict mode turns some silent mistakes into errors. |
-| 4 | One copy of each helper: DOM helpers in `WBU`, vector maths in one engine file, one `launch()` and page helpers for the Electron tests | F6 | Partly under way in "Audit code for bugs and clean up". |
-| 5 | A table of all `wirecam.*` keys in one place (key, owner, `clean*` function), used instead of string literals | F11 | Also the place to document each stored shape. |
+| 2 | Burn down the easy part of the lint baseline: `prefer-const` (39), `no-var` (14), unused variables (5), `radix`, a reason or a real handler in each empty `catch` (86), shadowed names (58) | F9 | Leaves about 170 findings, all size and complexity. **Part 1 done** (379 to 312): every file that no open pull request touched and that is not protected. **Part 2 done** for `design.js` (147 findings to 79, of which 32 are size and complexity): `const`, unused names and a reason in each empty `catch`. Its 35 shadowed names and 6 functions made in loops sit in the long functions of step 12 and are renamed there, and 6 `var` stay because turning them into `let` could change when the name exists. Left: `control.js` (20), and a few in `i18n.js`, `grblsim.js`, `mtest.js`, `feed.js`, `homing.js`, `setup.js`, `main.js`, `serial.js`. The last five are protected or beside protected code and wait for a go-ahead. Six shadowed names deep inside `planGen` and `program.js` wait for steps 11 and 13. |
+| 3 | ~~`'use strict'` in the 9 files that lack it~~ | F12 | **Done in pull request 54.** `decimal-input.js`, `drawing.js`, `feel.js`, `importers.js`, `design.js` and `i18n.js` have it at the top of their wrapper function, the two workers at the top of the file. `control-charts.js` and `program-workers.js` were strict already (file-level directive, which lint now accepts for them). The Electron tests, the German run included, pass. |
+| 4 | One copy of each helper: DOM helpers in `WBU`, vector maths in one engine file, one `launch()` and page helpers for the Electron tests | F6 | The app side is partly under way in "Audit code for bugs and clean up". **Test side done:** `tests/electron/helpers.js` has the one `launch()` and `seedSettings()`, used by all eight Electron test files. Shared page helpers (connect to the simulator, home, plan) are not done yet. |
+| 5 | Named constants for the `wirecam.*` keys instead of string literals | F11 | The list of keys is there already (see F11), so only the literals are left. Low value on its own: do it file by file together with steps 10 to 13, not as a pull request of its own. |
 
 ### Step 6 to 9: make the safety code testable (highest value, protected)
 
@@ -121,7 +121,8 @@ No behaviour change. From here on, new code cannot add to F3, F4, F9 or F12.
 
 Electron 35 to the current supported version, `electron-builder` 26, `serialport` 13, one at a time, each
 with the Electron tests and a manual serial check on Windows and macOS before a release. Dependabot keeps
-them current afterwards. Fixes F15.
+them current within a major version (weekly minor and patch updates); a new major version is done by hand
+as in this step. Fixes F15.
 
 ## Order and effort
 

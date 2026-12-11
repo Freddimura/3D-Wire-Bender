@@ -16,6 +16,7 @@ const path = require('node:path');
 const { DiskStore } = require('./store');
 const { SerialManager } = require('./serial');
 const { readAppFile } = require('./static');
+const crashlog = require('./crashlog');
 
 const ICON_PATH = path.resolve(__dirname, '..', 'build', 'icon.png');
 
@@ -129,6 +130,8 @@ function registerIPC() {
     return { canceled: false, filePath: result.filePath, basename: path.basename(result.filePath) };
   });
 
+  ipcMain.handle('app:crashLog', () => crashlog.readCrashes(store.dataDir));
+
   ipcMain.handle('app:openDataDir', async () => {
     await shell.openPath(store.dataDir);
     return store.dataDir;
@@ -179,6 +182,7 @@ function buildMenu() {
           label: 'Open Data Folder',
           click: () => shell.openPath(store.dataDir),
         },
+        { label: 'Save Diagnostics…', click: () => menuCmd('diag') },
         { type: 'separator' },
         isMac ? { role: 'close' } : { role: 'quit' },
       ],
@@ -343,6 +347,35 @@ function createWindow() {
     // The page crashed: nothing watches the machine any more, so hold it before dropping the ports
     serial.closeForWebContents(mainWindow.webContents, { hold: true });
   });
+  // Crash catcher: note the crash for File › Save diagnostics…, then offer to reload the blank window
+  mainWindow.webContents.on('render-process-gone', (_ev, details) => {
+    const reason = (details && details.reason) || 'unknown';
+    if (reason === 'clean-exit') return;
+    crashlog.appendCrash(store.dataDir, {
+      kind: 'page',
+      reason,
+      exitCode: details && details.exitCode,
+      version: app.getVersion(),
+    });
+    const win = mainWindow;
+    if (!win || win.isDestroyed()) return;
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'error',
+      buttons: ['Reload', 'Close'],
+      defaultId: 0,
+      cancelId: 1,
+      title: 'Wire Bender stopped',
+      message: 'The Wire Bender window stopped working (' + reason + ').',
+      detail:
+        'A feed hold was sent and the machine connection was closed. Your settings and saved parts are kept. After reloading, File › Save Diagnostics… saves a report you can send with a description of what you were doing.',
+    });
+    if (win.isDestroyed()) return;
+    if (choice === 0) win.webContents.reload();
+    else win.close();
+  });
+  mainWindow.on('unresponsive', () => {
+    crashlog.appendCrash(store.dataDir, { kind: 'unresponsive', version: app.getVersion() });
+  });
 
   // Open external links in the OS browser instead of spawning Electron windows
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -366,6 +399,18 @@ app.whenReady().then(() => {
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+// A helper process (GPU, utility, network) that dies is noted for the diagnostics report
+app.on('child-process-gone', (_ev, details) => {
+  if (!store || !details || details.reason === 'clean-exit') return;
+  crashlog.appendCrash(store.dataDir, {
+    kind: details.type || 'child',
+    reason: details.reason,
+    exitCode: details.exitCode,
+    name: details.name || details.serviceName || '',
+    version: app.getVersion(),
   });
 });
 

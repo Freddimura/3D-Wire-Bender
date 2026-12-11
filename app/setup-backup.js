@@ -233,7 +233,9 @@
         if (entry.write) entry.write(storage, val);
         else storage.setItem(entry.key, JSON.stringify(val));
         written.push(entry.key);
-      } catch (e) {}
+      } catch (e) {
+        /* this key could not be stored: it is left out of the returned list */
+      }
     }
     return written;
   }

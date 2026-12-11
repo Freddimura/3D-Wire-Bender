@@ -17,13 +17,14 @@ const APP_GLOBALS = Object.fromEntries([
   'WBFeedDebug', 'WBFeedGate', 'WBFeedPrb', 'WBFeedStatus', 'WBGrblSim', 'WBHome', 'WBHoming', 'WBHost', 'WBI18N',
   'WBImp', 'WBMach', 'WBMsg', 'WBNotify', 'WBProgram', 'WBRun', 'WBSaveFile', 'WBSetup', 'WBSim',
   'WBSetupBackup', 'WBShapes', 'WBStatus', 'WBStep', 'WBStepOut', 'WBTests', 'WBToast', 'WBTool', 'WBU', 'occtimportjs',
-  'WBControlCharts', 'WBControlReference', 'WBDesignCore', 'WBExamples', 'WBProgramPhoto', 'WBProgramWorkers',
+  'WBControlCharts', 'WBControlReference', 'WBDesignCore', 'WBDiag', 'WBExamples', 'WBProgramPhoto', 'WBProgramWorkers',
 ].map((k) => [k, 'writable']));
 
 /* Mistakes: code that does not do what it says. Applies everywhere, tests included. */
 const CORRECTNESS = {
   ...js.configs.recommended.rules,
-  'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none' }],
+  /* `const { id, ...rest } = part` leaves a name out on purpose */
+  'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none', ignoreRestSiblings: true }],
   /* an empty block needs a comment that says why nothing happens there (a catch most of all) */
   'no-empty': 'error',
   eqeqeq: ['error', 'always', { null: 'ignore' }],
@@ -74,6 +75,14 @@ module.exports = [
   {
     files: ['app/planworker.js', 'app/machworker.js'],
     languageOptions: { globals: { ...globals.worker, ...APP_GLOBALS } },
+    /* a worker script has no wrapper function, so its 'use strict' stands at the top of the file */
+    rules: { strict: ['error', 'global'] },
+  },
+  {
+    /* these two publish one function that takes a destructured argument, where a function-level
+       'use strict' is a syntax error: theirs stands at the top of the file too */
+    files: ['app/control-charts.js', 'app/program-workers.js'],
+    rules: { strict: ['error', 'global'] },
   },
   {
     /* Electron main and preload, the browser version's server, the tools, the tests and this config: CommonJS on Node. */
@@ -88,5 +97,11 @@ module.exports = [
   {
     files: ['desktop/**/*.js', 'web/**/*.js', 'tools/**/*.js'],
     rules: SHAPE,
+  },
+  {
+    /* Playwright runs evaluate() callbacks in the page or the Electron main process. Passing `{ width }` in
+       and naming it `width` again inside is the clear way to write that, not a shadowing mistake. */
+    files: ['tests/electron/**/*.js', 'tests/web/**/*.js'],
+    rules: { 'no-shadow': 'off' },
   },
 ];

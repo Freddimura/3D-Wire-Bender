@@ -109,7 +109,8 @@ Lint limits for first-party code (not the tests). They are ceilings, not targets
 - New engine logic has Node tests in `tests/`. A new engine file is added to the coverage list in
   `package.json` (`test:coverage`).
 - A user-visible flow in Design, Program or Control has an Electron test in `tests/electron/`. Wait for a
-  state (a locator, a value), never for a time: no new `waitForTimeout`.
+  state (a locator, a value), never for a time: no new `waitForTimeout`. Start the app with `launch` and
+  write its starting settings with `seedSettings` from `tests/electron/helpers.js`.
 - A test name states the behaviour ("a lost feed monitor holds the run"), not the function.
 - Never update `tests/golden/` to make a failing test pass. See `CLAUDE.md`.
 - Never skip or weaken a test to get CI green.

@@ -11,6 +11,13 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Control › *Try the simulator* now behaves like the board (Rabbit GRBL follows GRBL 1.1) in eight places: with homing on it starts locked in Alarm until Home or Unlock; a reset during homing gives ALARM:6; G38.5 with no wire at the inlet sensor gives ALARM:4; homing leaves X (the wire fed) where it was; a reset puts the G-code modes back to G0, F0 and G90; `$H`, `$C`, `$$`, `$I` and `$#` are refused while the machine moves; lines wait in a 128-byte receive buffer while the board is busy, and bytes sent past it are lost; comments may contain letters and numbers. With homing on it already reports Alarm before its start-up banner (it said Idle for a moment, so a quick Home skipped the unlock), and a jog while locked is error:8 as on the board.
 - So the Run screen now shows *Alarm* right after connecting to the simulator, as it will on the board, until the machine is homed.
 
+## Crash catcher and Save diagnostics (2026-12-11)
+
+- An error the app does not handle (a script error or a failed promise) no longer goes unnoticed: a message says something went wrong, with a *Save report* button. The last 30 errors are kept (`wirecam.errors`), so they survive a reload.
+- File › *Save diagnostics…* (the File button and the desktop File menu) saves one JSON file with the app version, the errors, crashes, the GRBL connection state, `$$` settings, the last 300 console lines and all settings. The parts library is not included.
+- Desktop app: when the window's page process crashes, the crash is written to `data/logs/crash.log` (kept under 256 KB) and a dialog offers *Reload* or *Close*. The feed hold and port closing on a crash are unchanged. Dead helper processes (GPU and others) and a window that stops responding are logged too.
+- Tested: `tests/diag.test.js` and `tests/electron/diagnostics.test.js` (an uncaught error, Save report, then a forced page crash, reload and the crash in the report).
+
 ## German interface: tested end to end, English kept as the key (2026-12-11)
 
 - German mode keeps the English text of everything it translates on the element (`data-en`), so code can find a section or a heading without reading the German. Settings and File › Export… use it; the snapshot Design took at load (which missed headings drawn later) is gone. Text marked `translate="no"` is never touched.
@@ -641,6 +648,8 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - The big Control button was tested on the built-in simulator only (Connect → Home → Run… → pre-flight); on the Rabbit board check that `$22` reports homing on, so it offers Home first.
 - Feed monitor, rod changes, G38.5 tail capture, the first-part check, live status and the machine tests were tested only on the simulators (GRBL + Pico). Not yet tried: a real Pico, the Rabbit board's probe pin behaviour with the sensor, G38.5 on the real machine, and whether the 120 ms settle time is enough for the real wheel.
 - Audit safety fixes (2026-12-11) were tested on the simulators only. On the Rabbit board, check three things: a feed hold sent on page reload reaches the board before the port closes; an idle status follows the last move of a program without `M30`; a `$110`–`$113` write is answered with `ok` so the speed-test value is put back.
+- The crash dialog and crash log were tested on Linux only (Electron test); not yet on Windows or macOS.
+
 - STEP export was checked with OpenCascade only, not yet opened in Fusion, SolidWorks or FreeCAD.
 - Feed monitor firmware 1.1 has not run on a Pico. Check there: a 0x03 byte no longer stops it, and holding the feed hold button at power-up lets Thonny stop it.
 - Round 21 homing assumes:

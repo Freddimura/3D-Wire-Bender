@@ -4,6 +4,7 @@
    Arcs become a bend point at the crossing of their tangents with the arc's radius, so a drawn
    outline turns into the same bend points and radii a person would enter by hand. */
 (function () {
+  'use strict';
   const D = Math.PI / 180;
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
     add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
@@ -237,9 +238,9 @@
     }
     let sec = '',
       units = 0,
-      ents = [],
       cur = null;
-    const notes = [],
+    const ents = [],
+      notes = [],
       skipped = {};
     for (let i = 0; i < pairs.length; i++) {
       const [c, v] = pairs[i];
@@ -342,9 +343,9 @@
       else if (e.type === 'ARC') {
         const c = ocs(f, f[10] || 0, f[20] || 0, f[30] || 0),
           r = f[40] || 0,
-          s = (f[50] || 0) * D;
-        let e2 = (f[51] || 0) * D,
-          phi = e2 - s;
+          s = (f[50] || 0) * D,
+          e2 = (f[51] || 0) * D;
+        let phi = e2 - s;
         while (phi <= 0) phi += 2 * Math.PI;
         const pt = (t) =>
           ocs(f, (f[10] || 0) + r * Math.cos(t), (f[20] || 0) + r * Math.sin(t), f[30] || 0);

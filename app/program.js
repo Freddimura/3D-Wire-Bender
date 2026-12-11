@@ -39,9 +39,9 @@
 
   /* ---------- settings ---------- */
   const WM = window.WBMach;
-  let P = S.cleanProfile(LS.get('wirecam.program'));
-  let PUNDO = [],
-    pLast = JSON.stringify(P),
+  const P = S.cleanProfile(LS.get('wirecam.program'));
+  const PUNDO = [];
+  let pLast = JSON.stringify(P),
     pUT = 0;
   function saveP() {
     const now = JSON.stringify(P);
@@ -238,7 +238,9 @@
         const pm = new THREE.PMREMGenerator(glr);
         envSize(pm);
         scene.environment = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
-      } catch (e) {}
+      } catch (e) {
+        /* no environment map: the machine is drawn with the plain lights */
+      }
     }
     resize();
     return glr;
@@ -556,7 +558,7 @@
       T.push(new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize());
     }
     const N = [];
-    let nr = Math.abs(T[0].z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+    const nr = Math.abs(T[0].z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
     nr.sub(T[0].clone().multiplyScalar(nr.dot(T[0]))).normalize();
     N.push(nr.clone());
     for (let i = 1; i < n; i++) {
@@ -1062,7 +1064,9 @@
         PV.cv.width,
         PV.cv.height,
       );
-    } catch (err) {}
+    } catch (err) {
+      /* the close-up is an extra: a frame that fails to draw is skipped */
+    }
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, cw / pr, ch / pr);
     if (g) g.dispose();
@@ -1091,7 +1095,9 @@
       PV.last = now;
       try {
         pvDraw(PV.want);
-      } catch (err) {}
+      } catch (err) {
+        /* the close-up is an extra: a frame that fails to draw is skipped */
+      }
     });
   }
   (() => {
@@ -1648,7 +1654,9 @@
             GL().compile(scene, camera);
             warmShaders();
             keepPrograms();
-          } catch (e) {}
+          } catch (e) {
+            /* warming the shaders only saves time later: they compile on first use anyway */
+          }
         }, 0);
     };
     document.querySelectorAll('[data-wsbtn="program"], #bNext').forEach((b) => {
@@ -1691,7 +1699,9 @@
     status('Simulating…', '');
     try {
       WBBusy.set('plan', 0);
-    } catch (e) {}
+    } catch (e) {
+      /* the busy bar is an extra: planning goes on without it */
+    }
     /* a plan is already shown: keep it, faded, until the new one is ready */
     if (R) document.body.classList.add('pstale');
     else
@@ -1709,7 +1719,9 @@
         chip('run', `Simulating… ${p} %`);
         try {
           WBBusy.set('plan', f || 0);
-        } catch (e) {}
+        } catch (e) {
+          /* the busy bar is an extra: planning goes on without it */
+        }
         const b = $('#pProg');
         if (b) b.style.width = p + '%';
       };
@@ -1796,7 +1808,9 @@
         chip('run', `Simulating… ${p} %`);
         try {
           WBBusy.set('plan', p / 100);
-        } catch (e) {}
+        } catch (e) {
+          /* the busy bar is an extra: planning goes on without it */
+        }
         const b = $('#pProg');
         if (b) b.style.width = p + '%';
         setTimeout(step, 0);
@@ -1837,7 +1851,9 @@
     document.body.classList.remove('pstale');
     try {
       WBBusy.clear('plan');
-    } catch (e) {}
+    } catch (e) {
+      /* the busy bar is an extra: planning goes on without it */
+    }
   }
   function finish(res) {
     planIdle();
@@ -2152,13 +2168,17 @@
     try {
       const d = JSON.parse(localStorage.getItem(HW_KEY));
       if (d && d.parts) return d;
-    } catch (e) {}
+    } catch (e) {
+      /* missing or damaged statistics: start empty (below) */
+    }
     return { parts: {}, last: null };
   }
   function hwSave(d) {
     try {
       localStorage.setItem(HW_KEY, JSON.stringify(d));
-    } catch (e) {}
+    } catch (e) {
+      /* storage full or blocked: the statistics are kept for this session only */
+    }
   }
   function hwSig(part) {
     const s = JSON.stringify([
@@ -2325,7 +2345,9 @@
       let r = null;
       try {
         r = await job;
-      } catch (e) {}
+      } catch (e) {
+        /* a cancelled or failed plan counts as no result (r stays null) */
+      }
       me.jobs.delete(job);
       me.run.delete(job);
       if (hwRun !== me) return;
@@ -3462,7 +3484,9 @@
           (q.material || '') === mat
         )
           ang(q.pts);
-    } catch (e) {}
+    } catch (e) {
+      /* a library that cannot be read adds no angles */
+    }
     return out.filter((a) => a > 2);
   }
   function calSuggest(d, mat) {
@@ -4105,7 +4129,9 @@
     machMesh = null;
     try {
       await IDB.del('machine');
-    } catch (e) {}
+    } catch (e) {
+      /* nothing stored, or storage blocked: the built-in machine is used either way */
+    }
     saveP();
     renderSettings();
     invalidate();
@@ -4229,7 +4255,9 @@
     let skip = false;
     try {
       skip = localStorage.getItem('wirecam.noRisk') === '1';
-    } catch (e) {}
+    } catch (e) {
+      /* storage blocked: show the preview */
+    }
     const k = R.minAt,
       m = k != null ? R.moves[k] : null;
     if (skip || riskSeen === G || !m || !TL.durs[k] || !$('#pvp') || !$('#pvp').offsetParent)
@@ -4266,7 +4294,9 @@
     $('#pRiskGo').onclick = () => {
       try {
         if ($('#pRiskSkip').checked) localStorage.setItem('wirecam.noRisk', '1');
-      } catch (e) {}
+      } catch (e) {
+        /* storage blocked: the preview is shown again next time */
+      }
       riskSeen = G;
       riskClose();
       go();
@@ -4570,13 +4600,19 @@
     refreshUI() {
       try {
         renderTool();
-      } catch (e) {}
+      } catch (e) {
+        /* one panel that fails to draw must not stop the others */
+      }
       try {
         renderMachineTab();
-      } catch (e) {}
+      } catch (e) {
+        /* one panel that fails to draw must not stop the others */
+      }
       try {
         renderMeasure();
-      } catch (e) {}
+      } catch (e) {
+        /* one panel that fails to draw must not stop the others */
+      }
     },
     undoSettings() {
       if (!PUNDO.length) return null;
@@ -4588,14 +4624,18 @@
       try {
         renderTool();
         renderMachineTab();
-      } catch (e) {}
+      } catch (e) {
+        /* the settings are already restored and saved: the panels redraw on the next change */
+      }
       invalidate();
       return 'Settings change undone';
     },
     fixUpdate() {
       try {
         renderIssues();
-      } catch (e) {}
+      } catch (e) {
+        /* the issue list redraws on the next plan */
+      }
     },
     check(part, onp, o = {}) {
       return planJob(

@@ -17,7 +17,9 @@
   for (const [k, v] of Object.entries(diskKV)) {
     try {
       origSet.call(window.localStorage, k, v);
-    } catch (_) {}
+    } catch (_) {
+      /* localStorage full or blocked: the value stays on disk and is tried again at the next start */
+    }
   }
 
   // Persist every wirecam.* localStorage write straight to disk
