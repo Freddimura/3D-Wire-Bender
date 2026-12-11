@@ -96,10 +96,24 @@ test('Uncaught errors and page crashes end up in Save diagnostics', { timeout: 9
         app.evaluate(({ BrowserWindow }, code) => BrowserWindow.getAllWindows()[0].webContents.executeJavaScript(code), js),
         new Promise((_r, no) => setTimeout(() => no(new Error('no answer')), 2000)),
       ]);
-    for (let i = 0; ; i++) {
+    const until = Date.now() + 40_000;
+    for (;;) {
       const ready = await inPage('Boolean(window.WBDiag && window.WBControl)').catch(() => false);
       if (ready) break;
-      assert.ok(i < 100, 'the window reloads after the crash');
+      if (Date.now() > until) {
+        // say what the window is doing, so a CI failure can be read from the log
+        const state = await within(5_000, 'window state', app.evaluate(({ BrowserWindow }) => {
+          const w = BrowserWindow.getAllWindows()[0];
+          return w && {
+            dialogs: global.__crashDialogs,
+            crashed: w.webContents.isCrashed(),
+            loading: w.webContents.isLoading(),
+            url: w.webContents.getURL(),
+          };
+        })).catch((e) => String(e));
+        const log = await readFile(join(profile, 'data', 'logs', 'crash.log'), 'utf8').catch(() => 'no crash log');
+        assert.fail('the window did not reload after the crash: ' + JSON.stringify(state) + ' ' + log);
+      }
       await new Promise((r) => setTimeout(r, 200));
     }
     step('check the crash log');
