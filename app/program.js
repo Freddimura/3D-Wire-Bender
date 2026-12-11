@@ -4384,7 +4384,8 @@
     )
       return;
     if (e.key === ' ') {
-      if (e.target.closest('.bend-jump')) return;
+      /* Space on these opens or jumps, as the browser does it, instead of playing */
+      if (e.target.closest('.bend-jump, summary')) return;
       e.preventDefault();
       setPlay(!playing);
     } else if (e.key === 'ArrowRight') {

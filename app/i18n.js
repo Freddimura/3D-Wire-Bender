@@ -446,11 +446,34 @@
     Focus: 'Fokus',
     Warnings: 'Warnungen',
     Details: 'Details',
-    'Tight bend radius: may crack': 'Enger Biegeradius: Bruchgefahr',
+    'Tight bend radius: may crack': 'Enger Biegeradius: Rissgefahr',
     'Too much bending force: the bend would likely stall':
       'Zu viel Biegekraft: Die Biegung würde wahrscheinlich blockieren',
     'Bending force is over the gearbox rating': 'Biegekraft über der Nennlast des Getriebes',
+    'Click to see it.': 'Zum Ansehen klicken.',
   };
+  /* short lines in Program › Plan that carry numbers, so they can't be looked up whole */
+  const bend = (n, p, k, of) =>
+    `Biegung ${n} (Punkt ${p})${k ? `, Schritt ${k} von ${of}` : ''}`;
+  const BEND = String.raw`^Bend (\d+) \(point (\d+)\)(?:, step (\d+) of (\d+))?: `;
+  const RX = [
+    ...[
+      ['straight too short for the pins', 'Gerade zu kurz für die Stifte'],
+      ["the wire doesn't reach the pins", 'Der Draht erreicht die Stifte nicht'],
+      ['angle too large for the pins', 'Winkel zu groß für die Stifte'],
+    ].map(([en, de]) => [
+      new RegExp(`${BEND}${en}$`),
+      (_, n, p, k, of) => `${bend(n, p, k, of)}: ${de}`,
+    ]),
+    [
+      /^(Segment \d+–\d+): the bends at each end overlap$/,
+      '$1: Die Biegungen an beiden Enden überlappen',
+    ],
+    [
+      /^Accuracy: (\d+) of (\d+) critical out of tolerance$/,
+      'Genauigkeit: $1 von $2 kritischen Maßen außerhalb der Toleranz',
+    ],
+  ];
   const SKIP = 'script,style,textarea,code,pre,#clog,#pG,#cInfo,.gc,.raw';
   const dec = (s) => s.replace(/(?<![\d.\w])(\d+)\.(\d+)(?![.\d])/g, '$1,$2');
   function fixText(n) {
@@ -460,6 +483,10 @@
     let t = o;
     const k = t.trim();
     if (k && D[k]) t = t.replace(k, D[k]);
+    else {
+      const x = RX.find(([re]) => re.test(k));
+      if (x) t = t.replace(k, k.replace(x[0], x[1]));
+    }
     t = dec(t);
     if (t !== o) n.nodeValue = t;
   }
