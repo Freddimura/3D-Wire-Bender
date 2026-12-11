@@ -737,7 +737,14 @@
     const notes = [];
     for (const raw of text.split(/\r?\n/)) {
       const line = raw.replace(/(#|\/\/).*$/, '').trim();
-      const fields = line.split(';').map((field) => field.trim());
+      /* in a row with semicolons between the columns a comma is the decimal mark (10,5;0;90), the same rule as
+         CSV import; a field with more than one comma (a legacy 10,0,90 row before a ; comment) is left alone */
+      const fields = line
+        .split(';')
+        .map((field) => field.trim())
+        .map((field, k, all) =>
+          all.length > 1 && /^[+-]?\d*,\d+$/.test(field) ? field.replace(',', '.') : field,
+        );
       const [l] = fields;
       if (!l) continue;
       if (/^tail\b/i.test(l)) {
