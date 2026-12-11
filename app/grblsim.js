@@ -153,9 +153,9 @@
     /* CAD v3 sensors: wire on the probe input; Y/Z/A point targets (screw heads) read by inductive sensors.
        In machine coordinates the home point sits $27 (pull-off) on the + side of each target's edge:
        Y active from there down (end of travel), Z over the zone width below it, A the same once per turn.
-       Zone widths in degrees: opt.zones = {Z, A} (defaults: the narrow end of the design estimates, ±4° and ±5°). */
+       Zone widths in degrees: opt.zones = {Z, A} (defaults: the narrow end of the design estimates, ±3° and ±5°). */
     zones() {
-      return { Z: 8, A: 10, ...(this.opt.zones || {}) };
+      return { Z: 6, A: 10, ...(this.opt.zones || {}) };
     }
     sw() {
       const p = this.pos,

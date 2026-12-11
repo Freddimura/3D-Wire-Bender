@@ -2,7 +2,7 @@
    Each homed axis has one small steel target read by an inductive sensor with a 1.5 mm gap:
      Y (pin lift): M6 screw head on the Igus nut block pointing down at an M8 sensor; it switches about 0.5 mm above
        Y0 and stays on below. The nut block lands on a hard stop at Y0, so the Y search uses short, slow steps.
-     Z (bend disc, ±155°): M3 screw head in the disc rim, radial sensor; on about ±4–7° around Z0 (once per turn).
+     Z (bend disc, ±155°): M3 screw head in the disc rim, radial sensor; on about ±3–5° around Z0 (once per turn).
      A (head, ±200° cable sweep set in the app): M5 screw head on the 72T pulley at r45, M8 sensor; on about ±5–8°
        around A0, once per turn, so A0 is the only trigger within the sweep.
    A point target can only be found by moving toward it, so before $H the app finds each target itself with short,
@@ -24,7 +24,7 @@
   /* step must stay below half the narrowest trigger zone, so a step can never jump over the target */
   const AXES = {
     Y: { unit: 'mm', step: 0.25, F: 150, search: 14, clear: 6, extra: 1 }, // ≤ half the 0.5 mm from trigger to hard stop
-    Z: { unit: '°', step: 3, F: 900, margin: 15, clear: 30, extra: 3, travel: 155 },
+    Z: { unit: '°', step: 2, F: 900, margin: 15, clear: 30, extra: 3, travel: 155 },
     A: { unit: '°', step: 4, F: 1800, margin: 15, clear: 40, extra: 3, travel: 200 },
   };
   const NEAR = 30; // an unknown axis is brought this close to its target by eye
