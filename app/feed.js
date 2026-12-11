@@ -1038,7 +1038,7 @@
           G = I().G;
         if (!tr || !G.settings[100]) return;
         const v = +G.settings[100] / tr.ratio;
-        I().send(`$100=${v.toFixed(3)}`);
+        if (!I().send(`$100=${v.toFixed(3)}`)) return;
         FM.hist = [];
         LS.set('wirecam.feed.hist', FM.hist);
         msg(`$100 set to ${v.toFixed(3)} steps/mm`);

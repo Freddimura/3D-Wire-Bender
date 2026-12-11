@@ -346,6 +346,20 @@ function createWindow() {
       ev.preventDefault();
     }
   };
+  // The page refuses to unload while a program runs on the bender (control.js); ask before quitting
+  mainWindow.webContents.on('will-prevent-unload', (ev) => {
+    const choice = dialog.showMessageBoxSync(mainWindow, {
+      type: 'warning',
+      buttons: ['Keep running', 'Hold and close'],
+      defaultId: 0,
+      cancelId: 0,
+      title: 'A program is running',
+      message: 'A program is running on the bender.',
+      detail:
+        'Closing sends a feed hold to the machine and drops the connection. The part will not be finished, and the feed monitor and interlocks stop watching.',
+    });
+    if (choice === 1) ev.preventDefault();
+  });
   mainWindow.webContents.on('will-navigate', guardNavigation);
   mainWindow.webContents.on('will-redirect', guardNavigation);
 
@@ -354,7 +368,8 @@ function createWindow() {
     if (!isInPlace) serial.closeForWebContents(mainWindow.webContents);
   });
   mainWindow.webContents.on('render-process-gone', () => {
-    serial.closeForWebContents(mainWindow.webContents);
+    // The page crashed: nothing watches the machine any more, so hold it before dropping the ports
+    serial.closeForWebContents(mainWindow.webContents, { hold: true });
   });
 
   // Open external links in the OS browser instead of spawning Electron windows
@@ -392,5 +407,9 @@ app.on('before-quit', () => {
     if (state) store.saveWindowState(state, { immediate: true });
     store.flushSync();
   }
+});
+
+// After the windows have closed (a window with a running program can cancel the quit), not before
+app.on('will-quit', () => {
   serial.closeAll().catch(() => {});
 });

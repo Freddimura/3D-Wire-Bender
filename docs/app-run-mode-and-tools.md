@@ -16,6 +16,16 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - At widths up to 1360 px the header shows only the brand mark and marks unsaved changes with a dot, so the part name and Undo no longer overlap.
 - The desktop File menu has New Part (Ctrl/Cmd+N), Open from the Library (Ctrl/Cmd+O), Import a File (Ctrl/Cmd+I), Save Part (Ctrl/Cmd+S), Save as a Copy (Ctrl/Cmd+Shift+S), Export (Ctrl/Cmd+E), Export G-code (Ctrl/Cmd+G, opens Program's G-code tab) and the setup export and import. Installed builds leave Reload, Force Reload and DevTools out of the View menu.
 
+## Run safety guards (2026-12-11)
+
+- A start, homing and every jog are refused while the feed monitor reports the E-stop, a driver alarm or an open lid. The pre-flight check lists the interlock as a blocker; before, these were only checked on resume.
+- Nothing typed, clicked or jogged reaches the machine while a program is running or paused (console, Zero, Zero all, Go to zero, jogs, `$100` from the feed card). Only the read-only reports `$$`, `$I`, `$G` and `$#` still go through. Before, they were queued ahead of the next program line.
+- Jogs are bounded because soft and hard limits are off on the board. Once homed, Y, Z and A stop at the CAM travel (Y 0 to the pin lift, Z `zMin`…`zMax`, A ±`rotLimit`). Before homing, and always for the feed, one jog moves at most 100 mm X, 5 mm Y, 45° Z or 90° A. A continuous jog used to be a 100000-unit move that only a button release stopped.
+- The pre-flight check blocks plans with errors (for example the disc past its travel) and, with `$22=1`, a machine that hasn't been homed since connecting. Both were warnings or not checked before.
+- When GRBL rejects a program line (`error:N`) or a feed-monitor correction, the app pauses the part and sends a feed hold, so lines already in GRBL's buffer don't run on past the skipped one. A paused part is no longer marked done when its last line is acknowledged.
+- Closing or reloading the window while a part runs asks first. If you close anyway, the app sends a feed hold and waits for it to be written before the port closes. If the page crashes, the desktop shell sends a feed hold on its ports. The serial ports now close after the windows, so a cancelled quit keeps the connection.
+- New Electron test `tests/electron/run-safety.test.js` covers these guards on the GRBL and Pico simulators.
+
 ## Program Plan tab tidy-up (2026-12-11)
 
 - The Plan tab shows the simulation status, closest approach, run time and *Send to Control* first, then **Warnings**, then the bend list. At about 1350×740 the sample part's four bends fit without scrolling.
@@ -470,6 +480,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Next step button, File menu, one Settings window, notifications, inline dimension editing, drawing guides, multi-select, closest-moment preview, job queue, Control help when not connected (CP210x), run log charts, phone layouts, accessibility, German interface; workers with replay, geometry helper, photo measurement, learning corrections, rod test, pre-flight, lid and cutter, power-loss recovery, shop-floor mode, family table, self-test; faster cycles and hardware what-ifs; springback model, force check, Find a better plan, setup wizard (Rabbit GRBL masks X=1 Y=2 Z=4 A=8), resume, batch, run log; Fusion 360-style Design workspace; SHAPES ribbon and step-bent coil.
 
 ## Not yet verified on the real machine
+- Run safety guards (2026-12-11) were tested on the simulators only. On the Rabbit board, check two things: the feed hold sent on close reaches the board before the port closes, and the homed jog bounds match the real travel.
 - Deviation tolerances, prompt timing and WCO latency on the Rabbit board.
 - Springback and force estimates until calibrated; the resume program assumes Y/Z/A know their position (home first after a power loss).
 - Coils: whether the coil holds its Ø when the pins push far back along a small coil.
