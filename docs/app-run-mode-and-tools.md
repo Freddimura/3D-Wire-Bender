@@ -6,6 +6,10 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Faster collision check (2026-12-11)
+
+- Simulating a part, and the background part checks in Design, run about 2 to 3 times faster on large parts. The collision check in `sim.js` no longer creates new objects at every time step; collisions, clearances, G-code and cycle times for a given bend sequence are unchanged. The whole-part search still has a fixed time budget, so within it, it can now try more sequences than before.
+
 ## Program Plan tab tidy-up (2026-12-11)
 
 - The Plan tab shows the simulation status, closest approach, run time and *Send to Control* first, then **Warnings**, then the bend list. At about 1350×740 the sample part's four bends fit without scrolling.
