@@ -1,4 +1,4 @@
-/* global document, window, PointerEvent */
+/* global document, window, PointerEvent, localStorage */
 /* Run-safety guards on the built-in simulators: bounded jogs, interlocks before a start, no manual commands
    inside a running program, and a feed hold when GRBL rejects a program line. */
 const test = require('node:test');
@@ -157,6 +157,50 @@ test('Run-safety guards hold on the simulator', { timeout: 150_000 }, async () =
     assert.ok((await sent(page)).includes('rt:33'), 'feed hold sent');
     await page.evaluate(() => window.WBControl._int.stopJob());
     await page.waitForFunction(() => window.WBControl._G.job.state === 'stopped', null, { timeout: 10_000 });
+  } finally {
+    await app?.close();
+    await rm(profile, { recursive: true, force: true });
+  }
+});
+
+test('A silent feed monitor blocks motion, and an A move is recorded before it starts', { timeout: 90_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'wire-bender-safety2-'));
+  let app;
+  try {
+    app = await launch(profile);
+    const page = await app.firstWindow({ timeout: 20_000 });
+    page.setDefaultTimeout(15_000);
+    await page.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => document.querySelector('#hSim').click());
+    });
+    await page.reload();
+    await page.locator('[data-wsbtn="control"]').click();
+    await page.waitForFunction(() => window.WBControl.connected && /^(Idle|Alarm)$/.test(window.WBControl._G.st));
+    await page.locator('#cBig').filter({ hasText: /^Home$/ }).click();
+    await page.getByRole('button', { name: 'It is within 160°: home' }).click();
+    await page.waitForFunction(() => window.WBControl._G.homed && window.WBControl._G.st === 'Idle', null, {
+      timeout: 60_000,
+    });
+
+    /* an A jog marks the head as moving the moment it is sent */
+    await page.evaluate(() => {
+      window.WBControl._int.send('$J=G91G21A10F1800');
+    });
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('wirecam.lastA')).moving), true);
+    await page.evaluate(() => window.WBControl._int.realtime(0x85));
+
+    /* the Pico simulator goes quiet: within two seconds nothing may start or move */
+    await page.evaluate(() => window.WBFeed.connect());
+    await page.waitForFunction(() => window.WBFeed.connected);
+    assert.equal(await page.evaluate(() => window.WBFeed.blockWhy()), '');
+    await page.evaluate(() => {
+      const sim = window.WBFeed.FM.sim;
+      sim.emit = () => {};
+    });
+    await page.waitForFunction(() => window.WBFeed.blockWhy() === 'the feed monitor stopped answering', null, {
+      timeout: 5_000,
+    });
+    await page.waitForFunction(() => window.WBFeed.PI.stale === true, null, { timeout: 2_000 });
   } finally {
     await app?.close();
     await rm(profile, { recursive: true, force: true });

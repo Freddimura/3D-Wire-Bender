@@ -138,8 +138,9 @@
     feedSdPct: 0.2,
     rollSd: 0.3,
     rotLimit: 200,
-    zMin: -160,
-    zMax: 160,
+    zMin: -155,
+    zMax: 155,
+    z155: true,
     margin: 1,
     tableZ: -495,
     tableEdge: 2000,
@@ -293,6 +294,11 @@
       }
     }
     if (Array.isArray(o.model)) p.model = cleanModel(o.model);
+    /* CAD v2.8: the disc travels ±155° (the half-ring sensor); profiles that kept the old ±160° default move once */
+    if (!o.z155) {
+      if (+o.zMax === 160) p.zMax = 155;
+      if (+o.zMin === -160) p.zMin = -155;
+    }
     /* CAD v2.1: the bushing sticks out 7 mm (was 12 in the earlier profile); move profiles saved before it once */
     if (!o.geo21) {
       if (+o.bushOut === 12) p.bushOut = 7;
@@ -3317,7 +3323,9 @@
         prevBend = bend;
         const zmax = Math.max(
           0,
-          ...pick.seq.filter((m) => m.ax === 'Z').map((m) => Math.abs(m.to)),
+          ...[...pre.map((x) => x[0]), ...pick.seq].map((m) =>
+            Math.max(...moveRange(m).Z.map(Math.abs)),
+          ),
         );
         if (zmax > Math.min(-P.zMin, P.zMax) + 1e-6)
           bend.errors.push(`${nm}: the disc would go to ${fx(zmax, 1)}°, past its travel.`);
