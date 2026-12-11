@@ -6,6 +6,13 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Crash catcher and Save diagnostics (2026-12-11)
+
+- An error the app does not handle (a script error or a failed promise) no longer goes unnoticed: a message says something went wrong, with a *Save report* button. The last 30 errors are kept (`wirecam.errors`), so they survive a reload.
+- File › *Save diagnostics…* (the File button and the desktop File menu) saves one JSON file with the app version, the errors, crashes, the GRBL connection state, `$$` settings, the last 300 console lines and all settings. The parts library is not included.
+- Desktop app: when the window's page process crashes, the crash is written to `data/logs/crash.log` (kept under 256 KB) and a dialog offers *Reload* or *Close*. The feed hold and port closing on a crash are unchanged. Dead helper processes (GPU and others) and a window that stops responding are logged too.
+- Tested: `tests/diag.test.js` and `tests/electron/diagnostics.test.js` (an uncaught error, Save report, then a forced page crash, reload and the crash in the report).
+
 ## Feed monitor firmware 1.1: Ctrl-C no longer stops it (2026-12-11)
 
 - `firmware/pico/main.py`: a Ctrl-C byte (0x03) on the USB port used to end the script and leave the driver alarms, the lid and the buttons unwatched. It is now ignored while the monitor runs. To stop the script for an update (Thonny, mpremote), hold the feed hold button while plugging the Pico in. The serial protocol is unchanged.
@@ -590,6 +597,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - The big Control button was tested on the built-in simulator only (Connect → Home → Run… → pre-flight); on the Rabbit board check that `$22` reports homing on, so it offers Home first.
 - Feed monitor, rod changes, G38.5 tail capture, the first-part check, live status and the machine tests were tested only on the simulators (GRBL + Pico). Not yet tried: a real Pico, the Rabbit board's probe pin behaviour with the sensor, G38.5 on the real machine, and whether the 120 ms settle time is enough for the real wheel.
 - Audit safety fixes (2026-12-11) were tested on the simulators only. On the Rabbit board, check three things: a feed hold sent on page reload reaches the board before the port closes; an idle status follows the last move of a program without `M30`; a `$110`–`$113` write is answered with `ok` so the speed-test value is put back.
+- The crash dialog and crash log were tested on Linux only (Electron test); not yet on Windows or macOS.
 - Feed monitor firmware 1.1 has not run on a Pico. Check there: a 0x03 byte no longer stops it, and holding the feed hold button at power-up lets Thonny stop it.
 - Round 21 homing assumes:
   - Rabbit GRBL reports limit pins as letters `Y`, `Z`, `A` in `Pn:`.

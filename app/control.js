@@ -780,6 +780,31 @@
     $('#plist').scrollTop = 0;
     renderJob();
   }
+  /* File › Save diagnostics…: a read-only snapshot of the connection, GRBL settings and the console */
+  if (window.WBDiag)
+    window.WBDiag.source('control', () => {
+      const j = G.job;
+      const box = document.getElementById('clog');
+      const lines = box ? [...box.children].slice(-300).map((d) => d.textContent) : [];
+      return {
+        connected: !!G.connected,
+        link: G.link ? G.link.name || 'link' : null,
+        state: G.st,
+        sub: G.sub,
+        homed: !!G.homed,
+        ver: G.ver,
+        opt: G.opt,
+        mpos: G.mpos,
+        wco: G.wco,
+        pins: G.pins,
+        bf: G.bf,
+        settings: G.settings,
+        job: j
+          ? { name: j.name, state: j.state, check: !!j.check, lines: j.cmds ? j.cmds.length : 0, sent: j.sent, acked: j.acked, errors: j.errors }
+          : null,
+        console: lines.concat(logPending.map((p) => p[0])),
+      };
+    });
   /* the Program workspace hands generated G-code over here */
   window.WBControl = {
     _int: null,

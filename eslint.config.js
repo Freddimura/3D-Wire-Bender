@@ -11,7 +11,7 @@ const APP_GLOBALS = Object.fromEntries([
   'WBFeedDebug', 'WBFeedGate', 'WBFeedPrb', 'WBFeedStatus', 'WBGrblSim', 'WBHome', 'WBHoming', 'WBHost', 'WBI18N',
   'WBImp', 'WBMach', 'WBMsg', 'WBNotify', 'WBProgram', 'WBRun', 'WBSaveFile', 'WBSetup', 'WBSim',
   'WBStatus', 'WBStep', 'WBTests', 'WBToast', 'WBTool', 'WBU', 'occtimportjs',
-  'WBControlCharts', 'WBControlReference', 'WBExamples', 'WBProgramPhoto', 'WBProgramWorkers',
+  'WBControlCharts', 'WBControlReference', 'WBDiag', 'WBExamples', 'WBProgramPhoto', 'WBProgramWorkers',
 ].map((k) => [k, 'writable']));
 
 const CORRECTNESS = {

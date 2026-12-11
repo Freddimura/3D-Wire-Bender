@@ -57,7 +57,7 @@ If `npm install` leaves Electron without its binary (npm 11 can skip install scr
 
 | Path | What |
 |---|---|
-| `desktop/` | Electron shell: `main.js` (window, `app://` protocol, menus, IPC), `preload.js` (exposes `window.WBHost`), `serial.js` (native serialport), `store.js` (atomic disk storage), `static.js` (reads the files in `app/`, shared with `web/`). CommonJS. |
+| `desktop/` | Electron shell: `main.js` (window, `app://` protocol, menus, IPC), `preload.js` (exposes `window.WBHost`), `serial.js` (native serialport), `store.js` (atomic disk storage), `static.js` (reads the files in `app/`, shared with `web/`), `crashlog.js` (page and helper-process crashes, `data/logs/crash.log`). CommonJS. |
 | `web/` | `serve.js`: local static server for the browser version (`npm run web`). No serial, so no machine control. CommonJS. |
 | `app/` | The whole UI and engine, loaded by `app/index.html`. |
 | `tests/` | Node tests and planner snapshots in `tests/golden/`. The Playwright Electron smoke test lives in `tests/electron/`, the browser one in `tests/web/`. |
@@ -74,6 +74,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 |---|---|---|---|
 | `webhost.js` | `WBHost` (browser only) | Stands in for the preload when the page runs in a browser tab: parts in IndexedDB, saving downloads the file, **no `serial`** (so Control offers the simulator only). Does nothing in Electron. | no |
 | `host.js` | `WBSaveFile` | Mirrors `localStorage` `wirecam.*` keys to disk via `WBHost` (preload; a no-op in the browser, where `localStorage` is the store). | no |
+| `diag.js` | `WBDiag` | Crash catcher: records uncaught errors (`wirecam.errors`), builds the File › *Save diagnostics…* report. Report builder runs in Node. | **yes** (report only) |
 | `ui.js` | `WBMsg`, `WBAsk`, `WBStatus`, `WBU` | Messages, dialogs, status line, shared helpers (`esc`, `LS`) | no |
 | `feel.js` | `WBBusy` | Switches, busy indicators | no |
 | `vendor/three/*` | `THREE` | 3D rendering | no |
