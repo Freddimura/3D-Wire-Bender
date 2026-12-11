@@ -11,6 +11,7 @@ These are the working design notes of the project, written while the machine and
 | [feed-control.md](feed-control.md) | Feed: measuring wheel, wire sensor, rod-to-rod pushing, Pico protocol, closed-loop length |
 | [wiring.md](wiring.md) | Electronics: power, E-stop, Rabbit board terminals, Pico pins |
 | [straightener.md](straightener.md) | Wire straightener add-on |
+| [signing.md](signing.md) | Signing the Windows and macOS installers: which certificates and which GitHub secrets |
 | [resources.md](resources.md) | Rabbit GRBL, GRBL protocol, bending math, papers, reference machines, CAD sources |
 | [coding-standards.md](coding-standards.md) | Rules for new and changed code, what CI checks, the lint baseline |
 | [code-quality-plan.md](code-quality-plan.md) | Code quality audit of 2026-12-11 and the clean-up plan, in priority order |
