@@ -1,30 +1,14 @@
 /* global document, window, requestAnimationFrame */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { mkdir, mkdtemp, rm, writeFile } = require('node:fs/promises');
+const { mkdtemp, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
-const { _electron: electron } = require('playwright');
+const { launch: launchApp, seedSettings } = require('./helpers');
 
 async function launch(profile) {
-  await mkdir(join(profile, 'data'));
-  await writeFile(
-    join(profile, 'data', 'settings.json'),
-    JSON.stringify({ 'wirecam.firstRunTour': 'dismissed', 'wirecam.toured': '1' }),
-  );
-  const env = { ...process.env };
-  delete env.ELECTRON_RUN_AS_NODE;
-  return electron.launch({
-    executablePath: require('electron'),
-    env,
-    args: [
-      join(__dirname, 'main.js'),
-      `--user-data-dir=${profile}`,
-      '--use-angle=swiftshader',
-      '--enable-unsafe-swiftshader',
-    ],
-    timeout: 30_000,
-  });
+  await seedSettings(profile, { 'wirecam.firstRunTour': 'dismissed', 'wirecam.toured': '1' });
+  return launchApp(profile);
 }
 
 test('File menu commands, idle Design drawing and the fitted starter part', { timeout: 90_000 }, async () => {

@@ -6,23 +6,7 @@ const assert = require('node:assert/strict');
 const { mkdtemp, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
-const { _electron: electron } = require('playwright');
-
-function launch(profile) {
-  const env = { ...process.env };
-  delete env.ELECTRON_RUN_AS_NODE;
-  return electron.launch({
-    executablePath: require('electron'),
-    env,
-    args: [
-      join(__dirname, 'main.js'),
-      `--user-data-dir=${profile}`,
-      '--use-angle=swiftshader',
-      '--enable-unsafe-swiftshader',
-    ],
-    timeout: 30_000,
-  });
-}
+const { launch } = require('./helpers');
 
 /* record every line and realtime byte the app writes to the simulator */
 async function tap(page) {
