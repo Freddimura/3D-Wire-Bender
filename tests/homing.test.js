@@ -37,6 +37,7 @@ function rig(opt = {}) {
     for (let k = 0; k < ms && !f(); k += 20) run(20);
     return f();
   };
+  send('$X'); // the board boots locked with homing on; the app unlocks before its search (control.js)
   for (const [k, v] of Object.entries({ 131: 12, 132: 20, 133: 20, ...(opt.set || {}) })) send(`$${k}=${v}`);
   const log = { jogs: 0, asked: null, said: [] };
   const io = {
