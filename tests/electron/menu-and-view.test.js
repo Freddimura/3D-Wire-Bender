@@ -54,6 +54,11 @@ test('File menu commands, idle Design drawing and the fitted starter part', { ti
     assert.ok(fit.low <= fit.bar, `lowest point label ${fit.low} is above the Bends bar at ${fit.bar}`);
 
     // A still Design view draws a few frames a second, not every frame
+    // (measured once the launch's machine check and safe-range probes are done: their results redraw the view)
+    await page.waitForFunction(() => {
+      const d = window.WB.insDbg();
+      return !d.job && d.sig && !d.rng.busy && d.rng.total > 0 && d.rng.done >= d.rng.total;
+    });
     const frames = await page.evaluate(async () => {
       let n = 0;
       const canvas = document.querySelector('#gl canvas');

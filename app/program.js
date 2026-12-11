@@ -224,27 +224,52 @@
   const vp = $('#pvp'),
     host = $('#pgl'),
     blabs = $('#pBlabs');
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.outputEncoding = THREE.sRGBEncoding;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  host.appendChild(renderer.domElement);
+  /* the canvas (and everything attached to it) exists from the start; its WebGL context is only made when Program first
+     draws (GL()), so opening the app doesn't pay for a second 3D view before it is used */
+  /* baked from a 64 px source, as in Design (see envSize there) */
+  const envSize = (pm) => {
+    const f = pm._setSize;
+    pm._setSize = () => f.call(pm, 64);
+  };
+  const canvas = document.createElement('canvas');
+  canvas.style.display = 'block';
+  host.appendChild(canvas);
+  let glr = null;
+  /* keeps each compiled shader for the life of the view, as in Design (see keepPrograms there) */
+  const keptPrograms = new WeakSet();
+  const keepPrograms = () => {
+    for (const p of glr.info.programs)
+      if (!keptPrograms.has(p)) {
+        keptPrograms.add(p);
+        p.usedTimes++;
+      }
+  };
+  function GL() {
+    if (glr) return glr;
+    glr = new THREE.WebGLRenderer({ canvas, antialias: true });
+    glr.setPixelRatio(PERF.pr);
+    glr.outputEncoding = THREE.sRGBEncoding;
+    glr.toneMapping = THREE.ACESFilmicToneMapping;
+    if (THREE.RoomEnvironment) {
+      try {
+        const pm = new THREE.PMREMGenerator(glr);
+        envSize(pm);
+        scene.environment = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+      } catch (e) {}
+    }
+    resize();
+    return glr;
+  }
   const scene = new THREE.Scene(),
     camera = new THREE.PerspectiveCamera(32, 1, 1, 30000);
   camera.up.set(0, 0, 1);
   camera.position.set(700, -800, 450);
-  const orbit = new THREE.OrbitControls(camera, renderer.domElement);
+  const orbit = new THREE.OrbitControls(camera, canvas);
   orbit.enableDamping = true;
   orbit.dampingFactor = 0.14;
   orbit.minDistance = 80;
   orbit.maxDistance = 2500;
   orbit.target.set(20, 0, -60);
-  if (THREE.RoomEnvironment) {
-    try {
-      const pm = new THREE.PMREMGenerator(renderer);
-      scene.environment = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
-    } catch (e) {}
-  }
   scene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 0.55));
   const sun = new THREE.DirectionalLight(0xffffff, 0.75);
   sun.position.set(1, -1.5, 2.2);
@@ -957,7 +982,8 @@
     if (!R || !TL.total) return;
     const st = stateAt(t);
     if (!st) return;
-    const e = pvEl(),
+    const renderer = GL(),
+      e = pvEl(),
       W = 220,
       H = 140,
       pr = renderer.getPixelRatio(),
@@ -1393,7 +1419,7 @@
     placeBlabs();
   }
   function placeBlabs() {
-    const el = renderer.domElement,
+    const el = canvas,
       w = el.clientWidth,
       h = el.clientHeight;
     blabData.forEach((d, i) => {
@@ -1415,7 +1441,7 @@
       w = el.clientWidth,
       h = el.clientHeight;
     if (!w || !h) return;
-    renderer.setSize(w, h, false);
+    if (glr) glr.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     dirty = true;
@@ -1526,7 +1552,8 @@
     }
     if (dirty) {
       const t0 = performance.now();
-      renderer.render(scene, camera);
+      GL().render(scene, camera);
+      keepPrograms();
       placeBlabs();
       dirty = false;
       perfWatch(now, performance.now() - t0);
@@ -1547,7 +1574,7 @@
     if (PERF.n >= 30) {
       if (PERF.slow > 18 && PERF.pr > 0.75) {
         PERF.pr = PERF.pr > 1 ? 1 : 0.75;
-        renderer.setPixelRatio(PERF.pr);
+        GL().setPixelRatio(PERF.pr);
         resize && resize();
         console.info('3D view: pixel ratio lowered to', PERF.pr);
       }
@@ -1556,6 +1583,24 @@
     }
   }
   requestAnimationFrame(loop);
+  /* make the 3D context (and compile the shaders of what is already in the scene) while the pointer is on its way to
+     Program, or once the app has been idle for a moment after launch, so the first visit doesn't wait for it */
+  {
+    const warm = () => {
+      if (!glr)
+        setTimeout(() => {
+          try {
+            GL().compile(scene, camera);
+            keepPrograms();
+          } catch (e) {}
+        }, 0);
+    };
+    document.querySelectorAll('[data-wsbtn="program"], #bNext').forEach((b) => {
+      b.addEventListener('pointerenter', warm, { passive: true });
+      b.addEventListener('focus', warm);
+    });
+    setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(warm, { timeout: 4000 }) : warm()), 2500);
+  }
 
   /* ---------- planning ---------- */
   function invalidate() {
@@ -4266,8 +4311,8 @@
     const keep = tau;
     seek(TL.total, false);
     show();
-    renderer.render(scene, camera);
-    const img = renderer.domElement.toDataURL('image/png');
+    GL().render(scene, camera);
+    const img = canvas.toDataURL('image/png');
     seek(keep, false);
     const T = R.T,
       rows = bendGroups
@@ -4571,7 +4616,7 @@
     mount(el) {
       if (mountEl === el) return;
       mountEl = el;
-      el.appendChild(renderer.domElement);
+      el.appendChild(canvas);
       el.appendChild(blabs);
       live = live || { k: 0, lt: 0 };
       setPlay(false);
@@ -4582,7 +4627,7 @@
     unmount() {
       if (!mountEl) return;
       mountEl = null;
-      host.appendChild(renderer.domElement);
+      host.appendChild(canvas);
       vp.insertBefore(blabs, host.nextSibling);
       live = null;
       gGhost.visible = showGhost && !playing;

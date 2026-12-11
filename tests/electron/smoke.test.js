@@ -62,9 +62,12 @@ test('Electron first-run tour supports keyboard navigation, Finish and replay', 
       await page.locator('#firstRunTourText').textContent(),
       moreFits ? /choose More actions → Simulate again/ : /status chip shows simulation progress and results/,
     );
-    const ring = await page.locator('#firstRunTourRing').boundingBox();
-    const target = await page.locator(moreFits ? '#pMore' : '#pChip').boundingBox();
-    assert.ok(Math.abs(ring.x - (target.x - 4)) < 1 && Math.abs(ring.y - (target.y - 4)) < 1);
+    // the ring lands on the target once Program has finished sliding in
+    await page.waitForFunction((sel) => {
+      const ring = document.querySelector('#firstRunTourRing').getBoundingClientRect();
+      const target = document.querySelector(sel).getBoundingClientRect();
+      return Math.abs(ring.x - (target.x - 4)) < 1 && Math.abs(ring.y - (target.y - 4)) < 1;
+    }, moreFits ? '#pMore' : '#pChip');
     assert.equal(await page.evaluate(() => Boolean(window.WBProgram.plan())), false);
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');

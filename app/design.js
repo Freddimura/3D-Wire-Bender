@@ -1499,6 +1499,12 @@
   /* ---------- 3D scene ---------- */
   const vp = $('#vp'),
     host = $('#gl');
+  /* the studio lighting is baked from a 64 px source instead of three.js's 256 px: these rough, barely metallic materials
+     only ever sample its blurred low-resolution levels, and the smaller source takes a sixteenth of the pixel work */
+  const envSize = (pm) => {
+    const f = pm._setSize;
+    pm._setSize = () => f.call(pm, 64);
+  };
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   /* the view draws on demand (see loop): anything that changes the scene outside user input calls wakeFrames */
   let busyUntil = 0;
@@ -1521,6 +1527,7 @@
   if (THREE.RoomEnvironment) {
     try {
       const pm = new THREE.PMREMGenerator(renderer);
+      envSize(pm);
       scene.environment = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
     } catch (e) {}
   }
@@ -1615,6 +1622,16 @@
     roughness: 0.45,
     envMapIntensity: 0.35,
   });
+  /* three.js deletes a compiled shader when the last material using it is disposed and compiles it again when the next
+     rebuild makes the same kind of material. One extra reference per shader keeps the few dozen kinds compiled. */
+  const keptPrograms = new WeakSet();
+  const keepPrograms = () => {
+    for (const p of renderer.info.programs)
+      if (!keptPrograms.has(p)) {
+        keptPrograms.add(p);
+        p.usedTimes++;
+      }
+  };
   const disposeG = (g) => {
     for (const o of [...g.children]) {
       g.remove(o);
@@ -2779,6 +2796,7 @@
     renderer.render(cube.scene, cube.cam);
     renderer.setScissorTest(false);
     renderer.autoClear = true;
+    keepPrograms();
     placeLabels();
     placeDims();
     placeTriad();
