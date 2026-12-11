@@ -367,7 +367,9 @@ function createWindow() {
 
   // Release any open serial ports if the renderer reloads or closes
   mainWindow.webContents.on('did-start-navigation', (_ev, _url, isInPlace) => {
-    if (!isInPlace) serial.closeForWebContents(mainWindow.webContents);
+    // The ports go before the old page's pagehide can send its own feed hold, so hold here.
+    // GRBL ignores '!' when it is idle and the Pico ignores the byte.
+    if (!isInPlace) serial.closeForWebContents(mainWindow.webContents, { hold: true });
   });
   mainWindow.webContents.on('render-process-gone', () => {
     // The page crashed: nothing watches the machine any more, so hold it before dropping the ports

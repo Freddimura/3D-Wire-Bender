@@ -39,6 +39,7 @@ test('every wirecam.* storage key in app/ is explicitly classified as durable or
     'wirecam.draft',
     'wirecam.homeAt',
     'wirecam.lastA',
+    'wirecam.mtest.rate',
     'wirecam.lastZ',
     'wirecam.lib',
     'wirecam.port',

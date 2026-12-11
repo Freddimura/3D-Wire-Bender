@@ -258,6 +258,16 @@
       log(`Not sent while a program is running or paused: ${line}`, 'err');
       return false;
     }
+    /* a move from any button, test, wizard or the console obeys the E-stop, driver alarms and the lid, like
+       Start, Home and Jog do. Program lines are checked when the program starts and before every resume. */
+    if (!o.job && movesAxis(line)) {
+      const w = interlock();
+      if (w) {
+        toast('Not moving: ' + w);
+        log(`Not sent (${w}): ${line}`, 'err');
+        return false;
+      }
+    }
     {
       const m = /^\$100=([\d.]+)$/.exec(line.replace(/\s+/g, ''));
       if (m && !o.nocal) {
@@ -283,6 +293,11 @@
     pump();
     return true;
   }
+  /* would this line move an axis? jogs, homing, and any line with an axis word that is not an offset (G92, G10) */
+  const movesAxis = (t) => {
+    t = String(t).replace(/\s+/g, '').toUpperCase();
+    return /^\$(J=|H)/.test(t) || (/[XYZA][-+.\d]/.test(t) && !/^\$|G(92|10)(?!\d)/.test(t));
+  };
   const isMotion = (t) =>
     /^(N\d+)?(G0?[01](?!\d)|[XYZABC][-+.\d])/i.test(t) && !/^(N\d+)?G(92|10|4|28|30|53)/i.test(t);
   function jobNext() {
@@ -391,6 +406,13 @@
   function jobDone() {
     const j = G.job;
     if (!j || j.state === 'done') return;
+    /* GRBL answers ok when a move is planned, not when it has been made. A program that does not end in
+       M30 or M2 can still be moving here, so it stays a running job (Stop, Pause and the hold on closing
+       keep working) until a status report shows the machine idle: see the status handler */
+    if (!j.check && G.connected && !j.settled) {
+      if (!j.finishing) j.finishing = Date.now();
+      return;
+    }
     j.state = 'done';
     j.end = Date.now();
     if (!j.check && window.WBNotify)
@@ -557,6 +579,17 @@
       realtime(0x18);
       G.job.state = 'stopped';
       setTimeout(flushBuffers, 50);
+    }
+    if (
+      G.job &&
+      G.job.finishing &&
+      G.job.state === 'run' &&
+      G.st === 'Idle' &&
+      !G.inflight.length &&
+      G.lastStatus - G.job.finishing > 250
+    ) {
+      G.job.settled = true;
+      jobDone();
     }
     renderDRO();
     runStatus();
@@ -823,6 +856,8 @@
       t0: Date.now(),
       end: 0,
       check: !!check,
+      finishing: 0,
+      settled: false,
       k: (j.meta && j.meta.k0) || 0,
       lt: 0,
       locOk: false,
@@ -1486,7 +1521,7 @@
     log('> !  (feed hold)', 'tx');
   };
   $('#aStart').onclick = () => {
-    realtime(0x7e);
+    if (realtime(0x7e) === false) return;
     log('> ~  (cycle start)', 'tx');
   };
   $('#aZeroAll').onclick = () =>
@@ -1822,6 +1857,15 @@
         setTimeout(draw, 400);
       };
       $('#pfGo').onclick = () => {
+        /* the list above is from when the dialog was drawn: check again at the moment of starting */
+        if (G.job !== j) {
+          ov.hidden = true;
+          return toast('Another program was loaded. Press Start again.');
+        }
+        if (pfItems().some((x) => x.st === 'bad')) {
+          draw();
+          return toast('Something changed since the check. Fix the items marked ✕ first.');
+        }
         ov.hidden = true;
         go();
       };
@@ -2835,7 +2879,11 @@
     );
     clearTimeout(RS.auto);
     RS.auto = setTimeout(() => {
-      if (G.job && (G.job.state === 'done' || G.job.state === 'ready') && G.st === 'Idle')
+      /* only the program the batch was counting: one loaded in these 2 s (dropped file, Send to Control)
+         must not be started here, with its first prompt skipped and no pre-flight */
+      if (G.job !== j)
+        log('Batch paused: another program was loaded. Press Start to run it.', 'err');
+      else if ((j.state === 'done' || j.state === 'ready') && G.st === 'Idle')
         startJob(false, { skipLoad: !B.newRod });
       else log('Batch paused: the machine is not idle.', 'err');
       runRender();
@@ -2983,8 +3031,7 @@
     runRender();
   };
   $('#rResume').onclick = () => {
-    realtime(0x7e);
-    log('Resumed after the prompt.', 'info');
+    if (realtime(0x7e) !== false) log('Resumed after the prompt.', 'info');
     runRender();
   };
   $('#rDevGo').onclick = () => {

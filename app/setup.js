@@ -540,9 +540,13 @@
       return true;
     }
     const G = I().G;
+    /* directions, homing and steps settings may just have been rewritten: an earlier homing no longer
+       counts, and a homing that is refused now (lid, alarm, busy) must not pass as "Homed" */
+    G.homed = false;
     await (I().home ? I().home() : window.WBHome && WBHome());
+    /* homing has finished or was refused by now; allow a few status reports to settle */
     const t0 = Date.now();
-    while (Date.now() - t0 < 180000 && !(G.homed && G.st === 'Idle') && G.st !== 'Alarm')
+    while (Date.now() - t0 < 3000 && !(G.homed && G.st === 'Idle') && G.st !== 'Alarm')
       await sleep(200);
     if (G.homed && G.st === 'Idle') {
       log('Homed.', 'ok');

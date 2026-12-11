@@ -53,8 +53,8 @@
       i: 2,
       u: '°',
       name: 'Bend disc',
-      dist: 360,
-      what: 'how far the disc really turned (mark the disc and the head; 360 means the marks line up again)',
+      dist: 90,
+      what: 'how far the disc really turned (mark the disc and the head; 90 is a quarter turn)',
     },
     {
       k: 'A',
@@ -70,6 +70,13 @@
 
   /* wait for the machine to finish everything sent so far */
   async function idle(t = 120000) {
+    try {
+      await idle0(t);
+    } finally {
+      BUSY = false;
+    }
+  }
+  async function idle0(t) {
     const G = I().G,
       t0 = Date.now();
     await sleep(250);
@@ -86,12 +93,19 @@
       await sleep(120);
     }
   }
+  /* one test move at a time: set when moves are sent, cleared when idle() has seen them finish */
+  let BUSY = false;
   function sendAll(lines) {
     const C = I();
+    BUSY = true;
     for (const l of lines) C.send(l, { quiet: true });
   }
   function ready() {
     const G = I() && I().G;
+    if (BUSY || SP) {
+      msg('A test move is still running.', { pop: 1 });
+      return false;
+    }
     if (!G || !G.connected) {
       msg('Connect the bender first.', { pop: 1 });
       return false;
@@ -148,6 +162,17 @@
       }))
     )
       return;
+    if (a.k === 'Y') {
+      /* the pin lift has hard ends: the move must stay inside its travel ($131, 0 = pins down) */
+      const y = (G.mpos[1] || 0) + dist,
+        top = setv(131) || 12;
+      if (y < -0.01 || y > top + 0.01)
+        return msg(
+          `That move would take the pin lift to ${fx(y, 2)} mm, outside 0 to ${fx(top, 2)} mm. Lower the pins or use a shorter move.`,
+          { pop: 1 },
+        );
+    }
+    if (a.k === 'Z' && !zFits(dist)) return;
     const f0 = window.WBFeed && WBFeed.connected ? WBFeed.fed() : null;
     sendAll(['G91', `G1${a.k}${dist}F${a.k === 'Y' ? 300 : a.k === 'X' ? 1500 : 1800}`, 'G90']);
     try {
@@ -171,6 +196,19 @@
       $('#mtB' + a.k).hidden = false;
     }
     renderSteps();
+  }
+  /* the bend disc travels ±155° from its zero: a test move must end inside that */
+  const Z_TRAVEL = 155;
+  function zFits(d) {
+    const G = I().G,
+      z = (G.mpos[2] || 0) - (G.wco[2] || 0),
+      to = z + d;
+    if (Math.abs(z) <= Z_TRAVEL + 0.01 && Math.abs(to) <= Z_TRAVEL + 0.01) return true;
+    msg(
+      `That move would take the bend disc from ${fx(z, 1)}° to ${fx(to, 1)}°, outside ±${Z_TRAVEL}°. Jog the disc towards 0 or use a shorter move.`,
+      { pop: 1 },
+    );
+    return false;
   }
   function renderSteps() {
     for (const a of AX) {
@@ -264,7 +302,8 @@
     if (G.settings[22] !== '1') return msg('Homing is off on the board ($22=0).', { pop: 1 });
     const n = +$('#mtHN').value || 5,
       ref = $('#mtHRef').value.trim() || 'Y5 Z0 A0';
-    const list = $('#mtHL');
+    const list = $('#mtHL'),
+      vals = []; /* kept as numbers: the list text is rewritten by the German interface */
     list.innerHTML = '';
     for (let i = 0; i < n; i++) {
       /* the full homing (target search, then $H): a bare $H only finds a point target from just past it */
@@ -286,9 +325,11 @@
       });
       if (v === null) break;
       const x = +String(v).replace(',', '.');
-      if (isFinite(x)) list.insertAdjacentHTML('beforeend', `<li>${fx(x, 3)}</li>`);
+      if (String(v).trim() && isFinite(x)) {
+        vals.push(x);
+        list.insertAdjacentHTML('beforeend', `<li>${fx(x, 3)}</li>`);
+      }
     }
-    const vals = [...list.querySelectorAll('li')].map((l) => +l.textContent);
     if (vals.length < 2) return;
     const spread = Math.max(...vals) - Math.min(...vals);
     RES.home = { spread, n: vals.length, t: Date.now() };
@@ -306,8 +347,11 @@
 
   /* ---------- 4. top speed per axis ---------- */
   let SP = null;
+  /* the Z speed test swings this far forward and back, inside the ±155° disc travel */
+  const Z_SPEED_SWING = 120;
   async function runSpeed() {
     if (!ready()) return;
+    if ($('#mtSA').value === 'Z' && !zFits(Z_SPEED_SWING)) return;
     const a = AX.find((x) => x.k === $('#mtSA').value),
       G = I().G,
       n = 110 + a.i,
@@ -330,6 +374,9 @@
       k: 0,
       pass: 0,
     };
+    /* the test raises the max rate on the board; this note survives a closed window or a lost link,
+       so the old value is put back the next time the bender is connected and idle */
+    LS.set('wirecam.mtest.rate', { n, old });
     $('#mtSO').textContent = '';
     await speedStep();
   }
@@ -338,7 +385,7 @@
     if (!s) return;
     const rate = s.steps[s.k],
       a = s.a,
-      d = a.k === 'X' ? 50 : a.k === 'Y' ? 8 : a.k === 'Z' ? 180 : 180;
+      d = a.k === 'X' ? 50 : a.k === 'Y' ? 8 : a.k === 'Z' ? Z_SPEED_SWING : 180;
     sendAll([
       `$${s.n}=${rate}`,
       'G91',
@@ -397,8 +444,29 @@
     try {
       await idle();
     } catch (e) {}
-    I().send(`$${s.n}=${s.old}`, { quiet: true });
+    putBack();
   }
+  /* write the max rate from before the speed test back, and forget the note only when GRBL accepted it */
+  function putBack() {
+    const r = LS.get('wirecam.mtest.rate'),
+      C = I(),
+      G = C && C.G;
+    if (!r || !G || !G.connected || G.st !== 'Idle') return false;
+    if (G.job && (G.job.state === 'run' || G.job.state === 'paused')) return false;
+    return C.send(`$${r.n}=${r.old}`, {
+      quiet: true,
+      cb: (ok) => {
+        if (!ok) return;
+        LS.set('wirecam.mtest.rate', null);
+        C.log(`Speed test: $${r.n} is back at ${r.old}.`, 'info');
+        C.send('$$', { quiet: true });
+      },
+    });
+  }
+  /* leaving the test half-way (window closed, timeout, link lost) must not leave the raised rate behind */
+  setInterval(() => {
+    if (!SP && !BUSY && LS.get('wirecam.mtest.rate')) putBack();
+  }, 2000);
 
   /* ---------- window ---------- */
   function open() {
@@ -433,11 +501,17 @@
     <div class="mtrow"><label class="f">Homings<input class="ti" id="mtHN" type="number" min="2" max="20" value="5"></label><label class="f">Reference position<input class="ti" id="mtHRef" value="Y5 Z0 A0"></label><button class="btn" id="mtH">Run</button></div><ol class="mtl" id="mtHL"></ol><p class="hint" id="mtHO">${RES.home ? `Last time: spread ${fx(RES.home.spread, 3)} over ${RES.home.n} homings.` : ''}</p></details>
   <details><summary><b>4. Top speed per axis</b></summary><p class="hint">Runs the axis at rising speeds (60 % to 160 % of its $110-$113). Stop at the first rough run; the app suggests 80 % of the fastest smooth one. The old value is put back after the test.</p>
     <div class="mtrow"><label class="f">Axis<select class="ti" id="mtSA">${AX.map((a) => `<option value="${a.k}">${a.k} ${a.name}</option>`).join('')}</select></label><button class="btn" id="mtS">Run</button></div><div id="mtSQ" class="mtq" hidden></div><p class="hint" id="mtSO"></p></details></div>`;
-    $('#mtX').onclick = () => {
+    const shut = () => {
       ov.hidden = true;
+      /* closed in the middle of a speed test: end the test, the timer above puts the old rate back */
+      if (SP && !BUSY) {
+        SP = null;
+        $('#mtSQ').hidden = true;
+      }
     };
+    $('#mtX').onclick = shut;
     ov.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') ov.hidden = true;
+      if (e.key === 'Escape') shut();
     });
     ov.addEventListener('click', (e) => {
       const t = e.target;
@@ -450,6 +524,9 @@
           if (ok) {
             RES['steps' + a.k] = { v: +b.dataset.v, t: Date.now() };
             keep();
+            /* the measurement belongs to the old setting: left in place, Write would correct twice */
+            $('#mtM' + a.k).value = '';
+            renderSteps();
           }
         });
       } else if ((b = t.closest('[data-mtl]'))) runLash(b.dataset.mtl);
