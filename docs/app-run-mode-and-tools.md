@@ -12,6 +12,24 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Fonts: Geist and Geist Mono (SIL OFL 1.1, `app/vendor/fonts/OFL-Geist.txt`) replace IBM Plex, with real 400–700 weights. Before this, the bundled Plex 500 and 600 pointed at the 400 file (synthesised bold), and Macs showed Helvetica Neue.
 - Motion: tokens `--m-fast` 90 ms, `--m` 160 ms, `--m-slow` 240 ms with one easing. Workspaces fade in, the step underline glides, buttons sink 1 px when pressed, menus unroll, dialogs rise in, `<details>` sections open to their height, status colours crossfade, toasts rise in, and the Design wire traces itself once when a different part is opened. The Control progress bars (`#rBar`, `#jBar`) scale instead of changing width, so updates skip page layout.
 - While a program runs (`body.running`), all of this is off; only progress bars and busy spinners move. Reduce motion (system or Settings) turns it all off.
+## Run safety, part 2 (2026-12-11)
+
+- The feed monitor counts as stopped when no `E` line has arrived for 1.5 s. The app then holds the machine and says so, and nothing may start, home, jog or resume until the monitor answers again or is disconnected. If the page itself was busy, the check waits for the queued lines first.
+- Any line that can turn the head (an `A` word, or `$H`) records the head as moving in `wirecam.lastA` before it is sent. Before, the record came only from the status poll, up to 0.7 s later, so a crash in that window left a stale "stopped" angle for the next homing.
+- The bend disc's travel default is ±155° (CAD v2.8 half-ring sensor), and the homed Z jog limit follows it. Saved profiles that still have the old ±160° default move to ±155° once (`z155`). The travel check now also covers the moves before each bend and coordinated moves.
+- A failed serial write closes the port with "Write failed: …" instead of only logging to the developer console.
+- When GRBL stops answering during a part, the part pauses and a feed hold is tried. A disconnect during a part closes its run log entry as stopped and keeps the part for recovery.
+- New tests: `tests/sim.travel.test.js`, plus a second test in `tests/electron/run-safety.test.js` (silent feed monitor, head angle recorded before an A move).
+
+## Run safety guards (2026-12-11)
+
+- A start, homing and every jog are refused while the feed monitor reports the E-stop, a driver alarm or an open lid. The pre-flight check lists the interlock as a blocker; before, these were only checked on resume.
+- Nothing typed, clicked or jogged reaches the machine while a program is running or paused (console, Zero, Zero all, Go to zero, jogs, `$100` from the feed card). Only the read-only reports `$$`, `$I`, `$G` and `$#` still go through. Before, they were queued ahead of the next program line.
+- Jogs are bounded because soft and hard limits are off on the board. Once homed, Y, Z and A stop at the CAM travel (Y 0 to the pin lift, Z `zMin`…`zMax`, A ±`rotLimit`). Before homing, and always for the feed, one jog moves at most 100 mm X, 5 mm Y, 45° Z or 90° A. A continuous jog used to be a 100000-unit move that only a button release stopped.
+- The pre-flight check blocks plans with errors (for example the disc past its travel) and, with `$22=1`, a machine that hasn't been homed since connecting. Both were warnings or not checked before.
+- When GRBL rejects a program line (`error:N`) or a feed-monitor correction, the app pauses the part and sends a feed hold, so lines already in GRBL's buffer don't run on past the skipped one. A paused part is no longer marked done when its last line is acknowledged.
+- Closing or reloading the window while a part runs asks first. If you close anyway, the app sends a feed hold and waits for it to be written before the port closes. If the page crashes, the desktop shell sends a feed hold on its ports. The serial ports now close after the windows, so a cancelled quit keeps the connection.
+- New Electron test `tests/electron/run-safety.test.js` covers these guards on the GRBL and Pico simulators.
 
 ## Program Plan tab tidy-up (2026-12-11)
 
@@ -467,6 +485,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Next step button, File menu, one Settings window, notifications, inline dimension editing, drawing guides, multi-select, closest-moment preview, job queue, Control help when not connected (CP210x), run log charts, phone layouts, accessibility, German interface; workers with replay, geometry helper, photo measurement, learning corrections, rod test, pre-flight, lid and cutter, power-loss recovery, shop-floor mode, family table, self-test; faster cycles and hardware what-ifs; springback model, force check, Find a better plan, setup wizard (Rabbit GRBL masks X=1 Y=2 Z=4 A=8), resume, batch, run log; Fusion 360-style Design workspace; SHAPES ribbon and step-bent coil.
 
 ## Not yet verified on the real machine
+- Run safety guards (2026-12-11) were tested on the simulators only. On the Rabbit board, check two things: the feed hold sent on close reaches the board before the port closes, and the homed jog bounds match the real travel.
 - Deviation tolerances, prompt timing and WCO latency on the Rabbit board.
 - Springback and force estimates until calibrated; the resume program assumes Y/Z/A know their position (home first after a power loss).
 - Coils: whether the coil holds its Ø when the pins push far back along a small coil.
