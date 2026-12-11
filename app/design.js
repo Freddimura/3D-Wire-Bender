@@ -5648,7 +5648,7 @@
       ['copy', 'Save as a copy', ''],
       ['-'],
       ['imp', 'Import a file…', 'STEP, DXF, SVG, LRA, JSON, CSV'],
-      ['exp', 'Export…', 'JSON, CSV, LRA, DXF, STL, drawing'],
+      ['exp', 'Export…', 'JSON, CSV, LRA, DXF, STEP, STL, drawing'],
       ['-'],
       ['share', 'Copy a share code', 'Paste it into Open a share code on another computer'],
       ['open', 'Open a share code…', ''],
@@ -9328,6 +9328,13 @@
         /* a solid needs at least one straight: one point has no centreline to sweep */
         if (b.dataset.exp === 'stl' && part.pts.length < 2)
           return toast('Add a second point before exporting a solid');
+        if (b.dataset.exp === 'step') {
+          const base = (part.name || 'wire-part').replace(/[^\w-]+/g, '_');
+          const r = window.WBStepOut.toStep(part, { file: base + '.step' });
+          if (!r.ok) return toast(`Could not export STEP: ${r.reason}`, { pop: 1 });
+          await window.WBSaveFile(base + '.step', r.text);
+          return;
+        }
         const { name, text } = exportText(b.dataset.exp);
         await window.WBSaveFile(name, text);
       }),
