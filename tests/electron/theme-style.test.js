@@ -301,6 +301,14 @@ test('Bend radius editor keeps both modes usable at desktop and compact sizes', 
 
     const canvas = page.locator('#vp');
     const assertFooterInCanvas = async () => {
+      // the dialog is kept in view by a ResizeObserver, which runs a frame after the content changes
+      await page
+        .waitForFunction(() => {
+          const f = document.querySelector('#cmd .fcfoot')?.getBoundingClientRect(),
+            v = document.querySelector('#vp')?.getBoundingClientRect();
+          return f && v && f.bottom <= v.bottom + 1;
+        }, null, { timeout: 2000 })
+        .catch(() => {});
       const bounds = await footer.boundingBox();
       const viewport = await canvas.boundingBox();
       assert.ok(bounds.y + bounds.height <= viewport.y + viewport.height + 1, 'radius footer is in view');
