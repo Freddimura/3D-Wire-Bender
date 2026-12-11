@@ -6,6 +6,13 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Visual Style Rules v1.3: shop-floor contrast, Geist, motion (2026-12-11)
+
+- Palette: page `#F1ECE1`, darker panels `#E6DFCF` (top bar, ribbon, side panels), pale paper `#FCFAF5` for inputs, cards, menus and dialogs. Stronger muted text `#3F3A32` and rules `#6E6658`; soft hairlines `#BDB39E` (`--hair`) between rows, tables and sections. Status chips, the Design machine chip and warning rows get filled tints (`--ok-tint`, `--warn-tint`, `--err-tint`); primary buttons are filled black. Dark mode is warm charcoal (`#0D0C0A`, panels `#181613`, viewport `#1A1814`) instead of pure black and neutral grey.
+- Fonts: Geist and Geist Mono (SIL OFL 1.1, `app/vendor/fonts/OFL-Geist.txt`) replace IBM Plex, with real 400–700 weights. Before this, the bundled Plex 500 and 600 pointed at the 400 file (synthesised bold), and Macs showed Helvetica Neue.
+- Motion: tokens `--m-fast` 90 ms, `--m` 160 ms, `--m-slow` 240 ms with one easing. Workspaces fade in, the step underline glides, buttons sink 1 px when pressed, menus unroll, dialogs rise in, `<details>` sections open to their height, status colours crossfade, toasts rise in, and the Design wire traces itself once when a different part is opened. The Control progress bars (`#rBar`, `#jBar`) scale instead of changing width, so updates skip page layout.
+- While a program runs (`body.running`), all of this is off; only progress bars and busy spinners move. Reduce motion (system or Settings) turns it all off.
+
 ## Program Plan tab tidy-up (2026-12-11)
 
 - The Plan tab shows the simulation status, closest approach, run time and *Send to Control* first, then **Warnings**, then the bend list. At about 1350×740 the sample part's four bends fit without scrolling.

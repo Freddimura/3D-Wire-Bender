@@ -1100,7 +1100,7 @@
     if (!j) {
       $('#jStats').textContent =
         'Open a .nc or .gcode file, or press Send to Control in the Program step.';
-      $('#jBar').style.width = '0%';
+      $('#jBar').style.transform = 'scaleX(0)';
       $('#pin').style.height = '0px';
       $('#pin').innerHTML = '';
       renderJobBtns();
@@ -1108,7 +1108,7 @@
     }
     const n = j.cmds.length,
       pct = n ? (j.acked / n) * 100 : 0;
-    $('#jBar').style.width = pct.toFixed(1) + '%';
+    $('#jBar').style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
     $('#jBar').className =
       'bar ' + (j.state === 'paused' || j.state === 'stopping' ? 'warn' : j.errors ? 'err' : '');
     const el = j.t0 ? ((j.end || Date.now()) - j.t0) / 1000 : 0,
@@ -2178,7 +2178,7 @@
       bend = `${R.nDesign} bend${R.nDesign === 1 ? '' : 's'} · about ${Math.max(1, Math.round(R.time / 60))} min`;
     else if (j) bend = `Line ${Math.min(j.acked + 1, j.cmds.length)} of ${j.cmds.length}`;
     $('#rBend').innerHTML = bend;
-    $('#rBar').style.width = (frac * 100).toFixed(1) + '%';
+    $('#rBar').style.transform = `scaleX(${frac.toFixed(4)})`;
     $('#rBar').className = cls === 'err' ? 'err' : cls === 'warn' ? 'warn' : '';
     const el = j && j.t0 ? ((j.end || Date.now()) - j.t0) / 1000 : 0;
     $('#rTime').textContent =

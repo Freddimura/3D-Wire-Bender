@@ -1925,6 +1925,34 @@
       }
     }
   }
+  /* motion: when a different part is opened, its wire traces itself from start to end once (400 ms).
+     Edits, undo and redo of the same part redraw instantly; off under Reduce motion. */
+  let drawInPart = null,
+    drawInName = null,
+    drawIn = null;
+  function wireDrawIn(g) {
+    const fresh = part !== drawInPart && part.name !== drawInName;
+    drawInPart = part;
+    drawInName = part.name;
+    if (drawIn && !fresh) drawIn.g = g;
+    else if (fresh) {
+      const calm =
+        document.documentElement.classList.contains('reduce') ||
+        document.body.classList.contains('running') ||
+        matchMedia('(prefers-reduced-motion: reduce)').matches;
+      drawIn = calm ? null : { g, t0: performance.now() };
+    }
+    if (drawIn) drawInStep();
+  }
+  function drawInStep() {
+    const k = Math.min(1, (performance.now() - drawIn.t0) / 400),
+      e = 1 - (1 - k) ** 3,
+      n = drawIn.g.index ? drawIn.g.index.count : 0;
+    if (k >= 1 || !n) {
+      drawIn.g.setDrawRange(0, Infinity);
+      drawIn = null;
+    } else drawIn.g.setDrawRange(0, Math.max(3, Math.floor((n * e) / 3) * 3));
+  }
   function rebuild3D0() {
     if (!C) return;
     disposeG(G.wire);
@@ -1958,7 +1986,10 @@
         }
       }
       const g = tubeGeo(path, cols, part.wireD / 2);
-      if (g) G.wire.add(new THREE.Mesh(g, wireMaterial));
+      if (g) {
+        G.wire.add(new THREE.Mesh(g, wireMaterial));
+        wireDrawIn(g);
+      }
       const ln = mkLine(C.P, TH.mute, true, 0.5, Math.max(1.2, diag * 0.01));
       ln.material.depthTest = true;
       ln.renderOrder = 0;
@@ -2481,7 +2512,7 @@
     const inset = hovered ? 5 : 2;
     g.strokeRect(inset, inset, 128 - inset * 2, 128 - inset * 2);
     g.fillStyle = cssStr('--ink');
-    g.font = `${hovered ? '600' : '500'} 22px "Inter","Helvetica Neue","IBM Plex Sans",system-ui,sans-serif`;
+    g.font = `${hovered ? '600' : '500'} 22px "Geist","Segoe UI",system-ui,sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText(label, 64, 66);
@@ -2659,6 +2690,7 @@
     }
   }
   function frame3D() {
+    if (drawIn) drawInStep();
     if (anim) {
       const k = Math.min(1, (performance.now() - anim.t0) / anim.dur);
       applyView(anim.from, anim.to, k);

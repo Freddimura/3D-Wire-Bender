@@ -23,7 +23,7 @@ A DIY CNC 3D wire bending machine and the software to drive it: draw a wire part
 
 ## Run the desktop app
 
-Wire Bender is a standalone desktop application for **Windows** and **macOS** (100% offline — Three.js, OpenCascade WASM, and IBM Plex fonts are bundled locally).
+Wire Bender is a standalone desktop application for **Windows** and **macOS** (100% offline — Three.js, OpenCascade WASM, and the Geist fonts are bundled locally).
 
 ### From source (development)
 

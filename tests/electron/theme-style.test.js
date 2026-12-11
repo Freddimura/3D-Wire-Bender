@@ -624,6 +624,18 @@ test(
             ariaCurrent: stepOn.getAttribute('aria-current'),
             color: stepStyle.color,
             shadow: stepStyle.boxShadow,
+            mark: (() => {
+              // v1.3: the active-step underline is a gliding marker (feel.js) when present
+              const m = document.querySelector('nav.steps .stepmark');
+              if (!m || m.hidden) return null;
+              const a = m.getBoundingClientRect(),
+                b = stepOn.getBoundingClientRect();
+              return {
+                bg: getComputedStyle(m).backgroundColor,
+                h: Math.round(a.height),
+                under: Math.abs(a.left - b.left) < 1.5 && Math.abs(a.width - b.width) < 1.5 && Math.abs(a.bottom - b.bottom) < 1.5,
+              };
+            })(),
             slWeight: stepSlStyle.fontWeight,
             slColor: stepSlStyle.color,
           },
@@ -652,26 +664,26 @@ test(
       assert.equal(lightCheck.theme, 'light');
       assert.equal(lightCheck.pressed, 'false');
       assert.deepEqual(lightCheck.tokens, {
-        bg: '#EFE9DC',
+        bg: '#F1ECE1',
         ink: '#000000',
-        muted: '#524C42',
-        rule: '#8A8172',
-        danger: '#B42318',
-        err: '#B42318',
-        viewportBg: '#FAF4E1',
+        muted: '#3F3A32',
+        rule: '#6E6658',
+        danger: '#A1180F',
+        err: '#A1180F',
+        viewportBg: '#FBF7EC',
         viewportGridMinor: '#E6DEC8',
-        viewportGridMajor: '#CFC5AC',
+        viewportGridMajor: '#CBBFA3',
         wireDesign: '#6B2FA0',
         wireProgram: '#6B2FA0',
         collision: '#C92A2A',
         warnBg: '#FFCC00',
         warnIcon: '#000000',
-        warnInk: '#7A5600',
+        warnInk: '#664600',
       });
       assert.deepEqual(lightCheck.designScene, {
-        bg: '#FAF4E1',
+        bg: '#FBF7EC',
         gridMinor: '#E6DEC8',
-        gridMajor: '#CFC5AC',
+        gridMajor: '#CBBFA3',
         wire: '#6B2FA0',
         marker: '#FFCC00',
       });
@@ -679,10 +691,10 @@ test(
       assert.equal(lightCheck.hasChecksPane, false, 'Design right Inspector must not have #p-check pane');
       assert.equal(lightCheck.dTabsHidden, true, 'redundant Design Inspector tab bar should stay hidden on Shape');
       assert.equal(lightCheck.dWarnHidden, true, 'warning triangle must stay hidden when Design issue count is 0');
-      assert.equal(lightCheck.bodyBg, 'rgb(239, 233, 220)');
+      assert.equal(lightCheck.bodyBg, 'rgb(241, 236, 225)');
       assert.equal(lightCheck.bodyInk, 'rgb(0, 0, 0)');
-      assert.equal(lightCheck.saveBtn.bg, 'rgba(0, 0, 0, 0)');
-      assert.equal(lightCheck.saveBtn.color, 'rgb(0, 0, 0)');
+      assert.equal(lightCheck.saveBtn.bg, 'rgb(0, 0, 0)');
+      assert.equal(lightCheck.saveBtn.color, 'rgb(241, 236, 225)');
       assert.equal(lightCheck.saveBtn.borderRadius, '0px');
       assert.equal(lightCheck.saveBtn.borderTopStyle, 'solid');
       assert.equal(lightCheck.saveBtn.borderTopColor, 'rgb(0, 0, 0)');
@@ -701,7 +713,9 @@ test(
       assert.equal(lightCheck.stepOn.color, 'rgb(0, 0, 0)');
       assert.equal(lightCheck.stepOn.slColor, 'rgb(0, 0, 0)');
       assert.equal(lightCheck.stepOn.slWeight, '600');
-      assert.match(lightCheck.stepOn.shadow, /inset/i);
+      if (lightCheck.stepOn.mark) {
+        assert.deepEqual(lightCheck.stepOn.mark, { bg: 'rgb(0, 0, 0)', h: 3, under: true });
+      } else assert.match(lightCheck.stepOn.shadow, /inset/i);
       assertNoPlum('step tab shadow', lightCheck.stepOn.shadow);
       assert.equal(lightCheck.inspBtn.ariaPressed, 'true');
       assert.equal(lightCheck.inspBtn.color, 'rgb(0, 0, 0)');
@@ -856,13 +870,13 @@ test(
       // Inverted selected POINTS row & BENDS pill
       assert.equal(designLayout.selRow.ariaSelected, 'true');
       assert.equal(designLayout.selRow.bg, 'rgb(0, 0, 0)');
-      assert.equal(designLayout.selRow.color, 'rgb(239, 233, 220)');
+      assert.equal(designLayout.selRow.color, 'rgb(241, 236, 225)');
       assert.match(designLayout.selRow.shadow, /inset/i);
       assert.equal(designLayout.selPill.ariaPressed, 'true');
       assert.equal(designLayout.selPill.bg, 'rgb(0, 0, 0)');
-      assert.equal(designLayout.selPill.color, 'rgb(239, 233, 220)');
+      assert.equal(designLayout.selPill.color, 'rgb(241, 236, 225)');
       assert.equal(designLayout.selPill.weight, '600');
-      // Borderless 3D measurement & angle labels with opaque --viewport-bg (#FAF4E1) backing
+      // Borderless 3D measurement & angle labels with opaque --viewport-bg (#FBF7EC) backing
       assert.ok(designLayout.lbls.length >= 2, 'expected visible 3D measurement/angle labels');
       for (const l of designLayout.lbls) {
         assert.equal(l.borderTopStyle, 'none', `3D label "${l.text}" must be borderless`);
@@ -1101,9 +1115,9 @@ test(
         };
       });
       assert.deepEqual(progLight.scene, {
-        bg: '#FAF4E1',
+        bg: '#FBF7EC',
         gridMinor: '#E6DEC8',
-        gridMajor: '#CFC5AC',
+        gridMajor: '#CBBFA3',
         wire: '#6B2FA0',
         collision: '#C92A2A',
       });
@@ -1148,12 +1162,12 @@ test(
         sw.checked = was;
         return { offTrack, offBorder, offThumb, onTrack, onBorder, onThumb };
       });
-      assert.equal(feedSwitchLight.offTrack, 'rgb(239, 233, 220)');
+      assert.equal(feedSwitchLight.offTrack, 'rgb(241, 236, 225)');
       assert.equal(feedSwitchLight.offBorder, 'rgb(0, 0, 0)');
       assert.equal(feedSwitchLight.offThumb, 'rgb(0, 0, 0)');
       assert.equal(feedSwitchLight.onTrack, 'rgb(0, 0, 0)');
       assert.equal(feedSwitchLight.onBorder, 'rgb(0, 0, 0)');
-      assert.equal(feedSwitchLight.onThumb, 'rgb(239, 233, 220)');
+      assert.equal(feedSwitchLight.onThumb, 'rgb(241, 236, 225)');
 
       await page.locator('[data-wsbtn="design"]').click();
       await page.waitForFunction(
@@ -1166,7 +1180,7 @@ test(
         () =>
           document.documentElement.dataset.theme === 'dark' &&
           !document.getElementById('pDel').disabled &&
-          getComputedStyle(document.getElementById('pDel')).color === 'rgb(240, 113, 103)',
+          getComputedStyle(document.getElementById('pDel')).color === 'rgb(255, 138, 128)',
       );
       const darkCheck = await page.evaluate(() => {
         const root = document.documentElement;
@@ -1214,33 +1228,33 @@ test(
       assert.equal(darkCheck.pressed, 'true');
       assert.equal(darkCheck.storedTheme, 'dark');
       assert.deepEqual(darkCheck.tokens, {
-        bg: '#000000',
-        ink: '#EFE9DC',
-        muted: '#A8A091',
-        rule: '#5E584E',
-        danger: '#F07167',
-        err: '#F07167',
-        viewportBg: '#222222',
-        viewportGridMinor: '#303030',
-        viewportGridMajor: '#424242',
-        wireDesign: '#C28FF0',
-        wireProgram: '#C28FF0',
+        bg: '#0D0C0A',
+        ink: '#F7F1E3',
+        muted: '#C2B9A8',
+        rule: '#7D7566',
+        danger: '#FF8A80',
+        err: '#FF8A80',
+        viewportBg: '#1A1814',
+        viewportGridMinor: '#2A2722',
+        viewportGridMajor: '#3E3A32',
+        wireDesign: '#C894F2',
+        wireProgram: '#C894F2',
         collision: '#FF5C5C',
         warnBg: '#FFCC00',
         warnIcon: '#000000',
-        warnInk: '#FFCC00',
+        warnInk: '#FFD23F',
       });
       assert.deepEqual(darkCheck.designScene, {
-        bg: '#222222',
-        gridMinor: '#303030',
-        gridMajor: '#424242',
-        wire: '#C28FF0',
+        bg: '#1A1814',
+        gridMinor: '#2A2722',
+        gridMajor: '#3E3A32',
+        wire: '#C894F2',
         marker: '#FFCC00',
       });
-      assert.equal(darkCheck.bodyBg, 'rgb(0, 0, 0)');
-      assert.equal(darkCheck.bodyInk, 'rgb(239, 233, 220)');
+      assert.equal(darkCheck.bodyBg, 'rgb(13, 12, 10)');
+      assert.equal(darkCheck.bodyInk, 'rgb(247, 241, 227)');
       assert.equal(darkCheck.darkLabelBg, 'rgba(0, 0, 0, 0)');
-      assert.equal(darkCheck.darkLabelColor, 'rgb(239, 233, 220)');
+      assert.equal(darkCheck.darkLabelColor, 'rgb(247, 241, 227)');
       assert.equal(darkCheck.darkLabelBorder, 'none');
       const delContrast = rgbContrast(darkCheck.pDelColor, darkCheck.bodyBg);
       assert.ok(
@@ -1253,10 +1267,10 @@ test(
       await page.waitForFunction(() => document.body.classList.contains('ws-program'));
       const progDarkScene = await page.evaluate(() => window.WBProgram.sceneColors());
       assert.deepEqual(progDarkScene, {
-        bg: '#222222',
-        gridMinor: '#303030',
-        gridMajor: '#424242',
-        wire: '#C28FF0',
+        bg: '#1A1814',
+        gridMinor: '#2A2722',
+        gridMajor: '#3E3A32',
+        wire: '#C894F2',
         collision: '#FF5C5C',
       });
       await page.locator('[data-wsbtn="control"]').click();
@@ -1273,10 +1287,10 @@ test(
         sw.checked = was;
         return { offTrack, offThumb, onTrack, onThumb };
       });
-      assert.equal(feedSwitchDark.offTrack, 'rgb(0, 0, 0)');
-      assert.equal(feedSwitchDark.offThumb, 'rgb(239, 233, 220)');
-      assert.equal(feedSwitchDark.onTrack, 'rgb(239, 233, 220)');
-      assert.equal(feedSwitchDark.onThumb, 'rgb(0, 0, 0)');
+      assert.equal(feedSwitchDark.offTrack, 'rgb(13, 12, 10)');
+      assert.equal(feedSwitchDark.offThumb, 'rgb(247, 241, 227)');
+      assert.equal(feedSwitchDark.onTrack, 'rgb(247, 241, 227)');
+      assert.equal(feedSwitchDark.onThumb, 'rgb(13, 12, 10)');
 
       // 9. Persist across restart and toggle back to Light
       await app.close();
