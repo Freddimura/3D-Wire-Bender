@@ -184,6 +184,20 @@ test('compute: the check finds each problem and offers its fix', () => {
   assert.match(msgs(C).join('\n'), /The wire touches itself/);
 });
 
+test("compute: a radius larger than the machine's is step bent without a note", () => {
+  const pts = [
+    [0, 0, 0],
+    [60, 0, 0],
+    [60, 60, 0],
+  ];
+  const locked = new Set(['defR']);
+  let C = D.compute(mk(pts, M.defR + 20), M, { locked });
+  assert.deepEqual(msgs(C), [], 'no note for step bending');
+  // a radius below the machine's still gets its note and fix
+  C = D.compute(mk(pts, M.defR - 1), M, { locked });
+  assert.match(msgs(C).join('\n'), /info: 1 bend uses another radius than the machine's/);
+});
+
 test('compute: the examples are clean with the default machine', () => {
   for (const ex of Object.values(loadExamples())) {
     const C = D.compute(mk(ex.p, M.defR), M);

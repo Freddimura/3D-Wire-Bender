@@ -2126,10 +2126,6 @@
             `<li class="info">${esc(x.msg)}${x.fix === 'radius' ? `<br><button class="btn sm" data-fix="radius" style="margin-top:6px">Set every bend in the drawing to R ${fx(R.T.Rc)}</button>` : ''}${x.cal ? `<br><button class="btn sm" data-fix="cal" style="margin-top:6px">Calibrate Ø${fx(R.T.wireD)} ${esc(R.part.material || '')}</button>` : ''}</li>`,
           ),
         );
-      if (R.stepNote)
-        N.push(
-          `<li class="info">Step bending: ${R.stepNote.bends} curve${R.stepNote.bends > 1 ? 's' : ''} as ${R.stepNote.steps} small bends, within ${fx(R.stepNote.dev, 2)} mm of the drawn arc${R.stepNote.bends > 1 ? 's' : ''}.</li>`,
-        );
     }
     if (!L.length && !N.length)
       L.push('<li class="info" style="border-left-color:var(--ok)">No problems found.</li>');

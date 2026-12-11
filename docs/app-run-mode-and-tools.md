@@ -10,6 +10,11 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 
 - Undo back past the first save of a part, then Save, now updates that part in the library. Before, the steps from before the first save had no library id, so saving from there added a second copy. Steps from before opening or starting another part stay separate.
 
+## No note for step bending (2026-12-11)
+
+- Design no longer lists a note (or counts a design issue) when a bend's radius is larger than the machine's, and Program no longer adds a "Step bending: …" line under notes. Program still makes those bends from small steps, the bend details still show "+ N steps", and the G-code is unchanged (including its step-bending comment).
+- Tested: `tests/design-core.test.js` (a large radius gives no note; a smaller one still does).
+
 ## Simulator closer to Rabbit GRBL (2026-12-11)
 
 - Control › *Try the simulator* now behaves like the board (Rabbit GRBL follows GRBL 1.1) in eight places: with homing on it starts locked in Alarm until Home or Unlock; a reset during homing gives ALARM:6; G38.5 with no wire at the inlet sensor gives ALARM:4; homing leaves X (the wire fed) where it was; a reset puts the G-code modes back to G0, F0 and G90; `$H`, `$C`, `$$`, `$I` and `$#` are refused while the machine moves; lines wait in a 128-byte receive buffer while the board is busy, and bytes sent past it are lost; comments may contain letters and numbers. With homing on it already reports Alarm before its start-up banner (it said Idle for a moment, so a quick Home skipped the unlock), and a jog while locked is error:8 as on the board.

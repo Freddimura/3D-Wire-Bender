@@ -398,8 +398,7 @@
           lenFix,
         );
     });
-    const off = [],
-      big = [];
+    const off = [];
     V.forEach((v, i) => {
       if (i === 0 || i === n - 1) return;
       const a = v.theta / DEG,
@@ -447,8 +446,8 @@
           `Set it to R ${fmt(rr, 2)}.`,
           { k: 'rad', v: i, r: rr },
         );
-      else if (locked.has('defR') && v.r > M.defR + 0.01) big.push(i);
-      else if (locked.has('defR') && Math.abs(v.r - M.defR) > 0.01) off.push(i);
+      /* a radius larger than the machine's is step bent in Program: nothing to report */
+      else if (locked.has('defR') && v.r < M.defR - 0.01) off.push(i);
       if (M.rotLimit > 0 && Math.abs(v.cum) > M.rotLimit)
         add(
           'warn',
@@ -464,15 +463,6 @@
         msg: `${off.length} bend${off.length > 1 ? 's use' : ' uses'} another radius than the machine's R ${fmt(M.defR, 2)} (point${off.length > 1 ? 's' : ''} ${off.slice(0, 6).join(', ')}${off.length > 6 ? '…' : ''}).`,
         rec: `Set every bend to R ${fmt(M.defR, 2)} so the drawing matches what the machine bends. Bend points stay where they are.`,
         fix: { k: 'radAll', r: M.defR },
-      });
-    if (big.length)
-      iss.push({
-        lvl: 'info',
-        v: big[0],
-        msg: `${big.length} bend${big.length > 1 ? 's have' : ' has'} a larger radius than the machine's R ${fmt(M.defR, 2)} (point${big.length > 1 ? 's' : ''} ${big.slice(0, 6).join(', ')}${big.length > 6 ? '…' : ''}). Program makes ${big.length > 1 ? 'each one' : 'it'} from small steps (step bending).`,
-        rec: `Nothing to change. To bend ${big.length > 1 ? 'them' : 'it'} in one stroke at R ${fmt(M.defR, 2)} instead, use the button.`,
-        fix: { k: 'radSet', pts: big, r: M.defR, opt: true },
-        fixLbl: `Use R ${fmt(M.defR, 2)}`,
       });
     if (dev > M.maxStock)
       iss.push({

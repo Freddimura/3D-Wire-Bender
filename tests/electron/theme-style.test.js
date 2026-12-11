@@ -890,11 +890,12 @@ test(
       }
 
       // 4b. Bigger safety-yellow Design 3D warning triangle (64x64 hit target, 56x56 SVG) & popover lifecycle
+      // R 1 at point 1 is tighter than the machine can bend, so the check has a real warning to show
       const savedPts = await page.evaluate(() => window.WB.part().pts.map((p) => ({ ...p })));
       await page.evaluate(() => {
         window.WB.setPts([
           { x: 0, y: 0, z: 0, r: 6 },
-          { x: 60, y: 0, z: 0, r: 3 },
+          { x: 60, y: 0, z: 0, r: 1 },
           { x: 60, y: 9, z: 0, r: 6 },
           { x: 18, y: 12, z: 0, r: 6 },
           { x: 18, y: 75, z: 0, r: 6 },
