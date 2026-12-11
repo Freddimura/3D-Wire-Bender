@@ -35,6 +35,7 @@ Where things live (in `app/` unless noted):
 | `program-workers.js`, `planworker.js` | Worker pool and off-page planning |
 | `program-photo.js` | Bend-angle measurement from photos |
 | `grblsim.js` | Built-in GRBL simulator (no DOM, also runs in Node) |
+| `homing.js` | Search for the screw-head home targets before `$H` (no DOM, also runs in Node) |
 | `control.js` | **Control** workspace (GRBL sender, jog, homing) |
 | `control-reference.js`, `control-charts.js` | GRBL descriptions and run history charts |
 | `feed.js` | Feed monitor (Pico), rod changes, closed-loop length |

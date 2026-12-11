@@ -215,7 +215,11 @@ test(
       await page.locator('[data-wsbtn="control"]').click();
       await page.getByRole('button', { name: 'Try the simulator', exact: true }).click();
       await page.locator('#cBig').filter({ hasText: /^Home$/ }).click();
-      await page.getByRole('button', { name: 'It is within 160°: home' }).click();
+      await page.getByRole('button', { name: 'Within 30°: home' }).click();
+      // the target search takes a few seconds before $H: wait for the homed state, not just the button
+      await page.waitForFunction(() => window.WBControl._G.homed && window.WBControl._G.st === 'Idle', null, {
+        timeout: 60_000,
+      });
       await page.locator('#cBig').filter({ hasText: 'Open a program' }).waitFor();
       await page.locator('[data-wsbtn="program"]').click();
       await page.locator('#pSend').click();

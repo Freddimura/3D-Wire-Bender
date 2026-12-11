@@ -267,12 +267,10 @@
     const list = $('#mtHL');
     list.innerHTML = '';
     for (let i = 0; i < n; i++) {
-      sendAll(['$H']);
-      try {
-        await idle(60000);
-      } catch (e) {
-        return msg(e.message, { pop: 1 });
-      }
+      /* the full homing (target search, then $H): a bare $H only finds a point target from just past it */
+      G.homed = false;
+      await window.WBHome();
+      if (!(G.homed && G.st === 'Idle')) return msg('Homing did not finish.', { pop: 1 });
       sendAll(['G90', 'G1 ' + ref + ' F1500']);
       try {
         await idle();

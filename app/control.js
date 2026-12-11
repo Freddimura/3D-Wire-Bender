@@ -1328,10 +1328,13 @@
   $('#aUnlock2').onclick = () => send('$X');
   $('#aHome2').onclick = () => smartHome();
   $('#aWZero').onclick = () => setWireZero();
-  /* ---------- homing for CAD v2.8: Y, Z and A have sector-type NC inductive sensors that are active over half the travel.
-   Y: active at the bottom; Z: active while Z < 0; A: active while A is in (−180°, 0°), ambiguous past ±160°.
-   Before $H every active switch is jogged clear in the + direction, so GRBL always seeks onto the switch edge.
-   The last machine A is kept after every move (wirecam.lastA) so the head side is known after a power cycle. ---------- */
+  /* ---------- homing for CAD v3: Y, Z and A each have one point target (a screw head) read by an NPN NC inductive
+   sensor with a 1.5 mm gap. Y: active at and below Y0; Z: active over a few degrees at Z0; A: active a few degrees
+   once per turn. A point target is only found by moving toward it, so before $H the app finds each target itself
+   with short, bounded jogs (WBHoming in homing.js): Y down first, then Z and A toward their target from the saved
+   position, then each axis is backed just off the + side so GRBL's $H seek toward − is only a few degrees.
+   The last machine Z and A are kept after every move (wirecam.lastZ, wirecam.lastA) and the machine position at
+   the end of the last homing in wirecam.homeAt, so the side of each target is known after a power cycle. ---------- */
   const HM = { busy: false };
   const sendP = (l, o = {}) =>
     new Promise((r) => {
@@ -1356,38 +1359,45 @@
     }
     return String(G.pins || '');
   }
-  const swOn = (pn, k) => String(pn).includes(k);
-  /* a line that can turn the head is about to go out: mark A as moving at once, so a crash before the next
-     status report can't leave a stale "stopped" angle behind (the status poll alone lags by up to 0.7 s) */
+  /* axes whose position is kept across power cycles: their home target sits mid-travel (Z) or repeats every turn (A) */
+  const KEEP = { Z: { i: 2, key: 'wirecam.lastZ' }, A: { i: 3, key: 'wirecam.lastA' } };
+  /* a line that can turn the disc or the head is about to go out: mark that axis as moving at once, so a crash
+     before the next status report can't leave a stale "stopped" position behind (the status poll lags by up to 0.7 s) */
   function markAMove(line) {
-    if (!/^\$H/i.test(line) && !/^(?!\$\d)[^;(]*A[-+.\d]/i.test(line)) return;
-    const o = LS.get('wirecam.lastA'),
-      a =
-        G.homed && Array.isArray(G.mpos) && isFinite(G.mpos[3])
-          ? +G.mpos[3].toFixed(2)
-          : o && isFinite(o.a)
-            ? o.a
-            : null;
-    G.aMarkT = Date.now();
-    if (a != null) LS.set('wirecam.lastA', { a, moving: true, t: Date.now() });
+    const home = /^\$H/i.test(line);
+    for (const k in KEEP) {
+      if (!home && !new RegExp(`^(?!\\$\\d)[^;(]*${k}[-+.\\d]`, 'i').test(line)) continue;
+      const { i, key } = KEEP[k],
+        o = LS.get(key),
+        a =
+          G.homed && Array.isArray(G.mpos) && isFinite(G.mpos[i])
+            ? +G.mpos[i].toFixed(2)
+            : o && isFinite(o.a)
+              ? o.a
+              : null;
+      G.aMarkT = Date.now();
+      if (a != null) LS.set(key, { a, moving: true, t: Date.now() });
+    }
   }
   function saveLastA() {
-    if (!G.connected || !G.homed || !Array.isArray(G.mpos) || !isFinite(G.mpos[3])) return;
-    const moving = /^(Run|Jog|Hold|Home)/.test(G.st || '') || Date.now() - (G.aMarkT || 0) < 1500,
-      a = +G.mpos[3].toFixed(2),
-      o = LS.get('wirecam.lastA');
-    if (o && o.a === a && o.moving === moving) return;
-    LS.set('wirecam.lastA', { a, moving, t: Date.now() });
+    if (!G.connected || !G.homed || !Array.isArray(G.mpos)) return;
+    const moving = /^(Run|Jog|Hold|Home)/.test(G.st || '') || Date.now() - (G.aMarkT || 0) < 1500;
+    for (const k in KEEP) {
+      const { i, key } = KEEP[k];
+      if (!isFinite(G.mpos[i])) continue;
+      const a = +G.mpos[i].toFixed(2),
+        o = LS.get(key);
+      if (o && o.a === a && o.moving === moving) continue;
+      LS.set(key, { a, moving, t: Date.now() });
+    }
   }
   setInterval(saveLastA, 500);
-  async function jogClear(k, step, F, max) {
-    /* jog + in steps until the switch for axis k reads clear, then 5 more */
-    for (let i = 0; i < max; i++) {
-      if (!swOn(await freshPins(), k))
-        return sendP(`$J=G91G21${k}${step}F${F}`).then(() => waitIdle());
-      if (!(await sendP(`$J=G91G21${k}${step}F${F}`)) || !(await waitIdle())) return false;
-    }
-    return false;
+  /* saved position of Z or A relative to the home point (0 = at the target), null if unknown or cut off mid-move */
+  function lastRel(k) {
+    const o = LS.get(KEEP[k].key),
+      h = LS.get('wirecam.homeAt') || {};
+    if (!o || !isFinite(o.a) || o.moving) return null;
+    return o.a - (isFinite(h[k]) ? h[k] : 0);
   }
   async function smartHome() {
     if (HM.busy) return toast('Homing is already running');
@@ -1402,60 +1412,47 @@
       const w = interlock();
       if (w) return toast('Homing refused: ' + w);
     }
+    if (!window.WBHoming) return toast('Homing is not available (homing.js did not load)');
     HM.busy = true;
     const msg = (t, o) => (window.WBMsg ? WBMsg(t, o) : toast(t));
+    const name = { Z: 'bend disc (Z)', A: 'head (A)' };
     try {
       if (G.st === 'Alarm' && !(await sendP('$X'))) throw new Error('Unlock ($X) was refused');
       await waitIdle(3000);
-      let pn = await freshPins();
-      const la = LS.get('wirecam.lastA'),
-        known = la && isFinite(la.a) && !la.moving;
-      if (known && Math.abs(la.a) > 160) {
-        if (
-          !(await WBAsk({
-            title: 'Head past ±160°',
-            text: `The head was last at A ${la.a.toFixed(0)}°. Past ±160° the home sensor can't tell which side it is on, so the head is first turned back ${(-la.a).toFixed(0)}° to about A0. Check that the cables are free.`,
-            ok: 'Turn back and home',
-          }))
-        )
-          throw 0;
-        if (!(await sendP(`$J=G91G21A${(-la.a).toFixed(2)}F1800`)) || !(await waitIdle(60000)))
-          throw new Error('The A jog did not finish');
-        pn = await freshPins();
-      } else if (!known) {
-        if (
-          !(await WBAsk({
-            title: 'Check the head by eye',
-            text: `The app doesn't know where the head (A) was left${la && la.moving ? ': the last move was cut off' : ''}. Look at it: the bend plane must be within about 160° of horizontal, not turned nearly half a turn. If it is further round, jog A back first (Jog card), then home.`,
-            ok: 'It is within 160°: home',
-            cancel: 'Cancel',
-          }))
-        )
-          throw 0;
-      }
-      msg('Homing: clearing active switches…');
-      if (swOn(pn, 'Y')) {
-        if (!(await sendP('$J=G91G21Y3F300')) || !(await waitIdle()))
-          throw new Error('Could not jog Y off its switch');
-      }
-      if (swOn(await freshPins(), 'Z') && !(await jogClear('Z', 5, 1800, 40)))
-        throw new Error('Z did not clear its switch within 200°');
-      if (swOn(await freshPins(), 'A') && !(await jogClear('A', 5, 1800, 40)))
-        throw new Error('A did not clear its switch within 200°');
-      msg('Homing: Y, then Z, then A…');
-      log('> $H  (switches clear)', 'tx');
-      const ok = await sendP('$H', { quiet: false });
-      const t0 = Date.now();
-      while (
-        Date.now() - t0 < 180000 &&
-        G.connected &&
-        !(G.st === 'Idle' && G.homed) &&
-        G.st !== 'Alarm'
-      )
-        await sleep(150);
-      if (!ok || G.st === 'Alarm' || !G.homed)
-        throw new Error('Homing did not finish (see the console)');
+      const last = { Z: lastRel('Z'), A: lastRel('A') };
+      const r = await WBHoming.run(
+        {
+          jog: async (k, d, F) => (await sendP(`$J=G91G21${k}${d}F${F}`)) && waitIdle(60000),
+          pins: freshPins,
+          blocked: interlock,
+          say: (t) => msg(t),
+          ask: (axes) =>
+            WBAsk({
+              title: 'Check by eye',
+              text: `The app doesn't know where the ${axes.map((k) => name[k]).join(' and the ')} ${axes.length > 1 ? 'were' : 'was'} left (first homing, or the last move was cut off). Jog ${axes.length > 1 ? 'each' : 'it'} until its screw head is within about ${WBHoming.NEAR}° of its sensor (Jog card), with the pins down. The app then searches up to ${WBHoming.NEAR + 15}° each way.`,
+              ok: `Within ${WBHoming.NEAR}°: home`,
+              cancel: 'Cancel',
+            }),
+          home: async () => {
+            log('> $H  (targets found, axes just past them)', 'tx');
+            const ok = await sendP('$H', { quiet: false });
+            const t0 = Date.now();
+            while (
+              Date.now() - t0 < 180000 &&
+              G.connected &&
+              !(G.st === 'Idle' && G.homed) &&
+              G.st !== 'Alarm'
+            )
+              await sleep(150);
+            return ok && G.st !== 'Alarm' && G.homed;
+          },
+        },
+        { last },
+      );
+      if (!r.ok) throw 0;
       G.homed = true;
+      if (Array.isArray(G.mpos))
+        LS.set('wirecam.homeAt', { Z: +G.mpos[2].toFixed(2), A: +G.mpos[3].toFixed(2) });
       saveLastA();
       msg('Homed. Y, Z and A are at their zero.');
       renderAll();
@@ -3130,11 +3127,11 @@
         'Hard limits',
         0,
         'eq',
-        'must stay off: the sector switches are active over half the travel',
+        'must stay off: Z and A pass their home targets in normal moves',
       ],
       [22, 'Homing cycle', 1, 'eq', ''],
-      [23, 'Homing direction invert mask', 14, 'eq', 'Y, Z and A home toward −'],
-      [24, 'Homing locate feed', 60, 'eq', 'slow approach onto the switch edge'],
+      [23, 'Homing direction invert mask', 14, 'eq', 'Y, Z and A home toward − onto the + edge of their target'],
+      [24, 'Homing locate feed', 60, 'eq', 'slow approach onto the target edge'],
       [25, 'Homing seek rate', 600, 'eq', ''],
       [26, 'Homing debounce (ms)', 250, 'eq', ''],
       [27, 'Homing pull-off', 2, 'eq', 'mm on Y, degrees on Z and A'],
@@ -3144,8 +3141,11 @@
       [53, 'Homing step 4', 0, 'eq', 'X (feed) is not homed'],
       [54, 'Homing step 5', 0, 'eq', ''],
       [55, 'Homing step 6', 0, 'eq', ''],
-      [132, 'Z max travel (°)', 360, 'min', 'for the soft-limit check'],
-      [133, 'A max travel (°)', 360, 'min', '±200° head'],
+      /* soft limits are off, so these only bound GRBL's own homing seek (1.5 × max travel): the app has already
+         put each axis a few degrees past its target, and a failed sensor then stops in ALARM:9 instead of winding on */
+      [131, 'Y max travel (mm)', 12, 'eq', 'bounds the $H seek to 18 mm'],
+      [132, 'Z max travel (°)', 20, 'eq', 'bounds the $H seek to 30°'],
+      [133, 'A max travel (°)', 20, 'eq', 'bounds the $H seek to 30° (cables)'],
     ];
   }
   function cwOpen() {
@@ -3216,10 +3216,10 @@
         : '';
     })()}`;
     } else {
-      h = `<p>Homing order on this machine: <b>Y</b> (pins down, sensor at the bottom), then <b>Z</b> (bend disc: half-ring sensor, home at Z0), then <b>A</b> (head: 180° band, home at A0). Each sensor is active over half of its travel, so the Home button first jogs any active one clear (+ direction), then sends $H. The head side is ambiguous past ±160°: the app keeps the last A, or asks you to check it by eye. X has no home: trim the wire at the nozzle and press Set wire zero (G92 X0).</p>
+      h = `<p>Homing order on this machine: <b>Y</b> (pins down, screw head on the nut block), then <b>Z</b> (bend disc: screw head in the rim, home at Z0), then <b>A</b> (head: screw head on the 72T pulley, home at A0). Each sensor sees its screw head at one spot only, so the Home button first finds each target with short jogs (Y down, then Z and A from their saved side), backs each just past it on the + side, then sends $H. When the app doesn't know where Z or A was left, it asks you to bring them within 30° of their screw by eye. X has no home: trim the wire at the nozzle and press Set wire zero (G92 X0).</p>
     <div class="pkv"><div><span>$22 homing</span><b>${esc(G.settings[22] || '—')}</b></div><div><span>$23 homing direction mask</span><b>${esc(G.settings[23] || '—')}</b></div><div><span>$50 / $51 / $52</span><b>${['50', '51', '52'].map((k) => esc(G.settings[k] || '—')).join(' / ')}</b></div><div><span>State</span><b>${esc(st)}</b></div></div>
     <div class="row" style="margin-top:8px"><button class="btn pri" id="cwHome"${st === 'Idle' || st === 'Alarm' ? '' : ' disabled'}>Home now</button><button class="btn" id="cwZero"${st === 'Idle' && G.homed ? '' : ' disabled'}>Store G54 zero here (Y0 Z0 A0)</button></div>
-    <p class="hint">Keep a hand on the e-stop for the first homing. Afterwards jog so the pins straddle the wire and the bend plane is horizontal, then store the G54 zero once (G10 L20 P1 Y0 Z0 A0). Switches now: <b class="mono">${esc(G.pins || 'none')}</b> (P = wire at the sensor).</p>`;
+    <p class="hint">Keep a hand on the e-stop for the first homing. The app first finds each screw-head target with short jogs, then runs $H. Afterwards jog so the pins straddle the wire and the bend plane is horizontal, then store the G54 zero once (G10 L20 P1 Y0 Z0 A0). Sensors now: <b class="mono">${esc(G.pins || 'none')}</b> (P = wire at the sensor).</p>`;
     }
     b.innerHTML = h;
     $('#cwBack').disabled = CW.step === 0;
