@@ -1,0 +1,164 @@
+/* global document, window, PointerEvent */
+/* Run-safety guards on the built-in simulators: bounded jogs, interlocks before a start, no manual commands
+   inside a running program, and a feed hold when GRBL rejects a program line. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { mkdtemp, rm } = require('node:fs/promises');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+const { _electron: electron } = require('playwright');
+
+function launch(profile) {
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  return electron.launch({
+    executablePath: require('electron'),
+    env,
+    args: [
+      join(__dirname, 'main.js'),
+      `--user-data-dir=${profile}`,
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+    ],
+    timeout: 30_000,
+  });
+}
+
+/* record every line and realtime byte the app writes to the simulator */
+async function tap(page) {
+  await page.evaluate(() => {
+    const link = window.WBControl._G.link;
+    window.sent = [];
+    const w = link.write.bind(link);
+    link.write = (bytes) => {
+      window.sent.push(bytes.length === 1 && bytes[0] !== 10 ? `rt:${bytes[0]}` : new TextDecoder().decode(bytes).trim());
+      w(bytes);
+    };
+  });
+}
+const sent = (page) => page.evaluate(() => window.sent.slice());
+const clear = (page) => page.evaluate(() => (window.sent.length = 0));
+
+async function contJog(page, axis, dir) {
+  await page.evaluate(
+    ([k, d]) => {
+      const box = document.querySelector('#jogCont');
+      if (!box.checked) box.click();
+      const b = document.querySelector(`#jogAxes [data-jog="${k}"][data-dir="${d}"]`);
+      b.disabled = false;
+      b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 }));
+      b.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
+    },
+    [axis, dir],
+  );
+}
+
+test('Run-safety guards hold on the simulator', { timeout: 150_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'wire-bender-safety-'));
+  let app;
+  try {
+    app = await launch(profile);
+    const page = await app.firstWindow({ timeout: 20_000 });
+    page.setDefaultTimeout(15_000);
+    await page.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => document.querySelector('#hSim').click());
+    });
+    await page.reload();
+    await page.locator('[data-wsbtn="control"]').click();
+    await page.waitForFunction(() => window.WBControl.connected && /^(Idle|Alarm)$/.test(window.WBControl._G.st));
+    await tap(page);
+
+    /* not homed: a continuous jog is bounded to a short blind move */
+    if ((await page.evaluate(() => window.WBControl._G.st)) === 'Alarm')
+      await page.evaluate(() => window.WBControl._int.send('$X'));
+    await page.waitForFunction(() => window.WBControl._G.st === 'Idle');
+    await clear(page);
+    await contJog(page, 'Z', 1);
+    await page.waitForFunction(() => window.sent.some((l) => l.startsWith('$J=')));
+    assert.ok((await sent(page)).includes('$J=G91G21Z45F' + (await page.evaluate(() => window.WBControl._int.cfg().jogFeed))));
+    await page.waitForFunction(() => window.WBControl._G.st === 'Idle');
+
+    /* home, then a continuous jog stops at the CAM travel */
+    await page.locator('#cBig').filter({ hasText: /^Home$/ }).click();
+    await page.getByRole('button', { name: 'It is within 160°: home' }).click();
+    await page.waitForFunction(() => window.WBControl._G.homed && window.WBControl._G.st === 'Idle', null, {
+      timeout: 60_000,
+    });
+    await clear(page);
+    await contJog(page, 'A', -1);
+    await page.waitForFunction(() => window.sent.some((l) => l.startsWith('$J=')));
+    const ja = (await sent(page)).find((l) => l.startsWith('$J='));
+    const da = -parseFloat(/A(-?[\d.]+)/.exec(ja)[1]);
+    const rot = await page.evaluate(() => window.WBProgram.profile().rotLimit);
+    assert.ok(da > 0 && da <= rot + 1, `A jog ${da} within ±${rot}`);
+    await page.evaluate(() => window.WBControl._int.realtime(0x85));
+    await page.waitForFunction(() => window.WBControl._G.st === 'Idle');
+
+    /* plan the L bracket and send it */
+    await page.locator('[data-wsbtn="design"]').click();
+    await page.getByRole('button', { name: /^SHAPES/ }).click();
+    await page.getByRole('button', { name: 'Examples', exact: true }).click();
+    await page.locator('.excard').filter({ hasText: 'L bracket' }).getByRole('button', { name: 'Open' }).click();
+    await page.locator('[data-wsbtn="program"]').click();
+    await page.waitForFunction(() => window.WBProgram?.plan()?.part.name === 'L bracket');
+    await page.locator('#pSend').click();
+    await page.getByRole('button', { name: 'Looks right — send' }).click();
+
+    /* an open lid (feed monitor simulator) blocks the pre-flight check and a direct start */
+    await page.evaluate(() => window.WBFeed.connect());
+    await page.waitForFunction(() => window.WBFeed.connected);
+    await page.evaluate(() => {
+      window.WBFeed.FM.sim.setLid(1);
+      window.WBFeed.FM.sim.emit();
+    });
+    await page.waitForFunction(() => window.WBFeed.blockWhy() === 'the lid is open');
+    await page.locator('#rStart').click();
+    const preflight = page.getByRole('dialog', { name: 'Before starting' });
+    await preflight.waitFor();
+    await preflight.getByText('Interlock: the lid is open').waitFor();
+    for (const checkbox of await preflight.getByRole('checkbox').all()) await checkbox.check();
+    assert.equal(await preflight.getByRole('button', { name: 'Start', exact: true }).isDisabled(), true);
+    await preflight.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.evaluate(() => window.WBControl._int.startJob(false));
+    assert.equal(await page.evaluate(() => window.WBControl._G.job.state), 'ready');
+
+    await page.evaluate(() => {
+      window.WBFeed.FM.sim.setLid(0);
+      window.WBFeed.FM.sim.emit();
+    });
+    await page.waitForFunction(() => window.WBFeed.blockWhy() === '');
+    await page.evaluate(() => window.WBFeed.disconnect());
+    await page.locator('#rStart').click();
+    await preflight.waitFor();
+    for (const checkbox of await preflight.getByRole('checkbox').all()) await checkbox.check();
+    await preflight.getByRole('button', { name: 'Start', exact: true }).click();
+
+    /* at the first prompt the program is running: manual commands are refused */
+    await page.locator('#rPText').filter({ hasText: /Fit tooling set/i }).waitFor();
+    await clear(page);
+    assert.equal(await page.evaluate(() => window.WBControl._int.send('G10 L20 P0 X0')), false);
+    assert.equal(await page.evaluate(() => window.WBControl._int.send('$J=G91G21Z5F600')), false);
+    assert.equal(await page.evaluate(() => window.WBControl._int.send('$G', { quiet: true })), true);
+    await page.waitForTimeout(300);
+    assert.deepEqual((await sent(page)).filter((l) => !l.startsWith('rt:')), ['$G']);
+    await page.locator('#rResume').click();
+    await page.locator('#rPText').filter({ hasText: /Cut the part off/i }).waitFor();
+    await page.locator('#rResume').click();
+    await page.locator('#rState').filter({ hasText: /^Done$/ }).waitFor();
+
+    /* a line GRBL rejects pauses the program and holds the machine */
+    await page.evaluate(() =>
+      window.WBControl.load('bad.nc', 'G21 G90\nG1 Y1 F300\nG4\nG1 Y0 F300\n'),
+    );
+    await clear(page);
+    await page.evaluate(() => window.WBControl._int.startJob(false));
+    await page.waitForFunction(() => window.WBControl._G.job.errors === 1);
+    assert.equal(await page.evaluate(() => window.WBControl._G.job.state), 'paused');
+    assert.ok((await sent(page)).includes('rt:33'), 'feed hold sent');
+    await page.evaluate(() => window.WBControl._int.stopJob());
+    await page.waitForFunction(() => window.WBControl._G.job.state === 'stopped', null, { timeout: 10_000 });
+  } finally {
+    await app?.close();
+    await rm(profile, { recursive: true, force: true });
+  }
+});

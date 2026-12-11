@@ -220,13 +220,17 @@
     lastStatus: 0,
   };
   const wpos = () => G.mpos.map((v, i) => v - (G.wco[i] || 0));
+  const jobActive = () =>
+    !!(G.job && (G.job.state === 'run' || G.job.state === 'paused' || G.job.state === 'stopping'));
   function rawWrite(bytes) {
     if (G.link) G.link.write(bytes);
   }
+  /* why nothing may move now: E-stop, driver alarm or open lid from the feed monitor ('' = fine) */
+  const interlock = () => (window.WBFeedBlock && window.WBFeedBlock()) || '';
   function realtime(code) {
     if (!G.connected) return;
-    if (code === 0x7e && window.WBFeedBlock) {
-      const w = window.WBFeedBlock();
+    if (code === 0x7e) {
+      const w = interlock();
       if (w) {
         toast('Resume refused: ' + w);
         log('Resume refused: ' + w + '.', 'err');
@@ -248,6 +252,12 @@
     }
     line = asciiOnly(line).trim();
     if (!line) return false;
+    /* nothing typed, clicked or jogged may slip in between the lines of a running program: only read-only reports */
+    if (jobActive() && !o.job && !/^\$[$IG#]$/i.test(line.replace(/\s+/g, ''))) {
+      toast('A program is running or paused. Stop it first.');
+      log(`Not sent while a program is running or paused: ${line}`, 'err');
+      return false;
+    }
     {
       const m = /^\$100=([\d.]+)$/.exec(line.replace(/\s+/g, ''));
       if (m && !o.nocal) {
@@ -356,13 +366,23 @@
         j.errors++;
         if (j.state === 'run') {
           j.state = 'paused';
+          /* GRBL skipped that line but keeps running what is already in its buffer: hold the machine too */
+          if (!j.check) realtime(0x21);
           log(
-            `Program paused at line ${it.ln + 1} because of the error. Fix it, then Resume or Stop.`,
+            `Program paused at line ${it.ln + 1} because of the error${j.check ? '' : ' (feed hold)'}. GRBL skipped that line: Resume runs on without it, Stop ends the part.`,
             'err',
           );
         }
       }
-      if (j.acked >= j.cmds.length && j.state !== 'stopped') jobDone();
+      /* a paused part is not finished (GRBL is held with moves still in its buffer; Resume completes it),
+         and a stopping one ends as stopped */
+      if (j.acked >= j.cmds.length && (j.state === 'run' || (j.state === 'paused' && j.check)))
+        jobDone();
+    } else if (it && it.src === 'feed' && !ok && G.job && G.job.state === 'run' && !G.job.check) {
+      G.job.state = 'paused';
+      G.job.errors++;
+      realtime(0x21);
+      log('Program paused (feed hold): GRBL refused a feed-monitor line. Resume or Stop.', 'err');
     }
     pump();
     renderJob();
@@ -757,6 +777,14 @@
     if (!G.connected) return toast('Connect first');
     if (G.st !== 'Idle' && G.st !== 'Check')
       return toast(`GRBL is ${G.st}. It must be Idle to start.`);
+    if (!check) {
+      const w = interlock();
+      if (w) {
+        toast('Start refused: ' + w);
+        log('Start refused: ' + w + '.', 'err');
+        return;
+      }
+    }
     /* in a batch, parts after the first skip the load prompt (the wire tip is already at the nozzle after the cut) */
     let skip = null;
     if (o.skipLoad) {
@@ -792,6 +820,7 @@
     if (check) {
       send('$C', {
         quiet: true,
+        job: true,
         cb: (ok) => {
           if (!ok) {
             j.state = 'stopped';
@@ -1335,6 +1364,11 @@
       return toast('Homing is off on the board ($22=0). Turn it on in Machine setup › Settings.');
     if (!['Idle', 'Alarm'].includes(G.st))
       return toast(`The machine is ${G.st}: wait until it is idle`);
+    if (jobActive()) return toast('A program is running or paused. Stop it first.');
+    {
+      const w = interlock();
+      if (w) return toast('Homing refused: ' + w);
+    }
     HM.busy = true;
     const msg = (t, o) => (window.WBMsg ? WBMsg(t, o) : toast(t));
     try {
@@ -1464,13 +1498,40 @@
     saveCfg();
   };
   let contJog = null;
+  /* soft and hard limits are off on this machine ($20=0, $21=0), so the app bounds every jog itself.
+     Homed: Y, Z and A stay inside the CAM travel (work coordinates). Not homed, and always for the feed:
+     one jog moves at most JOG_BLIND, so a lost button release can't run an axis into its end or wind the head. */
+  const JOG_BLIND = { X: 100, Y: 5, Z: 45, A: 90 };
+  function jogRoom(k, dir) {
+    const blind = JOG_BLIND[k] || 10,
+      i = { X: 0, Y: 1, Z: 2, A: 3 }[k];
+    if (k === 'X' || !G.homed || i == null) return blind;
+    const w = wpos()[i];
+    if (!isFinite(w)) return blind;
+    const P = (window.WBProgram && WBProgram.profile && WBProgram.profile()) || {},
+      num = (v, d) => (isFinite(+v) ? +v : d),
+      rot = num(P.rotLimit, 200),
+      lim = {
+        Y: [0, num(P.lift, 10)],
+        Z: [num(P.zMin, -155), num(P.zMax, 155)],
+        A: [-rot, rot],
+      }[k];
+    return Math.max(0, dir > 0 ? lim[1] - w : w - lim[0]);
+  }
   function jog(k, dir, cont) {
     if (!G.connected) return toast('Connect first');
     if (G.st === 'Alarm') return toast('GRBL is in alarm: home or unlock first');
+    {
+      const w = interlock();
+      if (w) return toast('Jog refused: ' + w);
+    }
+    const room = jogRoom(k, dir);
+    let d = cont ? room : Math.min(cfg.steps[cfg.stepI], room);
+    d = Math.floor(d * 1e4) / 1e4;
+    if (!(d > 0.0005)) return toast(`${k} is at the end of its travel`);
     if (cont) {
-      contJog = k;
-      send(`$J=G91G21${k}${dir * 100000}F${cfg.jogFeed}`, { quiet: true });
-    } else send(`$J=G91G21${k}${+(dir * cfg.steps[cfg.stepI]).toFixed(4)}F${cfg.jogFeed}`);
+      if (send(`$J=G91G21${k}${dir * d}F${cfg.jogFeed}`, { quiet: true })) contJog = k;
+    } else send(`$J=G91G21${k}${dir * d}F${cfg.jogFeed}`);
   }
   $('#jogAxes').addEventListener('pointerdown', (e) => {
     const b = e.target.closest('[data-jog]');
@@ -1581,12 +1642,16 @@
           ? 'GRBL is idle'
           : `GRBL is ${G.st}${G.st === 'Alarm' ? ': home ($H) or unlock ($X) first' : G.st === 'Door' ? ': close the lid' : ''}`,
     });
+    {
+      const w = interlock();
+      if (w) it.push({ st: 'bad', t: `Interlock: ${w}` });
+    }
     if (set[22] === '1')
       it.push({
-        st: G.homed ? 'ok' : 'warn',
+        st: G.homed ? 'ok' : 'bad',
         t: G.homed
           ? 'Homed since connecting'
-          : 'Not homed since connecting. Home ($H) first, so the pins, disc and head start where the plan expects.',
+          : 'Not homed since connecting. Home ($H) first: with soft and hard limits off, nothing else keeps the pins, disc and head inside their travel.',
       });
     else if (set[22] === '0')
       it.push({
@@ -1596,6 +1661,12 @@
     if (!haveSet)
       it.push({ st: 'warn', t: 'Board settings not read yet, so soft limits are not checked.' });
     if (plan) {
+      const perr = (plan.errors || []).length;
+      if (perr)
+        it.push({
+          st: 'bad',
+          t: `The plan has ${perr} error${perr > 1 ? 's' : ''} (${String(plan.errors[0].msg || plan.errors[0])}${perr > 1 ? ', …' : ''}). Fix it in Program first.`,
+        });
       it.push({
         st: plan.coll ? 'bad' : plan.warn ? 'warn' : 'ok',
         t: plan.coll
@@ -3201,7 +3272,15 @@
   renderAll();
   log('Control ready. Pick a connection and press Connect.', 'info');
   if (bridgeOK() && pickTransport() === 'bridge') refreshPorts();
-  addEventListener('beforeunload', () => {
+  /* closing or reloading with a program running: desktop/main.js asks first; if the page does go, hold the machine */
+  addEventListener('beforeunload', (e) => {
+    if (G.connected && jobActive() && !G.job.check) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+  addEventListener('pagehide', () => {
+    if (G.connected && jobActive() && !G.job.check) rawWrite(new Uint8Array([0x21]));
     if (G.link) G.link.close();
   });
 
