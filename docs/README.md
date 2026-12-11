@@ -13,6 +13,8 @@ These are the working design notes of the project, written while the machine and
 | [straightener.md](straightener.md) | Wire straightener add-on |
 | [signing.md](signing.md) | Signing the Windows and macOS installers: which certificates and which GitHub secrets |
 | [resources.md](resources.md) | Rabbit GRBL, GRBL protocol, bending math, papers, reference machines, CAD sources |
+| [coding-standards.md](coding-standards.md) | Rules for new and changed code, what CI checks, the lint baseline |
+| [code-quality-plan.md](code-quality-plan.md) | Code quality audit of 2026-12-11 and the clean-up plan, in priority order |
 
 Some notes mention files that are not in the repo yet: the CadQuery scripts and check scripts (`bend_head.py`, `check3.py`, …), the browser tests (`t1xx.py`) and the full mechanical design doc and parts list. The CAD will be added under [`../cad/`](../cad).
 
