@@ -128,7 +128,8 @@ test('Run screen says what blocks Start and offers the next step', { timeout: 12
     // boots locked in Alarm until $H, so the pill shows that
     await page.locator('#rReadyB [data-rr="sim"]').click();
     await page.locator('#rReadyB [data-rr="home"]').waitFor();
-    assert.match(await page.locator('#rReadyL').innerText(), /Not homed/);
+    // the Home button shows as soon as the Alarm state arrives; the homing line waits for the settings ($$)
+    await page.waitForFunction(() => /Not homed/.test(document.querySelector('#rReadyL').innerText));
     assert.equal(await page.locator('#rState').textContent(), 'Alarm');
     assert.equal(await page.locator('#rStart').evaluate((b) => b.classList.contains('wait')), true);
 
