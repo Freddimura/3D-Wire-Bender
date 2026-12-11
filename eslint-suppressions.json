@@ -1,9 +1,4 @@
 {
-  "app/control-charts.js": {
-    "strict": {
-      "count": 2
-    }
-  },
   "app/control.js": {
     "complexity": {
       "count": 12
@@ -27,11 +22,6 @@
       "count": 2
     },
     "prefer-const": {
-      "count": 1
-    }
-  },
-  "app/decimal-input.js": {
-    "strict": {
       "count": 1
     }
   },
@@ -84,16 +74,10 @@
     },
     "prefer-const": {
       "count": 23
-    },
-    "strict": {
-      "count": 1
     }
   },
   "app/drawing.js": {
     "max-lines-per-function": {
-      "count": 1
-    },
-    "strict": {
       "count": 1
     }
   },
@@ -105,11 +89,6 @@
       "count": 1
     },
     "no-empty": {
-      "count": 2
-    }
-  },
-  "app/feel.js": {
-    "strict": {
       "count": 2
     }
   },
@@ -132,9 +111,6 @@
   "app/i18n.js": {
     "no-empty": {
       "count": 1
-    },
-    "strict": {
-      "count": 1
     }
   },
   "app/importers.js": {
@@ -149,9 +125,6 @@
     },
     "no-loop-func": {
       "count": 1
-    },
-    "strict": {
-      "count": 1
     }
   },
   "app/machproc.js": {
@@ -162,21 +135,11 @@
       "count": 4
     }
   },
-  "app/machworker.js": {
-    "strict": {
-      "count": 1
-    }
-  },
   "app/mtest.js": {
     "no-alert": {
       "count": 1
     },
     "no-empty": {
-      "count": 1
-    }
-  },
-  "app/planworker.js": {
-    "strict": {
       "count": 1
     }
   },
@@ -188,9 +151,6 @@
   "app/program-workers.js": {
     "max-lines-per-function": {
       "count": 1
-    },
-    "strict": {
-      "count": 2
     }
   },
   "app/program.js": {

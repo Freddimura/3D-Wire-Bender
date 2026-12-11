@@ -2,6 +2,7 @@
    an isometric view, overall dimensions, point and bend tables and a title block on an A4 landscape sheet.
    One list of drawing primitives is written out both as SVG (preview, download) and as a vector PDF. */
 (function () {
+  'use strict';
   const W = 297,
     H = 210,
     MG = 10;

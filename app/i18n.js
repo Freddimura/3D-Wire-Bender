@@ -2,6 +2,7 @@
    tabs, headings, field names, tooltips) and shows decimal numbers with a comma. Longer messages written by the
    planner and the helper stay in English. G-code, the console and exported files always keep the decimal point. */
 (function () {
+  'use strict';
   let A = {};
   try {
     A = JSON.parse(localStorage.getItem('wirecam.app')) || {};

@@ -1,4 +1,5 @@
 (() => {
+  'use strict';
   /* setup backup (setup-backup.js) */
   const { exportSetupBackup, validateSetupBackup, applySetupBackup, retryLibraryImport } =
     window.WBSetupBackup;
