@@ -69,7 +69,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | File | Defines | Role | Runs in Node? |
 |---|---|---|---|
 | `host.js` | `WBSaveFile` | Mirrors `localStorage` `wirecam.*` keys to disk via `WBHost` (preload). Needs Electron. | no |
-| `ui.js` | `WBMsg`, `WBAsk`, `WBStatus` | Messages, dialogs, status line | no |
+| `ui.js` | `WBMsg`, `WBAsk`, `WBStatus`, `WBU` | Messages, dialogs, status line, shared helpers (`esc`, `LS`) | no |
 | `feel.js` | `WBBusy` | Switches, busy indicators | no |
 | `vendor/three/*` | `THREE` | 3D rendering | no |
 | `stepwire.js` | `WBStep` | STEP → bend points, radii, wire diameter | **yes** |

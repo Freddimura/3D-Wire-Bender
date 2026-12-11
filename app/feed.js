@@ -15,20 +15,8 @@
         /[&<>"']/g,
         (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
       );
-  const LS = {
-    get(k) {
-      try {
-        return JSON.parse(localStorage.getItem(k));
-      } catch (e) {
-        return null;
-      }
-    },
-    set(k, v) {
-      try {
-        localStorage.setItem(k, JSON.stringify(v));
-      } catch (e) {}
-    },
-  };
+  /* shared helpers live in ui.js */
+  const { LS } = window.WBU;
   const fx = (v, d = 2) => {
     let s = (+v).toFixed(d);
     if (s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, '');
