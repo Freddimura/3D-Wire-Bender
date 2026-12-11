@@ -258,6 +258,16 @@
       log(`Not sent while a program is running or paused: ${line}`, 'err');
       return false;
     }
+    /* a move from any button, test, wizard or the console obeys the E-stop, driver alarms and the lid, like
+       Start, Home and Jog do. Program lines are checked when the program starts and before every resume. */
+    if (!o.job && movesAxis(line)) {
+      const w = interlock();
+      if (w) {
+        toast('Not moving: ' + w);
+        log(`Not sent (${w}): ${line}`, 'err');
+        return false;
+      }
+    }
     {
       const m = /^\$100=([\d.]+)$/.exec(line.replace(/\s+/g, ''));
       if (m && !o.nocal) {
@@ -283,6 +293,11 @@
     pump();
     return true;
   }
+  /* would this line move an axis? jogs, homing, and any line with an axis word that is not an offset (G92, G10) */
+  const movesAxis = (t) => {
+    t = String(t).replace(/\s+/g, '').toUpperCase();
+    return /^\$(J=|H)/.test(t) || (/[XYZA][-+.\d]/.test(t) && !/^\$|G(92|10)(?!\d)/.test(t));
+  };
   const isMotion = (t) =>
     /^(N\d+)?(G0?[01](?!\d)|[XYZABC][-+.\d])/i.test(t) && !/^(N\d+)?G(92|10|4|28|30|53)/i.test(t);
   function jobNext() {
@@ -1486,7 +1501,7 @@
     log('> !  (feed hold)', 'tx');
   };
   $('#aStart').onclick = () => {
-    realtime(0x7e);
+    if (realtime(0x7e) === false) return;
     log('> ~  (cycle start)', 'tx');
   };
   $('#aZeroAll').onclick = () =>
@@ -1822,6 +1837,15 @@
         setTimeout(draw, 400);
       };
       $('#pfGo').onclick = () => {
+        /* the list above is from when the dialog was drawn: check again at the moment of starting */
+        if (G.job !== j) {
+          ov.hidden = true;
+          return toast('Another program was loaded. Press Start again.');
+        }
+        if (pfItems().some((x) => x.st === 'bad')) {
+          draw();
+          return toast('Something changed since the check. Fix the items marked ✕ first.');
+        }
         ov.hidden = true;
         go();
       };
@@ -2987,8 +3011,7 @@
     runRender();
   };
   $('#rResume').onclick = () => {
-    realtime(0x7e);
-    log('Resumed after the prompt.', 'info');
+    if (realtime(0x7e) !== false) log('Resumed after the prompt.', 'info');
     runRender();
   };
   $('#rDevGo').onclick = () => {
