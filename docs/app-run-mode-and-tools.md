@@ -13,6 +13,14 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Desktop app: when the window's page process crashes, the crash is written to `data/logs/crash.log` (kept under 256 KB) and a dialog offers *Reload* or *Close*. The feed hold and port closing on a crash are unchanged. Dead helper processes (GPU and others) and a window that stops responding are logged too.
 - Tested: `tests/diag.test.js` and `tests/electron/diagnostics.test.js` (an uncaught error, Save report, then a forced page crash, reload and the crash in the report).
 
+## Audit bug fixes, part 4 (2026-12-11)
+
+- Machine import: plates thinner than the collision grid (about 1 mm) no longer drop out of an imported machine's collision boxes. The fill now looks along all three axes.
+- Program: one plan that runs 20 s without progress replaces only its background worker. Before, it switched all background planning off until the app restarted; now that takes three stalls in a row.
+- Library: two part IDs that clean to the same file name (`hook a` and `hook_a`, or long IDs that share their first 80 characters) keep two files instead of overwriting each other.
+- Design, geometry helper: a value typed under "Or set your own" can be applied only after it has been simulated. Before, Apply could take it with the previous suggestion's result.
+- Design: splitting a part saves each piece with its own length, bends and errors, not the whole part's.
+
 ## Planner fixes from the audit (2026-12-11)
 
 - A plan set to start from the first point no longer comes back reversed when a proven sequence for the same shape started from the last point.

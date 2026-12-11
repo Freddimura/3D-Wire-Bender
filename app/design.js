@@ -8451,6 +8451,11 @@
   async function fxApply() {
     if (!FX || FX.pick < 0) return;
     const c = FX.cands[FX.pick];
+    /* a value typed under "Or set your own" is applied only once it has been simulated */
+    if (c.pending) {
+      toast('Wait until your value has been simulated');
+      return;
+    }
     part.pts = JSON.parse(JSON.stringify(c.pts));
     sel = -1;
     commit(fxDesc(c));
@@ -8488,6 +8493,7 @@
     part.pts = JSON.parse(JSON.stringify(pts));
     update(true);
     c.pts = pts;
+    c.pending = true;
     fxPreviewMarks(k);
     if (out) out.innerHTML = '<span class="mute">Simulating…</span>';
     clearTimeout(fxT);
@@ -8507,7 +8513,8 @@
       } catch (e) {}
       if (!FX || FX.tok !== tok || !r) return;
       FX.job = null;
-      Object.assign(c, { chs: [{ d, v }], pts, r, ok: !r.coll && !r.errors.length });
+      if (c.pts !== pts) return; // a newer value is on its way
+      Object.assign(c, { chs: [{ d, v }], pts, r, ok: !r.coll && !r.errors.length, pending: false });
       const o2 = $('#fxOwn');
       if (o2) o2.innerHTML = fxOutcome(r);
       const row = $(`#fxBody [data-fxc="${k}"] b`);
@@ -8516,20 +8523,27 @@
   }
   async function libSaveRaw(p, name) {
     const keep = part,
-      ks = lastSig;
+      ks = lastSig,
+      kc = C;
     part = {
       name,
       material: keep.material,
       wireD: keep.wireD,
       pts: p.map((q) => ({ x: q.x, y: q.y, z: q.z, r: q.r })),
     };
-    ensureIds();
-    const id = newId(),
+    let rec;
+    try {
+      ensureIds();
+      /* the record's length, bends and errors come from this piece, not the part on screen */
+      C = compute();
       rec = record();
+    } finally {
+      part = keep;
+      lastSig = ks;
+      C = kc;
+    }
     rec.versions = [];
-    part = keep;
-    lastSig = ks;
-    await diskSavePart(id, rec);
+    await diskSavePart(newId(), rec);
   }
   $('#cmdB').addEventListener('click', async (e) => {
     if (!FX) return;
