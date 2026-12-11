@@ -28,7 +28,9 @@ function atomicWriteSync(filePath, content) {
     fs.copyFileSync(tmp, filePath);
     try {
       fs.unlinkSync(tmp);
-    } catch (_) {}
+    } catch (_) {
+      /* the temporary file is replaced by the next write */
+    }
   }
 }
 
@@ -80,7 +82,9 @@ class DiskStore {
       if (opts.keepDamaged)
         try {
           if (fs.existsSync(filePath)) fs.copyFileSync(filePath, `${filePath}.bad-${Date.now()}`);
-        } catch (_) {}
+        } catch (_) {
+          /* no copy could be kept: the warning above is all there is */
+        }
       return fallback;
     }
   }

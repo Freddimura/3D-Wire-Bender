@@ -9,6 +9,7 @@ test('PDF drawing labels encode Latin-1 text with WinAnsi fonts', () => {
   const pdf = labelPDF('Español, façade, Ångström', true);
   assert.ok(pdf.includes(String.raw`(Espa\361ol, fa\347ade, \305ngstr\366m) Tj`));
   assert.match(pdf, /\/BaseFont \/Helvetica-Bold \/Encoding \/WinAnsiEncoding/);
+  // eslint-disable-next-line no-control-regex -- the range is the test: the PDF must be plain ASCII
   assert.doesNotMatch(pdf, /[^\x00-\x7f]/);
 });
 

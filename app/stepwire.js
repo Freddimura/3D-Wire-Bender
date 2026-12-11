@@ -307,7 +307,7 @@
       };
       const polyPts = (id) => (A(id)[1] || []).map((q) => pt(q.ref)).filter(Boolean);
       const curve = (cid, p0, p1, sense) => {
-        let ct = T(cid);
+        const ct = T(cid);
         if (ct === 'TRIMMED_CURVE') {
           const ta = A(cid);
           basisUsed.add(cid);
@@ -561,7 +561,7 @@
     for (const q of pts)
       if (q.th) {
         const t = tors.find(
-          (t) => Math.abs(t.r - r) < 0.01 && Math.abs(t.R - q.r) < Math.max(0.02, q.r * 0.01),
+          (tor) => Math.abs(tor.r - r) < 0.01 && Math.abs(tor.R - q.r) < Math.max(0.02, q.r * 0.01),
         );
         if (t) {
           q.r = t.R;

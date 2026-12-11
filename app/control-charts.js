@@ -57,7 +57,7 @@ window.WBControlCharts = function ({ $, esc, getRunLog }) {
       stops[k] = (stops[k] || 0) + 1;
     });
     const sk = Object.keys(stops).sort(
-      (a, b) => (parseInt(a.slice(5)) || 999) - (parseInt(b.slice(5)) || 999),
+      (a, b) => (parseInt(a.slice(5), 10) || 999) - (parseInt(b.slice(5), 10) || 999),
     );
     const meas = P.filter((e) => e.meas && e.exp).slice(-24),
       dev = meas.map((e) => {
