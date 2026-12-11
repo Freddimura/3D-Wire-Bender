@@ -70,7 +70,7 @@ if (require.main === module) {
     process.exit(1);
   }
   const server = createServer();
-  server.on('error', (err) => {
+  server.on('error', (/** @type {NodeJS.ErrnoException} */ err) => {
     console.error(
       err.code === 'EADDRINUSE'
         ? `Port ${opt.port} is already in use. Is Wire Bender already being served? Otherwise pick another with --port.`
@@ -80,7 +80,8 @@ if (require.main === module) {
   });
   server.listen(opt.port, opt.host, () => {
     const host = opt.host.includes(':') ? `[${opt.host}]` : opt.host;
-    console.log(`Wire Bender is running in the browser at http://${host}:${server.address().port}`);
+    const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+    console.log(`Wire Bender is running in the browser at http://${host}:${port}`);
     console.log(
       'Design, Program and the simulators work here. Use the desktop app (npm start) for the real machine.',
     );
