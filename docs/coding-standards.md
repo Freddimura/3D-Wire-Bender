@@ -25,9 +25,10 @@ homing, streaming, feed hold, E-stop, interlock, `$` settings or firmware code w
 ## 1. Where code goes
 
 1. **Logic without the DOM goes in an engine module.** An engine module has a UMD footer, runs in Node and
-   has Node tests (`sim.js`, `grblsim.js`, `homing.js`, `importers.js`, `stepwire.js` are the pattern). If a
-   result can be worked out from plain data (a state label, a validation, a parsed line, a G-code line), it
-   is a pure function in an engine module. The workspace files (`design*.js`, `program*.js`, `control*.js`,
+   has Node tests (`sim.js`, `grblsim.js`, `homing.js`, `importers.js`, `stepwire.js`, `stepexport.js` are the
+   pattern). If a result can be worked out from plain data (a state label, a validation, a parsed line, a
+   G-code line), it is a pure function in an engine module. The workspace files (`design*.js`, `program*.js`,
+   `control*.js`,
    `feed.js`, `mtest.js`, `setup.js`) call it and show the result.
 2. **A new feature gets a new file** when the file it would go in is over 1,500 lines. Lint enforces this
    for new files. Add the `<script>` tag in load order in `app/index.html`, the global in `APP_GLOBALS`

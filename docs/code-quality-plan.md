@@ -1,6 +1,6 @@
 # Code quality audit and plan
 
-Dated 2026-12-11, against `main` at `e0a00b8` (after the bug audit, pull requests 25 to 40).
+Dated 2026-12-11, against `main` at `85212b1` (after the bug audit and pull requests 25 to 42).
 This is about how the code is built, not about bugs: the bug audit is a separate report. The rules for new
 code are in [coding-standards.md](coding-standards.md).
 
@@ -19,15 +19,15 @@ because it is protected code.
 | What | Now |
 |---|---|
 | First-party code | 31,700 lines of JavaScript in `app/`, 965 in `desktop/`, 5,100 in `tests/`, 7,466 lines of CSS, 2,084 of HTML, 288 of firmware |
-| Largest files | `design.js` 10,763, `program.js` 4,857, `sim.js` 4,050, `control.js` 3,762, `feed.js` 1,233 |
-| Functions over the complexity limit (20) | 88. Worst: `planGen` 168, `runNow` 142, `runPlan` 128, `clearance` 91, `SimGrbl.exec` 82 |
+| Largest files | `design.js` 10,770, `program.js` 4,857, `sim.js` 4,050, `control.js` 3,762, `feed.js` 1,233 |
+| Functions over the complexity limit (20) | 89. Worst: `planGen` 168, `runNow` 142, `runPlan` 128, `clearance` 91, `SimGrbl.exec` 82 |
 | Functions over 150 lines | 21. Worst: `planGen` 1,034 lines, `runPlan` 560 |
-| Node tests | 152, all passing, 10 s |
-| Engine line coverage | 79 % (`homing.js` 98, `store.js` 93, `stepwire.js` 91, `grblsim.js` 89, `importers.js` 77, `sim.js` 74) |
+| Node tests | 156, all passing, 10 s |
+| Engine line coverage | 80 % (`stepexport.js` 99, `homing.js` 98, `store.js` 93, `stepwire.js` 91, `grblsim.js` 89, `importers.js` 77, `sim.js` 74) |
 | Workspace files with Node tests | none (`control.js`, `program.js`, `feed.js`, `mtest.js`, `setup.js`; `design.js` 6 %) |
 | Electron and browser tests | 18, on Ubuntu only. The app ships on Windows and macOS |
-| Findings under the new lint rules | 373, recorded in the baseline. 153 in `design.js`, 62 in `sim.js` |
-| Type errors with a JSDoc type check | 0 in the 10 files now checked, 26 in `sim.js`, the DOM files not tried |
+| Findings under the new lint rules | 375, recorded in the baseline. 153 in `design.js`, 62 in `sim.js` |
+| Type errors with a JSDoc type check | 0 in the 11 files now checked, 26 in `sim.js`, the DOM files not tried |
 | Files off the Prettier format | 30 of 59 (most of the lines are in the tests) |
 | Dependencies | Electron 35 (current is 45), `electron-builder` 25 (26), `serialport` 12 (13). `npm audit`: 0 findings in the runtime dependency (`serialport`), 24 in development and build tools, Electron 35 among them |
 
@@ -49,7 +49,7 @@ because it is protected code.
 | F3 | Very large functions | `planGen` is 1,034 lines. `runNow` builds the whole run screen in 223 lines, with a ternary chain more than ten levels deep for one label. |
 | F4 | Very large files | Four files over 3,700 lines, each one closure, so everything inside can reach everything else. `styles.css` is one 7,466-line file. |
 | F5 | Modules reach into each other | `feed.js`, `mtest.js` and `setup.js` use `WBControl._int`, which hands out 18 internals including the live GRBL state object. `control.js` also owns workspace switching for the whole app. |
-| F6 | Helpers are copied | `$` in 7 files, `fx` in 5, `DEG` in 4, `clamp` in 3, `toast` and `GAUGES` in 2. Vector maths in `sim.js`, `importers.js` and `stepwire.js`. `launch()` in 5 Electron tests. |
+| F6 | Helpers are copied | `$` in 7 files, `fx` in 5, `DEG` in 4, `clamp` in 3, `toast` and `GAUGES` in 2. Vector maths in `sim.js`, `importers.js`, `stepwire.js` and `stepexport.js`. `launch()` in 5 Electron tests. |
 | F7 | Short names | `G`, `M`, `P`, `R`, `S`, `T`, `j`, `c`, `st`, `pl`. `M` means two different things in `sim.js` and `design.js`. |
 | F8 | No types | No JSDoc types anywhere. The core shapes (part, profile, plan, job) are documented in prose only. `sim.js` hangs extra properties on arrays (`pts.idx`, `pts.rad`). |
 | F9 | Errors swallowed | 86 empty blocks, mostly `catch (e) {}` with no reason given. |

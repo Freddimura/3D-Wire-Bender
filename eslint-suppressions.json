@@ -262,6 +262,11 @@
       "count": 6
     }
   },
+  "app/stepexport.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "app/stepwire.js": {
     "complexity": {
       "count": 4
@@ -312,6 +317,11 @@
   "tests/electron/theme-style.test.js": {
     "no-shadow": {
       "count": 9
+    }
+  },
+  "tests/stepexport.test.js": {
+    "no-control-regex": {
+      "count": 1
     }
   },
   "tests/web/smoke.test.js": {

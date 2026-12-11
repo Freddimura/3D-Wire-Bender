@@ -8,4 +8,5 @@ interface Window {
   WBImp: unknown;
   WBSim: unknown;
   WBStep: unknown;
+  WBStepOut: unknown;
 }

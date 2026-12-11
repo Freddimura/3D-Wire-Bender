@@ -15,6 +15,7 @@
     "app/design-examples.js",
     "app/homing.js",
     "app/importers.js",
+    "app/stepexport.js",
     "app/stepwire.js",
     "desktop/preload.js",
     "desktop/static.js",
