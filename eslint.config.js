@@ -74,6 +74,14 @@ module.exports = [
   {
     files: ['app/planworker.js', 'app/machworker.js'],
     languageOptions: { globals: { ...globals.worker, ...APP_GLOBALS } },
+    /* a worker script has no wrapper function, so its 'use strict' stands at the top of the file */
+    rules: { strict: ['error', 'global'] },
+  },
+  {
+    /* these two publish one function that takes a destructured argument, where a function-level
+       'use strict' is a syntax error: theirs stands at the top of the file too */
+    files: ['app/control-charts.js', 'app/program-workers.js'],
+    rules: { strict: ['error', 'global'] },
   },
   {
     /* Electron main and preload, the browser version's server, the tools, the tests and this config: CommonJS on Node. */

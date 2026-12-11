@@ -2,6 +2,7 @@
    Fields that hold a list or free text (jog steps "1,10", test angles "45,90", tags, names)
    opt out with data-nodecimal, or the comma between two list items would turn into a point */
 (function () {
+  'use strict';
   const fix = (e) => {
     const t = e.target;
     if (!t || t.tagName !== 'INPUT' || (t.type && !/^(text|search|)$/.test(t.type))) return;
