@@ -26,7 +26,19 @@ function launch(profile) {
   });
 }
 
-test('Uncaught errors and page crashes end up in Save diagnostics', { timeout: 90_000 }, async () => {
+// every call into the main process gets a deadline, so a stuck step fails with its name instead of hanging the job
+function within(ms, what, promise) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_r, no) => {
+      timer = setTimeout(() => no(new Error(what + ': no answer within ' + ms + ' ms')), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+test('Uncaught errors and page crashes end up in Save diagnostics', { timeout: 90_000 }, async (t) => {
+  const step = (what) => t.diagnostic(what);
   const profile = await mkdtemp(join(tmpdir(), 'wire-bender-diag-'));
   let app;
   try {
@@ -35,6 +47,7 @@ test('Uncaught errors and page crashes end up in Save diagnostics', { timeout: 9
       join(profile, 'data', 'settings.json'),
       JSON.stringify({ 'wirecam.firstRunTour': 'dismissed' }),
     );
+    step('launch');
     app = await launch(profile);
     const page = await app.firstWindow({ timeout: 20_000 });
     page.setDefaultTimeout(15_000);
@@ -43,22 +56,25 @@ test('Uncaught errors and page crashes end up in Save diagnostics', { timeout: 9
 
     // the native dialogs answer themselves: the save dialog picks a file, the crash dialog picks Reload
     const out = join(profile, 'report.json');
-    await app.evaluate(({ dialog }, file) => {
+    step('stub dialogs');
+    await within(10_000, 'stub dialogs', app.evaluate(({ dialog }, file) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
       global.__crashDialogs = 0;
       dialog.showMessageBoxSync = () => {
         global.__crashDialogs++;
         return 0;
       };
-    }, out);
+    }, out));
 
     // 1. an uncaught error: the user is told, with a button that saves the report
+    step('uncaught error');
     await page.evaluate(() => setTimeout(() => {
       throw new Error('diag test boom');
     }, 0));
     const toast = page.locator('#toast');
     await toast.waitFor({ state: 'visible' });
     assert.match(await toast.textContent(), /Something went wrong in the app \(.*diag test boom/);
+    step('save report');
     await toast.getByRole('button', { name: 'Save report' }).click();
     await page.waitForFunction(() => /Diagnostics saved/.test(document.getElementById('sline').textContent));
     const rep = JSON.parse(await readFile(out, 'utf8'));
@@ -70,7 +86,10 @@ test('Uncaught errors and page crashes end up in Save diagnostics', { timeout: 9
     assert.ok(rep.settings['wirecam.firstRunTour'] !== undefined, 'settings are in the report');
 
     // 2. the page process crashes: logged, the window offers to reload, the report lists the crash
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer());
+    step('crash the page');
+    await within(10_000, 'crash the page', app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer()));
+    step('wait for the reload');
     // Playwright drops a crashed page, so the reloaded page is read through the main process
     const inPage = (js) =>
       Promise.race([
@@ -83,14 +102,15 @@ test('Uncaught errors and page crashes end up in Save diagnostics', { timeout: 9
       assert.ok(i < 100, 'the window reloads after the crash');
       await new Promise((r) => setTimeout(r, 200));
     }
-    assert.equal(await app.evaluate(() => global.__crashDialogs), 1);
+    step('check the crash log');
+    assert.equal(await within(10_000, 'count crash dialogs', app.evaluate(() => global.__crashDialogs)), 1);
     const log = await readFile(join(profile, 'data', 'logs', 'crash.log'), 'utf8');
     assert.match(log, /"kind":"page"/);
     const after = await inPage('window.WBDiag.report()');
     assert.equal(after.crashes.length, 1);
     assert.ok(after.errors.some((e) => /diag test boom/.test(e.msg)), 'errors survive the reload');
   } finally {
-    if (app) await app.close().catch(() => {});
+    if (app) await within(10_000, 'close', app.close()).catch(() => app.process().kill('SIGKILL'));
     await rm(profile, { recursive: true, force: true });
   }
 });
