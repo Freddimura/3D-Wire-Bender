@@ -241,7 +241,7 @@
     render();
     link.onData = onData;
     link.onClose = () => {
-      if (FM.link === link) gone('The feed monitor disconnected.');
+      if (FM.link === link) lost();
     };
     try {
       await link.open(FC.baud);
@@ -257,6 +257,7 @@
     FM.connecting = false;
     FM.sim = kind === 'sim' ? link : null;
     FM.t = Date.now();
+    PI.lost = false;
     PI.led = -1;
     write('?');
     write('I');
@@ -275,6 +276,29 @@
       } catch (e) {}
     gone('Feed monitor disconnected.');
   }
+  /* the link dropped by itself (cable pulled, Pico reset): nothing watches the driver alarms, the lid or
+     the buttons any more, so stop what is moving and keep it stopped until the operator decides */
+  function lost() {
+    holdNow('the feed monitor disconnected');
+    gone('The feed monitor disconnected.');
+    PI.lost = true;
+    const t =
+      'The feed monitor disconnected: driver alarms, the lid and the buttons are not watched. Reconnect it in the feed card before you resume.';
+    const C = I();
+    if (C) C.log(t, 'err');
+    msg(t, {
+      pop: 1,
+      label: 'Run without it',
+      fn: runWithout,
+    });
+  }
+  function runWithout() {
+    if (!PI.lost) return;
+    PI.lost = false;
+    const C = I();
+    if (C) C.log('Running without the feed monitor (chosen by the operator).', 'info');
+    render();
+  }
   function gone(t) {
     FM.connected = false;
     FM.connecting = false;
@@ -284,6 +308,7 @@
     PI.lid = -1;
     PI.led = -1;
     PI.stale = false;
+    PI.lost = false;
     const C = I();
     if (C) C.log(t, 'info');
     render();
@@ -371,7 +396,9 @@
     /* the part must not span the rod joint, and 3D parts are not made from a loose tail */
     if (j.idx === 0 && !st.pre) {
       st.pre = { done: true };
-      const rs = rodState();
+      /* a resume program finishes a half-made part that is still in the machine: feeding scrap
+         and cutting would cut that part off, so the joint check is for whole parts only */
+      const rs = j.meta && j.meta.resume ? null : rodState();
       if (rs && rs.toExit > 0) {
         const U = partLength(j),
           needsA = j.cmds.some((q) => /A-?\d*\.?\d*[1-9]/.test(q.t)),
@@ -589,7 +616,7 @@
 
   /* ---------- Pico inputs (buttons, driver alarms, lid), the status LED, and the E-stop on GRBL's X limit input ---------- */
   const AXN = ['X feed', 'Y lift', 'Z bend', 'A rotate'];
-  const PI = { alarm: 0, lid: -1, led: -1, estop: false, stale: false };
+  const PI = { alarm: 0, lid: -1, led: -1, estop: false, stale: false, lost: false };
   /* the Pico sends an E line 50 times a second: silence means its buttons, alarms and lid are no longer watched */
   const STALE_MS = 1500;
   const stale = () => FM.connected && Date.now() - FM.t > STALE_MS;
@@ -619,6 +646,7 @@
   function blockWhy() {
     if (PI.estop) return 'the E-stop is pressed';
     if (stale()) return 'the feed monitor stopped answering';
+    if (PI.lost) return 'the feed monitor disconnected';
     if (FM.connected && PI.alarm) return `driver alarm on ${axList(PI.alarm)}`;
     if (FM.connected && PI.lid === 1) return 'the lid is open';
     return '';
@@ -909,6 +937,16 @@
       : w != null
         ? 'Rod changes are tracked with the wire sensor. Connect the feed monitor (Pico) for length correction.'
         : 'Connect the bender (the wire sensor is on its probe input) and the feed monitor (Pico) for length correction.';
+    if (PI.lost) {
+      /* stays until the operator reconnects or decides to go on without the monitor */
+      $('#fmNote').textContent =
+        'The feed monitor dropped out, so nothing may move. Reconnect it, or ';
+      const b = document.createElement('button');
+      b.className = 'btn sm';
+      b.textContent = 'Run without it';
+      b.onclick = runWithout;
+      $('#fmNote').appendChild(b);
+    }
     $('#fmRod').textContent =
       w == null
         ? ''
@@ -1091,18 +1129,27 @@
     ).replace(',', '.');
     if (!(L >= 50)) return;
     const c0 = FM.counts;
-    C.send(`G91G1X${L}F${FC.fixF * 4}`);
+    if (!C.send(`G91G1X${L}F${FC.fixF * 4}`)) return;
     C.send('G90');
+    /* true once the feed has finished; false if the link dropped or the move never ended */
     const wait = () =>
       new Promise((r) => {
-        const t = setInterval(() => {
-          if (G.st === 'Idle' && !G.inflight.length && !G.queue.length) {
-            clearInterval(t);
-            setTimeout(r, 300);
-          }
-        }, 200);
+        const t0 = Date.now(),
+          t = setInterval(() => {
+            const lostIt = !G.connected || !FM.connected || Date.now() - t0 > 180000;
+            if (lostIt) {
+              clearInterval(t);
+              r(false);
+            } else if (G.st === 'Idle' && !G.inflight.length && !G.queue.length) {
+              clearInterval(t);
+              setTimeout(() => r(true), 300);
+            }
+          }, 200);
       });
-    await wait();
+    if (!(await wait()))
+      return msg('The calibration feed did not finish (connection lost). Nothing was changed.', {
+        pop: 1,
+      });
     write('?');
     await new Promise((r) => setTimeout(r, 200));
     const m = +String(

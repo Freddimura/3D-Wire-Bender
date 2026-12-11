@@ -6,6 +6,20 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Audit safety fixes (2026-12-11)
+
+- Every move obeys the interlock. Go to zero, console G-code, the machine tests, the feed-wheel calibration and the setup jogs are refused while the E-stop is pressed, a driver alarm is active, the lid is open or the feed monitor is silent. Before, only Start, Home, Jog and Resume checked. Reports, settings and offsets (`G92`, `G10`) still go out.
+- Feed monitor link lost (cable pulled, Pico reset): the machine is held and nothing may move until the monitor is reconnected or the operator presses "Run without it" in the feed card. Before, the run went on unwatched.
+- Reloading the page during a run (language change, setup import) and choosing "Hold and close" now sends the feed hold: the Electron shell sends it before it closes the ports.
+- A program without `M30`/`M2` stays a running job until a status report shows the machine idle, so Stop, Pause and the hold on closing keep working while the last moves run. Programs written by the app end in `M30` and already waited.
+- Batch: the 2 s auto-start only starts the program the batch was counting. A file dropped or sent in that gap is left for the operator to start.
+- Pre-flight: Start checks the list again at the moment it is pressed.
+- A resume program skips the rod-joint check, which could feed scrap and ask to cut off the half-made part.
+- First setup: the homing step clears the homed flag first, so a refused homing cannot pass as "Homed".
+- Machine tests: one move at a time; the pin-lift test stays inside 0 to `$131`; the Z steps test (now 90° by default) and the Z speed test (now ±120°) stay inside the ±155° disc travel; after a `$100`–`$103` correction is written the measurement is cleared; a speed test that is left half-way puts the old `$110`–`$113` back as soon as the bender is connected and idle (the pending value is kept in `wirecam.mtest.rate`); homing readings are kept as numbers.
+- Resume and cycle start no longer log success when the interlock refused them. The feed-wheel calibration stops when the connection is lost.
+- Tested on the simulators: `tests/electron/run-safety.test.js` (third test) covers the interlock on moves, the lost feed monitor and the wait for idle.
+
 ## Audit bug fixes (2026-12-11)
 
 - Dialogs: Enter on a focused Cancel button now cancels. It used to confirm the question (`WBAsk`).
@@ -541,6 +555,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - Phone layouts (incl. the bottom tab bar and the Program timeline) tested in a phone-sized browser, not on a real phone.
 - The big Control button was tested on the built-in simulator only (Connect → Home → Run… → pre-flight); on the Rabbit board check that `$22` reports homing on, so it offers Home first.
 - Feed monitor, rod changes, G38.5 tail capture, the first-part check, live status and the machine tests were tested only on the simulators (GRBL + Pico). Not yet tried: a real Pico, the Rabbit board's probe pin behaviour with the sensor, G38.5 on the real machine, and whether the 120 ms settle time is enough for the real wheel.
+- Audit safety fixes (2026-12-11) were tested on the simulators only. On the Rabbit board, check three things: a feed hold sent on page reload reaches the board before the port closes; an idle status follows the last move of a program without `M30`; a `$110`–`$113` write is answered with `ok` so the speed-test value is put back.
 - Round 21 homing assumes:
   - Rabbit GRBL reports limit pins as letters `Y`, `Z`, `A` in `Pn:`.
   - `$J` jogs are accepted after `$X` before homing.
