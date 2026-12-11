@@ -6,6 +6,15 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Run safety, part 2 (2026-12-11)
+
+- The feed monitor counts as stopped when no `E` line has arrived for 1.5 s. The app then holds the machine and says so, and nothing may start, home, jog or resume until the monitor answers again or is disconnected. If the page itself was busy, the check waits for the queued lines first.
+- Any line that can turn the head (an `A` word, or `$H`) records the head as moving in `wirecam.lastA` before it is sent. Before, the record came only from the status poll, up to 0.7 s later, so a crash in that window left a stale "stopped" angle for the next homing.
+- The bend disc's travel default is ±155° (CAD v2.8 half-ring sensor), and the homed Z jog limit follows it. Saved profiles that still have the old ±160° default move to ±155° once (`z155`). The travel check now also covers the moves before each bend and coordinated moves.
+- A failed serial write closes the port with "Write failed: …" instead of only logging to the developer console.
+- When GRBL stops answering during a part, the part pauses and a feed hold is tried. A disconnect during a part closes its run log entry as stopped and keeps the part for recovery.
+- New tests: `tests/sim.travel.test.js`, plus a second test in `tests/electron/run-safety.test.js` (silent feed monitor, head angle recorded before an A move).
+
 ## Run safety guards (2026-12-11)
 
 - A start, homing and every jog are refused while the feed monitor reports the E-stop, a driver alarm or an open lid. The pre-flight check lists the interlock as a blocker; before, these were only checked on resume.
