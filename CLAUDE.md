@@ -118,7 +118,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `design-core.js` | `WBDesignCore` | Design's part logic: part/machine records, live check (`compute`), bend arcs, parameter expressions, dimension locks | **yes** |
 | `design-shapes.js` | `WBShapes` | Design › Shapes: the parametric shapes and their bend points | **yes** |
 | `design.js` | `WB`, `WBNotify`, `WBToast` | **Design** workspace (UI) | no |
-| `i18n.js` | `WBI18N` | German translation table | no |
+| `i18n.js` | `WBI18N` | German interface: rewrites the shown text from a table, keeps the English in `data-en` | no |
 | `grblsim.js` | `WBGrblSim` | Virtual GRBL 1.1, 4 axes (Control › *Try the simulator*) | **yes** |
 | `homing.js` | `WBHoming` | Bounded search for the screw-head home targets before `$H` | **yes** |
 | `control-reference.js` | `WBControlReference` | GRBL error, alarm and settings descriptions | no |
@@ -162,6 +162,13 @@ See `tests/sim.golden.test.js` for a working example.
 - Inlet wire sensor is on the GRBL probe input (`Pn:P`); the rod tail is found with `G38.5`.
 - Tooling sets T1–T5 change `$100` per wire gauge. Wire 0.5–5 mm in 0.25 mm steps.
 - Full details: `docs/app-plan.md` ("CAD v2.8 status"), `docs/program-cam.md`, `docs/feed-control.md`.
+
+## German interface
+
+`i18n.js` translates what the page shows after it is drawn, and writes decimal commas. So **code must never read
+on-screen text for its logic**: use state or data attributes, or `el.dataset.en || el.textContent` (i18n.js keeps
+the English there). Mark text that must stay as it is with `translate="no"`. `tests/electron/german.test.js` runs
+the whole L bracket job in German to catch a slip.
 
 ## Persistence
 

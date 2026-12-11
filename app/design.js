@@ -4912,7 +4912,7 @@
       showTab('lib');
       setTimeout(() => {
         const e = [...document.querySelectorAll('#ip-lib h3,.blk h3')].find((h) =>
-          /^Export/.test(h.textContent),
+          /^Export/.test(h.dataset.en || h.textContent),
         );
         if (e) e.scrollIntoView({ block: 'start' });
       }, 60);
@@ -5011,9 +5011,7 @@
     ['app', 'App'],
   ];
   let setMoved = [];
-  /* the Settings sections are found by their English heading: remember it before the German
-     interface (i18n.js, loaded later) rewrites the text, or those sections vanish in German */
-  document.querySelectorAll('.blk > h3').forEach((h) => (h.dataset.en = h.textContent));
+  /* the Settings sections are found by their English heading: in German, i18n.js keeps it in data-en */
   function setBlocks() {
     const byH = (pane, re) =>
       [...document.querySelectorAll(pane + ' > .blk')].filter((b) => {

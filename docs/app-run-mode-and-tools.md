@@ -13,6 +13,12 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Desktop app: when the window's page process crashes, the crash is written to `data/logs/crash.log` (kept under 256 KB) and a dialog offers *Reload* or *Close*. The feed hold and port closing on a crash are unchanged. Dead helper processes (GPU and others) and a window that stops responding are logged too.
 - Tested: `tests/diag.test.js` and `tests/electron/diagnostics.test.js` (an uncaught error, Save report, then a forced page crash, reload and the crash in the report).
 
+## German interface: tested end to end, English kept as the key (2026-12-11)
+
+- German mode keeps the English text of everything it translates on the element (`data-en`), so code can find a section or a heading without reading the German. Settings and File › Export… use it; the snapshot Design took at load (which missed headings drawn later) is gone. Text marked `translate="no"` is never touched.
+- New `tests/electron/german.test.js`: in German, opens the L bracket from Examples, checks File › Export… and that every Settings section has its panels, connects the simulator, homes, sends the plan and runs it to the end with no errors.
+- Rule for new code (CLAUDE.md): never read on-screen text for logic.
+
 ## Design logic in its own files, with tests (2026-12-11)
 
 - No change in behaviour. `app/design.js` (10,749 lines) is split: the part logic moved to `design-core.js` (part and machine records, the live check under the view, bend arcs, parameter expressions, dimension locks), the parametric shapes to `design-shapes.js`, and the setup backup checks to `setup-backup.js`. These run in Node, so they are tested without the page; `design.js` keeps the interface (9,705 lines).
