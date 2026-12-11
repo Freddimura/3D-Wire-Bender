@@ -77,6 +77,7 @@ function filtersForFile(filename) {
     dxf: [{ name: 'DXF Drawing', extensions: ['dxf'] }],
     stl: [{ name: 'STL 3D Mesh', extensions: ['stl'] }],
     txt: [{ name: 'Text File', extensions: ['txt'] }],
+    step: [{ name: 'STEP 3D Model', extensions: ['step', 'stp'] }],
   };
   return (map[ext] || []).concat([{ name: 'All Files', extensions: ['*'] }]);
 }

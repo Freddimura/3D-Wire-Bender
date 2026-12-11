@@ -1030,7 +1030,7 @@
                   tabindex="0"
                   role="button"
                   aria-label="Help"
-                  data-tip="2D drawing: front, top and side views with dimensions, the bend tables and a title block, as PDF or SVG. JSON keeps everything, including bend corrections, locks and parameters. CSV is the bend points. LRA is the bend table (feed, rotation, bend, radius). DXF is the centreline as a 3D polyline with the bend arcs, for CAD. STL is the wire as a solid, for 3D printing a gauge or for renders."
+                  data-tip="2D drawing: front, top and side views with dimensions, the bend tables and a title block, as PDF or SVG. JSON keeps everything, including bend corrections, locks and parameters. CSV is the bend points. LRA is the bend table (feed, rotation, bend, radius). DXF is the centreline as a 3D polyline with the bend arcs, for CAD. STEP is the wire as an exact solid (cylinders, bends and end caps) to place in a CAD assembly. STL is the wire as a mesh, for 3D printing a gauge or for renders."
                   >?</span
                 ></h3
               >
@@ -1039,6 +1039,7 @@
                 ><button class="btn" data-exp="csv">XYZ CSV</button
                 ><button class="btn" data-exp="lra">LRA table</button
                 ><button class="btn" data-exp="dxf">DXF 3D</button
+                ><button class="btn" data-exp="step">STEP solid</button
                 ><button class="btn" data-exp="stl">STL solid</button
                 ><button class="btn" id="bDrawing">2D drawing (PDF)</button></div
               >
@@ -2060,10 +2061,14 @@
     <script src="vendor/three/TransformControls.js"></script>
     <script src="vendor/three/RoomEnvironment.js"></script>
     <script src="stepwire.js"></script>
+    <script src="stepexport.js"></script>
     <script src="importers.js"></script>
     <script src="drawing.js"></script>
     <script src="decimal-input.js"></script>
     <script src="design-examples.js"></script>
+    <script src="setup-backup.js"></script>
+    <script src="design-core.js"></script>
+    <script src="design-shapes.js"></script>
     <script src="design.js"></script>
     <script src="i18n.js"></script>
     <script src="grblsim.js"></script>
