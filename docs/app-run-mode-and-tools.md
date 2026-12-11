@@ -12,6 +12,10 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - New `tests/electron/german.test.js`: in German, opens the L bracket from Examples, checks File › Export… and that every Settings section has its panels, connects the simulator, homes, sends the plan and runs it to the end with no errors.
 - Rule for new code (CLAUDE.md): never read on-screen text for logic.
 
+## LRA import with decimal commas (2026-12-11)
+
+- An LRA table with semicolons between the columns reads a comma as the decimal mark (`40,5;0;90`), the same rule as CSV import. Rows with commas between the columns read as before.
+
 ## Audit bug fixes, part 4 (2026-12-11)
 
 - Machine import: plates thinner than the collision grid (about 1 mm) no longer drop out of an imported machine's collision boxes. The fill now looks along all three axes.
