@@ -54,26 +54,14 @@
     "max-lines-per-function": {
       "count": 4
     },
-    "no-control-regex": {
-      "count": 1
-    },
-    "no-empty": {
-      "count": 36
-    },
     "no-loop-func": {
       "count": 6
     },
     "no-shadow": {
       "count": 35
     },
-    "no-unused-vars": {
-      "count": 4
-    },
     "no-var": {
-      "count": 10
-    },
-    "prefer-const": {
-      "count": 23
+      "count": 6
     }
   },
   "app/drawing.js": {
