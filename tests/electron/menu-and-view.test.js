@@ -1,0 +1,139 @@
+/* global document, window, requestAnimationFrame */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { mkdir, mkdtemp, rm, writeFile } = require('node:fs/promises');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+const { _electron: electron } = require('playwright');
+
+async function launch(profile) {
+  await mkdir(join(profile, 'data'));
+  await writeFile(
+    join(profile, 'data', 'settings.json'),
+    JSON.stringify({ 'wirecam.firstRunTour': 'dismissed', 'wirecam.toured': '1' }),
+  );
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  return electron.launch({
+    executablePath: require('electron'),
+    env,
+    args: [
+      join(__dirname, 'main.js'),
+      `--user-data-dir=${profile}`,
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+    ],
+    timeout: 30_000,
+  });
+}
+
+test('File menu commands, idle Design drawing and the fitted starter part', { timeout: 90_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'wire-bender-menu-'));
+  let app;
+  try {
+    app = await launch(profile);
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(30_000);
+    await page.waitForFunction(() => Boolean(window.WB && window.WBProgram));
+
+    // The native File menu has the part and G-code commands; this test build keeps Reload
+    const labels = await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().items.find((m) => m.label === 'File').submenu.items.map((i) => i.label),
+    );
+    for (const l of ['New Part', 'Open from the Library…', 'Save Part', 'Export G-code…'])
+      assert.ok(labels.includes(l), `File menu has ${l}`);
+
+    // The starter part fits above the Bends bar: every bend dot is inside the free part of the view
+    await page.waitForTimeout(500);
+    const fit = await page.evaluate(() => {
+      const bar = document.getElementById('fbb').getBoundingClientRect();
+      const dots = [...document.querySelectorAll('#labels .lbl.ix')].map((e) => e.getBoundingClientRect());
+      return { n: dots.length, low: Math.max(...dots.map((r) => r.bottom)), bar: bar.top };
+    });
+    assert.ok(fit.n >= 5, 'point numbers are shown');
+    assert.ok(fit.low <= fit.bar, `lowest point label ${fit.low} is above the Bends bar at ${fit.bar}`);
+
+    // A still Design view draws a few frames a second, not every frame
+    const frames = await page.evaluate(async () => {
+      let n = 0;
+      const canvas = document.querySelector('#gl canvas');
+      const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+      // each drawn Design frame clears the canvas once (and the view cube's depth once)
+      const clear = gl.clear.bind(gl);
+      gl.clear = (...a) => {
+        n++;
+        return clear(...a);
+      };
+      const counts = [];
+      for (let k = 0; k < 2; k++) {
+        n = 0;
+        let frames = 0;
+        const t0 = performance.now();
+        await new Promise((res) => {
+          const tick = () => {
+            frames++;
+            if (performance.now() - t0 < 1500) requestAnimationFrame(tick);
+            else res();
+          };
+          requestAnimationFrame(tick);
+        });
+        counts.push({ draws: n, frames });
+      }
+      return counts[1];
+    });
+    assert.ok(frames.draws > 0, 'the view still refreshes');
+    assert.ok(frames.draws < frames.frames / 2, `idle view cleared ${frames.draws} times in ${frames.frames} frames`);
+
+    // Export G-code opens Program's G-code tab
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('menu:cmd', 'gcode'));
+    await page.waitForFunction(() => document.querySelector('[data-wsbtn="program"]').classList.contains('on'));
+    await page.waitForFunction(() => document.querySelector('[data-ptab="gc"]').getAttribute('aria-selected') === 'true');
+
+    // New Part goes back to Design with an empty part
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('menu:cmd', 'new'));
+    await page.waitForFunction(() => document.querySelector('[data-wsbtn="design"]').classList.contains('on'));
+  } finally {
+    await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+test('Run screen says what blocks Start and offers the next step', { timeout: 120_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'wire-bender-ready-'));
+  let app;
+  try {
+    app = await launch(profile);
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(30_000);
+    await page.waitForFunction(() => Boolean(window.WB && window.WBProgram));
+    await page.locator('[data-wsbtn="program"]').click();
+    await page.waitForFunction(() => window.WBProgram.plan());
+    await page.getByRole('button', { name: 'Send to Control', exact: true }).first().click();
+    await page.getByRole('button', { name: /Looks right/ }).click({ force: true });
+    await page.locator('#run').waitFor();
+
+    // Not connected: the card says so, offers Connect and the simulator, and Start is disabled
+    await page.locator('#rReady').waitFor();
+    assert.match(await page.locator('#rReadyL').innerText(), /not connected/i);
+    assert.equal(await page.locator('#rReadyB [data-rr="sim"]').count(), 1);
+    assert.equal(await page.locator('#rStart').isDisabled(), true);
+    assert.equal(await page.locator('#rState').textContent(), 'Not connected');
+
+    // Connected to the simulator but not homed: the card offers Home and the pill says Not ready
+    await page.locator('#rReadyB [data-rr="sim"]').click();
+    await page.locator('#rReadyB [data-rr="home"]').waitFor();
+    assert.match(await page.locator('#rReadyL').innerText(), /Not homed/);
+    assert.equal(await page.locator('#rState').textContent(), 'Not ready');
+    assert.equal(await page.locator('#rStart').evaluate((b) => b.classList.contains('wait')), true);
+
+    // Home (through the usual head check) clears the card
+    await page.locator('#rReadyB [data-rr="home"]').click();
+    await page.getByRole('button', { name: /home$/ }).last().click();
+    await page.locator('#rReady').waitFor({ state: 'hidden', timeout: 60_000 });
+    assert.equal(await page.locator('#rState').textContent(), 'Ready');
+    assert.equal(await page.locator('#rStart').evaluate((b) => b.classList.contains('wait')), false);
+  } finally {
+    await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+});

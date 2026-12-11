@@ -6,6 +6,17 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Lighter 3D views, framing and File menu (2026-12-11)
+
+- The Design 3D view draws every frame only while the view moves, something animates, or you are using the mouse or keyboard; a still view refreshes about four times a second. Idle GPU use with Design open fell from about 70 % to about 12 % of a core (software rendering, no GPU).
+- Program's target pulse draws at most about 20 frames a second and stays still with reduced motion. Program's renderer no longer keeps its drawing buffer (the setup sheet picture is taken right after a draw).
+- Fitting the Design view keeps the part above the Bends bar and the floating View toolbar, so the starter part no longer runs under them when the app opens.
+- Program's standard views and the run screen frame the bend head and the finished part instead of the whole cabinet.
+- The run screen gives the run time in the same m:ss form as Program (it used to round 11 s up to "about 1 min"), and the status line sits above the Start/Hold/Stop bar instead of on the feed buttons.
+- At widths up to 1360 px the header shows only the brand mark and marks unsaved changes with a dot, so the part name and Undo no longer overlap.
+- The desktop File menu has New Part (Ctrl/Cmd+N), Open from the Library (Ctrl/Cmd+O), Import a File (Ctrl/Cmd+I), Save Part (Ctrl/Cmd+S), Save as a Copy (Ctrl/Cmd+Shift+S), Export (Ctrl/Cmd+E), Export G-code (Ctrl/Cmd+G, opens Program's G-code tab) and the setup export and import. Installed builds leave Reload, Force Reload and DevTools out of the View menu.
+- The run screen shows a **Before you start** card while something blocks Start (the pre-flight's blocking items: not connected, GRBL not idle, interlock, not homed, plan errors or collisions). It offers the next step as a button: *Connect to the bender* or *Try the simulator* when offline, *Home* when homing is needed (through the usual head check). Start is dimmed and the state pill reads *Not ready* until the card clears.
+
 ## Run safety, part 2 (2026-12-11)
 
 - The feed monitor counts as stopped when no `E` line has arrived for 1.5 s. The app then holds the machine and says so, and nothing may start, home, jog or resume until the monitor answers again or is disconnected. If the page itself was busy, the check waits for the queued lines first.
