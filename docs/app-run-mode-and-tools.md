@@ -12,6 +12,10 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - The moved code is unchanged apart from taking the part and machine as arguments instead of reading them from the page.
 - Tested: new `tests/design-core.test.js` (12 tests: records, tangents and straights, every check message and its fix, bend arcs, expressions refusing code, locks, every shape), the existing suites, and every shape opened and applied in the desktop app.
 
+## LRA import with decimal commas (2026-12-11)
+
+- An LRA table with semicolons between the columns reads a comma as the decimal mark (`40,5;0;90`), the same rule as CSV import. Rows with commas between the columns read as before.
+
 ## Audit bug fixes, part 4 (2026-12-11)
 
 - Machine import: plates thinner than the collision grid (about 1 mm) no longer drop out of an imported machine's collision boxes. The fill now looks along all three axes.

@@ -240,6 +240,13 @@ test('LRA: semicolon-delimited bends and tail match comma-delimited values', () 
   assert.deepEqual(I.lra('1;40;0;90;3 # indexed row\n25;30;-45\nTAIL;0 // flush'), I.lra('1,40,0,90,3\n25,30,-45\ntail,0'));
 });
 
+test('LRA: semicolon rows read a comma as the decimal mark', () => {
+  const expected = I.lra('40.5;0;90.25;2.5\n25;30.5;-45\ntail;20.5');
+  assert.equal(expected.ok, true);
+  assert.deepEqual(I.lra('40,5;0;90,25;2,5\n25;30,5;-45\ntail;20,5'), expected);
+  assert.equal(expected.pts.length > 0, true);
+});
+
 test('LRA: legacy semicolon comments work after bend rows and tails', () => {
   const expected = I.lra('40 0 90\n25,30,-45\ntail 20');
   assert.equal(expected.ok, true);
