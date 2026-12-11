@@ -1647,8 +1647,8 @@
                 ><button id="pRe">↻</button></span
               ></div
             >
-            <div class="blk"
-              ><h3>Issues</h3><ul class="iss" id="pIss"></ul
+            <div class="blk" id="pWarnBlk"
+              ><h3 id="pWarnH">Warnings</h3><ul class="iss" id="pIss"></ul
               ><div class="psearch" id="pSearch" hidden></div
             ></div>
             <div class="blk"
@@ -1672,6 +1672,13 @@
               >
               <div class="blist" id="pTab"></div
             ></div>
+            <details class="psec" id="pNotesSec" hidden
+              ><summary><span>Notes</span> <span class="n" id="pNotesN"></span></summary
+              ><ul class="iss" id="pNotes"></ul
+            ></details>
+            <details class="psec" id="pTdet" hidden
+              ><summary><span>Details</span></summary><div id="pDet"></div
+            ></details>
           </div>
           <div class="pane" id="pp-gc">
             <div class="row" style="margin-bottom: 8px"
