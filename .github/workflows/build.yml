@@ -32,10 +32,82 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Signing is optional: each platform is signed only when its secrets exist, otherwise the installer is
+      # built unsigned as before. Which secrets to add, and where to get the certificates: docs/signing.md.
       - name: Build installer
-        run: npm run ${{ matrix.script }}
+        shell: bash
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: false
+          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          NOTARIZE_APPLE_ID: ${{ secrets.APPLE_ID }}
+          NOTARIZE_APPLE_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          NOTARIZE_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          WIN_PFX_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_PFX_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          AZURE_SIGN_ENDPOINT: ${{ secrets.AZURE_SIGN_ENDPOINT }}
+          AZURE_SIGN_ACCOUNT: ${{ secrets.AZURE_SIGN_ACCOUNT }}
+          AZURE_SIGN_PROFILE: ${{ secrets.AZURE_SIGN_PROFILE }}
+          AZURE_SIGN_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SIGN_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_SIGN_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        run: |
+          args=()
+          signed=no
+          if [ "$RUNNER_OS" = "macOS" ] && [ -n "$MAC_CSC_LINK" ]; then
+            export CSC_LINK="$MAC_CSC_LINK" CSC_KEY_PASSWORD="$MAC_CSC_KEY_PASSWORD" CSC_IDENTITY_AUTO_DISCOVERY=true
+            signed=yes
+            if [ -n "$NOTARIZE_APPLE_ID" ]; then
+              export APPLE_ID="$NOTARIZE_APPLE_ID" APPLE_APP_SPECIFIC_PASSWORD="$NOTARIZE_APPLE_PASSWORD" APPLE_TEAM_ID="$NOTARIZE_APPLE_TEAM_ID"
+              echo "Mac: signing and notarizing"
+            else
+              echo "Mac: signing (no APPLE_ID secret, so not notarized)"
+            fi
+          elif [ "$RUNNER_OS" = "Windows" ] && [ -n "$AZURE_SIGN_ENDPOINT" ]; then
+            export AZURE_TENANT_ID="$AZURE_SIGN_TENANT_ID" AZURE_CLIENT_ID="$AZURE_SIGN_CLIENT_ID" AZURE_CLIENT_SECRET="$AZURE_SIGN_CLIENT_SECRET"
+            args+=("-c.win.azureSignOptions.endpoint=$AZURE_SIGN_ENDPOINT"
+                   "-c.win.azureSignOptions.codeSigningAccountName=$AZURE_SIGN_ACCOUNT"
+                   "-c.win.azureSignOptions.certificateProfileName=$AZURE_SIGN_PROFILE")
+            signed=yes
+            echo "Windows: signing with Azure Artifact Signing"
+          elif [ "$RUNNER_OS" = "Windows" ] && [ -n "$WIN_PFX_LINK" ]; then
+            export WIN_CSC_LINK="$WIN_PFX_LINK" WIN_CSC_KEY_PASSWORD="$WIN_PFX_PASSWORD"
+            signed=yes
+            echo "Windows: signing with the certificate file"
+          else
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+            echo "$RUNNER_OS: no signing secrets, building unsigned"
+          fi
+          echo "WB_SIGNED=$signed" >> "$GITHUB_ENV"
+          npm run ${{ matrix.script }} -- "${args[@]}"
+
+      - name: Check signatures
+        shell: bash
+        run: |
+          {
+            echo "### Signature ($RUNNER_OS)"
+            echo '```'
+            if [ "$RUNNER_OS" = "macOS" ]; then
+              for a in dist/mac*/*.app; do
+                codesign -dv --verbose=2 "$a" 2>&1 | grep -E '^(Authority|TeamIdentifier|Signature)' || true
+                spctl -a -vv -t exec "$a" 2>&1 || true
+              done
+            else
+              for f in dist/*.exe; do
+                powershell -NoProfile -Command "\$s = Get-AuthenticodeSignature '$f'; '{0}: {1} {2}' -f (Split-Path '$f' -Leaf), \$s.Status, \$s.SignerCertificate.Subject"
+              done
+            fi
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          # signing secrets were given, so an unsigned installer is a failed build
+          if [ "$WB_SIGNED" = "yes" ]; then
+            if [ "$RUNNER_OS" = "macOS" ]; then
+              for a in dist/mac*/*.app; do codesign --verify --deep --strict "$a"; done
+            else
+              for f in dist/*.exe; do
+                powershell -NoProfile -Command "if ((Get-AuthenticodeSignature '$f').Status -ne 'Valid') { exit 1 }"
+              done
+            fi
+          fi
 
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v4

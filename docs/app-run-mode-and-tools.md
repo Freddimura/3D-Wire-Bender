@@ -6,6 +6,11 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Installer signing, ready for certificates (2026-12-11)
+
+- The installer build (`.github/workflows/build.yml`) signs the Mac app (and notarizes it) and the Windows installer as soon as the certificate secrets are added, and builds unsigned as before when they are not. Windows can use Azure Artifact Signing or a `.pfx` file. A new step writes each build's signature to the run summary. Which secrets, and where to get the certificates: `docs/signing.md`.
+- Tested: workflow checked with actionlint, the signing choice dry-run for every case, and electron-builder accepts the Azure options. Not tried with a real certificate.
+
 ## STEP export of the wire part (2026-12-11)
 
 - Design › Library › Export has a **STEP solid** button (and File › Export… lists it). It saves the wire as an exact solid for a CAD assembly: a cylinder per straight, a torus per bend and a flat cap at each end, in millimetres (AP214). STL stays for 3D printing and renders.

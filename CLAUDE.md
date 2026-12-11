@@ -28,7 +28,7 @@ npm run dist:win            # build the installer (dist:mac on a Mac)
 CI (`.github/workflows/ci.yml`) runs `lint` and `test` on Ubuntu and Windows for every push to `main`
 and every pull request. The Electron smoke test runs in a separate Ubuntu job using Xvfb, and the
 browser smoke test in another.
-`build.yml` builds installers on `v*` tags only.
+`build.yml` builds installers on `v*` tags only, and signs each platform when its secrets exist (`docs/signing.md`).
 
 If `npm install` leaves Electron without its binary (npm 11 can skip install scripts:
 "Electron failed to install correctly"), run `node node_modules/electron/install.js`.
