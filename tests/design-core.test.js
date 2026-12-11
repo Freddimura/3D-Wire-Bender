@@ -184,7 +184,7 @@ test('compute: the check finds each problem and offers its fix', () => {
   assert.match(msgs(C).join('\n'), /The wire touches itself/);
 });
 
-test('compute: a radius larger than the machine\'s is step bent without a note', () => {
+test("compute: a radius larger than the machine's is step bent without a note", () => {
   const pts = [
     [0, 0, 0],
     [60, 0, 0],
