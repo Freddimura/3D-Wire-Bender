@@ -13,6 +13,17 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Desktop app: when the window's page process crashes, the crash is written to `data/logs/crash.log` (kept under 256 KB) and a dialog offers *Reload* or *Close*. The feed hold and port closing on a crash are unchanged. Dead helper processes (GPU and others) and a window that stops responding are logged too.
 - Tested: `tests/diag.test.js` and `tests/electron/diagnostics.test.js` (an uncaught error, Save report, then a forced page crash, reload and the crash in the report).
 
+## Planner fixes from the audit (2026-12-11)
+
+- A plan set to start from the first point no longer comes back reversed when a proven sequence for the same shape started from the last point.
+- Feed rates of 0 or below in a saved profile fall back to the defaults, so the G-code never contains `F0`.
+- A move that needs more than 40,000 collision samples now gets a warning that its end was not checked. Before, the check stopped there without saying so.
+- G-code writes `Z0` instead of `Z-0` (44 golden files change only in that). The "(pins are down)" comment is only written when the pins are down, a tail move that is not a feed is no longer called "Tail feed", and the note for a reversed plan no longer claims the other direction would collide.
+
+## Faster collision check (2026-12-11)
+
+- Simulating a part, and the background part checks in Design, run about 2 to 3 times faster on large parts. The collision check in `sim.js` no longer creates new objects at every time step; collisions, clearances, G-code and cycle times for a given bend sequence are unchanged. The whole-part search still has a fixed time budget, so within it, it can now try more sequences than before.
+
 ## Feed monitor firmware 1.1: Ctrl-C no longer stops it (2026-12-11)
 
 - `firmware/pico/main.py`: a Ctrl-C byte (0x03) on the USB port used to end the script and leave the driver alarms, the lid and the buttons unwatched. It is now ignored while the monitor runs. To stop the script for an update (Thonny, mpremote), hold the feed hold button while plugging the Pico in. The serial protocol is unchanged.
