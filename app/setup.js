@@ -6,7 +6,7 @@
         sensor is checked by holding steel in front of it;
      4. directions: each axis jogs a little and you say which way it went ($3 is set from the answers; the feed is
         checked by the feed wheel when it is connected);
-     5. homing: the v2.8 homing procedure runs once;
+     5. homing: the CAD v3 homing procedure (point targets, homing.js) runs once;
      6. zero: jog until the pins straddle the wire and the bend plane is level, then the G54 zero is stored.
    The finished setup (date, firmware, every setting) is kept in wirecam.setup. When a board later reports different
    settings (reflashed, reset to defaults, a new board), the app offers to put the whole setup back in one go. */
@@ -528,7 +528,7 @@
       return false;
     }
     const go = await ask(
-      'Homing: Y (pins down), then Z (disc), then A (head). Keep a hand on the E-stop. The app first jogs any active sensor clear.',
+      'Homing: the app lowers the pins onto the Y target, finds the Z and A screw heads with short jogs, then runs $H (Y, then Z, then A). Keep a hand on the E-stop.',
       [
         ['go', 'Home now'],
         ['skip', 'Skip'],

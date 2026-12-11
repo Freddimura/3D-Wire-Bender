@@ -34,7 +34,7 @@ If `npm install` leaves Electron without its binary (npm 11 can skip install scr
 
 - **Safety first.** This software moves a machine that bends steel. Do **not** change any of the following
   without the user's explicit go-ahead, and say how you tested it (simulator first):
-  - homing (`control.js`, section "homing for CAD v2.8"),
+  - homing (`control.js`, section "homing for CAD v3", and `homing.js`),
   - streaming and the character-counting protocol, feed hold, cycle start, soft reset and E-stop handling,
   - GRBL `$` settings written by the first setup (`setup.js`) or their expected values,
   - alarms and interlocks (`feed.js`: driver alarm, lid, E-stop gate, `WBFeedGate` / `WBFeedBlock`),
@@ -81,6 +81,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `design.js` | `WB`, `WBNotify`, `WBToast` | **Design** workspace | no |
 | `i18n.js` | `WBI18N` | German translation table | no |
 | `grblsim.js` | `WBGrblSim` | Virtual GRBL 1.1, 4 axes (Control › *Try the simulator*) | **yes** |
+| `homing.js` | `WBHoming` | Bounded search for the screw-head home targets before `$H` | **yes** |
 | `control-reference.js` | `WBControlReference` | GRBL error, alarm and settings descriptions | no |
 | `control-charts.js` | `WBControlCharts` | Run history charts | no |
 | `control.js` | `WBControl`, `WBHome`, `WBRun` | **Control** workspace: GRBL sender, homing, run screen, queue, run log | no |
@@ -96,7 +97,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `planworker.js` | – | Web worker that runs `sim.js` plans off the page | worker |
 | `machine/wb2.json`, `wb2.mesh.txt` | – | Built-in machine model for the collision check | data |
 
-Pure engine code (`sim.js`, `grblsim.js`, `importers.js`, `stepwire.js`) uses a UMD footer
+Pure engine code (`sim.js`, `grblsim.js`, `homing.js`, `importers.js`, `stepwire.js`) uses a UMD footer
 (`module.exports` in Node, `window.WB*` in the page) and must not touch the DOM: that is what makes it
 testable. Keep new engine logic there, not in the workspace files.
 
@@ -114,8 +115,9 @@ See `tests/sim.golden.test.js` for a working example.
 
 - Axes: **X** wire feed (mm, running total of wire fed, zeroed with `G92 X0` at the trim cut; no switch),
   **Y** pin lift (mm, 0 = down, 10 = up), **Z** bend disc (°, ±155), **A** head rotation (°).
-- Homing on Y, Z, A with sector switches active over half the travel: `$21=0` (hard limits off),
-  `$22=1`, `$23=14`. A is ambiguous for |A| > 160°, so the app saves the last A after every move.
+- Homing on Y, Z, A with one screw-head target each (inductive sensors, active only at the target): `$21=0`
+  (hard limits off), `$22=1`, `$23=14`, `$131=12`, `$132=20`, `$133=20` (bound the `$H` seek). The app finds each
+  target with short jogs before `$H`, so it saves the last Z and A after every move.
 - Inlet wire sensor is on the GRBL probe input (`Pn:P`); the rod tail is found with `G38.5`.
 - Tooling sets T1–T5 change `$100` per wire gauge. Wire 0.5–5 mm in 0.25 mm steps.
 - Full details: `docs/app-plan.md` ("CAD v2.8 status"), `docs/program-cam.md`, `docs/feed-control.md`.

@@ -96,29 +96,57 @@ test('settings: $x=val is accepted when idle, refused while moving, unknown numb
   assert.deepEqual(b.send('$100=70\n').take(), ['error:8']);
 });
 
-test('the default settings match the machine (v2.8 homing setup)', () => {
+test('the default settings match the machine (CAD v3 homing setup)', () => {
   const S = board().g.S;
-  assert.equal(S[21], 0, 'hard limits off: the sector switches are active over half the travel');
+  assert.equal(S[21], 0, 'hard limits off: Z and A pass their home targets in normal moves');
   assert.equal(S[22], 1, 'homing on');
   assert.equal(S[23], 14, 'Y, Z, A home negative');
 });
 
-test('$H homes all axes to 0 after the homing time', () => {
+test('$H homes all axes to 0 after the homing time (seek distance at $25 included)', () => {
   const b = board();
   b.send('G1 X4 Y3 Z10 A20 F3000\n').run(2000).take();
   b.send('$H\n');
   assert.equal(b.state(), 'Home');
   assert.deepEqual(b.take(), []);
   b.run(1600);
+  assert.equal(b.state(), 'Home', '5 + 12 + 22 units of seek at 600/min take 3.9 s more');
+  b.run(4000);
   assert.deepEqual(b.take(), ['ok']);
   assert.deepEqual(b.mpos(), [0, 0, 0, 0]);
   assert.equal(b.state(), 'Idle');
 });
 
-test('$H with a sector switch already active ends in ALARM:8; the board is then locked until $X', () => {
+test('point targets: Y below its home point, Z just below Z0, A once per turn', () => {
   const b = board();
-  b.send('G1 Z-30 F3000\n').run(2000).take();
-  assert.match(b.status(), /Pn:P?Z/, 'Z switch active below the pull-off');
+  const pn = (y, z, a) => {
+    b.g.pos = [0, y, z, a, 0, 0];
+    return /Pn:([A-Z]*)/.exec(b.status())[1];
+  };
+  assert.equal(pn(0, 0, 0), 'P', 'home point: every target just clear ($27 = 2 pull-off)');
+  assert.equal(pn(-3, 0, 0), 'PY');
+  assert.equal(pn(0, -5, 0), 'PZ');
+  assert.equal(pn(0, -30, 0), 'P', 'Z is clear again past the screw head');
+  assert.equal(pn(0, 0, -5), 'PA');
+  assert.equal(pn(0, 0, 355), 'PA', 'one turn on, the A target is back');
+  assert.equal(pn(0, 0, -30), 'P');
+});
+
+test('$H seeks at most 1.5 × max travel: a far target ends in ALARM:9 after that much travel', () => {
+  const b = board();
+  b.send('$133=20\n').take();
+  b.send('G1 A100 F3000\n').run(4000).take();
+  b.send('$H\n').run(10000);
+  const out = b.take();
+  assert.ok(out.includes('ALARM:9'), out.join(' | '));
+  assert.equal(b.state(), 'Alarm');
+  assert.equal(b.mpos()[3], 70, 'A moved 30° (1.5 × $133) and stopped');
+});
+
+test('$H with a sensor already active ends in ALARM:8; the board is then locked until $X', () => {
+  const b = board();
+  b.send('G1 Z-5 F3000\n').run(2000).take();
+  assert.match(b.status(), /Pn:P?Z/, 'Z target in front of its sensor');
   b.send('$H\n').run(1600);
   assert.ok(b.take().includes('ALARM:8'));
   assert.equal(b.state(), 'Alarm');
