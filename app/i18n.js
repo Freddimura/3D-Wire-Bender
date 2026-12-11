@@ -204,6 +204,10 @@
     'Connect to the bender': 'Mit der Biegemaschine verbinden',
     'Try the simulator': 'Simulator ausprobieren',
     "The bender doesn't show up?": 'Die Maschine wird nicht gefunden?',
+    'This is the browser version: it runs the built-in simulator. Use the desktop app to connect the bender.':
+      'Dies ist die Browser-Version: Sie nutzt den eingebauten Simulator. Verbinden Sie die Biegemaschine über die Desktop-App.',
+    'This is the browser version: try everything on the built-in simulator, which behaves like GRBL with 4 axes. Use the desktop app to connect the bender.':
+      'Dies ist die Browser-Version: Probieren Sie alles am eingebauten Simulator aus, der sich wie GRBL mit 4 Achsen verhält. Verbinden Sie die Biegemaschine über die Desktop-App.',
     Disconnected: 'Getrennt',
     Ready: 'Bereit',
     Jog: 'Tippbetrieb',

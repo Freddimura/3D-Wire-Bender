@@ -15,23 +15,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { DiskStore } = require('./store');
 const { SerialManager } = require('./serial');
+const { readAppFile } = require('./static');
 
-const APP_DIR = path.resolve(__dirname, '..', 'app');
 const ICON_PATH = path.resolve(__dirname, '..', 'build', 'icon.png');
-
-const MIME_TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.txt': 'text/plain; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2',
-  '.woff': 'font/woff',
-  '.wasm': 'application/wasm',
-};
 
 // Must be called before app 'ready'
 protocol.registerSchemesAsPrivileged([
@@ -70,27 +56,8 @@ if (!gotLock) {
 
 function registerAppProtocol() {
   protocol.handle('app', async (req) => {
-    const url = new URL(req.url);
-    let pathname = decodeURIComponent(url.pathname);
-    if (pathname === '/' || pathname === '') pathname = '/index.html';
-
-    // Prevent path traversal outside APP_DIR
-    const filePath = path.resolve(APP_DIR, '.' + pathname);
-    const rel = path.relative(APP_DIR, filePath);
-    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
-      return new Response('Forbidden', { status: 403 });
-    }
-
-    try {
-      const data = await fs.promises.readFile(filePath);
-      const ext = path.extname(filePath).toLowerCase();
-      return new Response(data, {
-        status: 200,
-        headers: { 'content-type': MIME_TYPES[ext] || 'application/octet-stream' },
-      });
-    } catch (err) {
-      return new Response('Not Found', { status: 404 });
-    }
+    const file = await readAppFile(new URL(req.url).pathname);
+    return new Response(file.data, { status: file.status, headers: { 'content-type': file.type } });
   });
 }
 
