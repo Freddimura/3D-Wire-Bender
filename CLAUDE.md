@@ -28,7 +28,7 @@ npm run dist:win            # build the installer (dist:mac on a Mac)
 CI (`.github/workflows/ci.yml`) runs `lint` and `test` on Ubuntu and Windows for every push to `main`
 and every pull request. The Electron smoke test runs in a separate Ubuntu job using Xvfb, and the
 browser smoke test in another.
-`build.yml` builds installers on `v*` tags only.
+`build.yml` builds installers on `v*` tags only, and signs each platform when its secrets exist (`docs/signing.md`).
 
 If `npm install` leaves Electron without its binary (npm 11 can skip install scripts:
 "Electron failed to install correctly"), run `node node_modules/electron/install.js`.
@@ -78,12 +78,16 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `feel.js` | `WBBusy` | Switches, busy indicators | no |
 | `vendor/three/*` | `THREE` | 3D rendering | no |
 | `stepwire.js` | `WBStep` | STEP → bend points, radii, wire diameter | **yes** |
+| `stepexport.js` | `WBStepOut` | Wire part → exact STEP solid (cylinders, torus bends, end caps) | **yes** |
 | `importers.js` | `WBImp` | DXF, SVG (browser only), LRA import | **yes** (not SVG) |
 | `drawing.js` | `WBDraw` | 2D drawings (SVG/PDF) | no |
 | `index.html`, `styles.css` | – | Page markup and styles | n/a |
 | `decimal-input.js` | – | Accepts a decimal comma in number fields | no |
 | `design-examples.js` | `WBExamples` | Starter parts shared with the planner tests | **yes** |
-| `design.js` | `WB`, `WBNotify`, `WBToast` | **Design** workspace | no |
+| `setup-backup.js` | `WBSetupBackup` | Setup backup: which settings go in, how each is checked on import | **yes** |
+| `design-core.js` | `WBDesignCore` | Design's part logic: part/machine records, live check (`compute`), bend arcs, parameter expressions, dimension locks | **yes** |
+| `design-shapes.js` | `WBShapes` | Design › Shapes: the parametric shapes and their bend points | **yes** |
+| `design.js` | `WB`, `WBNotify`, `WBToast` | **Design** workspace (UI) | no |
 | `i18n.js` | `WBI18N` | German interface: rewrites the shown text from a table, keeps the English in `data-en` | no |
 | `grblsim.js` | `WBGrblSim` | Virtual GRBL 1.1, 4 axes (Control › *Try the simulator*) | **yes** |
 | `homing.js` | `WBHoming` | Bounded search for the screw-head home targets before `$H` | **yes** |
@@ -103,7 +107,8 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `planworker.js` | – | Web worker that runs `sim.js` plans off the page | worker |
 | `machine/wb2.json`, `wb2.mesh.txt` | – | Built-in machine model for the collision check | data |
 
-Pure engine code (`sim.js`, `grblsim.js`, `homing.js`, `importers.js`, `stepwire.js`) uses a UMD footer
+Pure engine code (`sim.js`, `grblsim.js`, `homing.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
+`design-shapes.js`, `setup-backup.js`) uses a UMD footer
 (`module.exports` in Node, `window.WB*` in the page) and must not touch the DOM: that is what makes it
 testable. Keep new engine logic there, not in the workspace files.
 
