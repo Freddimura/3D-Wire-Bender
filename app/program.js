@@ -394,7 +394,7 @@
     for (const o of [...g.children]) {
       g.remove(o);
       o.traverse((x) => {
-        if (x.geometry) x.geometry.dispose();
+        if (x.geometry && !x.geometry.userData.keep) x.geometry.dispose();
         if (x.material)
           (Array.isArray(x.material) ? x.material : [x.material]).forEach((m) => m.dispose());
       });
@@ -410,13 +410,40 @@
     showBoxes = false,
     follow = LS.get('wirecam.program.fc') === 'follow';
   showCab = !follow;
+  /* the machine's shapes and their edge lines are the same from one plan to the next: make each once and keep it (marked
+     keep, so the rebuild below doesn't dispose it) */
+  const geoKeep = new Map(),
+    partGeo = new WeakMap();
+  function kept(g) {
+    g.userData.keep = true;
+    return g;
+  }
+  function primGeo(q) {
+    const k =
+      q.t === 'box'
+        ? 'b' + [q.max[0] - q.min[0], q.max[1] - q.min[1], q.max[2] - q.min[2]]
+        : 'c' + [q.r, q.hi - q.lo, q.ax];
+    let e = geoKeep.get(k);
+    if (!e) {
+      let geo;
+      if (q.t === 'box') geo = new THREE.BoxGeometry(q.max[0] - q.min[0], q.max[1] - q.min[1], q.max[2] - q.min[2]);
+      else {
+        geo = new THREE.CylinderGeometry(q.r, q.r, q.hi - q.lo, 40);
+        if (q.ax === 0) geo.rotateZ(-Math.PI / 2);
+        else if (q.ax === 2) geo.rotateX(Math.PI / 2);
+      }
+      e = { geo: kept(geo), edges: null };
+      geoKeep.set(k, e);
+    }
+    return e;
+  }
   function buildMachine(M) {
     for (const g of [gFixed, gDisc]) disposeG(g);
     for (const o of [...gHead.children])
       if (o !== gLift) {
         gHead.remove(o);
         o.traverse((x) => {
-          if (x.geometry) x.geometry.dispose();
+          if (x.geometry && !x.geometry.userData.keep) x.geometry.dispose();
           if (x.material) x.material.dispose();
         });
       }
@@ -424,7 +451,7 @@
       if (o !== gDisc && o !== gTrail) {
         gLift.remove(o);
         o.traverse((x) => {
-          if (x.geometry) x.geometry.dispose();
+          if (x.geometry && !x.geometry.userData.keep) x.geometry.dispose();
           if (x.material) x.material.dispose();
         });
       }
@@ -437,11 +464,17 @@
     if (real) {
       for (const p of src.parts) {
         if (p.group === 'ignore') continue;
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(p.pos, 3));
-        geo.setIndex(new THREE.BufferAttribute(p.idx, 1));
-        geo.computeVertexNormals();
-        const isF = p.group === 'fixed',
+        let pg = partGeo.get(p);
+        if (!pg) {
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.BufferAttribute(p.pos, 3));
+          g.setIndex(new THREE.BufferAttribute(p.idx, 1));
+          g.computeVertexNormals();
+          pg = { geo: kept(g), edges: p.tris < 6000 ? kept(new THREE.EdgesGeometry(g, 35)) : null };
+          partGeo.set(p, pg);
+        }
+        const geo = pg.geo,
+          isF = p.group === 'fixed',
           m = new THREE.Mesh(
             geo,
             new THREE.MeshStandardMaterial({
@@ -456,9 +489,9 @@
             }),
           );
         if (p.group === 'lift') m.position.z = src.liftOffset || 0;
-        if (p.tris < 6000) {
+        if (pg.edges) {
           const e = new THREE.LineSegments(
-            new THREE.EdgesGeometry(geo, 35),
+            pg.edges,
             new THREE.LineBasicMaterial({
               color: lin(LOOK.edge),
               transparent: true,
@@ -475,14 +508,11 @@
       if (q.table) continue;
       if (real && q.part != null && !showBoxes) continue;
       if (real && src === builtin && q.gen && q.n === 'Bend disc') continue;
-      let geo, pos;
-      if (q.t === 'box') {
-        geo = new THREE.BoxGeometry(q.max[0] - q.min[0], q.max[1] - q.min[1], q.max[2] - q.min[2]);
-        pos = [0, 1, 2].map((k) => (q.min[k] + q.max[k]) / 2);
-      } else {
-        geo = new THREE.CylinderGeometry(q.r, q.r, q.hi - q.lo, 40);
-        if (q.ax === 0) geo.rotateZ(-Math.PI / 2);
-        else if (q.ax === 2) geo.rotateX(Math.PI / 2);
+      const pe = primGeo(q),
+        geo = pe.geo;
+      let pos;
+      if (q.t === 'box') pos = [0, 1, 2].map((k) => (q.min[k] + q.max[k]) / 2);
+      else {
         pos = [0, 0, 0];
         pos[q.ax] = (q.lo + q.hi) / 2;
         pos[q.i1] = q.c[0];
@@ -512,7 +542,7 @@
       m.userData.prim = q;
       if (!wire) {
         const e = new THREE.LineSegments(
-          new THREE.EdgesGeometry(geo, 25),
+          pe.edges || (pe.edges = kept(new THREE.EdgesGeometry(geo, 25))),
           new THREE.LineBasicMaterial({
             color: lin(LOOK.edge),
             transparent: true,
@@ -703,13 +733,19 @@
       attr: g.attributes.color,
     };
     pulseGhost(performance.now());
+    ghostAwake();
     gGhost.visible = showGhost && !playing;
+  }
+  const GHOST_PER = 4800;
+  let ghostUntil = 0;
+  function ghostAwake() {
+    ghostUntil = performance.now() + 2 * GHOST_PER;
   }
   const GH_BASE = lin(0x524c42),
     GH_HOT = lin(0x000000);
   function pulseGhost(now) {
     if (!ghost) return;
-    const per = 4.8,
+    const per = GHOST_PER / 1000,
       ph = ((now / 1000) % per) / per,
       head = ph * ghost.L * 1.25,
       w = Math.max(12, ghost.L * 0.07),
@@ -1507,6 +1543,10 @@
   let lastT = performance.now(),
     ghostT = 0;
   const ghostStill = matchMedia('(prefers-reduced-motion: reduce)');
+  /* the pulse runs for two sweeps after the target is made or the view is used, then rests with the glow past the tip, so a
+     still Program view stops drawing (each frame is a full redraw of the machine) */
+  ['pointerdown', 'wheel', 'keydown'].forEach((t) => host.addEventListener(t, ghostAwake, { passive: true }));
+  orbit.addEventListener('change', ghostAwake);
   /* the 3D view holds still while the search window is up: the frozen scene sits under the window, and the CPU goes to the search */
   let srchDrawn = false;
   function loop(now) {
@@ -1545,9 +1585,13 @@
       needShow = false;
     }
     /* the target's slow pulse needs no more than ~20 frames a second, and none with reduced motion */
-    if (ghost && gGhost.visible && !ghostStill.matches && now - ghostT >= 50) {
+    if (ghost && gGhost.visible && !ghostStill.matches && ghostUntil && now - ghostT >= 50) {
       ghostT = now;
-      pulseGhost(now);
+      if (now < ghostUntil) pulseGhost(now);
+      else {
+        ghostUntil = 0;
+        pulseGhost(Math.floor(now / GHOST_PER) * GHOST_PER + GHOST_PER - 1);
+      }
       dirty = true;
     }
     if (dirty) {
@@ -1586,11 +1630,40 @@
   /* make the 3D context (and compile the shaders of what is already in the scene) while the pointer is on its way to
      Program, or once the app has been idle for a moment after launch, so the first visit doesn't wait for it */
   {
+    /* the machine, the target and the cues only exist once a plan is shown: compile their kinds of material now (the
+       same settings as buildMachine() and buildGhost()) so the first plan doesn't wait for them */
+    const warmShaders = () => {
+      const box = new THREE.BoxGeometry(1, 1, 1),
+        col4 = box.clone(),
+        mats = [],
+        g = new THREE.Group();
+      col4.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col4.attributes.position.count * 4), 4));
+      const std = (o) => ({ metalness: 0.15, roughness: 0.75, envMapIntensity: 0.6, ...o });
+      for (const side of [THREE.FrontSide, THREE.DoubleSide])
+        for (const t of [false, true])
+          mats.push([box, new THREE.MeshStandardMaterial(std({ side, transparent: t, depthWrite: !t, opacity: t ? 0.2 : 1 }))]);
+      mats.push([box, new THREE.LineBasicMaterial({ transparent: true, opacity: 0.5 })]);
+      mats.push([col4, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false })]);
+      mats.push([box, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false })]);
+      mats.push([box, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthTest: false, toneMapped: false })]);
+      for (const [geo, m] of mats) g.add(m.isLineBasicMaterial ? new THREE.LineSegments(geo, m) : new THREE.Mesh(geo, m));
+      scene.add(g);
+      try {
+        GL().compile(scene, camera);
+        keepPrograms();
+      } finally {
+        scene.remove(g);
+        for (const [, m] of mats) m.dispose();
+        box.dispose();
+        col4.dispose();
+      }
+    };
     const warm = () => {
       if (!glr)
         setTimeout(() => {
           try {
             GL().compile(scene, camera);
+            warmShaders();
             keepPrograms();
           } catch (e) {}
         }, 0);

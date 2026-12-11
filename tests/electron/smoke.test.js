@@ -107,6 +107,8 @@ test('Electron first-run tour supports keyboard navigation, Finish and replay', 
     assert.equal(disk['wirecam.firstRunTour'], 'dismissed');
     app = await launch(profile);
     page = await app.firstWindow();
+    // the Help menu works as soon as Design has loaded; the tour listens from the page's last script
+    await page.waitForLoadState('load');
     await page.locator('#bHelp').focus();
     assert.equal(await tour(page).isVisible(), false);
     await page.keyboard.press('Enter');
@@ -146,6 +148,8 @@ test('Electron upgraded German profile can skip with an unavailable target', { t
     assert.equal(JSON.parse(await readFile(settingsPath, 'utf8'))['wirecam.firstRunTour'], 'dismissed');
     app = await launch(profile);
     page = await app.firstWindow();
+    // the Help menu works as soon as Design has loaded; the tour listens from the page's last script
+    await page.waitForLoadState('load');
     await page.locator('#bHelp').focus();
     assert.equal(await tour(page).isVisible(), false);
     assert.equal(await page.locator('html').getAttribute('lang'), 'de');
