@@ -161,6 +161,10 @@ test('DiskStore tolerates corrupt settings.json and corrupt or non-JSON part fil
 
   const store = new DiskStore(dir);
   assert.deepEqual(store.getAllKV(), {});
+  // The damaged file is kept beside the original, so the next save does not destroy it
+  const kept = fs.readdirSync(dataDir).filter((f) => f.startsWith('settings.json.bad-'));
+  assert.equal(kept.length, 1);
+  assert.equal(fs.readFileSync(path.join(dataDir, kept[0]), 'utf8'), '{not valid json');
 
   const parts = store.listParts();
   assert.equal(parts.length, 1);
@@ -171,5 +175,8 @@ test('DiskStore tolerates corrupt settings.json and corrupt or non-JSON part fil
 
   // Primitive JSON value in settings.json also falls back cleanly
   fs.writeFileSync(path.join(dataDir, 'settings.json'), '"just a string"', 'utf8');
+  assert.deepEqual(new DiskStore(dir).getAllKV(), {});
+  // A top-level array is not a settings object either
+  fs.writeFileSync(path.join(dataDir, 'settings.json'), '["a"]', 'utf8');
   assert.deepEqual(new DiskStore(dir).getAllKV(), {});
 });

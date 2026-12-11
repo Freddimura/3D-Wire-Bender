@@ -2982,7 +2982,8 @@
     return drawFrom === 'start' ? prevDirAt(0, 1) : prevDirAt(n - 1, n - 2);
   };
   function drawPreview(e) {
-    if (e) lastEvt = { clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey };
+    if (e)
+      lastEvt = { clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey, altKey: e.altKey };
     disposeG(G.prev);
     DS = null;
     try {
@@ -5310,6 +5311,11 @@
       part.pts = e.p.map(([x, y, z]) => ({ x, y, z, r: M.defR }));
       sel = -1;
       if (part.cons) part.cons = [];
+      /* an example is a new part: without this, Save overwrote the library part that was open
+         and its bend corrections were applied to the example (Undo restores them with the part) */
+      part.corr = null;
+      delete part.corrLog;
+      delete part.id;
       closeModal();
       commit('Example: ' + e.n);
       goView(null, true);
@@ -9300,6 +9306,9 @@
     (b) =>
       (b.onclick = async () => {
         if (!part.pts.length) return toast('Nothing to export yet');
+        /* a solid needs at least one straight: one point has no centreline to sweep */
+        if (b.dataset.exp === 'stl' && part.pts.length < 2)
+          return toast('Add a second point before exporting a solid');
         const { name, text } = exportText(b.dataset.exp);
         await window.WBSaveFile(name, text);
       }),

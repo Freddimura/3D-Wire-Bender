@@ -80,7 +80,7 @@ test('Run-safety guards hold on the simulator', { timeout: 150_000 }, async () =
 
     /* home, then a continuous jog stops at the CAM travel */
     await page.locator('#cBig').filter({ hasText: /^Home$/ }).click();
-    await page.getByRole('button', { name: 'It is within 160°: home' }).click();
+    await page.getByRole('button', { name: 'Within 30°: home' }).click();
     await page.waitForFunction(() => window.WBControl._G.homed && window.WBControl._G.st === 'Idle', null, {
       timeout: 60_000,
     });
@@ -177,7 +177,7 @@ test('A silent feed monitor blocks motion, and an A move is recorded before it s
     await page.locator('[data-wsbtn="control"]').click();
     await page.waitForFunction(() => window.WBControl.connected && /^(Idle|Alarm)$/.test(window.WBControl._G.st));
     await page.locator('#cBig').filter({ hasText: /^Home$/ }).click();
-    await page.getByRole('button', { name: 'It is within 160°: home' }).click();
+    await page.getByRole('button', { name: 'Within 30°: home' }).click();
     await page.waitForFunction(() => window.WBControl._G.homed && window.WBControl._G.st === 'Idle', null, {
       timeout: 60_000,
     });

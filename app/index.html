@@ -95,7 +95,7 @@
         ></button>
         <span class="pill off cz" id="hdrConn">Offline</span>
         <div class="pn dz"
-          ><input id="pname" aria-label="Part name" value="Sample bracket" /><span id="dirty"></span
+          ><input id="pname" data-nodecimal aria-label="Part name" value="Sample bracket" /><span id="dirty"></span
         ></div>
         <div class="tb dz">
           <button class="btn ib" id="bUndo" title="Undo (Ctrl+Z)" aria-label="Undo"
@@ -725,18 +725,18 @@
               <label class="f wd">Wire Ø<select id="wD" aria-label="Wire diameter"></select></label>
               <label class="f wm"
                 >Material<select id="wMatSel" aria-label="Wire material"
-                  ><option>Mild steel</option
-                  ><option>Galvanised steel</option
-                  ><option>Annealed steel (tie wire)</option
-                  ><option>Stainless steel</option
-                  ><option>Stainless steel 316</option
-                  ><option>Spring steel</option
-                  ><option>Music wire</option
-                  ><option>Copper</option
-                  ><option>Brass</option
-                  ><option>Phosphor bronze</option
-                  ><option>Aluminium</option
-                  ><option>Titanium</option
+                  ><option value="Mild steel">Mild steel</option
+                  ><option value="Galvanised steel">Galvanised steel</option
+                  ><option value="Annealed steel (tie wire)">Annealed steel (tie wire)</option
+                  ><option value="Stainless steel">Stainless steel</option
+                  ><option value="Stainless steel 316">Stainless steel 316</option
+                  ><option value="Spring steel">Spring steel</option
+                  ><option value="Music wire">Music wire</option
+                  ><option value="Copper">Copper</option
+                  ><option value="Brass">Brass</option
+                  ><option value="Phosphor bronze">Phosphor bronze</option
+                  ><option value="Aluminium">Aluminium</option
+                  ><option value="Titanium">Titanium</option
                   ><option value="__other">Other…</option></select
                 ></label
               >
@@ -964,6 +964,7 @@
                   >Tags<input
                     class="ti"
                     id="piTags"
+                    data-nodecimal
                     maxlength="200"
                     placeholder="hook, prototype" /></label
               ></div>
@@ -1447,7 +1448,7 @@
                 console</label
               >
               <label class="f" style="margin-top: 6px"
-                >Jog step sizes<input id="sSteps" class="ti"
+                >Jog step sizes<input id="sSteps" class="ti" data-nodecimal
               /></label>
             </div>
           </div>
@@ -2064,6 +2065,7 @@
     <script src="design.js"></script>
     <script src="i18n.js"></script>
     <script src="grblsim.js"></script>
+    <script src="homing.js"></script>
     <script src="control-reference.js"></script>
     <script src="control-charts.js"></script>
     <script src="control.js"></script>
