@@ -11,6 +11,17 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Control › *Try the simulator* now behaves like the board (Rabbit GRBL follows GRBL 1.1) in eight places: with homing on it starts locked in Alarm until Home or Unlock; a reset during homing gives ALARM:6; G38.5 with no wire at the inlet sensor gives ALARM:4; homing leaves X (the wire fed) where it was; a reset puts the G-code modes back to G0, F0 and G90; `$H`, `$C`, `$$`, `$I` and `$#` are refused while the machine moves; lines wait in a 128-byte receive buffer while the board is busy, and bytes sent past it are lost; comments may contain letters and numbers.
 - So the Run screen now shows *Alarm* right after connecting to the simulator, as it will on the board, until the machine is homed.
 
+## Design logic in its own files, with tests (2026-12-11)
+
+- No change in behaviour. `app/design.js` (10,749 lines) is split: the part logic moved to `design-core.js` (part and machine records, the live check under the view, bend arcs, parameter expressions, dimension locks), the parametric shapes to `design-shapes.js`, and the setup backup checks to `setup-backup.js`. These run in Node, so they are tested without the page; `design.js` keeps the interface (9,705 lines).
+- The moved code is unchanged apart from taking the part and machine as arguments instead of reading them from the page.
+- Tested: new `tests/design-core.test.js` (12 tests: records, tangents and straights, every check message and its fix, bend arcs, expressions refusing code, locks, every shape), the existing suites, and every shape opened and applied in the desktop app.
+
+## Installer signing, ready for certificates (2026-12-11)
+
+- The installer build (`.github/workflows/build.yml`) signs the Mac app (and notarizes it) and the Windows installer as soon as the certificate secrets are added, and builds unsigned as before when they are not. Windows can use Azure Artifact Signing or a `.pfx` file. A new step writes each build's signature to the run summary. Which secrets, and where to get the certificates: `docs/signing.md`.
+- Tested: workflow checked with actionlint, the signing choice dry-run for every case, and electron-builder accepts the Azure options. Not tried with a real certificate.
+
 ## STEP export of the wire part (2026-12-11)
 
 - Design › Library › Export has a **STEP solid** button (and File › Export… lists it). It saves the wire as an exact solid for a CAD assembly: a cylinder per straight, a torus per bend and a flat cap at each end, in millimetres (AP214). STL stays for 3D printing and renders.
