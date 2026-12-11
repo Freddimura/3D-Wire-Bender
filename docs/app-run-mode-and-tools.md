@@ -6,6 +6,11 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Simulator closer to Rabbit GRBL (2026-12-11)
+
+- Control › *Try the simulator* now behaves like the board (Rabbit GRBL follows GRBL 1.1) in eight places: with homing on it starts locked in Alarm until Home or Unlock; a reset during homing gives ALARM:6; G38.5 with no wire at the inlet sensor gives ALARM:4; homing leaves X (the wire fed) where it was; a reset puts the G-code modes back to G0, F0 and G90; `$H`, `$C`, `$$`, `$I` and `$#` are refused while the machine moves; lines wait in a 128-byte receive buffer while the board is busy, and bytes sent past it are lost; comments may contain letters and numbers. With homing on it already reports Alarm before its start-up banner (it said Idle for a moment, so a quick Home skipped the unlock), and a jog while locked is error:8 as on the board.
+- So the Run screen now shows *Alarm* right after connecting to the simulator, as it will on the board, until the machine is homed.
+
 ## Crash catcher and Save diagnostics (2026-12-11)
 
 - An error the app does not handle (a script error or a failed promise) no longer goes unnoticed: a message says something went wrong, with a *Save report* button. The last 30 errors are kept (`wirecam.errors`), so they survive a reload.
