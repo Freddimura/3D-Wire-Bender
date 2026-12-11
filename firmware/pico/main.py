@@ -7,6 +7,10 @@
 # Install: put MicroPython on the Pico, then copy this file to it as main.py (Thonny or mpremote).
 # It starts by itself on power-up.
 #
+# Ctrl-C (byte 0x03) on the USB port is ignored while the monitor runs, so a stray byte cannot stop
+# it and leave the driver alarms, the lid and the buttons unwatched. To stop it for an update with
+# Thonny or mpremote, hold the feed hold button while you plug the Pico in: Ctrl-C then works as usual.
+#
 # Serial protocol (USB, any baud; text lines end with \n)
 #   Pico -> app
 #     E <counts>            encoder count, 50 times a second and on "?"
@@ -28,7 +32,7 @@ import select
 import rp2
 from machine import Pin, freq
 
-VERSION = "1.0"
+VERSION = "1.1"
 
 # ---------------------------------------------------------------- settings (match the wiring page)
 ENC_A = 2                  # encoder channel A (green). Channel B (white) must be on ENC_A + 1.
@@ -258,6 +262,14 @@ class Monitor:
 
 def main():
     out = sys.stdout
+    # Hold button held at power-up: service mode, Ctrl-C stays on so the script can be stopped
+    service = Pin(BTN_HOLD, Pin.IN, Pin.PULL_UP).value() == 0
+    if not service:
+        try:
+            import micropython
+            micropython.kbd_intr(-1)            # a 0x03 byte is data now, not KeyboardInterrupt
+        except (ImportError, AttributeError):
+            pass
     mon = Monitor(out.write)
     poll = select.poll()
     poll.register(sys.stdin, select.POLLIN)
