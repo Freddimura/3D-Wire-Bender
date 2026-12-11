@@ -2211,7 +2211,7 @@
     const one = async (v, q) => {
       const PP = {
         ...P,
-        model: v.nose || v.flange ? hwModel(v) : P.model,
+        model: v.nose || v.flange || v.tower ? hwModel(v) : P.model,
         ...(v.pinR ? { pinR: v.pinR } : {}),
       };
       me.now = `${v.label}: ${q.name}`;
@@ -3390,7 +3390,8 @@
     const a = wz.angles
       .split(/[,;\s]+/)
       .map(Number)
-      .filter((v) => v > 0 && v < 170);
+      /* never past the disc travel: these angles go into the G-code as they are */
+      .filter((v) => v > 0 && v <= Math.min(P.zMax, -P.zMin));
     if (wz.small) a.unshift(5, 10);
     return [...new Set(a)].sort((x, y) => x - y).slice(0, 10);
   }
@@ -3407,7 +3408,7 @@
       `G1 Y0 F${P.liftF}`,
       `G1 Z0 F${P.discF}`,
       `G1 A0 F${P.rotF}`,
-      `M0 (Fit tooling set ${T.set || '?'} and the ${fx(T.bore)} x ${T.bushOD} nozzle bushing. Load D${fx(wz.d)} mm ${S.ascii(wz.mat)} wire, tip flush with the nozzle. Then press Resume.)`,
+      `M0 (Fit tooling set ${T.set || '?'} and the ${fx(T.bore)} x ${T.bushOD} nozzle bushing. Load D${fx(wz.d)} mm ${S.ascii(wz.mat).replace(/[()]/g, '')} wire, tip flush with the nozzle. Then press Resume.)`,
     );
     wzAngles().forEach((z, n) => {
       x += lead + T.Rc * z * DEG - T.rn;
@@ -3462,7 +3463,7 @@
     if (wz.step === 0)
       b.innerHTML = `<p>Springback is measured once for each wire size and material. You bend a few L-shaped test pieces at known disc angles, measure them, and the app works out how far to overbend.</p>
     <div class="pform"><label class="f">Wire Ø<select id="wzD" class="ti">${GAUGES.map((g) => `<option value="${g}"${g === wz.d ? ' selected' : ''}>Ø${g.toFixed(2)}</option>`).join('')}</select></label>
-    <label class="f">Material<select id="wzM" class="ti">${[...new Set([...MATS, wz.mat])].map((m) => `<option${m === wz.mat ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></label></div>
+    <label class="f">Material<select id="wzM" class="ti">${[...new Set([...MATS, wz.mat])].map((m) => `<option value="${esc(m)}"${m === wz.mat ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></label></div>
     ${(() => {
       const cp = wz.sugg && wz.sugg.used ? wz.sugg : calSuggest(wz.d, wz.mat);
       wz.sugg = cp;
@@ -3484,7 +3485,7 @@
           }</small> <button class="btn sm" id="wzUseS">Use these</button></div>`
         : `<p class="hint">Springback for these angles is already known to ±${fx(cp.before, 1)}°: no test pieces needed. You can still bend some below.</p>`;
     })()}
-    <label class="f" style="margin-top:8px">Disc angles for the test pieces (°)<input id="wzA" class="ti" value="${esc(wz.angles)}"></label>
+    <label class="f" style="margin-top:8px">Disc angles for the test pieces (°)<input id="wzA" class="ti" data-nodecimal value="${esc(wz.angles)}"></label>
     <label class="chk"><input type="checkbox" id="wzS"${wz.small ? ' checked' : ''}> Also 5° and 10° (recommended if you use step bending)</label>
     <p class="hint">${have ? `Ø${fx(wz.d)} ${esc(wz.mat)}: ${fx(have.k, 2)} % + ${fx(have.c, 2)}° from ${(have.pts || []).length} measured bends (last ${new Date(have.date).toLocaleDateString()}). New pieces are added to them${+P.batch ? '; this wire batch counts most' : ''}.` : `Not calibrated yet; the app uses ${T.sb.src === 'preset' ? 'a starting guess' : T.sb.src === 'material' ? 'a per-material value' : 'no correction'} (${fx(T.sb.k, 2)} % + ${fx(T.sb.c, 2)}°).`} You need about ${fx(wzAngles().length * (Math.max(T.minEnd + 8, 40) + 45), 0)} mm of wire.</p>
     <div class="wnav"><span></span><button class="btn pri" data-wz="1">Next: bend the pieces</button></div>`;
@@ -3677,7 +3678,7 @@
       `G1 Y0 F${P.liftF}`,
       `G1 Z0 F${P.discF}`,
       `G1 A0 F${P.rotF}`,
-      `M0 (New rod: load D${fx(c.d)} mm ${S.ascii(c.mat)} wire, tip flush with the nozzle. Then press Resume.)`,
+      `M0 (New rod: load D${fx(c.d)} mm ${S.ascii(c.mat).replace(/[()]/g, '')} wire, tip flush with the nozzle. Then press Resume.)`,
       `G1 X${fx(x, 3)} F${P.feedF}`,
       `G1 Y${P.lift} F${P.liftF}`,
       `G1 Z${fx(zc, 3)} F${P.bendF}`,
@@ -4155,8 +4156,16 @@
       }
     });
   }
+  /* while a new simulation is due or running, R and G still describe the previous part or settings:
+     that program must not leave Program as if it were the current plan */
+  const planPending = () => {
+    if (!stale && !running) return false;
+    toast('Still simulating: wait for the new plan');
+    return true;
+  };
   function send(btn) {
     if (!R || !G) return toast('Nothing to send yet');
+    if (planPending()) return;
     const bad = R.errors.length || R.coll;
     if (bad && Date.now() - sendArm > 4000) {
       sendArm = Date.now();
@@ -4172,6 +4181,7 @@
     riskPreview(() => send2());
   }
   function send2() {
+    if (!R || !G || planPending()) return;
     if (
       window.WBControl.load(fname(), G, {
         plan: true,
@@ -4226,6 +4236,7 @@
   );
   function addQueue() {
     if (!R || !G) return toast('Nothing to queue yet');
+    if (planPending()) return;
     if (R.errors.length || R.coll)
       return toast('The simulation found problems. Fix them before queueing this part.');
     if (!window.WBControl || !WBControl.queue)
@@ -4248,9 +4259,10 @@
   $('#pQueue').onclick = addQueue;
   $('#pQueue2').onclick = addQueue;
   $('#pSend2').onclick = (e) => send(e.currentTarget);
-  $('#pDl').onclick = () => R && saveText(fname(), G);
-  $('#pDl2').onclick = () => R && saveText(fname(), G);
+  $('#pDl').onclick = () => R && !planPending() && saveText(fname(), G);
+  $('#pDl2').onclick = () => R && !planPending() && saveText(fname(), G);
   $('#pCopy').onclick = () => {
+    if (planPending()) return;
     Promise.resolve()
       .then(() => navigator.clipboard.writeText(G))
       .then(() => toast('Copied'))

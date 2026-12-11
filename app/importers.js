@@ -227,6 +227,8 @@
     o = { defR: 2, gap: 2, ...o };
     const L = text.split(/\r\n|\r|\n/),
       pairs = [];
+    /* blank lines after EOF are not a code/value pair */
+    while (L.length && !L[L.length - 1].trim()) L.pop();
     for (let i = 0; i + 1 < L.length; i += 2) {
       const c = parseInt(L[i].trim(), 10);
       if (!isFinite(c))
@@ -303,7 +305,8 @@
         prims.push({ t: 'L', a: S(a), b: S(b) });
         return;
       }
-      const th = 4 * Math.atan(bulge),
+      /* a and b are already mirrored for a flipped extrusion, so the arc turns the other way too */
+      const th = 4 * Math.atan(bulge * zsign),
         ch = sub(b, a),
         c = len(ch);
       if (c < 1e-12) return;
@@ -316,7 +319,7 @@
         b: S(b),
         c: S(cen),
         r: Math.abs(c / 2 / Math.sin(th / 2)) * us,
-        n: [0, 0, Math.sign(th) * zsign],
+        n: [0, 0, Math.sign(th)],
         phi: Math.abs(th),
       });
     };
@@ -620,6 +623,15 @@
           lc = null,
           lq = null;
         const n = () => +tk[i++],
+          /* arc flags are one digit each and may be written without a separator ("0160" = 0, 1, 60) */
+          flag = () => {
+            const t = tk[i] || '';
+            if (t.length > 1 && /^[01]/.test(t)) {
+              tk[i] = t.slice(1);
+              return +t[0];
+            }
+            return +tk[i++];
+          },
           isN = () => i < tk.length && !/^[A-Za-z]$/.test(tk[i]);
         while (i < tk.length) {
           if (/^[A-Za-z]$/.test(tk[i])) cmd = tk[i++];
@@ -636,6 +648,8 @@
             line(p, st);
             p = st;
             lc = lq = null;
+            /* a number straight after Z is malformed: stop reading this path (it used to loop forever) */
+            if (isN()) break;
             continue;
           }
           if (!isN()) break;
@@ -697,8 +711,8 @@
             const rx = n(),
               ry = n(),
               ph = n(),
-              fa = n(),
-              fs = n(),
+              fa = flag(),
+              fs = flag(),
               q = pt();
             arc(p, rx, ry, ph, !!fa, !!fs, q);
             p = q;

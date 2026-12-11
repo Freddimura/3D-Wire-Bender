@@ -145,7 +145,8 @@
       const no = document.getElementById('askNo');
       if (no) no.onclick = () => done(o.input != null ? null : false);
       ov.onkeydown = (ev) => {
-        if (ev.key === 'Enter') document.getElementById('askOk').click();
+        /* Enter on the focused Cancel button presses Cancel (the button does that itself), not OK */
+        if (ev.key === 'Enter' && ev.target !== no) document.getElementById('askOk').click();
         if (ev.key === 'Escape' && no) no.click();
       };
     });

@@ -138,7 +138,7 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
             sm.ins = S.insight(r);
           } catch (e) {}
         j.res(sm);
-      }, j.rej);
+      }).catch(j.rej); /* also when summarize itself throws: the job must not wait forever */
     };
     pr.cancel = () => {
       j.cancelled = true;

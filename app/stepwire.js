@@ -73,7 +73,8 @@
         const out = [];
         for (;;) {
           while (/\s/.test(s[i])) i++;
-          if (s[i] === ')') {
+          /* a file cut off inside a list ends the list: without this the loop never ends */
+          if (i >= s.length || s[i] === ')') {
             i++;
             return out;
           }
