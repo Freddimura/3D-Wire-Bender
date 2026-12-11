@@ -16,13 +16,18 @@ The app (`app/`) is plain HTML and JavaScript with no build step. It runs inside
 ```sh
 npm install
 npm start          # run the app
-npm run check      # lint + tests (run before every pull request)
+npm run check      # lint + type check + tests (run before every pull request)
+npm run format     # Prettier, for the files you add
 npm run test:e2e   # Electron smoke test (requires a display or Xvfb on Linux)
 npm run web        # the same app in a browser tab (design and simulators only), http://localhost:8137
 npm run test:web   # browser smoke test (headless Chromium)
 ```
 
 AI coding agents: read [CLAUDE.md](CLAUDE.md) first.
+
+The rules for new code are in [docs/coding-standards.md](docs/coding-standards.md): where code goes, size
+limits, naming, error handling, types and tests. The clean-up plan for the older code is
+[docs/code-quality-plan.md](docs/code-quality-plan.md).
 
 Where things live (in `app/` unless noted):
 
@@ -53,7 +58,9 @@ Where things live (in `app/` unless noted):
 
 Before you open a pull request:
 
-1. Run `npm run check` (ESLint + the Node test suite in `tests/`). CI runs the same on every pull request.
+1. Run `npm run check` (ESLint, the type check and the Node test suite in `tests/`). CI runs the same on every
+   pull request. Lint is stricter than the older code: the older findings are listed in
+   `eslint-suppressions.json`, and that list may only shrink.
 2. Run `npm run test:e2e` for UI or Control changes. This opens a temporary Electron profile, homes the simulator, and plans and runs the L bracket.
 3. Try any UI changes outside that workflow in the app (`npm start`) and check the DevTools console for errors.
 4. If you touch `sim.js`, the golden tests compare every example part (Design › Shapes › Examples) with `tests/golden/`: collisions, closest approach, cycle time and G-code. If the change is intended, run `npm run test:golden:update` and explain the `tests/golden/` diff in the pull request.
@@ -68,5 +75,5 @@ This software moves a machine that bends steel. Changes to homing, limits, strea
 ## Pull requests
 
 - One topic per pull request, with a short description of what and why.
-- Match the existing code style.
+- Follow [docs/coding-standards.md](docs/coding-standards.md). Keep formatting and clean-up out of behaviour changes.
 - By contributing you agree that your code is licensed under GPL-3.0-or-later and your hardware/documentation changes under CERN-OHL-S-2.0, like the rest of the project.

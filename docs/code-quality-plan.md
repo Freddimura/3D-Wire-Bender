@@ -1,0 +1,138 @@
+# Code quality audit and plan
+
+Dated 2026-12-11, against `main` at `c7d4215` (after the bug audit and pull requests 25 to 43).
+This is about how the code is built, not about bugs: the bug audit is a separate report. The rules for new
+code are in [coding-standards.md](coding-standards.md).
+
+## Summary
+
+The engine is in good shape: it has no DOM, it runs in Node, it is tested, and planner output is pinned by
+golden files. The desktop shell is small and clean. Copy-paste is low (1.4 % of the JavaScript).
+
+The weak point is the three workspace files and the planner's main function. Most of the safety-critical
+logic (streaming, the job state, the feed-length loop, the interlock decision) sits inside DOM code where
+no Node test can reach it. That is the most valuable thing to fix, and it needs the owner's go-ahead
+because it is protected code.
+
+## Numbers
+
+| What | Now |
+|---|---|
+| First-party code | 31,700 lines of JavaScript in `app/`, 965 in `desktop/`, 5,100 in `tests/`, 7,466 lines of CSS, 2,084 of HTML, 288 of firmware |
+| Largest files | `design.js` 9,726, `program.js` 4,857, `sim.js` 4,050, `control.js` 3,762, `feed.js` 1,233 |
+| Functions over the complexity limit (20) | 89. Worst: `planGen` 168, `runNow` 142, `runPlan` 128, `clearance` 91, `SimGrbl.exec` 82 |
+| Functions over 150 lines | 21. Worst: `planGen` 1,034 lines, `runPlan` 560 |
+| Node tests | 168, all passing, 10 s |
+| Engine line coverage | 80 % (`stepexport.js` 99, `homing.js` 98, `store.js` 93, `stepwire.js` 91, `grblsim.js` 89, `importers.js` 77, `sim.js` 74) |
+| Workspace files with Node tests | none (`control.js`, `program.js`, `feed.js`, `mtest.js`, `setup.js`; `design.js` 6 %) |
+| Electron and browser tests | 18, on Ubuntu only. The app ships on Windows and macOS |
+| Findings under the new lint rules | 379, recorded in the baseline. 148 in `design.js`, 62 in `sim.js` |
+| Type errors with a JSDoc type check | 0 in the 12 files now checked, 26 in `sim.js`, the DOM files not tried |
+| Files off the Prettier format | 30 of 59 (most of the lines are in the tests) |
+| Dependencies | Electron 35 (current is 45), `electron-builder` 25 (26), `serialport` 12 (13). `npm audit`: 0 findings in the runtime dependency (`serialport`), 24 in development and build tools, Electron 35 among them |
+
+## What is good
+
+- Pure engine files with a UMD footer and Node tests. `homing.js` shows the pattern works for safety code.
+- Golden files for 10 example parts, two wires and two planner modes: planner refactors are safe to try.
+- Every stored value goes through a `clean*` function. The desktop shell has context isolation, a sandbox,
+  a path-checked file server and atomic writes.
+- File headers explain what each file is for. No `TODO` debt, one `eslint-disable` in the whole code base.
+- CI already runs lint and tests on Ubuntu and Windows, and two smoke tests.
+
+## What needs work
+
+| # | Finding | Evidence |
+|---|---|---|
+| F1 | Safety logic is inside DOM code and has no unit tests | The GRBL sender (queue, character counting, `ok`/`error` handling, feed hold on error) is `control.js` 182 to 587, mixed with `toast` and `log`. The feed-length loop is `gate()` in `feed.js` (176 lines, complexity 69). Both are covered only by three Electron tests. |
+| F2 | The job state machine is implicit | `job.state` is compared with a string in 74 places across 5 files. Nothing lists the allowed transitions. |
+| F3 | Very large functions | `planGen` is 1,034 lines. `runNow` builds the whole run screen in 223 lines, with a ternary chain more than ten levels deep for one label. |
+| F4 | Very large files | Four files over 3,700 lines, each one closure, so everything inside can reach everything else. `styles.css` is one 7,466-line file. |
+| F5 | Modules reach into each other | `feed.js`, `mtest.js` and `setup.js` use `WBControl._int`, which hands out 18 internals including the live GRBL state object. `control.js` also owns workspace switching for the whole app. |
+| F6 | Helpers are copied | `$` in 7 files, `fx` in 5, `DEG` in 4, `clamp` in 3, `toast` and `GAUGES` in 2. Vector maths in `sim.js`, `importers.js`, `stepwire.js` and `stepexport.js`. `launch()` in 5 Electron tests. |
+| F7 | Short names | `G`, `M`, `P`, `R`, `S`, `T`, `j`, `c`, `st`, `pl`. `M` means two different things in `sim.js` and `design.js`. |
+| F8 | No types | No JSDoc types anywhere. The core shapes (part, profile, plan, job) are documented in prose only. `sim.js` hangs extra properties on arrays (`pts.idx`, `pts.rad`). |
+| F9 | Errors swallowed | 86 empty blocks, mostly `catch (e) {}` with no reason given. |
+| F10 | HTML is built from strings | 183 `innerHTML =` assignments, 81 inline `style="…"` in JavaScript and 67 in `index.html`. Each one relies on a hand-placed `esc()`. |
+| F11 | Storage keys are scattered | 31 `wirecam.*` keys as string literals in 7 files, with no list of what is stored and who owns it. |
+| F12 | Strict mode is missing in 9 files | Including `design.js` and `importers.js`. |
+| F13 | Test gaps | `tolPredict`, `calPlan`, `nestRods`, `rodSim` and `insight` in `sim.js` have no test. `drawing.js` 25 %, `machproc.js` 54 %. The Pico firmware has none. One Electron test is 740 lines long. 8 `waitForTimeout` calls. |
+| F14 | Tooling drift | The formatting commit in `.git-blame-ignore-revs` was squashed, so the hash is not in `main`. No Prettier config existed. CSP allows `'unsafe-inline'` scripts although the page has none. |
+| F15 | Old Electron | Ten major versions behind. Electron only patches the latest three. |
+
+## Plan
+
+In priority order. Each step is its own pull request. "Protected" means the step changes code under the
+safety rule in `CLAUDE.md` and starts only with the owner's go-ahead, simulator-tested.
+
+### Step 0: guard rails (this pull request)
+
+Stricter lint with a baseline that may only shrink, a JSDoc type check on the clean files, a coverage floor
+for the engine, Prettier and editor config, a pull request template, Dependabot, and the coding standards.
+No behaviour change. From here on, new code cannot add to F3, F4, F9 or F12.
+
+### Step 1 to 5: mechanical clean-up (low risk, small diffs)
+
+| Step | Work | Fixes | Notes |
+|---|---|---|---|
+| 1 | One formatting commit with Prettier, add its hash to `.git-blame-ignore-revs`, turn on `format:check` in CI | F14 | Do it when no other pull request is open, and merge it without squashing, or the hash is lost again. |
+| 2 | Burn down the easy part of the lint baseline: `prefer-const` (39), `no-var` (14), unused variables (5), `radix`, a reason or a real handler in each empty `catch` (86), shadowed names (58) | F9 | Leaves about 170 findings, all size and complexity. |
+| 3 | `'use strict'` in the 9 files that lack it | F12 | `design.js` after its split. Run the Electron tests: strict mode turns some silent mistakes into errors. |
+| 4 | One copy of each helper: DOM helpers in `WBU`, vector maths in one engine file, one `launch()` and page helpers for the Electron tests | F6 | Partly under way in "Audit code for bugs and clean up". |
+| 5 | A table of all `wirecam.*` keys in one place (key, owner, `clean*` function), used instead of string literals | F11 | Also the place to document each stored shape. |
+
+### Step 6 to 9: make the safety code testable (highest value, protected)
+
+| Step | Work | Fixes | Notes |
+|---|---|---|---|
+| 6 | Move the GRBL sender out of `control.js` into a DOM-free engine file (`grbl-sender.js`): queue, character counting, acknowledgements, realtime bytes, alarm handling. First a pure move with callbacks for `log` and `toast`, checked by the Electron run-safety tests. Then Node tests against `grblsim.js`: buffer never overfilled, `error:` holds the machine, Stop flushes, alarm pauses, nothing slips between program lines | F1 | The stricter simulator from the audit thread makes these tests meaningful: wait for it. |
+| 7 | An explicit job state machine in that file: named states, one transition function, illegal transitions refused and logged | F2 | Replaces the 74 string comparisons step by step. |
+| 8 | The same for `feed.js`: the feed-length loop (`gate`) and the interlock decision (`WBFeedBlock`) as pure functions of (job, GRBL state, monitor state), with Node tests for slip, jam, rod joint, lost monitor, E-stop, lid and driver alarm | F1 | Protected. No behaviour change intended. |
+| 9 | Replace `WBControl._int` with a small named API (send, realtime, state reads, job control) | F5 | After 6 and 7, most of what `_int` exposes is the sender's public API anyway. |
+
+### Step 10 to 13: break up the large files
+
+| Step | Work | Fixes | Notes |
+|---|---|---|---|
+| 10 | `design.js` split | F4 | Started in pull request 43 (`design-core.js`, `design-shapes.js`, `setup-backup.js`): 9,726 lines are left. Continue section by section. |
+| 11 | `sim.js`: split `planGen` and `runPlan` into named phases (prepare, order search, per-bend move building, checks), then split the file along its existing sections (tooling and materials, accuracy and calibration, nesting, collision model and distance, kinematics, planner, G-code) | F3, F4 | The golden files must not change. `planworker.js` and the Node tests load the parts in order. |
+| 12 | `control.js`: after step 6, move out the run screen, the pre-flight check, the queue and nesting, the run log and the setup wizard. Split `runNow` into "work out what to show" (pure, tested) and "write it to the page" | F3, F4 | Homing stays where it is unless the owner asks. |
+| 13 | `program.js`: move out tooling and the calibration wizard, the hardware insights, the machine import, the 3D view | F4 | Same recipe as the `design.js` split. |
+
+### Step 14 to 17: types and tests
+
+| Step | Work | Fixes | Notes |
+|---|---|---|---|
+| 14 | JSDoc `@typedef` for part, profile, tooling, plan, move, job and GRBL state. Add `sim.js` (26 errors today) and `grblsim.js` (1) to the type check, then `desktop/main.js` and `serial.js` (4) | F8 | The one `grblsim.js` error is real: `this.estop` is read and never set, so the simulated E-stop input can never be active. |
+| 15 | Node tests for the untested planner functions (`tolPredict`, `calPlan`, `nestRods`, `rodSim`, `insight`) and for `drawing.js` and `machproc.js`. Raise the coverage floor to 85 % | F13 | |
+| 16 | Firmware: a test that runs `main.py`'s protocol handling under desktop Python with stand-in `machine` and `rp2` modules, and `ruff` in CI | F13 | Tests only. The firmware file is protected. |
+| 17 | Run the Electron smoke test on Windows in CI. Split the 740-line test, replace the 8 `waitForTimeout` calls | F13 | macOS runners cost more: on tags only. |
+
+### Step 18 to 21: interface layer
+
+| Step | Work | Fixes | Notes |
+|---|---|---|---|
+| 18 | A small element helper (`h('button', {class, text, onclick})`) and tagged template that escapes by default. Use it for new markup, convert a file when it is split | F10 | No library, no build. |
+| 19 | Move inline styles to classes, then remove `'unsafe-inline'` from the script CSP and try it for styles | F10, F14 | The page has no inline script today, so the script half should be a one-line change with a test. |
+| 20 | Split `styles.css` per workspace (plain `<link>` tags) and check every colour comes from a custom property (48 distinct hex colours today) | F4 | |
+| 21 | Rename the short module-level names when a file is split (`G` to `grbl`, `j` to `job`, `R` to `plan`) | F7 | Never mixed into a behaviour change. |
+
+### Step 22: dependencies
+
+Electron 35 to the current supported version, `electron-builder` 26, `serialport` 13, one at a time, each
+with the Electron tests and a manual serial check on Windows and macOS before a release. Dependabot keeps
+them current afterwards. Fixes F15.
+
+## Order and effort
+
+Steps 1 to 5 are a day of small pull requests and remove about half of the baseline. Steps 6 to 9 are the
+ones that change how safe the software is to work on. Steps 10 to 13 are the largest and can run in
+parallel with everything else once the baseline is in, because the lint limits stop the new files from
+growing back.
+
+## Work already covered elsewhere
+
+| Thread | Covers |
+|---|---|
+| Audit code for bugs and clean up | Stricter GRBL simulator, undo past the first save, merging repeated helpers (step 4) |
+| Add diagnostics, STEP export and cleanups | `design.js` split (step 10), German translation, signed installers, STEP export, crash catcher |
