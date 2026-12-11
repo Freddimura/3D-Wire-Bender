@@ -6,6 +6,12 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## German interface: tested end to end, English kept as the key (2026-12-11)
+
+- German mode keeps the English text of everything it translates on the element (`data-en`), so code can find a section or a heading without reading the German. Settings and File › Export… use it; the snapshot Design took at load (which missed headings drawn later) is gone. Text marked `translate="no"` is never touched.
+- New `tests/electron/german.test.js`: in German, opens the L bracket from Examples, checks File › Export… and that every Settings section has its panels, connects the simulator, homes, sends the plan and runs it to the end with no errors.
+- Rule for new code (CLAUDE.md): never read on-screen text for logic.
+
 ## Design logic in its own files, with tests (2026-12-11)
 
 - No change in behaviour. `app/design.js` (10,749 lines) is split: the part logic moved to `design-core.js` (part and machine records, the live check under the view, bend arcs, parameter expressions, dimension locks), the parametric shapes to `design-shapes.js`, and the setup backup checks to `setup-backup.js`. These run in Node, so they are tested without the page; `design.js` keeps the interface (9,705 lines).
