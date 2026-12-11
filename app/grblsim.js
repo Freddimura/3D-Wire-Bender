@@ -67,6 +67,8 @@
         this.S[180 + i] = 0;
       });
       this.last = this.now();
+      /* with homing on, a status query before the banner already says Alarm: the board never reports Idle first */
+      if (+this.S[22]) this.st = 'Alarm';
       if (opt.manual) this.boot();
       else {
         this.timer = setInterval(() => this.tick(), 20);
@@ -253,6 +255,8 @@
     exec(l) {
       if (!l) return 'ok';
       const alarmOK = /^\$(X|H|\$|I|G|#|N|C|\d+=)/.test(l) || l === '$';
+      /* a jog is a $ command, so the alarm lock answers it with error:8 (not idle), not G-code's error:9 */
+      if (this.st === 'Alarm' && l.startsWith('$J=')) return 'error:8';
       if (this.st === 'Alarm' && !alarmOK) return 'error:9';
       if (l === '$')
         return '[HLP:$$ $# $G $I $N $x=val $Nx=line $J=line $SLP $C $X $H ~ ! ? ctrl-x]\r\nok';

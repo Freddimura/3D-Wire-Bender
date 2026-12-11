@@ -262,6 +262,23 @@ test('G38.5 with no wire at the inlet sensor ends in ALARM:4 instead of a probe 
   assert.equal(b.state(), 'Alarm');
 });
 
+test('with homing on, the board is in Alarm from the first status query, before its banner', () => {
+  let out = '';
+  const g = new SimGrbl((s) => { out += s; });
+  try {
+    g.report();
+    assert.match(out, /^<Alarm\|/);
+  } finally {
+    g.stop();
+  }
+});
+
+test('a jog while locked in Alarm is error:8, G-code error:9', () => {
+  const b = board({ locked: true });
+  assert.deepEqual(b.send('$J=G91G21Y-0.25F150\n').take(), ['error:8']);
+  assert.deepEqual(b.send('G1 X1 F100\n').take(), ['error:9']);
+});
+
 test('comments may hold letters and numbers', () => {
   const b = board();
   assert.deepEqual(b.send('G1 X1 F100 (T1 set, 2.1 x 6 bushing)\n').take(), ['ok']);

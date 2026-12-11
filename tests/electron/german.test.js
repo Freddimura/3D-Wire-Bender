@@ -98,7 +98,8 @@ test(
       await page.locator('[data-wsbtn="control"]').click();
       await page.getByRole('button', { name: 'Simulator ausprobieren', exact: true }).click();
       await page.waitForFunction(() => window.WBControl.connected);
-      await page.waitForFunction(() => window.WBControl._G.st === 'Idle');
+      // with homing on, the board (and the simulator) starts locked in Alarm until it is homed
+      await page.waitForFunction(() => ['Idle', 'Alarm'].includes(window.WBControl._G.st));
       await page.locator('#aHome').click();
       await page.locator('#askOk').click();
       await page.waitForFunction(
