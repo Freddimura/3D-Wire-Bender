@@ -6,6 +6,12 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## German interface: tested end to end, English kept as the key (2026-12-11)
+
+- German mode keeps the English text of everything it translates on the element (`data-en`), so code can find a section or a heading without reading the German. Settings and File › Export… use it; the snapshot Design took at load (which missed headings drawn later) is gone. Text marked `translate="no"` is never touched.
+- New `tests/electron/german.test.js`: in German, opens the L bracket from Examples, checks File › Export… and that every Settings section has its panels, connects the simulator, homes, sends the plan and runs it to the end with no errors.
+- Rule for new code (CLAUDE.md): never read on-screen text for logic.
+
 ## Feed monitor firmware 1.1: Ctrl-C no longer stops it (2026-12-11)
 
 - `firmware/pico/main.py`: a Ctrl-C byte (0x03) on the USB port used to end the script and leave the driver alarms, the lid and the buttons unwatched. It is now ignored while the monitor runs. To stop the script for an update (Thonny, mpremote), hold the feed hold button while plugging the Pico in. The serial protocol is unchanged.
