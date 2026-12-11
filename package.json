@@ -7,8 +7,10 @@
   "main": "desktop/main.js",
   "scripts": {
     "start": "electron .",
+    "web": "node web/serve.js",
     "test": "node --test \"tests/*.test.js\"",
     "test:e2e": "node --test --test-concurrency=1 \"tests/electron/*.test.js\"",
+    "test:web": "node --test --test-concurrency=1 \"tests/web/*.test.js\"",
     "test:golden:update": "node tests/sim.golden.test.js --update",
     "lint": "eslint .",
     "check": "npm run lint && npm test",

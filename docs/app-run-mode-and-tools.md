@@ -10,6 +10,14 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 
 - `firmware/pico/main.py`: a Ctrl-C byte (0x03) on the USB port used to end the script and leave the driver alarms, the lid and the buttons unwatched. It is now ignored while the monitor runs. To stop the script for an update (Thonny, mpremote), hold the feed hold button while plugging the Pico in. The serial protocol is unchanged.
 
+## Browser version for design and simulation (2026-12-11)
+
+- `npm run web` serves `app/` at `http://localhost:8137` (`web/serve.js`, no dependencies), so the app opens in a browser tab. Design, Program and the GRBL and Pico simulators work as in the desktop app.
+- The browser version does not control the machine. `app/webhost.js` stands in for the Electron preload and has no serial, so in Control the "USB serial" choice is greyed out, "Connect to the bender" and the USB help are hidden, and the feed monitor uses the Pico simulator. A note says to use the desktop app at the bender. The saved connection choice is not changed.
+- In the browser, settings stay in the browser's storage, the parts library is kept in IndexedDB, saving a file downloads it, Ctrl/Cmd+S saves the part (there is no native File menu), and "Open data folder" is hidden. *Export the whole setup* / *Import a setup* move everything between the browser and the desktop app.
+- Desktop app: no change in behaviour. The `app://` handler now reads files through `desktop/static.js`, shared with the web server.
+- Tested: `tests/web-server.test.js` (files, types, nothing outside `app/`), `tests/web/smoke.test.js` in Chromium (simulator-only Control, library survives a reload, download, and the full L bracket run on the simulator), and the Electron tests.
+
 ## Audit bug fixes, part 3 (2026-12-11)
 
 - Saving: when a file cannot be written (full disk, read-only folder) the app says so. Before, nothing happened and no message appeared.

@@ -1178,7 +1178,7 @@
           <div class="card recov" id="cRecov" hidden></div>
           <div class="card hero" id="cHero" hidden>
             <h3>Not connected</h3>
-            <p class="hint" style="margin: 0 0 10px"
+            <p class="hint" id="hHint" style="margin: 0 0 10px"
               >Connect to the bender over USB, or try everything on the built-in simulator first —
               it behaves like GRBL with 4 axes.</p
             >
@@ -1191,7 +1191,7 @@
               ><button class="btn sm" id="hConnSet">Connection settings</button
               ><button class="btn sm" id="hHist">Run history</button></div
             >
-            <details class="hhelp"
+            <details class="hhelp" id="hHelp"
               ><summary>The bender doesn't show up?</summary>
               <ol>
                 <li
@@ -2050,6 +2050,7 @@
         </div>
       </div>
     </dialog>
+    <script src="webhost.js"></script>
     <script src="host.js"></script>
     <script src="ui.js"></script>
     <script src="feel.js"></script>
