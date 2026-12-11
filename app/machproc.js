@@ -1,6 +1,6 @@
 /* Wire Bender: turn a machine STEP (meshes from occt-import-js) into simulation parts.
    For each solid: name, triangle mesh, bounding box, a group guess, and collision boxes from a voxel fill
-   (scan-line inside test along X, then greedy merging of voxels into boxes). Runs in a worker and in Node. */
+   (scan-line inside test along X, Y and Z, then greedy merging of voxels into boxes). Runs in a worker and in Node. */
 (function (root) {
   'use strict';
   function flat(a, T) {
@@ -50,7 +50,7 @@
     }
     return Math.abs(v) / 6;
   }
-  /* voxel fill: inside test by ray parity along +X for each (y,z) row of voxel centres */
+  /* voxel fill: inside test by ray parity along X, Y and Z through the rows of voxel centres */
   function voxelBoxes(pos, idx, bb, vox) {
     const nx = Math.max(1, Math.ceil((bb.max[0] - bb.min[0]) / vox)),
       ny = Math.max(1, Math.ceil((bb.max[1] - bb.min[1]) / vox)),
@@ -60,58 +60,80 @@
       ox = bb.min[0],
       oy = bb.min[1],
       oz = bb.min[2];
-    /* bin triangles by their yz extent so each row only tests nearby triangles */
-    const rows = new Array(ny * nz);
-    for (let t = 0; t < idx.length; t += 3) {
-      const a = idx[t] * 3,
-        b = idx[t + 1] * 3,
-        c = idx[t + 2] * 3;
-      const y0 = Math.min(pos[a + 1], pos[b + 1], pos[c + 1]),
-        y1 = Math.max(pos[a + 1], pos[b + 1], pos[c + 1]),
-        z0 = Math.min(pos[a + 2], pos[b + 2], pos[c + 2]),
-        z1 = Math.max(pos[a + 2], pos[b + 2], pos[c + 2]);
-      const j0 = Math.max(0, Math.floor((y0 - oy) / vox - 0.5)),
-        j1 = Math.min(ny - 1, Math.ceil((y1 - oy) / vox - 0.5)),
-        k0 = Math.max(0, Math.floor((z0 - oz) / vox - 0.5)),
-        k1 = Math.min(nz - 1, Math.ceil((z1 - oz) / vox - 0.5));
-      for (let k = k0; k <= k1; k++)
-        for (let j = j0; j <= j1; j++) {
-          const r = k * ny + j;
-          (rows[r] || (rows[r] = [])).push(t);
+    /* inside test by ray parity along each axis in turn: a plate thinner than a voxel that the rays along one axis step
+       over is crossed by the rays along another. A run that is thinner than a voxel still marks the voxel it lies in. */
+    const n3 = [nx, ny, nz],
+      o3 = [ox, oy, oz],
+      at3 = (c) => (c[2] * ny + c[1]) * nx + c[0];
+    for (let a = 0; a < 3; a++) {
+      const b = (a + 1) % 3,
+        c = (a + 2) % 3,
+        na = n3[a],
+        nb = n3[b],
+        nc = n3[c],
+        oa = o3[a],
+        ob = o3[b],
+        oc = o3[c];
+      /* bin triangles by their extent across the ray so each row only tests nearby triangles */
+      const rows = new Array(nb * nc);
+      for (let t = 0; t < idx.length; t += 3) {
+        const p = idx[t] * 3,
+          q = idx[t + 1] * 3,
+          r = idx[t + 2] * 3;
+        const b0 = Math.min(pos[p + b], pos[q + b], pos[r + b]),
+          b1 = Math.max(pos[p + b], pos[q + b], pos[r + b]),
+          c0 = Math.min(pos[p + c], pos[q + c], pos[r + c]),
+          c1 = Math.max(pos[p + c], pos[q + c], pos[r + c]);
+        const j0 = Math.max(0, Math.floor((b0 - ob) / vox - 0.5)),
+          j1 = Math.min(nb - 1, Math.ceil((b1 - ob) / vox - 0.5)),
+          k0 = Math.max(0, Math.floor((c0 - oc) / vox - 0.5)),
+          k1 = Math.min(nc - 1, Math.ceil((c1 - oc) / vox - 0.5));
+        for (let k = k0; k <= k1; k++)
+          for (let j = j0; j <= j1; j++) {
+            const w = k * nb + j;
+            (rows[w] || (rows[w] = [])).push(t);
+          }
+      }
+      const cell = [0, 0, 0];
+      for (let k = 0; k < nc; k++)
+        for (let j = 0; j < nb; j++) {
+          const list = rows[k * nb + j];
+          if (!list) continue;
+          const y = ob + (j + 0.5) * vox + 1.3e-4 * vox,
+            z = oc + (k + 0.5) * vox + 0.7e-4 * vox,
+            xs = [];
+          for (const t of list) {
+            const p = idx[t] * 3,
+              q = idx[t + 1] * 3,
+              r = idx[t + 2] * 3;
+            const ay = pos[p + b],
+              az = pos[p + c],
+              by = pos[q + b],
+              bz = pos[q + c],
+              cy = pos[r + b],
+              cz = pos[r + c];
+            const d = (by - ay) * (cz - az) - (cy - ay) * (bz - az);
+            if (Math.abs(d) < 1e-14) continue;
+            const u = ((y - ay) * (cz - az) - (cy - ay) * (z - az)) / d,
+              v = ((by - ay) * (z - az) - (y - ay) * (bz - az)) / d;
+            if (u < 0 || v < 0 || u + v > 1) continue;
+            xs.push(pos[p + a] + u * (pos[q + a] - pos[p + a]) + v * (pos[r + a] - pos[p + a]));
+          }
+          if (xs.length < 2) continue;
+          xs.sort((e, f) => e - f);
+          cell[b] = j;
+          cell[c] = k;
+          for (let m = 0; m + 1 < xs.length; m += 2) {
+            let i0 = Math.max(0, Math.ceil((xs[m] - oa) / vox - 0.5)),
+              i1 = Math.min(na - 1, Math.floor((xs[m + 1] - oa) / vox - 0.5));
+            if (i0 > i1) i0 = i1 = Math.min(na - 1, Math.max(0, Math.floor(((xs[m] + xs[m + 1]) / 2 - oa) / vox)));
+            for (let i = i0; i <= i1; i++) {
+              cell[a] = i;
+              occ[at3(cell)] = 1;
+            }
+          }
         }
     }
-    for (let k = 0; k < nz; k++)
-      for (let j = 0; j < ny; j++) {
-        const list = rows[k * ny + j];
-        if (!list) continue;
-        const y = oy + (j + 0.5) * vox + 1.3e-4 * vox,
-          z = oz + (k + 0.5) * vox + 0.7e-4 * vox,
-          xs = [];
-        for (const t of list) {
-          const a = idx[t] * 3,
-            b = idx[t + 1] * 3,
-            c = idx[t + 2] * 3;
-          const ay = pos[a + 1],
-            az = pos[a + 2],
-            by = pos[b + 1],
-            bz = pos[b + 2],
-            cy = pos[c + 1],
-            cz = pos[c + 2];
-          const d = (by - ay) * (cz - az) - (cy - ay) * (bz - az);
-          if (Math.abs(d) < 1e-14) continue;
-          const u = ((y - ay) * (cz - az) - (cy - ay) * (z - az)) / d,
-            v = ((by - ay) * (z - az) - (y - ay) * (bz - az)) / d;
-          if (u < 0 || v < 0 || u + v > 1) continue;
-          xs.push(pos[a] + u * (pos[b] - pos[a]) + v * (pos[c] - pos[a]));
-        }
-        if (xs.length < 2) continue;
-        xs.sort((p, q) => p - q);
-        for (let m = 0; m + 1 < xs.length; m += 2) {
-          const i0 = Math.max(0, Math.ceil((xs[m] - ox) / vox - 0.5)),
-            i1 = Math.min(nx - 1, Math.floor((xs[m + 1] - ox) / vox - 0.5));
-          for (let i = i0; i <= i1; i++) occ[(k * ny + j) * nx + i] = 1;
-        }
-      }
     /* greedy merge: runs along x, grow along y, then along z */
     const used = new Uint8Array(occ.length),
       boxes = [],

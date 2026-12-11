@@ -6,6 +6,14 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Audit bug fixes, part 4 (2026-12-11)
+
+- Machine import: plates thinner than the collision grid (about 1 mm) no longer drop out of an imported machine's collision boxes. The fill now looks along all three axes.
+- Program: one plan that runs 20 s without progress replaces only its background worker. Before, it switched all background planning off until the app restarted; now that takes three stalls in a row.
+- Library: two part IDs that clean to the same file name (`hook a` and `hook_a`, or long IDs that share their first 80 characters) keep two files instead of overwriting each other.
+- Design, geometry helper: a value typed under "Or set your own" can be applied only after it has been simulated. Before, Apply could take it with the previous suggestion's result.
+- Design: splitting a part saves each piece with its own length, bends and errors, not the whole part's.
+
 ## Planner fixes from the audit (2026-12-11)
 
 - A plan set to start from the first point no longer comes back reversed when a proven sequence for the same shape started from the last point.
