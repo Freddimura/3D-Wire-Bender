@@ -1,0 +1,322 @@
+{
+  "app/control-charts.js": {
+    "radix": {
+      "count": 2
+    },
+    "strict": {
+      "count": 2
+    }
+  },
+  "app/control.js": {
+    "complexity": {
+      "count": 12
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-control-regex": {
+      "count": 1
+    },
+    "no-empty": {
+      "count": 13
+    },
+    "no-shadow": {
+      "count": 3
+    },
+    "no-var": {
+      "count": 2
+    },
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "app/decimal-input.js": {
+    "strict": {
+      "count": 1
+    }
+  },
+  "app/design.js": {
+    "complexity": {
+      "count": 31
+    },
+    "max-depth": {
+      "count": 1
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 5
+    },
+    "no-control-regex": {
+      "count": 1
+    },
+    "no-empty": {
+      "count": 37
+    },
+    "no-loop-func": {
+      "count": 6
+    },
+    "no-new-func": {
+      "count": 1
+    },
+    "no-shadow": {
+      "count": 35
+    },
+    "no-unused-vars": {
+      "count": 1
+    },
+    "no-var": {
+      "count": 10
+    },
+    "prefer-const": {
+      "count": 23
+    },
+    "strict": {
+      "count": 1
+    }
+  },
+  "app/drawing.js": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-useless-escape": {
+      "count": 1
+    },
+    "strict": {
+      "count": 1
+    }
+  },
+  "app/feed.js": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-empty": {
+      "count": 2
+    }
+  },
+  "app/feel.js": {
+    "strict": {
+      "count": 2
+    }
+  },
+  "app/filedrop.js": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "app/grblsim.js": {
+    "complexity": {
+      "count": 3
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "app/homing.js": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "app/host.js": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "app/i18n.js": {
+    "no-empty": {
+      "count": 1
+    },
+    "strict": {
+      "count": 1
+    }
+  },
+  "app/importers.js": {
+    "complexity": {
+      "count": 3
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "max-params": {
+      "count": 1
+    },
+    "no-loop-func": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 2
+    },
+    "strict": {
+      "count": 1
+    }
+  },
+  "app/machproc.js": {
+    "complexity": {
+      "count": 2
+    },
+    "max-depth": {
+      "count": 4
+    }
+  },
+  "app/machworker.js": {
+    "strict": {
+      "count": 1
+    }
+  },
+  "app/mtest.js": {
+    "no-alert": {
+      "count": 1
+    },
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "app/planworker.js": {
+    "strict": {
+      "count": 1
+    }
+  },
+  "app/program-photo.js": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "app/program-workers.js": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-empty": {
+      "count": 3
+    },
+    "no-var": {
+      "count": 2
+    },
+    "strict": {
+      "count": 2
+    }
+  },
+  "app/program.js": {
+    "complexity": {
+      "count": 11
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "no-empty": {
+      "count": 20
+    },
+    "no-shadow": {
+      "count": 3
+    },
+    "prefer-const": {
+      "count": 3
+    }
+  },
+  "app/setup.js": {
+    "complexity": {
+      "count": 3
+    },
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "app/sim.js": {
+    "complexity": {
+      "count": 17
+    },
+    "max-depth": {
+      "count": 18
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 5
+    },
+    "max-params": {
+      "count": 4
+    },
+    "no-empty": {
+      "count": 1
+    },
+    "no-loop-func": {
+      "count": 1
+    },
+    "no-shadow": {
+      "count": 6
+    },
+    "no-unused-vars": {
+      "count": 3
+    },
+    "prefer-const": {
+      "count": 6
+    }
+  },
+  "app/stepwire.js": {
+    "complexity": {
+      "count": 4
+    },
+    "max-depth": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "no-shadow": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "app/ui.js": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "desktop/main.js": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "desktop/serial.js": {
+    "no-empty": {
+      "count": 2
+    }
+  },
+  "desktop/store.js": {
+    "no-empty": {
+      "count": 2
+    }
+  },
+  "tests/drawing.test.js": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "tests/electron/menu-and-view.test.js": {
+    "no-shadow": {
+      "count": 1
+    }
+  },
+  "tests/electron/theme-style.test.js": {
+    "no-shadow": {
+      "count": 9
+    }
+  },
+  "tests/web/smoke.test.js": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  }
+}

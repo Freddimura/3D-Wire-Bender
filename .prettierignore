@@ -1,0 +1,9 @@
+# Not ours, generated, or compared byte for byte
+node_modules/
+dist/
+app/vendor/
+app/occt-import-js.js
+app/machine/
+tests/golden/
+package-lock.json
+eslint-suppressions.json

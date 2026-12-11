@@ -1,0 +1,11 @@
+/* The engine files in app/ publish their API on window in the page (UMD footer) and through
+   module.exports in Node. This tells the type check that those window properties exist.
+   Add a line when a type-checked file publishes a new global (see tsconfig.json). */
+interface Window {
+  WBExamples: unknown;
+  WBGrblSim: unknown;
+  WBHoming: unknown;
+  WBImp: unknown;
+  WBSim: unknown;
+  WBStep: unknown;
+}

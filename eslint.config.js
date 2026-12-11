@@ -1,8 +1,14 @@
-/* ESLint: correctness rules only. Nothing here is about
-   formatting or style. The main job is no-undef: the app/ scripts share state through window.WB* globals
-   and script load order (app/index.html), so a misspelt or missing global shows up here before it
-   shows up in the running app. Declare a new shared global in APP_GLOBALS below. */
+/* ESLint: correctness and maintainability rules. Nothing here is about formatting (Prettier does that,
+   see .prettierrc.json). The first job is still no-undef: the app/ scripts share state through window.WB*
+   globals and script load order (app/index.html), so a misspelt or missing global shows up here before it
+   shows up in the running app. Declare a new shared global in APP_GLOBALS below.
+
+   The rules are stricter than the code that existed when they were turned on. Those older findings are
+   recorded in eslint-suppressions.json (ESLint's bulk suppressions), so lint passes today and fails on
+   anything new. Fixing an old finding makes its entry unused: run `npm run lint:prune` to drop it.
+   See docs/coding-standards.md, "The lint baseline". */
 'use strict';
+const js = require('@eslint/js');
 const globals = require('globals');
 
 /* Globals the app/ scripts publish on window and read from each other (see CLAUDE.md, "Module map"). */
@@ -14,37 +20,46 @@ const APP_GLOBALS = Object.fromEntries([
   'WBControlCharts', 'WBControlReference', 'WBExamples', 'WBProgramPhoto', 'WBProgramWorkers',
 ].map((k) => [k, 'writable']));
 
+/* Mistakes: code that does not do what it says. Applies everywhere, tests included. */
 const CORRECTNESS = {
-  'no-undef': 'error',
-  'no-dupe-keys': 'error',
-  'no-dupe-args': 'error',
-  'no-dupe-class-members': 'error',
-  'no-duplicate-case': 'error',
-  'no-const-assign': 'error',
-  'no-func-assign': 'error',
-  'no-class-assign': 'error',
-  'no-import-assign': 'error',
-  'no-redeclare': 'error',
-  'no-self-assign': 'error',
-  'no-unreachable': 'error',
-  'no-unsafe-finally': 'error',
-  'no-unsafe-negation': 'error',
-  'no-obj-calls': 'error',
-  'no-invalid-regexp': 'error',
-  'no-sparse-arrays': 'error',
-  'no-compare-neg-zero': 'error',
-  'no-setter-return': 'error',
-  'getter-return': 'error',
-  'constructor-super': 'error',
-  'no-this-before-super': 'error',
-  'use-isnan': 'error',
-  'valid-typeof': 'error',
-  'for-direction': 'error',
+  ...js.configs.recommended.rules,
+  'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none' }],
+  /* an empty block needs a comment that says why nothing happens there (a catch most of all) */
+  'no-empty': 'error',
+  eqeqeq: ['error', 'always', { null: 'ignore' }],
+  'no-var': 'error',
+  'prefer-const': ['error', { destructuring: 'all' }],
+  'no-shadow': 'error',
+  /* a let or const read before its line in the same scope throws when it runs */
+  'no-use-before-define': ['error', { functions: false, classes: false, variables: false }],
+  'no-loop-func': 'error',
+  'no-eval': 'error',
+  'no-implied-eval': 'error',
+  'no-new-func': 'error',
+  'no-alert': 'error',
+  radix: 'error',
+};
+
+/* Size and shape of first-party code (not the tests): limits that keep a function readable and testable.
+   The numbers are ceilings for new code, not targets. */
+const SHAPE = {
+  complexity: ['error', 20],
+  'max-depth': ['error', 5],
+  'max-params': ['error', 6],
+  'max-nested-callbacks': ['error', 5],
+  'max-lines-per-function': ['error', { max: 150, skipBlankLines: true, skipComments: true }],
+  'max-lines': ['error', { max: 1500, skipBlankLines: true, skipComments: true }],
+  /* every script runs in strict mode: 'use strict' at the top of the file's wrapper function */
+  strict: ['error', 'safe'],
 };
 
 module.exports = [
   {
     ignores: ['node_modules/**', 'dist/**', 'app/vendor/**', 'app/occt-import-js.js'],
+  },
+  {
+    /* a stale `eslint-disable` comment is an error, so they do not pile up */
+    linterOptions: { reportUnusedDisableDirectives: 'error' },
   },
   {
     /* The page scripts: classic browser scripts, loaded in order by app/index.html. */
@@ -54,20 +69,24 @@ module.exports = [
       sourceType: 'script',
       globals: { ...globals.browser, ...APP_GLOBALS, module: 'readonly', require: 'readonly' }, // module/require: Node branch of the UMD footers
     },
-    rules: CORRECTNESS,
+    rules: { ...CORRECTNESS, ...SHAPE },
   },
   {
     files: ['app/planworker.js', 'app/machworker.js'],
     languageOptions: { globals: { ...globals.worker, ...APP_GLOBALS } },
   },
   {
-    /* Electron main and preload, the browser version's server, the tests and this config: CommonJS on Node. */
-    files: ['desktop/**/*.js', 'web/**/*.js', 'tests/**/*.js', 'eslint.config.js'],
+    /* Electron main and preload, the browser version's server, the tools, the tests and this config: CommonJS on Node. */
+    files: ['desktop/**/*.js', 'web/**/*.js', 'tools/**/*.js', 'tests/**/*.js', 'eslint.config.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'commonjs',
       globals: { ...globals.node },
     },
     rules: CORRECTNESS,
+  },
+  {
+    files: ['desktop/**/*.js', 'web/**/*.js', 'tools/**/*.js'],
+    rules: SHAPE,
   },
 ];
