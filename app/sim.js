@@ -246,6 +246,9 @@
         if (typeof o[k] === 'boolean') p[k] = o[k];
       } else if (isFinite(+o[k]) && o[k] !== '' && o[k] !== null) p[k] = +o[k];
     }
+    /* a feed rate of 0 or below would reach the G-code as F0 (GRBL error:22 or a move that never ends) */
+    for (const k of ['feedF', 'bendF', 'discF', 'rotF', 'liftF', 'bendMax', 'bendMin'])
+      if (!(p[k] > 0)) p[k] = PDEF[k];
     if (o.sb && typeof o.sb === 'object')
       for (const m in o.sb) {
         const v = o.sb[m];
@@ -2455,6 +2458,7 @@
         n: z[5],
         prim: z[6] >= 0 ? ctx.M.prims[z[6]] : null,
         samples: z[7],
+        capped: !!z[8],
       };
     }
     const r = simMove0(m, ctx, stopOnHit);
@@ -2475,6 +2479,7 @@
         r.n,
         r.prim ? r.prim.id : -1,
         sm.map((x) => [q(x[0]), q(x[1])]),
+        r.capped ? 1 : 0,
       ]);
     }
     return r;
@@ -2512,7 +2517,11 @@
           break;
         }
       }
-      if (t >= 1 || n > 40000) break;
+      if (t >= 1) break;
+      if (n > 40000) {
+        r.capped = true; // the rest of the move is not checked
+        break;
+      }
       t = Math.min(1, t + Math.max(c.dt, 1e-6));
     }
     r.n = n;
@@ -2716,7 +2725,12 @@
       {
         const seeds = [];
         const pv = P.proven && P.proven[shape.sig];
-        if (pv && Array.isArray(pv.sides) && pv.sides.length === best.bends.length)
+        if (
+          pv &&
+          Array.isArray(pv.sides) &&
+          pv.sides.length === best.bends.length &&
+          dirs.includes(!!pv.rev)
+        )
           seeds.push({ sides: pv.sides, rev: !!pv.rev, why: 'proven', n: pv.n || 1 });
         for (const sd of shapeSeeds(shape, best.bends.length))
           for (const rev of dirs.length > 1 ? [cur.rev, !cur.rev] : [cur.rev])
@@ -2847,7 +2861,7 @@
       });
     if (opt.dir !== 'fwd' && opt.dir !== 'rev' && best.rev)
       res.notes.unshift({
-        msg: 'Bending starts from the last point of the drawing: from the first point the part would hit the machine.',
+        msg: 'Bending starts from the last point of the drawing: that direction planned better than starting from the first point.',
       });
     const pre = { errors: res.errors.slice(), warnings: res.warnings.slice() };
     Object.assign(res, best);
@@ -3564,6 +3578,15 @@
             msg: `${moveName(m, out)}: only ${fx(r.min)} mm between the wire and the ${nm}.`,
           });
         }
+        if (r.capped) {
+          out.warn++;
+          out.warnings.push({
+            move: k,
+            bend: m.bend,
+            lvl: 'warn',
+            msg: `${moveName(m, out)}: the collision check stopped after ${r.n} samples and did not check the end of this move. Watch it on the first part.`,
+          });
+        }
       });
       /* shape check: the simulated wire against the drawing, placed where it should hang */
       if (out.cut) {
@@ -3623,7 +3646,7 @@
       bend: 'bending',
       release: 'release',
     }[m.kind];
-    return m.tail ? 'Tail feed' : `Bend ${b}, ${k}`;
+    return m.tail ? (m.kind === 'feed' ? 'Tail feed' : `End, ${k}`) : `Bend ${b}, ${k}`;
   }
   function fx(v, d = 2) {
     if (!isFinite(v)) return '—';
@@ -3648,7 +3671,10 @@
     const P = R.P,
       T = R.T,
       L = [],
-      f3 = (v) => (+v).toFixed(3).replace(/\.?0+$/, '') || '0';
+      f3 = (v) => {
+        const t = (+v).toFixed(3).replace(/\.?0+$/, '');
+        return t === '' || t === '-0' ? '0' : t;
+      };
     const stamp = opt.date || new Date().toISOString().slice(0, 16).replace('T', ' ');
     R.lineOf = [];
     R.prompts = [];
@@ -3761,9 +3787,8 @@
         disc:
           m.to === 0
             ? 'disc to 0'
-            : m.shift
-              ? 'pin shift (pins are down)'
-              : 'disc to the wire (pins are down)',
+            : (m.shift ? 'pin shift' : 'disc to the wire') +
+              (cur.Y < 5e-4 ? ' (pins are down)' : ''),
         bend: 'bend',
         release: 'release',
       }[m.kind];
