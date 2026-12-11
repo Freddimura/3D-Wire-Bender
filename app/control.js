@@ -2835,7 +2835,11 @@
     );
     clearTimeout(RS.auto);
     RS.auto = setTimeout(() => {
-      if (G.job && (G.job.state === 'done' || G.job.state === 'ready') && G.st === 'Idle')
+      /* only the program the batch was counting: one loaded in these 2 s (dropped file, Send to Control)
+         must not be started here, with its first prompt skipped and no pre-flight */
+      if (G.job !== j)
+        log('Batch paused: another program was loaded. Press Start to run it.', 'err');
+      else if ((j.state === 'done' || j.state === 'ready') && G.st === 'Idle')
         startJob(false, { skipLoad: !B.newRod });
       else log('Batch paused: the machine is not idle.', 'err');
       runRender();
