@@ -5,26 +5,10 @@
    by the desktop shell, the window offers to reload, and the report saved after the reload lists the crash. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { mkdir, mkdtemp, readFile, rm, writeFile } = require('node:fs/promises');
+const { mkdtemp, readFile, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
-const { _electron: electron } = require('playwright');
-
-function launch(profile) {
-  const env = { ...process.env };
-  delete env.ELECTRON_RUN_AS_NODE;
-  return electron.launch({
-    executablePath: require('electron'),
-    env,
-    args: [
-      join(__dirname, 'main.js'),
-      `--user-data-dir=${profile}`,
-      '--use-angle=swiftshader',
-      '--enable-unsafe-swiftshader',
-    ],
-    timeout: 30_000,
-  });
-}
+const { launch, seedSettings } = require('./helpers');
 
 // every call into the main process gets a deadline, so a stuck step fails with its name instead of hanging the job
 function within(ms, what, promise) {
@@ -42,11 +26,7 @@ test('Uncaught errors and page crashes end up in Save diagnostics', { timeout: 9
   const profile = await mkdtemp(join(tmpdir(), 'wire-bender-diag-'));
   let app;
   try {
-    await mkdir(join(profile, 'data'), { recursive: true });
-    await writeFile(
-      join(profile, 'data', 'settings.json'),
-      JSON.stringify({ 'wirecam.firstRunTour': 'dismissed' }),
-    );
+    await seedSettings(profile, { 'wirecam.firstRunTour': 'dismissed' });
     step('launch');
     app = await launch(profile);
     const page = await app.firstWindow({ timeout: 20_000 });

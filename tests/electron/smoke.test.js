@@ -4,24 +4,7 @@ const assert = require('node:assert/strict');
 const { mkdir, mkdtemp, readFile, rm, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
-const { _electron: electron } = require('playwright');
-
-function launch(profile) {
-  const env = { ...process.env };
-  delete env.ELECTRON_RUN_AS_NODE;
-  return electron.launch({
-    executablePath: require('electron'),
-    env,
-    args: [
-      join(__dirname, 'main.js'),
-      `--user-data-dir=${profile}`,
-      // Xvfb has no hardware GPU. Select ANGLE's software renderer explicitly.
-      '--use-angle=swiftshader',
-      '--enable-unsafe-swiftshader',
-    ],
-    timeout: 30_000,
-  });
-}
+const { launch } = require('./helpers');
 
 function tour(page) {
   return page.locator('#firstRunTour');

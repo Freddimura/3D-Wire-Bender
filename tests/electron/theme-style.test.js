@@ -3,33 +3,13 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { mkdir, mkdtemp, readFile, rm, writeFile } = require('node:fs/promises');
+const { mkdir, mkdtemp, readFile, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
-const { _electron: electron } = require('playwright');
+const { launch, seedSettings } = require('./helpers');
 
-function launch(profile) {
-  const env = { ...process.env };
-  delete env.ELECTRON_RUN_AS_NODE;
-  return electron.launch({
-    executablePath: require('electron'),
-    env,
-    args: [
-      join(__dirname, 'main.js'),
-      `--user-data-dir=${profile}`,
-      '--use-angle=swiftshader',
-      '--enable-unsafe-swiftshader',
-    ],
-    timeout: 30_000,
-  });
-}
-
-async function seedDismissedTour(profile) {
-  await mkdir(join(profile, 'data'), { recursive: true });
-  await writeFile(
-    join(profile, 'data', 'settings.json'),
-    JSON.stringify({ 'wirecam.firstRunTour': 'dismissed' }),
-  );
+function seedDismissedTour(profile) {
+  return seedSettings(profile, { 'wirecam.firstRunTour': 'dismissed' });
 }
 
 function rectsOverlap(a, b) {
