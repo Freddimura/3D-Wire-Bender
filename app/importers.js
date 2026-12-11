@@ -237,9 +237,9 @@
     }
     let sec = '',
       units = 0,
-      ents = [],
       cur = null;
-    const notes = [],
+    const ents = [],
+      notes = [],
       skipped = {};
     for (let i = 0; i < pairs.length; i++) {
       const [c, v] = pairs[i];
@@ -342,9 +342,9 @@
       else if (e.type === 'ARC') {
         const c = ocs(f, f[10] || 0, f[20] || 0, f[30] || 0),
           r = f[40] || 0,
-          s = (f[50] || 0) * D;
-        let e2 = (f[51] || 0) * D,
-          phi = e2 - s;
+          s = (f[50] || 0) * D,
+          e2 = (f[51] || 0) * D;
+        let phi = e2 - s;
         while (phi <= 0) phi += 2 * Math.PI;
         const pt = (t) =>
           ocs(f, (f[10] || 0) + r * Math.cos(t), (f[20] || 0) + r * Math.sin(t), f[30] || 0);

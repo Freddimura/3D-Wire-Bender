@@ -108,5 +108,6 @@ test('names with quotes and non-ASCII letters stay valid STEP strings', () => {
   const out = X.toStep(asPart("Bügel 'A'", [[0, 0, 0], [10, 0, 0]]));
   assert.ok(out.ok);
   assert.match(out.text, /PRODUCT\('B_gel ''A''','B_gel ''A'''/);
+  // eslint-disable-next-line no-control-regex -- the range is the test: tab, line feed and printable ASCII
   assert.ok(!/[^\x09\x0a\x20-\x7e]/.test(out.text), 'plain ASCII only');
 });

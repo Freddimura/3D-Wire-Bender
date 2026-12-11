@@ -22,7 +22,9 @@
       set(k, v) {
         try {
           localStorage.setItem(k, JSON.stringify(v));
-        } catch (e) {}
+        } catch (e) {
+          /* storage full or blocked: the setting is kept for this session only */
+        }
       },
     },
   };

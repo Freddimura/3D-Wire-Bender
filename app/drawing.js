@@ -386,7 +386,7 @@
   const HW = (ch) =>
     /[il.,:;'|!]/.test(ch)
       ? 280
-      : /[ftjr()\[\] ]/.test(ch)
+      : /[ftjr()[\] ]/.test(ch)
         ? 330
         : /[mwMW]/.test(ch)
           ? 830

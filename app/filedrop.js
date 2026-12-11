@@ -160,7 +160,9 @@
     ev.preventDefault();
     try {
       ev.dataTransfer.dropEffect = 'copy';
-    } catch (_) {}
+    } catch (_) {
+      /* some browsers lock dropEffect during the drag: the drop still works */
+    }
     showOverlay();
   });
 

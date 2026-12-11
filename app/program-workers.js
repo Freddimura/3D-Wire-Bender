@@ -2,8 +2,8 @@
 
 /* Planning worker pool with a local fallback for Program. */
 window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
-  var builtinModel = null;
-  var POOL = {
+  let builtinModel = null;
+  const POOL = {
     ws: [],
     q: [],
     n: Math.max(
@@ -41,7 +41,9 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
       POOL.ws = POOL.ws.filter((x) => x !== w);
       try {
         w.terminate();
-      } catch (_) {}
+      } catch (_) {
+        /* the worker is already gone */
+      }
       POOL.ok = false;
       if (j) j.fallback();
       poolNext();
@@ -56,7 +58,9 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
         POOL.ws = POOL.ws.filter((x) => x !== w);
         try {
           w.terminate();
-        } catch (_) {}
+        } catch (_) {
+          /* the worker is already gone */
+        }
         /* one slow plan only replaces that worker; the page plans by itself after three stalls in a row */
         if (++POOL.stalls >= 3) POOL.ok = false;
         w.busy = null;
@@ -139,7 +143,9 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
         if (j.opt.insight)
           try {
             sm.ins = S.insight(r);
-          } catch (e) {}
+          } catch (e) {
+            /* the insight is an extra: the plan is still handed back without it */
+          }
         j.res(sm);
       }).catch(j.rej); /* also when summarize itself throws: the job must not wait forever */
     };

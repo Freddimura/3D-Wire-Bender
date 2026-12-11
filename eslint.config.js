@@ -89,4 +89,10 @@ module.exports = [
     files: ['desktop/**/*.js', 'web/**/*.js', 'tools/**/*.js'],
     rules: SHAPE,
   },
+  {
+    /* Playwright runs evaluate() callbacks in the page or the Electron main process. Passing `{ width }` in
+       and naming it `width` again inside is the clear way to write that, not a shadowing mistake. */
+    files: ['tests/electron/**/*.js', 'tests/web/**/*.js'],
+    rules: { 'no-shadow': 'off' },
+  },
 ];
