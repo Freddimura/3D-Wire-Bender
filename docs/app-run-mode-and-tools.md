@@ -6,6 +6,11 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## No note for step bending (2026-12-11)
+
+- Design no longer lists a note (or counts a design issue) when a bend's radius is larger than the machine's, and Program no longer adds a "Step bending: …" line under notes. Program still makes those bends from small steps, the bend details still show "+ N steps", and the G-code is unchanged (including its step-bending comment).
+- Tested: `tests/design-core.test.js` (a large radius gives no note; a smaller one still does).
+
 ## Crash catcher and Save diagnostics (2026-12-11)
 
 - An error the app does not handle (a script error or a failed promise) no longer goes unnoticed: a message says something went wrong, with a *Save report* button. The last 30 errors are kept (`wirecam.errors`), so they survive a reload.
