@@ -6,6 +6,12 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Program Plan tab tidy-up (2026-12-11)
+
+- The Plan tab shows the simulation status, closest approach, run time and *Send to Control* first, then **Warnings**, then the bend list. At about 1350×740 the sample part's four bends fit without scrolling.
+- Each warning, error and collision is one line that opens to the full text and its buttons. *Find a better plan* and *Change the part…* stay outside the fold (Expert, as before). Accuracy problems on critical dimensions keep their own line, which opens the accuracy table.
+- Routine notes (including *Calibrate*) are under **Notes**, and wire, tooling set, radius, springback, bending force and accuracy are under **Details**, both closed below the bend list. Tile text wraps instead of being cut off.
+
 ## Design Where next loading (2026-12-10)
 
 - Undo clears the canceled machine check's progress when it restores a previously checked shape from cache.

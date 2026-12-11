@@ -1713,11 +1713,11 @@
     const st = W.fixState();
     if (st.key !== lastSig) return '';
     if (st.st === 'busy')
-      return `<li class="adv fixa"><b>Looking for the smallest change to the part that makes it bendable…</b><br><small>The geometry helper is trying lengths, angles and bend planes in the background.</small></li>`;
+      return `<li class="adv fixa">${fold('fixbusy', '<b>Looking for the smallest change to the part that makes it bendable…</b>', '<small>The geometry helper is trying lengths, angles and bend planes in the background.</small>')}</li>`;
     if (st.st !== 'done') return '';
     if (!st.cands.length)
-      return `<li class="adv fixa"><b>No small change to the part clears it.</b> ${st.split ? `It can be made in two pieces: ${esc(st.split.desc)}.` : st.second ? `The machine gets as far as bend ${st.second.upTo}.` : ''}<br><span class="advs" style="margin-top:6px"><button class="btn sm" data-adv="fixgeo">Open the geometry helper</button></span></li>`;
-    return `<li class="adv fixa ok"><b>Ways to make it bendable</b> (smallest change first)${st.cands.map((c, k) => `<div class="fixc"><span>${esc(c.desc)}${c.warn ? ` <small>· ${c.warn} close call${c.warn > 1 ? 's' : ''}</small>` : ''}</span><button class="btn sm${k === 0 ? ' pri' : ''}" data-fixa="${k}">Apply</button></div>`).join('')}<small>Apply changes the drawing (Undo in Design puts it back). Lengths and angles you marked as fixed are not touched.</small></li>`;
+      return `<li class="adv fixa">${fold('fixnone', '<b>No small change to the part clears it.</b>', `${st.split ? `It can be made in two pieces: ${esc(st.split.desc)}.` : st.second ? `The machine gets as far as bend ${st.second.upTo}.` : ''}<span class="advs"><button class="btn sm" data-adv="fixgeo">Open the geometry helper</button></span>`)}</li>`;
+    return `<li class="adv fixa ok">${fold('fixways', `<b>Ways to make it bendable</b> (${st.cands.length}, smallest change first)`, `${st.cands.map((c, k) => `<div class="fixc"><span>${esc(c.desc)}${c.warn ? ` <small>· ${c.warn} close call${c.warn > 1 ? 's' : ''}</small>` : ''}</span><button class="btn sm${k === 0 ? ' pri' : ''}" data-fixa="${k}">Apply</button></div>`).join('')}<small>Apply changes the drawing (Undo in Design puts it back). Lengths and angles you marked as fixed are not touched.</small>`)}</li>`;
   }
   function planIdle() {
     document.body.classList.remove('pstale');
@@ -1791,8 +1791,7 @@
     chip(st.cls, st.t);
     status(st.s, st.cls === 'run' ? '' : st.cls);
   }
-  let tdetOpen = false,
-    accOpen = false;
+  let accOpen = false;
   /* ---------- predicted accuracy (sim.js tolPredict) for the current plan, cached on the plan ---------- */
   function accOf() {
     if (!R) return null;
@@ -1879,49 +1878,94 @@
     if (!R) {
       e.innerHTML =
         '<div class="tile st" style="grid-column:1/-1"><b>No simulation yet</b><small>Draw a part in Design, then come back here.</small></div>';
+      $('#pTdet').hidden = true;
       return;
     }
     const st = planStatus(),
       mi = R.minAt != null ? R.moves[R.minAt] : null,
-      T = R.T,
-      steps = R.stepNote;
+      T = R.T;
     const clr = mi ? (mi.res.min < 0 ? 'contact' : fx(mi.res.min, 1)) : '—',
       ccls = mi ? (mi.res.min < 0 ? 'err' : mi.res.min < P.margin ? 'warn' : 'ok') : '';
+    const acc = accOf(),
+      crit = acc ? acc.dims.filter((d) => d.crit) : [],
+      critBad = crit.filter((d) => d.ok === false).length;
     e.innerHTML = `<div class="tile st ${st.cls}"><span>Simulation</span><b>${esc(st.t)}</b><small>shape within ${R.shapeDev < 0.01 ? '0.01' : fx(R.shapeDev, 3)} mm of the drawing</small></div>
   <div class="tile ${ccls}"><span>Closest approach <i class="tip" tabindex="0" data-tip="The smallest gap between the wire and any machine part over the whole run, found by checking every move continuously (${R.moves.reduce((a, m) => a + m.res.samples.length, 0).toLocaleString()} samples spaced so no contact can fall between them). Margin ${fx(P.margin)} mm.">?</i></span><b class="c ${ccls}">${clr}${mi && mi.res.min >= 0 ? ' mm' : ''}</b><small>${mi ? esc(S.moveName(mi, R) + ' · ' + (mi.res.prim ? S.lc(mi.res.prim.n) : '')) : ''}</small></div>
   <div class="tile"><span>Run time</span><b>${mmss(R.time)}</b><small>${fx(R.U, 1)} mm of wire · from the ${R.rev ? 'last' : 'first'} point</small></div>
   ${T.force && T.force.lvl !== 'ok' ? forceTile(T) : ''}
-  <details class="tdet" id="pTdet"${tdetOpen ? ' open' : ''}><summary><b>Ø${fx(T.wireD)} ${esc(R.part.material || '')}</b> · ${R.nDesign} bend${R.nDesign === 1 ? '' : 's'}${R.shape && R.shape.kind !== 'straight' ? ` (${esc(R.shape.label)})` : ''}${steps ? ` + ${steps.steps} steps` : ''} · ${T.set ? 'set ' + T.set : 'no tooling set'} · R ${fx(T.Rc)}${T.force ? ` · force ${fx(T.force.pct, 0)} %` : ''} · springback ${fx(T.sb.k, 1)} % + ${fx(T.sb.c, 1)}°${(() => {
-    const c = S.sbConf(P, R.part.material || '', T.wireD, T);
-    return c.sd != null ? ` ±${fx(c.ci, 1)}° (${c.parts} part${c.parts === 1 ? '' : 's'})` : '';
-  })()}</summary><div class="tiles">
-  <div class="tile"><span>Bends</span><b>${R.nDesign}${steps ? ` <small style="display:inline">+ ${steps.steps} steps</small>` : ''}</b><small>Ø${fx(T.wireD)} ${esc(R.part.material || '')} · ${T.set ? 'set ' + T.set : 'no tooling set'} · R ${fx(T.Rc)}</small></div>
-  ${T.force && T.force.lvl === 'ok' ? forceTile(T) : ''}${'' ? `<div class="tile ${T.force.lvl === 'ok' ? '' : T.force.lvl}"><span>Bending force <i class="tip" tabindex="0" data-tip="Torque the bend disc needs for this wire: the fully plastic moment at tensile strength (an upper estimate), times pin radius over the free span. Available: bend motor × gearbox × efficiency × speed derating, capped by the gearbox's peak rating. Details in Tooling.">?</i></span><b class="c ${T.force.lvl}">${fx(T.force.T, 1)} N·m</b><small>${fx(T.force.pct, 0)} % of ${fx(T.force.avail, 0)} N·m · gearbox nominal ${fx(T.force.nom, 0)}</small></div>` : ''}
-  <div class="tile"><span>Springback</span><b>${fx(T.sb.k, 1)} % + ${fx(T.sb.c, 1)}°</b><small>${esc(SBSRC[T.sb.src] || T.sb.src)}</small></div></div></details>`;
-    e.insertAdjacentHTML('beforeend', accBlock());
+  ${critBad ? `<button type="button" class="paccbad" id="pAccBad">Accuracy: ${critBad} of ${crit.length} critical out of tolerance</button>` : ''}`;
+    const ab = $('#pAccBad');
+    if (ab)
+      ab.onclick = () => {
+        $('#pTdet').open = true;
+        accOpen = true;
+        $('#pAcc').open = true;
+        $('#pAcc').scrollIntoView({ block: 'nearest' });
+      };
+    renderDetails();
+    const bad = R.errors.length || R.coll;
+    $('#pSend').textContent = bad ? 'Send to Control…' : 'Send to Control';
+    $('#pSend2').textContent = $('#pSend').textContent;
+  }
+  /* the technical numbers, collapsed below the bend list */
+  function renderDetails() {
+    const T = R.T,
+      steps = R.stepNote,
+      c = S.sbConf(P, R.part.material || '', T.wireD, T);
+    const item = (k, v, sub) =>
+      `<div><span>${k}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+    $('#pDet').innerHTML =
+      `<div class="pkv">${item('Wire', `Ø${fx(T.wireD)} ${esc(R.part.material || '')}`)}
+  ${item('Bends', `${R.nDesign}${steps ? ` + ${steps.steps} steps` : ''}`, R.shape && R.shape.kind !== 'straight' ? esc(R.shape.label) : '')}
+  ${item('Tooling set', T.set ? esc(T.set) : 'no tooling set')}
+  ${item('Bend radius', `R ${fx(T.Rc)}`)}
+  ${item('Springback', `${fx(T.sb.k, 1)} % + ${fx(T.sb.c, 1)}°${c.sd != null ? ` ±${fx(c.ci, 1)}°` : ''}`, `${esc(SBSRC[T.sb.src] || T.sb.src)}${c.sd != null ? ` · ${c.parts} part${c.parts === 1 ? '' : 's'} measured` : ''}`)}</div>
+  ${T.force && T.force.lvl === 'ok' ? `<div class="tiles">${forceTile(T)}</div>` : ''}${accBlock()}`;
+    $('#pTdet').hidden = false;
     const ac = $('#pAcc');
     if (ac)
       ac.ontoggle = () => {
         accOpen = ac.open;
       };
-    const dt = $('#pTdet');
-    if (dt)
-      dt.ontoggle = () => {
-        tdetOpen = dt.open;
-      };
-    const bad = R.errors.length || R.coll;
-    $('#pSend').textContent = bad ? 'Send to Control…' : 'Send to Control';
-    $('#pSend2').textContent = $('#pSend').textContent;
   }
+  /* one-line version of a planner message; messages that are already one line stay as they are */
+  function shortMsg(x) {
+    if (x.crack) return 'Tight bend radius: may crack';
+    if (x.force)
+      return x.lvl === 'err'
+        ? 'Too much bending force: the bend would likely stall'
+        : 'Bending force is over the gearbox rating';
+    const forms = [
+      [/^(Bend [^:]+): only .* of straight wire sticks out/, 'straight too short for the pins'],
+      [/^(Bend [^:]+): the wire made so far doesn't reach/, "the wire doesn't reach the pins"],
+      [/^(Bend [^:]+): .* the pins can reach\.$/, 'angle too large for the pins'],
+      [/^(Segment [^:]+): .* overlap by/, 'the bends at each end overlap'],
+    ];
+    for (const [re, t] of forms) {
+      const m = x.msg.match(re);
+      if (m) return `${m[1]}: ${t}`;
+    }
+    return x.msg;
+  }
+  /* which warning lines are expanded, kept across re-renders */
+  const openIss = new Set();
+  const fold = (key, head, body) =>
+    `<details data-k="${esc(key)}"${openIss.has(key) ? ' open' : ''}><summary><span>${head}</span></summary><div class="issb">${body}</div></details>`;
   function renderIssues() {
-    const L = [];
+    const L = [],
+      N = [];
+    let count = 0;
     if (R) {
-      R.errors.forEach((x) =>
-        L.push(`<li class="err" data-b="${x.bend == null ? '' : x.bend}">${esc(x.msg)}</li>`),
-      );
+      R.errors.forEach((x) => {
+        const t = shortMsg(x);
+        count++;
+        L.push(
+          `<li class="err" data-b="${x.bend == null ? '' : x.bend}">${t === x.msg ? esc(x.msg) : fold(x.msg, esc(t), esc(x.msg))}</li>`,
+        );
+      });
       if (R.coll || R.errors.some((x) => x.bend != null))
         L.push(
-          `<li class="adv"><b>${R.coll ? `${R.coll} collision${R.coll > 1 ? 's' : ''}` : "Bends that can't be made"}.</b> Whole-part planning already tried the other choices for each bend. Find a better plan searches longer, including every start end and head roll. If the part itself must change, the geometry helper finds the smallest change that clears.<br><span class="advs" style="margin-top:6px"><button class="btn sm pri" data-adv="search"${search && !search.done ? ' disabled' : ''}>${search && !search.done ? 'Searching…' : 'Find a better plan'}</button><button class="btn sm" data-adv="fixgeo">Change the part…</button></span></li>`,
+          `<li class="adv">${fold('plan', `<b>${R.coll ? `${R.coll} collision${R.coll > 1 ? 's' : ''}` : "Bends that can't be made"}.</b>`, 'Whole-part planning already tried the other choices for each bend. Find a better plan searches longer, including every start end and head roll. If the part itself must change, the geometry helper finds the smallest change that clears.')}<span class="advs"><button class="btn sm pri" data-adv="search"${search && !search.done ? ' disabled' : ''}>${search && !search.done ? 'Searching…' : 'Find a better plan'}</button><button class="btn sm" data-adv="fixgeo">Change the part…</button></span></li>`,
         );
       {
         const fb = fixBlock();
@@ -1929,27 +1973,43 @@
       }
       R.warnings.forEach((x) => {
         const b = R.bends.find((q) => q.i === x.bend),
-          hit = x.lvl === 'err' && b && !R.moves[x.move].tail;
+          hit = x.lvl === 'err' && b && !R.moves[x.move].tail,
+          t = shortMsg(x),
+          see = x.move != null ? ' <small>· click to see it</small>' : '';
+        const extra =
+          (t === x.msg ? '' : esc(x.msg)) +
+          (hit
+            ? `<div class="advs">Try: ${P.bidir ? `<button class="btn sm" data-adv="side" data-pt="${b.pt}" data-s="${b.s < 0 ? '+' : '-'}">Bend ${b.dn} from the ${b.s < 0 ? '+' : '−'} side</button>` : '<button class="btn sm" data-adv="bidir">Allow two-sided bending</button>'}<button class="btn sm" data-adv="end">Start from the ${R.rev ? 'first' : 'last'} point</button>${advText(x, b)}</div>`
+            : '');
+        /* a line with more behind it keeps its "click to see it" hint inside */
+        const body = extra && (see && '<small>Click to see it.</small>') + extra,
+          head = esc(t) + (extra ? '' : see);
+        count++;
         L.push(
-          `<li class="${x.lvl === 'err' ? 'err' : ''}" data-m="${x.move == null ? '' : x.move}">${esc(x.msg)} ${x.move != null ? '<small>· click to see it</small>' : ''}${hit ? `<div class="advs">Try: ${P.bidir ? `<button class="btn sm" data-adv="side" data-pt="${b.pt}" data-s="${b.s < 0 ? '+' : '-'}">Bend ${b.dn} from the ${b.s < 0 ? '+' : '−'} side</button>` : '<button class="btn sm" data-adv="bidir">Allow two-sided bending</button>'}<button class="btn sm" data-adv="end">Start from the ${R.rev ? 'first' : 'last'} point</button>${advText(x, b)}</div>` : ''}</li>`,
+          `<li class="${x.lvl === 'err' ? 'err' : ''}" data-m="${x.move == null ? '' : x.move}">${body ? fold(`${x.move} ${x.msg}`, head, body) : head}</li>`,
         );
       });
       R.notes
         .filter((x) => !x.quiet)
         .forEach((x) =>
-          L.push(
+          N.push(
             `<li class="info">${esc(x.msg)}${x.fix === 'radius' ? `<br><button class="btn sm" data-fix="radius" style="margin-top:6px">Set every bend in the drawing to R ${fx(R.T.Rc)}</button>` : ''}${x.cal ? `<br><button class="btn sm" data-fix="cal" style="margin-top:6px">Calibrate Ø${fx(R.T.wireD)} ${esc(R.part.material || '')}</button>` : ''}</li>`,
           ),
         );
       if (R.stepNote)
-        L.push(
+        N.push(
           `<li class="info">Step bending: ${R.stepNote.bends} curve${R.stepNote.bends > 1 ? 's' : ''} as ${R.stepNote.steps} small bends, within ${fx(R.stepNote.dev, 2)} mm of the drawn arc${R.stepNote.bends > 1 ? 's' : ''}.</li>`,
         );
     }
-    $('#pIss').innerHTML = L.length
-      ? L.join('')
-      : '<li class="info" style="border-left-color:var(--ok)">No problems found.</li>';
+    if (!L.length && !N.length)
+      L.push('<li class="info" style="border-left-color:var(--ok)">No problems found.</li>');
+    $('#pIss').innerHTML = L.join('');
+    $('#pWarnH').hidden = !count;
+    $('#pNotes').innerHTML = N.join('');
+    $('#pNotesN').textContent = N.length;
+    $('#pNotesSec').hidden = !N.length;
     renderSearch();
+    $('#pWarnBlk').hidden = !L.length && $('#pSearch').hidden;
   }
   /* what usually helps when the wire hits a given machine part */
   function advText(x, b) {
@@ -2661,7 +2721,7 @@
       WB.fixHelper();
     }
   });
-  $('#pIss').addEventListener('click', (e) => {
+  function issueClick(e) {
     const fa = e.target.closest('[data-fixa]');
     if (fa) {
       e.stopPropagation();
@@ -2711,7 +2771,19 @@
       const k = R.moves.findIndex((m) => m.bend === +li.dataset.b);
       if (k >= 0) seek(TL.starts[k], true);
     }
-  });
+  }
+  for (const el of [$('#pIss'), $('#pNotes')]) el.addEventListener('click', issueClick);
+  /* toggle does not bubble, so listen while it travels down */
+  $('#pIss').addEventListener(
+    'toggle',
+    (e) => {
+      const k = e.target.dataset.k;
+      if (k == null) return;
+      if (e.target.open) openIss.add(k);
+      else openIss.delete(k);
+    },
+    true,
+  );
   function renderTable() {
     const t = $('#pTab');
     if (!R || !bendGroups.length) {

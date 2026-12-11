@@ -444,6 +444,12 @@
     Warning: 'Warnung',
     Note: 'Hinweis',
     Focus: 'Fokus',
+    Warnings: 'Warnungen',
+    Details: 'Details',
+    'Tight bend radius: may crack': 'Enger Biegeradius: Bruchgefahr',
+    'Too much bending force: the bend would likely stall':
+      'Zu viel Biegekraft: Die Biegung würde wahrscheinlich blockieren',
+    'Bending force is over the gearbox rating': 'Biegekraft über der Nennlast des Getriebes',
   };
   const SKIP = 'script,style,textarea,code,pre,#clog,#pG,#cInfo,.gc,.raw';
   const dec = (s) => s.replace(/(?<![\d.\w])(\d+)\.(\d+)(?![.\d])/g, '$1,$2');
