@@ -11,6 +11,10 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - The installer build (`.github/workflows/build.yml`) signs the Mac app (and notarizes it) and the Windows installer as soon as the certificate secrets are added, and builds unsigned as before when they are not. Windows can use Azure Artifact Signing or a `.pfx` file. A new step writes each build's signature to the run summary. Which secrets, and where to get the certificates: `docs/signing.md`.
 - Tested: workflow checked with actionlint, the signing choice dry-run for every case, and electron-builder accepts the Azure options. Not tried with a real certificate.
 
+## LRA import with decimal commas (2026-12-11)
+
+- An LRA table with semicolons between the columns reads a comma as the decimal mark (`40,5;0;90`), the same rule as CSV import. Rows with commas between the columns read as before.
+
 ## Audit bug fixes, part 4 (2026-12-11)
 
 - Machine import: plates thinner than the collision grid (about 1 mm) no longer drop out of an imported machine's collision boxes. The fill now looks along all three axes.
