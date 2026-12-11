@@ -6,25 +6,8 @@
   const S = window.WBSim;
   const $ = (s) => document.querySelector(s),
     $$ = (s) => [...document.querySelectorAll(s)];
-  const esc = (s) =>
-    String(s).replace(
-      /[&<>"']/g,
-      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
-    );
-  const LS = {
-    get(k) {
-      try {
-        return JSON.parse(localStorage.getItem(k));
-      } catch (e) {
-        return null;
-      }
-    },
-    set(k, v) {
-      try {
-        localStorage.setItem(k, JSON.stringify(v));
-      } catch (e) {}
-    },
-  };
+  /* shared helpers live in ui.js */
+  const { esc, LS } = window.WBU;
   let toastT;
   const toast = (t, o) => {
     if (window.WBMsg) return window.WBMsg(t, o);
@@ -224,27 +207,52 @@
   const vp = $('#pvp'),
     host = $('#pgl'),
     blabs = $('#pBlabs');
-  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.outputEncoding = THREE.sRGBEncoding;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  host.appendChild(renderer.domElement);
+  /* the canvas (and everything attached to it) exists from the start; its WebGL context is only made when Program first
+     draws (GL()), so opening the app doesn't pay for a second 3D view before it is used */
+  /* baked from a 64 px source, as in Design (see envSize there) */
+  const envSize = (pm) => {
+    const f = pm._setSize;
+    pm._setSize = () => f.call(pm, 64);
+  };
+  const canvas = document.createElement('canvas');
+  canvas.style.display = 'block';
+  host.appendChild(canvas);
+  let glr = null;
+  /* keeps each compiled shader for the life of the view, as in Design (see keepPrograms there) */
+  const keptPrograms = new WeakSet();
+  const keepPrograms = () => {
+    for (const p of glr.info.programs)
+      if (!keptPrograms.has(p)) {
+        keptPrograms.add(p);
+        p.usedTimes++;
+      }
+  };
+  function GL() {
+    if (glr) return glr;
+    glr = new THREE.WebGLRenderer({ canvas, antialias: true });
+    glr.setPixelRatio(PERF.pr);
+    glr.outputEncoding = THREE.sRGBEncoding;
+    glr.toneMapping = THREE.ACESFilmicToneMapping;
+    if (THREE.RoomEnvironment) {
+      try {
+        const pm = new THREE.PMREMGenerator(glr);
+        envSize(pm);
+        scene.environment = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+      } catch (e) {}
+    }
+    resize();
+    return glr;
+  }
   const scene = new THREE.Scene(),
     camera = new THREE.PerspectiveCamera(32, 1, 1, 30000);
   camera.up.set(0, 0, 1);
   camera.position.set(700, -800, 450);
-  const orbit = new THREE.OrbitControls(camera, renderer.domElement);
+  const orbit = new THREE.OrbitControls(camera, canvas);
   orbit.enableDamping = true;
   orbit.dampingFactor = 0.14;
   orbit.minDistance = 80;
   orbit.maxDistance = 2500;
   orbit.target.set(20, 0, -60);
-  if (THREE.RoomEnvironment) {
-    try {
-      const pm = new THREE.PMREMGenerator(renderer);
-      scene.environment = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
-    } catch (e) {}
-  }
   scene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 0.55));
   const sun = new THREE.DirectionalLight(0xffffff, 0.75);
   sun.position.set(1, -1.5, 2.2);
@@ -369,7 +377,7 @@
     for (const o of [...g.children]) {
       g.remove(o);
       o.traverse((x) => {
-        if (x.geometry) x.geometry.dispose();
+        if (x.geometry && !x.geometry.userData.keep) x.geometry.dispose();
         if (x.material)
           (Array.isArray(x.material) ? x.material : [x.material]).forEach((m) => m.dispose());
       });
@@ -385,13 +393,40 @@
     showBoxes = false,
     follow = LS.get('wirecam.program.fc') === 'follow';
   showCab = !follow;
+  /* the machine's shapes and their edge lines are the same from one plan to the next: make each once and keep it (marked
+     keep, so the rebuild below doesn't dispose it) */
+  const geoKeep = new Map(),
+    partGeo = new WeakMap();
+  function kept(g) {
+    g.userData.keep = true;
+    return g;
+  }
+  function primGeo(q) {
+    const k =
+      q.t === 'box'
+        ? 'b' + [q.max[0] - q.min[0], q.max[1] - q.min[1], q.max[2] - q.min[2]]
+        : 'c' + [q.r, q.hi - q.lo, q.ax];
+    let e = geoKeep.get(k);
+    if (!e) {
+      let geo;
+      if (q.t === 'box') geo = new THREE.BoxGeometry(q.max[0] - q.min[0], q.max[1] - q.min[1], q.max[2] - q.min[2]);
+      else {
+        geo = new THREE.CylinderGeometry(q.r, q.r, q.hi - q.lo, 40);
+        if (q.ax === 0) geo.rotateZ(-Math.PI / 2);
+        else if (q.ax === 2) geo.rotateX(Math.PI / 2);
+      }
+      e = { geo: kept(geo), edges: null };
+      geoKeep.set(k, e);
+    }
+    return e;
+  }
   function buildMachine(M) {
     for (const g of [gFixed, gDisc]) disposeG(g);
     for (const o of [...gHead.children])
       if (o !== gLift) {
         gHead.remove(o);
         o.traverse((x) => {
-          if (x.geometry) x.geometry.dispose();
+          if (x.geometry && !x.geometry.userData.keep) x.geometry.dispose();
           if (x.material) x.material.dispose();
         });
       }
@@ -399,7 +434,7 @@
       if (o !== gDisc && o !== gTrail) {
         gLift.remove(o);
         o.traverse((x) => {
-          if (x.geometry) x.geometry.dispose();
+          if (x.geometry && !x.geometry.userData.keep) x.geometry.dispose();
           if (x.material) x.material.dispose();
         });
       }
@@ -412,11 +447,17 @@
     if (real) {
       for (const p of src.parts) {
         if (p.group === 'ignore') continue;
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(p.pos, 3));
-        geo.setIndex(new THREE.BufferAttribute(p.idx, 1));
-        geo.computeVertexNormals();
-        const isF = p.group === 'fixed',
+        let pg = partGeo.get(p);
+        if (!pg) {
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.BufferAttribute(p.pos, 3));
+          g.setIndex(new THREE.BufferAttribute(p.idx, 1));
+          g.computeVertexNormals();
+          pg = { geo: kept(g), edges: p.tris < 6000 ? kept(new THREE.EdgesGeometry(g, 35)) : null };
+          partGeo.set(p, pg);
+        }
+        const geo = pg.geo,
+          isF = p.group === 'fixed',
           m = new THREE.Mesh(
             geo,
             new THREE.MeshStandardMaterial({
@@ -431,9 +472,9 @@
             }),
           );
         if (p.group === 'lift') m.position.z = src.liftOffset || 0;
-        if (p.tris < 6000) {
+        if (pg.edges) {
           const e = new THREE.LineSegments(
-            new THREE.EdgesGeometry(geo, 35),
+            pg.edges,
             new THREE.LineBasicMaterial({
               color: lin(LOOK.edge),
               transparent: true,
@@ -450,14 +491,11 @@
       if (q.table) continue;
       if (real && q.part != null && !showBoxes) continue;
       if (real && src === builtin && q.gen && q.n === 'Bend disc') continue;
-      let geo, pos;
-      if (q.t === 'box') {
-        geo = new THREE.BoxGeometry(q.max[0] - q.min[0], q.max[1] - q.min[1], q.max[2] - q.min[2]);
-        pos = [0, 1, 2].map((k) => (q.min[k] + q.max[k]) / 2);
-      } else {
-        geo = new THREE.CylinderGeometry(q.r, q.r, q.hi - q.lo, 40);
-        if (q.ax === 0) geo.rotateZ(-Math.PI / 2);
-        else if (q.ax === 2) geo.rotateX(Math.PI / 2);
+      const pe = primGeo(q),
+        geo = pe.geo;
+      let pos;
+      if (q.t === 'box') pos = [0, 1, 2].map((k) => (q.min[k] + q.max[k]) / 2);
+      else {
         pos = [0, 0, 0];
         pos[q.ax] = (q.lo + q.hi) / 2;
         pos[q.i1] = q.c[0];
@@ -487,7 +525,7 @@
       m.userData.prim = q;
       if (!wire) {
         const e = new THREE.LineSegments(
-          new THREE.EdgesGeometry(geo, 25),
+          pe.edges || (pe.edges = kept(new THREE.EdgesGeometry(geo, 25))),
           new THREE.LineBasicMaterial({
             color: lin(LOOK.edge),
             transparent: true,
@@ -678,13 +716,19 @@
       attr: g.attributes.color,
     };
     pulseGhost(performance.now());
+    ghostAwake();
     gGhost.visible = showGhost && !playing;
+  }
+  const GHOST_PER = 4800;
+  let ghostUntil = 0;
+  function ghostAwake() {
+    ghostUntil = performance.now() + 2 * GHOST_PER;
   }
   const GH_BASE = lin(0x524c42),
     GH_HOT = lin(0x000000);
   function pulseGhost(now) {
     if (!ghost) return;
-    const per = 4.8,
+    const per = GHOST_PER / 1000,
       ph = ((now / 1000) % per) / per,
       head = ph * ghost.L * 1.25,
       w = Math.max(12, ghost.L * 0.07),
@@ -957,7 +1001,8 @@
     if (!R || !TL.total) return;
     const st = stateAt(t);
     if (!st) return;
-    const e = pvEl(),
+    const renderer = GL(),
+      e = pvEl(),
       W = 220,
       H = 140,
       pr = renderer.getPixelRatio(),
@@ -1393,7 +1438,7 @@
     placeBlabs();
   }
   function placeBlabs() {
-    const el = renderer.domElement,
+    const el = canvas,
       w = el.clientWidth,
       h = el.clientHeight;
     blabData.forEach((d, i) => {
@@ -1415,7 +1460,7 @@
       w = el.clientWidth,
       h = el.clientHeight;
     if (!w || !h) return;
-    renderer.setSize(w, h, false);
+    if (glr) glr.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     dirty = true;
@@ -1428,12 +1473,21 @@
     }
     return b;
   }
+  /* what the standard views frame: the bend head and the finished part, so the wire isn't lost in the whole cabinet
+     (panning is still limited by bounds()) */
+  function viewBounds() {
+    const b = new THREE.Box3(new THREE.Vector3(-50, -60, -70), new THREE.Vector3(60, 60, 40));
+    if (R && R.final) {
+      for (const p of R.final.W.p) b.expandByPoint(new THREE.Vector3(...p));
+    }
+    return b;
+  }
   function view(k) {
     if (k !== 'keep') {
       camera.up.set(0, 0, 1);
       lastA = null;
     }
-    const b = bounds(),
+    const b = viewBounds(),
       bc = b.getCenter(new THREE.Vector3()),
       c = new THREE.Vector3(15, 0, -15),
       r = Math.max(120, b.getSize(new THREE.Vector3()).length() / 2 + bc.distanceTo(c) * 0.6),
@@ -1469,7 +1523,13 @@
     }
     dirty = true;
   });
-  let lastT = performance.now();
+  let lastT = performance.now(),
+    ghostT = 0;
+  const ghostStill = matchMedia('(prefers-reduced-motion: reduce)');
+  /* the pulse runs for two sweeps after the target is made or the view is used, then rests with the glow past the tip, so a
+     still Program view stops drawing (each frame is a full redraw of the machine) */
+  ['pointerdown', 'wheel', 'keydown'].forEach((t) => host.addEventListener(t, ghostAwake, { passive: true }));
+  orbit.addEventListener('change', ghostAwake);
   /* the 3D view holds still while the search window is up: the frozen scene sits under the window, and the CPU goes to the search */
   let srchDrawn = false;
   function loop(now) {
@@ -1507,13 +1567,20 @@
       show();
       needShow = false;
     }
-    if (ghost && gGhost.visible) {
-      pulseGhost(now);
+    /* the target's slow pulse needs no more than ~20 frames a second, and none with reduced motion */
+    if (ghost && gGhost.visible && !ghostStill.matches && ghostUntil && now - ghostT >= 50) {
+      ghostT = now;
+      if (now < ghostUntil) pulseGhost(now);
+      else {
+        ghostUntil = 0;
+        pulseGhost(Math.floor(now / GHOST_PER) * GHOST_PER + GHOST_PER - 1);
+      }
       dirty = true;
     }
     if (dirty) {
       const t0 = performance.now();
-      renderer.render(scene, camera);
+      GL().render(scene, camera);
+      keepPrograms();
       placeBlabs();
       dirty = false;
       perfWatch(now, performance.now() - t0);
@@ -1534,7 +1601,7 @@
     if (PERF.n >= 30) {
       if (PERF.slow > 18 && PERF.pr > 0.75) {
         PERF.pr = PERF.pr > 1 ? 1 : 0.75;
-        renderer.setPixelRatio(PERF.pr);
+        GL().setPixelRatio(PERF.pr);
         resize && resize();
         console.info('3D view: pixel ratio lowered to', PERF.pr);
       }
@@ -1543,6 +1610,53 @@
     }
   }
   requestAnimationFrame(loop);
+  /* make the 3D context (and compile the shaders of what is already in the scene) while the pointer is on its way to
+     Program, or once the app has been idle for a moment after launch, so the first visit doesn't wait for it */
+  {
+    /* the machine, the target and the cues only exist once a plan is shown: compile their kinds of material now (the
+       same settings as buildMachine() and buildGhost()) so the first plan doesn't wait for them */
+    const warmShaders = () => {
+      const box = new THREE.BoxGeometry(1, 1, 1),
+        col4 = box.clone(),
+        mats = [],
+        g = new THREE.Group();
+      col4.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col4.attributes.position.count * 4), 4));
+      const std = (o) => ({ metalness: 0.15, roughness: 0.75, envMapIntensity: 0.6, ...o });
+      for (const side of [THREE.FrontSide, THREE.DoubleSide])
+        for (const t of [false, true])
+          mats.push([box, new THREE.MeshStandardMaterial(std({ side, transparent: t, depthWrite: !t, opacity: t ? 0.2 : 1 }))]);
+      mats.push([box, new THREE.LineBasicMaterial({ transparent: true, opacity: 0.5 })]);
+      mats.push([col4, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false })]);
+      mats.push([box, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false })]);
+      mats.push([box, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthTest: false, toneMapped: false })]);
+      for (const [geo, m] of mats) g.add(m.isLineBasicMaterial ? new THREE.LineSegments(geo, m) : new THREE.Mesh(geo, m));
+      scene.add(g);
+      try {
+        GL().compile(scene, camera);
+        keepPrograms();
+      } finally {
+        scene.remove(g);
+        for (const [, m] of mats) m.dispose();
+        box.dispose();
+        col4.dispose();
+      }
+    };
+    const warm = () => {
+      if (!glr)
+        setTimeout(() => {
+          try {
+            GL().compile(scene, camera);
+            warmShaders();
+            keepPrograms();
+          } catch (e) {}
+        }, 0);
+    };
+    document.querySelectorAll('[data-wsbtn="program"], #bNext').forEach((b) => {
+      b.addEventListener('pointerenter', warm, { passive: true });
+      b.addEventListener('focus', warm);
+    });
+    setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(warm, { timeout: 4000 }) : warm()), 2500);
+  }
 
   /* ---------- planning ---------- */
   function invalidate() {
@@ -2198,7 +2312,7 @@
     const one = async (v, q) => {
       const PP = {
         ...P,
-        model: v.nose || v.flange ? hwModel(v) : P.model,
+        model: v.nose || v.flange || v.tower ? hwModel(v) : P.model,
         ...(v.pinR ? { pinR: v.pinR } : {}),
       };
       me.now = `${v.label}: ${q.name}`;
@@ -3377,7 +3491,8 @@
     const a = wz.angles
       .split(/[,;\s]+/)
       .map(Number)
-      .filter((v) => v > 0 && v < 170);
+      /* never past the disc travel: these angles go into the G-code as they are */
+      .filter((v) => v > 0 && v <= Math.min(P.zMax, -P.zMin));
     if (wz.small) a.unshift(5, 10);
     return [...new Set(a)].sort((x, y) => x - y).slice(0, 10);
   }
@@ -3394,7 +3509,7 @@
       `G1 Y0 F${P.liftF}`,
       `G1 Z0 F${P.discF}`,
       `G1 A0 F${P.rotF}`,
-      `M0 (Fit tooling set ${T.set || '?'} and the ${fx(T.bore)} x ${T.bushOD} nozzle bushing. Load D${fx(wz.d)} mm ${S.ascii(wz.mat)} wire, tip flush with the nozzle. Then press Resume.)`,
+      `M0 (Fit tooling set ${T.set || '?'} and the ${fx(T.bore)} x ${T.bushOD} nozzle bushing. Load D${fx(wz.d)} mm ${S.ascii(wz.mat).replace(/[()]/g, '')} wire, tip flush with the nozzle. Then press Resume.)`,
     );
     wzAngles().forEach((z, n) => {
       x += lead + T.Rc * z * DEG - T.rn;
@@ -3449,7 +3564,7 @@
     if (wz.step === 0)
       b.innerHTML = `<p>Springback is measured once for each wire size and material. You bend a few L-shaped test pieces at known disc angles, measure them, and the app works out how far to overbend.</p>
     <div class="pform"><label class="f">Wire Ø<select id="wzD" class="ti">${GAUGES.map((g) => `<option value="${g}"${g === wz.d ? ' selected' : ''}>Ø${g.toFixed(2)}</option>`).join('')}</select></label>
-    <label class="f">Material<select id="wzM" class="ti">${[...new Set([...MATS, wz.mat])].map((m) => `<option${m === wz.mat ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></label></div>
+    <label class="f">Material<select id="wzM" class="ti">${[...new Set([...MATS, wz.mat])].map((m) => `<option value="${esc(m)}"${m === wz.mat ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></label></div>
     ${(() => {
       const cp = wz.sugg && wz.sugg.used ? wz.sugg : calSuggest(wz.d, wz.mat);
       wz.sugg = cp;
@@ -3471,7 +3586,7 @@
           }</small> <button class="btn sm" id="wzUseS">Use these</button></div>`
         : `<p class="hint">Springback for these angles is already known to ±${fx(cp.before, 1)}°: no test pieces needed. You can still bend some below.</p>`;
     })()}
-    <label class="f" style="margin-top:8px">Disc angles for the test pieces (°)<input id="wzA" class="ti" value="${esc(wz.angles)}"></label>
+    <label class="f" style="margin-top:8px">Disc angles for the test pieces (°)<input id="wzA" class="ti" data-nodecimal value="${esc(wz.angles)}"></label>
     <label class="chk"><input type="checkbox" id="wzS"${wz.small ? ' checked' : ''}> Also 5° and 10° (recommended if you use step bending)</label>
     <p class="hint">${have ? `Ø${fx(wz.d)} ${esc(wz.mat)}: ${fx(have.k, 2)} % + ${fx(have.c, 2)}° from ${(have.pts || []).length} measured bends (last ${new Date(have.date).toLocaleDateString()}). New pieces are added to them${+P.batch ? '; this wire batch counts most' : ''}.` : `Not calibrated yet; the app uses ${T.sb.src === 'preset' ? 'a starting guess' : T.sb.src === 'material' ? 'a per-material value' : 'no correction'} (${fx(T.sb.k, 2)} % + ${fx(T.sb.c, 2)}°).`} You need about ${fx(wzAngles().length * (Math.max(T.minEnd + 8, 40) + 45), 0)} mm of wire.</p>
     <div class="wnav"><span></span><button class="btn pri" data-wz="1">Next: bend the pieces</button></div>`;
@@ -3588,7 +3703,14 @@
   $('#wizX').onclick = () => ($('#wiz').hidden = true);
 
   /* ---------- measure and correct ---------- */
-  let meas = {};
+  let meas = {},
+    /* measurements already used for the springback calibration (point -> value), so Calibrate
+       followed by Apply does not count the same bends twice */
+    measLearned = {},
+    measPts = '';
+  /* a typed angle this far from the drawn one is a typo (9 for 90), not springback */
+  const MEAS_MAX_OFF = 30;
+  const measOff = (g, v) => Math.abs(g.theta - v) >= MEAS_MAX_OFF;
   function renderMeasure() {
     const t = $('#mTab');
     if (!R || !bendGroups.length) {
@@ -3664,7 +3786,7 @@
       `G1 Y0 F${P.liftF}`,
       `G1 Z0 F${P.discF}`,
       `G1 A0 F${P.rotF}`,
-      `M0 (New rod: load D${fx(c.d)} mm ${S.ascii(c.mat)} wire, tip flush with the nozzle. Then press Resume.)`,
+      `M0 (New rod: load D${fx(c.d)} mm ${S.ascii(c.mat).replace(/[()]/g, '')} wire, tip flush with the nozzle. Then press Resume.)`,
       `G1 X${fx(x, 3)} F${P.feedF}`,
       `G1 Y${P.lift} F${P.liftF}`,
       `G1 Z${fx(zc, 3)} F${P.bendF}`,
@@ -3766,11 +3888,18 @@
     const corr = { ...(curPart().corr || {}) },
       log = JSON.parse(JSON.stringify(WB.corrLog ? WB.corrLog() : {}));
     let n = 0;
-    const byDn = {};
+    const byDn = {},
+      off = [];
     for (const g of bendGroups) {
       const m = meas[g.pt];
-      if (m != null) byDn[g.dn] = $('#mInside').checked ? 180 - m : m;
+      if (m == null) continue;
+      const v = $('#mInside').checked ? 180 - m : m;
+      if (measOff(g, v)) off.push(g.dn);
+      else if (measLearned[g.pt] !== m) byDn[g.dn] = v;
     }
+    if (off.length)
+      return ($('#mMsg').textContent =
+        `Bend ${off.join(', ')}: the measured angle is ${MEAS_MAX_OFF}° or more away from the drawing. Check for a typo (or the inside/bend angle switch); nothing was applied.`);
     const L = learnSb(byDn);
     for (const g of bendGroups) {
       const m = meas[g.pt];
@@ -3788,6 +3917,7 @@
     if (!n) return ($('#mMsg').textContent = 'Enter at least one measured angle.');
     window.WB.setCorr(corr, log);
     meas = {};
+    measLearned = {};
     $('#mMsg').textContent =
       `Corrections updated for ${n} bend${n > 1 ? 's' : ''}. Each bend keeps its last 12 measurements; from the second run on, a correction moves 60 % of the way. Save the part in Design to keep them.${L ? ` Springback learned from ${L.total} bends: ${fx(L.k, 2)} % + ${fx(L.c, 2)}°${L.conf.sd != null ? `, ±${fx(L.conf.ci, 1)}°` : ''}.` : ''}`;
     toast('Corrections applied');
@@ -3797,6 +3927,7 @@
     if (window.WB && window.WB.setCorr) {
       window.WB.setCorr({}, {});
       meas = {};
+      measLearned = {};
       $('#mMsg').textContent = 'Corrections cleared.';
     }
   };
@@ -3804,16 +3935,23 @@
     if (!R) return;
     const T = R.T,
       byDn = {};
+    const used = [];
     for (const g of bendGroups) {
       const m = meas[g.pt];
-      if (m == null || g.step) continue;
-      byDn[g.dn] = $('#mInside').checked ? 180 - m : m;
+      if (m == null || g.step || measLearned[g.pt] === m) continue;
+      const v = $('#mInside').checked ? 180 - m : m;
+      if (measOff(g, v))
+        return ($('#mMsg').textContent =
+          `Bend ${g.dn}: the measured angle is ${MEAS_MAX_OFF}° or more away from the drawing. Check for a typo; nothing was learned.`);
+      byDn[g.dn] = v;
+      used.push([g.pt, m]);
     }
     if (!Object.keys(byDn).length)
       return ($('#mMsg').textContent =
-        'Enter measured angles for normal (not step-bent) bends first.');
+        'Enter new measured angles for normal (not step-bent) bends first.');
     const L = learnSb(byDn);
     if (!L) return;
+    for (const [pt, m] of used) measLearned[pt] = m;
     renderTool();
     invalidate();
     $('#mMsg').textContent =
@@ -3896,7 +4034,6 @@
       renderMachineTab();
       return toast('The file could not be read');
     }
-    const keep = new Uint8Array(buf.slice(0));
     try {
       if (mWorker) mWorker.terminate();
       mWorker = new Worker('machworker.js');
@@ -3927,7 +4064,6 @@
           busy: false,
           parts: d.parts,
           tris: d.tris,
-          step: keep,
           source: 'Loaded by hand',
         };
         $('#mReview').hidden = false;
@@ -4142,8 +4278,16 @@
       }
     });
   }
+  /* while a new simulation is due or running, R and G still describe the previous part or settings:
+     that program must not leave Program as if it were the current plan */
+  const planPending = () => {
+    if (!stale && !running) return false;
+    toast('Still simulating: wait for the new plan');
+    return true;
+  };
   function send(btn) {
     if (!R || !G) return toast('Nothing to send yet');
+    if (planPending()) return;
     const bad = R.errors.length || R.coll;
     if (bad && Date.now() - sendArm > 4000) {
       sendArm = Date.now();
@@ -4159,6 +4303,7 @@
     riskPreview(() => send2());
   }
   function send2() {
+    if (!R || !G || planPending()) return;
     if (
       window.WBControl.load(fname(), G, {
         plan: true,
@@ -4213,6 +4358,7 @@
   );
   function addQueue() {
     if (!R || !G) return toast('Nothing to queue yet');
+    if (planPending()) return;
     if (R.errors.length || R.coll)
       return toast('The simulation found problems. Fix them before queueing this part.');
     if (!window.WBControl || !WBControl.queue)
@@ -4235,9 +4381,10 @@
   $('#pQueue').onclick = addQueue;
   $('#pQueue2').onclick = addQueue;
   $('#pSend2').onclick = (e) => send(e.currentTarget);
-  $('#pDl').onclick = () => R && saveText(fname(), G);
-  $('#pDl2').onclick = () => R && saveText(fname(), G);
+  $('#pDl').onclick = () => R && !planPending() && saveText(fname(), G);
+  $('#pDl2').onclick = () => R && !planPending() && saveText(fname(), G);
   $('#pCopy').onclick = () => {
+    if (planPending()) return;
     Promise.resolve()
       .then(() => navigator.clipboard.writeText(G))
       .then(() => toast('Copied'))
@@ -4253,8 +4400,8 @@
     const keep = tau;
     seek(TL.total, false);
     show();
-    renderer.render(scene, camera);
-    const img = renderer.domElement.toDataURL('image/png');
+    GL().render(scene, camera);
+    const img = canvas.toDataURL('image/png');
     seek(keep, false);
     const T = R.T,
       rows = bendGroups
@@ -4558,7 +4705,7 @@
     mount(el) {
       if (mountEl === el) return;
       mountEl = el;
-      el.appendChild(renderer.domElement);
+      el.appendChild(canvas);
       el.appendChild(blabs);
       live = live || { k: 0, lt: 0 };
       setPlay(false);
@@ -4569,7 +4716,7 @@
     unmount() {
       if (!mountEl) return;
       mountEl = null;
-      host.appendChild(renderer.domElement);
+      host.appendChild(canvas);
       vp.insertBefore(blabs, host.nextSibling);
       live = null;
       gGhost.visible = showGhost && !playing;
@@ -4666,6 +4813,15 @@
     syncDesign();
     const s = JSON.stringify(curPart());
     if (s === lastSig) return;
+    /* typed measurements belong to the bends they were typed for: another part or changed points drop them */
+    {
+      const ps = JSON.stringify(curPart().pts || []);
+      if (ps !== measPts) {
+        measPts = ps;
+        meas = {};
+        measLearned = {};
+      }
+    }
     over = { fwd: {}, rev: {} };
     rhoOpt = null;
     search = null;

@@ -8,9 +8,9 @@ const globals = require('globals');
 /* Globals the app/ scripts publish on window and read from each other (see CLAUDE.md, "Module map"). */
 const APP_GLOBALS = Object.fromEntries([
   'THREE', 'WB', 'WBAsk', 'WBBusy', 'WBControl', 'WBDraw', 'WBFeed', 'WBFeedAck', 'WBFeedBlock',
-  'WBFeedDebug', 'WBFeedGate', 'WBFeedPrb', 'WBFeedStatus', 'WBGrblSim', 'WBHome', 'WBHost', 'WBI18N',
+  'WBFeedDebug', 'WBFeedGate', 'WBFeedPrb', 'WBFeedStatus', 'WBGrblSim', 'WBHome', 'WBHoming', 'WBHost', 'WBI18N',
   'WBImp', 'WBMach', 'WBMsg', 'WBNotify', 'WBProgram', 'WBRun', 'WBSaveFile', 'WBSetup', 'WBSim',
-  'WBStatus', 'WBStep', 'WBTests', 'WBToast', 'WBTool', 'occtimportjs',
+  'WBStatus', 'WBStep', 'WBTests', 'WBToast', 'WBTool', 'WBU', 'occtimportjs',
   'WBControlCharts', 'WBControlReference', 'WBExamples', 'WBProgramPhoto', 'WBProgramWorkers',
 ].map((k) => [k, 'writable']));
 
@@ -61,8 +61,8 @@ module.exports = [
     languageOptions: { globals: { ...globals.worker, ...APP_GLOBALS } },
   },
   {
-    /* Electron main and preload, the tests and this config: CommonJS on Node. */
-    files: ['desktop/**/*.js', 'tests/**/*.js', 'eslint.config.js'],
+    /* Electron main and preload, the browser version's server, the tests and this config: CommonJS on Node. */
+    files: ['desktop/**/*.js', 'web/**/*.js', 'tests/**/*.js', 'eslint.config.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'commonjs',

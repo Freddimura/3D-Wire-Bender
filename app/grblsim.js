@@ -150,12 +150,34 @@
       if (moving) this.say('ALARM:3');
       if (this.st === 'Alarm') this.say("[MSG:'$H'|'$X' to unlock]");
     }
-    /* v2.8 sensors: wire on the probe input; Y/Z/A sector switches (active below the pull-off point; A only down to −180°) */
+    /* CAD v3 sensors: wire on the probe input; Y/Z/A point targets (screw heads) read by inductive sensors.
+       In machine coordinates the home point sits $27 (pull-off) on the + side of each target's edge:
+       Y active from there down (end of travel), Z over the zone width below it, A the same once per turn.
+       Zone widths in degrees: opt.zones = {Z, A} (defaults: the narrow end of the design estimates, ±3° and ±5°). */
+    zones() {
+      return { Z: 6, A: 10, ...(this.opt.zones || {}) };
+    }
     sw() {
       const p = this.pos,
         o = +this.S[27] || 0,
-        e = 1e-3;
-      return { Y: p[1] < -o - e, Z: p[2] < -o - e, A: p[3] < -o - e && p[3] > -180 - o };
+        z = this.zones(),
+        e = 1e-3,
+        u = (((p[3] + o) % 360) + 360) % 360;
+      return {
+        Y: p[1] < -o - e,
+        Z: p[2] < -o - e && p[2] > -o - z.Z,
+        A: u > 360 - z.A && u < 360 - e,
+      };
+    }
+    /* how far a homing seek toward − travels before axis i reaches its target (Infinity = never) */
+    seekDist(i) {
+      const p = this.pos[i],
+        o = +this.S[27] || 0,
+        z = this.zones();
+      if (i === 1) return Math.max(0, p + o);
+      if (i === 2) return p > -o - z.Z ? Math.max(0, p + o) : Infinity;
+      if (i === 3) return (((p + o) % 360) + 360) % 360;
+      return Infinity;
     }
     /* inputs as GRBL reports them: $5 inverts all limit inputs, $6 the probe (a wrong setting shows up as inputs that read active when they aren't); estop = E-stop on LIM X */
     pins() {
@@ -246,9 +268,20 @@
       }
       if (l === '$H') {
         if (!this.S[22]) return 'error:5';
+        /* Y, then Z, then A, each seeking toward − ($23=14) for at most 1.5 × its max travel ($131–$133) */
         const w = this.sw();
+        let t = 1500,
+          fail = w.Y || w.Z || w.A ? { alarm: 8 } : null;
+        for (const i of [1, 2, 3]) {
+          if (fail) break;
+          const d = this.seekDist(i),
+            max = 1.5 * (+this.S[130 + i] || 0),
+            go = Math.min(d, max);
+          t += (go / (+this.S[25] || 600)) * 60000;
+          if (d > max) fail = { alarm: 9, i, go };
+        }
         this.st = 'Home';
-        this.home = { t: this.now() + 1500, fail: w.Y || w.Z || w.A };
+        this.home = { t: this.now() + t, fail };
         return null;
       }
       if (l === '$C') {
@@ -385,13 +418,22 @@
       this.last = now;
       if (this.home) {
         if (now >= this.home.t && this.home.fail) {
+          const f = this.home.fail;
           this.home = null;
           this.st = 'Alarm';
           this.lines = [];
-          this.say('ALARM:8');
-          this.say(
-            '[MSG:Sim: a switch was already active at the start, so the pull-off could not clear it]',
-          );
+          if (f.alarm === 9) {
+            this.pos[f.i] -= f.go;
+            this.say('ALARM:9');
+            this.say(
+              `[MSG:Sim: ${AXK[f.i]} found no target within 1.5 × $${130 + f.i} (${f.go.toFixed(0)})]`,
+            );
+          } else {
+            this.say('ALARM:8');
+            this.say(
+              '[MSG:Sim: a sensor was already active at the start, so the pull-off could not clear it]',
+            );
+          }
           this.say("\r\nGrbl 1.1h ['$' for help]");
           this.say("[MSG:'$H'|'$X' to unlock]");
           return;

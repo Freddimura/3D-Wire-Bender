@@ -73,7 +73,8 @@
         const out = [];
         for (;;) {
           while (/\s/.test(s[i])) i++;
-          if (s[i] === ')') {
+          /* a file cut off inside a list ends the list: without this the loop never ends */
+          if (i >= s.length || s[i] === ')') {
             i++;
             return out;
           }
@@ -158,8 +159,7 @@
   function read(text) {
     const { E, complex } = entities(text),
       U = lengthScale(complex, text),
-      sc = U.s,
-      cache = new Map();
+      sc = U.s;
     const A = (id) => {
       const e = E.get(id);
       if (!e) return null;

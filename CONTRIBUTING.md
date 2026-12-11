@@ -18,6 +18,8 @@ npm install
 npm start          # run the app
 npm run check      # lint + tests (run before every pull request)
 npm run test:e2e   # Electron smoke test (requires a display or Xvfb on Linux)
+npm run web        # the same app in a browser tab (design and simulators only), http://localhost:8137
+npm run test:web   # browser smoke test (headless Chromium)
 ```
 
 AI coding agents: read [CLAUDE.md](CLAUDE.md) first.
@@ -27,6 +29,8 @@ Where things live (in `app/` unless noted):
 | File | Purpose |
 |---|---|
 | `../desktop/` | Electron shell: window, native serial, disk storage, file dialogs |
+| `../web/` | Local server for the browser version (`npm run web`): design and simulators only, no machine control |
+| `webhost.js` | Stands in for the desktop shell in a browser tab (parts in IndexedDB, downloads, no serial) |
 | `host.js` | Mirrors settings to disk through the desktop shell |
 | `index.html`, `styles.css` | Page markup and styles |
 | `design.js`, `design-examples.js` | **Design** workspace and starter parts |
@@ -35,6 +39,7 @@ Where things live (in `app/` unless noted):
 | `program-workers.js`, `planworker.js` | Worker pool and off-page planning |
 | `program-photo.js` | Bend-angle measurement from photos |
 | `grblsim.js` | Built-in GRBL simulator (no DOM, also runs in Node) |
+| `homing.js` | Search for the screw-head home targets before `$H` (no DOM, also runs in Node) |
 | `control.js` | **Control** workspace (GRBL sender, jog, homing) |
 | `control-reference.js`, `control-charts.js` | GRBL descriptions and run history charts |
 | `feed.js` | Feed monitor (Pico), rod changes, closed-loop length |

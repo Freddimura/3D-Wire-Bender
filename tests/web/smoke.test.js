@@ -1,0 +1,154 @@
+/* The browser version (npm run web): the page served over http in Chromium, with webhost.js standing in
+   for the desktop preload. Set WB_CHROMIUM to a Chromium binary to use it instead of Playwright's own. */
+/* global document, window */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { mkdir } = require('node:fs/promises');
+const { join } = require('node:path');
+const { chromium } = require('playwright');
+const { createServer } = require('../../web/serve');
+
+async function open() {
+  const server = createServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const browser = await chromium.launch({
+    ...(process.env.WB_CHROMIUM ? { executablePath: process.env.WB_CHROMIUM } : {}),
+    // CI has no hardware GPU. Select ANGLE's software renderer explicitly.
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(15_000);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  const url = `http://127.0.0.1:${server.address().port}/`;
+  const close = async () => {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  };
+  return { context, page, errors, url, close };
+}
+
+async function skipTour(page) {
+  await page.locator('#firstRunSkip').click();
+  await page.locator('#firstRunTour').waitFor({ state: 'hidden' });
+}
+
+async function openExample(page, name) {
+  await page.locator('[data-wsbtn="design"]').click();
+  await page.getByRole('button', { name: /^SHAPES/ }).click();
+  await page.getByRole('button', { name: 'Examples', exact: true }).click();
+  await page.locator('.excard').filter({ hasText: name }).getByRole('button', { name: 'Open' }).click();
+}
+
+test('browser version offers the simulator only and keeps its data in the browser', { timeout: 90_000 }, async () => {
+  const { page, errors, url, close } = await open();
+  try {
+    await page.goto(url);
+    await skipTour(page);
+    assert.deepEqual(
+      await page.evaluate(() => ({
+        desktop: window.WBHost.isDesktop,
+        serial: 'serial' in window.WBHost,
+        menu: 'onMenu' in window.WBHost,
+      })),
+      { desktop: false, serial: false, menu: false },
+    );
+
+    // Control: no USB serial, so the simulator is the one way in
+    await page.locator('[data-wsbtn="control"]').click();
+    await page.locator('#hSim').waitFor();
+    assert.equal(await page.locator('#hConnect').isVisible(), false);
+    assert.equal(await page.locator('#hHelp').isVisible(), false);
+    assert.match(await page.locator('#hHint').textContent(), /browser version/);
+    assert.equal(await page.locator('#cTrans option[value="bridge"]').evaluate((el) => el.disabled), true);
+    assert.equal(await page.locator('#cTrans').inputValue(), 'sim');
+    // the saved choice is left alone: the same settings file works in the desktop app
+    assert.doesNotMatch(
+      await page.evaluate(() => window.localStorage.getItem('wirecam.control') || ''),
+      /"transport":"sim"/,
+    );
+
+    // the library lives in IndexedDB and survives a reload
+    await openExample(page, 'L bracket');
+    await page.keyboard.press('Control+s');
+    await page.waitForFunction(async () => (await window.WBHost.parts.list()).length === 1);
+    await page.evaluate(() => window.localStorage.setItem('wirecam.webtest', 'kept'));
+    await page.reload();
+    await page.waitForLoadState('load');
+    const parts = await page.evaluate(() => window.WBHost.parts.list());
+    assert.equal(parts.length, 1);
+    assert.equal(parts[0].name, 'L bracket');
+    assert.equal(await page.evaluate(() => window.localStorage.getItem('wirecam.webtest')), 'kept');
+    assert.equal(await page.evaluate(() => window.WBHost.parts.delete(window.WB.part().id)), true);
+    assert.deepEqual(await page.evaluate(() => window.WBHost.parts.list()), []);
+
+    // saving a file downloads it
+    await page.locator('[data-wsbtn="program"]').click();
+    await page.waitForFunction(() => window.WBProgram?.plan()?.part.name === 'L bracket');
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.evaluate(() => window.WBSaveFile('L_bracket.nc', window.WBProgram.gcode())),
+    ]);
+    assert.equal(download.suggestedFilename(), 'L_bracket.nc');
+    assert.deepEqual(errors, [], 'page errors');
+  } finally {
+    await close();
+  }
+});
+
+test('browser version designs, plans and runs an example on the simulator', { timeout: 120_000 }, async () => {
+  const { context, page, errors, url, close } = await open();
+  let tracing = false;
+  try {
+    await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
+    tracing = true;
+    await page.goto(url);
+    await skipTour(page);
+    await openExample(page, 'L bracket');
+    await page.locator('[data-wsbtn="program"]').click();
+    await page.waitForFunction(() => window.WBProgram?.plan()?.part.name === 'L bracket');
+
+    await page.locator('[data-wsbtn="control"]').click();
+    await page.getByRole('button', { name: 'Try the simulator', exact: true }).click();
+    await page.waitForFunction(() => window.WBControl.connected);
+    await page.locator('#cBig').filter({ hasText: /^Home$/ }).click();
+    await page.getByRole('button', { name: 'Within 30°: home' }).click();
+    // the target search takes a few seconds before $H: wait for the homed state, not just the button
+    await page.waitForFunction(() => window.WBControl._G.homed && window.WBControl._G.st === 'Idle', null, {
+      timeout: 60_000,
+    });
+    await page.locator('#cBig').filter({ hasText: 'Open a program' }).waitFor();
+    await page.locator('[data-wsbtn="program"]').click();
+    await page.locator('#pSend').click();
+    await page.getByRole('button', { name: 'Looks right — send' }).click();
+    await page.locator('#rStart').click();
+
+    const preflight = page.getByRole('dialog', { name: 'Before starting' });
+    await preflight.waitFor();
+    for (const checkbox of await preflight.getByRole('checkbox').all()) await checkbox.check();
+    await preflight.getByRole('button', { name: 'Start', exact: true }).click();
+
+    for (const prompt of [/Fit tooling set/i, /Cut the part off/i]) {
+      await page.locator('#rPText').filter({ hasText: prompt }).waitFor();
+      await page.locator('#rResume').click();
+    }
+    await page.locator('#rState').filter({ hasText: /^Done$/ }).waitFor();
+    assert.match(await page.locator('#rBend').textContent(), /All 1 bends made/);
+    assert.equal(await page.evaluate(() => window.WBControl._G.job.errors), 0);
+    assert.deepEqual(errors, [], 'page errors');
+  } catch (error) {
+    if (tracing) {
+      await mkdir(join(__dirname, '../../test-results'), { recursive: true });
+      await context.tracing.stop({ path: join(__dirname, '../../test-results/web-smoke.zip') }).catch(() => {});
+      tracing = false;
+    }
+    throw error;
+  } finally {
+    if (tracing) await context.tracing.stop().catch(() => {});
+    await close();
+  }
+});

@@ -6,7 +6,7 @@
         sensor is checked by holding steel in front of it;
      4. directions: each axis jogs a little and you say which way it went ($3 is set from the answers; the feed is
         checked by the feed wheel when it is connected);
-     5. homing: the v2.8 homing procedure runs once;
+     5. homing: the CAD v3 homing procedure (point targets, homing.js) runs once;
      6. zero: jog until the pins straddle the wire and the bend plane is level, then the G54 zero is stored.
    The finished setup (date, firmware, every setting) is kept in wirecam.setup. When a board later reports different
    settings (reflashed, reset to defaults, a new board), the app offers to put the whole setup back in one go. */
@@ -18,20 +18,8 @@
         /[&<>"']/g,
         (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
       );
-  const LS = {
-    get(k) {
-      try {
-        return JSON.parse(localStorage.getItem(k));
-      } catch (e) {
-        return null;
-      }
-    },
-    set(k, v) {
-      try {
-        localStorage.setItem(k, JSON.stringify(v));
-      } catch (e) {}
-    },
-  };
+  /* shared helpers live in ui.js */
+  const { LS } = window.WBU;
   const fx = (v, d = 3) => {
     let s = (+v).toFixed(d);
     if (s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, '');
@@ -268,7 +256,6 @@
 
   /* ---------- the steps ---------- */
   async function stepBoard() {
-    const G = I().G;
     log('Reading the board ($I, $$)…');
     const inf = await readInfo();
     await readAll();
@@ -528,7 +515,7 @@
       return false;
     }
     const go = await ask(
-      'Homing: Y (pins down), then Z (disc), then A (head). Keep a hand on the E-stop. The app first jogs any active sensor clear.',
+      'Homing: the app lowers the pins onto the Y target, finds the Z and A screw heads with short jogs, then runs $H (Y, then Z, then A). Keep a hand on the E-stop.',
       [
         ['go', 'Home now'],
         ['skip', 'Skip'],
@@ -540,9 +527,13 @@
       return true;
     }
     const G = I().G;
+    /* directions, homing and steps settings may just have been rewritten: an earlier homing no longer
+       counts, and a homing that is refused now (lid, alarm, busy) must not pass as "Homed" */
+    G.homed = false;
     await (I().home ? I().home() : window.WBHome && WBHome());
+    /* homing has finished or was refused by now; allow a few status reports to settle */
     const t0 = Date.now();
-    while (Date.now() - t0 < 180000 && !(G.homed && G.st === 'Idle') && G.st !== 'Alarm')
+    while (Date.now() - t0 < 3000 && !(G.homed && G.st === 'Idle') && G.st !== 'Alarm')
       await sleep(200);
     if (G.homed && G.st === 'Idle') {
       log('Homed.', 'ok');

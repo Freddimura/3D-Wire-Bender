@@ -71,7 +71,7 @@ window.WBControlCharts = function ({ $, esc, getRunLog }) {
       v >= 60
         ? Math.floor(v / 60) + ':' + String(Math.round(v % 60)).padStart(2, '0')
         : v.toFixed(0) + ' s';
-    box.innerHTML = `<label class="f" style="max-width:320px">Part<select class="ti" id="logPart">${parts.map((p) => `<option${p === sel ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
+    box.innerHTML = `<label class="f" style="max-width:320px">Part<select class="ti" id="logPart">${parts.map((p) => `<option value="${esc(p)}"${p === sel ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
   <div class="lcharts"><figure><figcaption>Time per finished part <small>${done.length} runs</small></figcaption>${times.length ? svgBars(times, tl, { fmt: fs, title: 'Time per part' }) : '<p class="hint">No finished runs yet.</p>'}</figure>
   <figure><figcaption>Where runs stopped <small>${sk.reduce((a, k) => a + stops[k], 0)} stops</small></figcaption>${
     sk.length

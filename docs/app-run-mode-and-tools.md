@@ -10,6 +10,122 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 
 - Simulating a part, and the background part checks in Design, run about 2 to 3 times faster on large parts. The collision check in `sim.js` no longer creates new objects at every time step; collisions, clearances, G-code and cycle times for a given bend sequence are unchanged. The whole-part search still has a fixed time budget, so within it, it can now try more sequences than before.
 
+## Feed monitor firmware 1.1: Ctrl-C no longer stops it (2026-12-11)
+
+- `firmware/pico/main.py`: a Ctrl-C byte (0x03) on the USB port used to end the script and leave the driver alarms, the lid and the buttons unwatched. It is now ignored while the monitor runs. To stop the script for an update (Thonny, mpremote), hold the feed hold button while plugging the Pico in. The serial protocol is unchanged.
+
+## Browser version for design and simulation (2026-12-11)
+
+- `npm run web` serves `app/` at `http://localhost:8137` (`web/serve.js`, no dependencies), so the app opens in a browser tab. Design, Program and the GRBL and Pico simulators work as in the desktop app.
+- The browser version does not control the machine. `app/webhost.js` stands in for the Electron preload and has no serial, so in Control the "USB serial" choice is greyed out, "Connect to the bender" and the USB help are hidden, and the feed monitor uses the Pico simulator. A note says to use the desktop app at the bender. The saved connection choice is not changed.
+- In the browser, settings stay in the browser's storage, the parts library is kept in IndexedDB, saving a file downloads it, Ctrl/Cmd+S saves the part (there is no native File menu), and "Open data folder" is hidden. *Export the whole setup* / *Import a setup* move everything between the browser and the desktop app.
+- Desktop app: no change in behaviour. The `app://` handler now reads files through `desktop/static.js`, shared with the web server.
+- Tested: `tests/web-server.test.js` (files, types, nothing outside `app/`), `tests/web/smoke.test.js` in Chromium (simulator-only Control, library survives a reload, download, and the full L bracket run on the simulator), and the Electron tests.
+
+## Audit bug fixes, part 3 (2026-12-11)
+
+- Saving: when a file cannot be written (full disk, read-only folder) the app says so. Before, nothing happened and no message appeared.
+- Design: keyboard shortcuts (Delete, arrows, Ctrl+Z, tool keys) are ignored while a dialog or Settings is open, so they no longer edit the part behind it.
+- CSV and XYZ import: a table with semicolons between the columns reads the comma as the decimal mark (`10,5;20,0;0`).
+- Storage: settings and part files are flushed to disk before they replace the old file, so a power cut cannot leave an empty file.
+
+## Audit bug fixes, part 2 (2026-12-11)
+
+- Design: bend corrections follow their point. Inserting, deleting or reversing points used to leave the corrections on the old point numbers, so they landed on the wrong bends; a correction whose point is deleted is dropped. Undo restores them with the part.
+- Program › Measure: typed angles are dropped when the points change or another part is opened. Calibrate followed by Apply no longer counts the same measurements twice. An angle 30° or more away from the drawing is refused as a typo (before, the resulting correction was silently discarded together with the existing one).
+- German interface: Settings shows the Machine limits, Motion and Material sections again (they were found by their English headings), and the run-screen prompt no longer pulls the focus back to Resume on every refresh.
+
+## Audit safety fixes (2026-12-11)
+
+- Every move obeys the interlock. Go to zero, console G-code, the machine tests, the feed-wheel calibration and the setup jogs are refused while the E-stop is pressed, a driver alarm is active, the lid is open or the feed monitor is silent. Before, only Start, Home, Jog and Resume checked. Reports, settings and offsets (`G92`, `G10`) still go out.
+- Feed monitor link lost (cable pulled, Pico reset): the machine is held and nothing may move until the monitor is reconnected or the operator presses "Run without it" in the feed card. Before, the run went on unwatched.
+- Reloading the page during a run (language change, setup import) and choosing "Hold and close" now sends the feed hold: the Electron shell sends it before it closes the ports.
+- A program without `M30`/`M2` stays a running job until a status report shows the machine idle, so Stop, Pause and the hold on closing keep working while the last moves run. Programs written by the app end in `M30` and already waited.
+- Batch: the 2 s auto-start only starts the program the batch was counting. A file dropped or sent in that gap is left for the operator to start.
+- Pre-flight: Start checks the list again at the moment it is pressed.
+- A resume program skips the rod-joint check, which could feed scrap and ask to cut off the half-made part.
+- First setup: the homing step clears the homed flag first, so a refused homing cannot pass as "Homed".
+- Machine tests: one move at a time; the pin-lift test stays inside 0 to `$131`; the Z steps test (now 90° by default) and the Z speed test (now ±120°) stay inside the ±155° disc travel; after a `$100`–`$103` correction is written the measurement is cleared; a speed test that is left half-way puts the old `$110`–`$113` back as soon as the bender is connected and idle (the pending value is kept in `wirecam.mtest.rate`); homing readings are kept as numbers.
+- Resume and cycle start no longer log success when the interlock refused them. The feed-wheel calibration stops when the connection is lost.
+- Tested on the simulators: `tests/electron/run-safety.test.js` (third test) covers the interlock on moves, the lost feed monitor and the wait for idle.
+
+## Audit bug fixes (2026-12-11)
+
+- Dialogs: Enter on a focused Cancel button now cancels. It used to confirm the question (`WBAsk`).
+- Program: Send to Control, Queue, Download and Copy refuse while a new simulation is due or running, so the previous part's G-code cannot leave Program as the current plan.
+- Program: the springback and rod-test prompts no longer break on a material with brackets ("Annealed steel (tie wire)"), test angles past the disc travel are dropped, and the "Tower decks 10 mm lower" what-if is now simulated on the changed model.
+- Design: opening an example starts a new part (Save no longer overwrites the library part that was open, and its bend corrections are not carried over). Alt turns the sketch guides off while drawing. STL export asks for a second point.
+- German interface: the material lists keep their English values, so the springback presets are still found.
+- Decimal comma: list and text fields (jog steps, test angles, tags, part name) are left alone.
+- Imports: a cut-off STEP file and an SVG path with a number after `Z` fail cleanly (both used to hang). SVG arc flags without separators, DXF files with blank lines after `EOF`, and DXF polyline fillets on a mirrored plane now import.
+- Drawing: the bend table says how many bends did not fit. Photo measuring starts over when the sheet size changes.
+- Storage: a damaged `settings.json` is kept as `settings.json.bad-<time>` before it is replaced. Dropped `.ngc`, `.g` and `.cnc` files open as G-code.
+
+## Visual Style Rules v1.3: shop-floor contrast, Geist, motion (2026-12-11)
+
+- Palette: page `#F1ECE1`, darker panels `#E6DFCF` (top bar, ribbon, side panels), pale paper `#FCFAF5` for inputs, cards, menus and dialogs. Stronger muted text `#3F3A32` and rules `#6E6658`; soft hairlines `#BDB39E` (`--hair`) between rows, tables and sections. Status chips, the Design machine chip and warning rows get filled tints (`--ok-tint`, `--warn-tint`, `--err-tint`); primary buttons are filled black. Dark mode is warm charcoal (`#0D0C0A`, panels `#181613`, viewport `#1A1814`) instead of pure black and neutral grey.
+- Fonts: Geist and Geist Mono (SIL OFL 1.1, `app/vendor/fonts/OFL-Geist.txt`) replace IBM Plex, with real 400–700 weights. Before this, the bundled Plex 500 and 600 pointed at the 400 file (synthesised bold), and Macs showed Helvetica Neue.
+- Motion: tokens `--m-fast` 90 ms, `--m` 160 ms, `--m-slow` 240 ms with one easing. Workspaces fade in, the step underline glides, buttons sink 1 px when pressed, menus unroll, dialogs rise in, `<details>` sections open to their height, status colours crossfade, toasts rise in, and the Design wire traces itself once when a different part is opened. The Control progress bars (`#rBar`, `#jBar`) scale instead of changing width, so updates skip page layout.
+- While a program runs (`body.running`), all of this is off; only progress bars and busy spinners move. Reduce motion (system or Settings) turns it all off.
+## Faster Program and planner, part 2 (2026-12-11)
+
+Measured like the entry below (software rendering, medians of 4 launches), main → this change:
+
+- Program at rest: the target's glow sweeps twice after the target appears or you use the view (click, drag, wheel, key), then rests with the glow past the tip until the view is used again. A still Program view no longer redraws the whole machine 20 times a second: idle CPU about 97 → 2, and switching from Program to Control fell from about 0.9 s to 0.03 s (the switch used to wait for queued Program frames).
+- First visit to Program: about 0.69 s → 0.38 s. The machine's shapes and edge lines are made once and reused by every later plan, and the shaders the machine, target and cues need are compiled while the app is idle after launch.
+- Planner: the segment distance search is written out once for boxes and once for cylinders. 12 examples: greedy 0.47 → 0.34 s, quick 0.33 → 0.25 s, whole-part search 8.0 → 5.3 s. Results are bit-identical (golden tests, plus 350 random parts compared against the previous planner).
+- Launch time is unchanged (about 2 s here); most of what is left is Electron itself and compiling Design's first shaders.
+
+## Faster start, planner and workspace switches (2026-12-11)
+
+Measured on the Linux test machine with software rendering (no GPU), medians of 4 to 5 launches, before → after:
+
+- Start to first drawn frame: about 4.0 s → 1.8 s. Program's 3D view is created when it is first needed (pointing at Program or Next, or once the app has been idle a few seconds after launch) instead of at launch. Both 3D views bake their studio lighting from a 64 px source instead of 256 px (the wire and machine look the same; a pixel comparison found differences of at most 13/255 on edge highlights). The desktop app keeps V8's compiled scripts between launches.
+- Planner: about 46 % less time for the same plans (the 12 examples: greedy 0.70 s → 0.37 s, whole-part search 12.6 s → 7.0 s). The collision check now works on flat number arrays and computes each sine, cosine and wire speed once per move instead of per sample; G-code, collisions, closest approach, cycle times and the per-move readouts are bit-identical (golden tests, plus 380 random parts compared against the old planner).
+- Back to Design from Program or Control: about 0.4 s → under 0.1 s. Both 3D views keep their compiled shaders for the session; three.js used to throw a shader away whenever the last part using it was rebuilt and compile it again on the next draw. Idle CPU use with Design open also fell by about a third (software rendering).
+- First Program visit: about 0.68 s → 0.55 s.
+- The getting-started tour's ring follows its target once a workspace has finished sliding in, and the active-step underline jumps (instead of gliding) when the window or the step labels change size. Both used to be left a few pixels off when the app started quickly.
+
+## Lighter 3D views, framing and File menu (2026-12-11)
+
+- The Design 3D view draws every frame only while the view moves, something animates, or you are using the mouse or keyboard; a still view refreshes about four times a second. Idle GPU use with Design open fell from about 70 % to about 12 % of a core (software rendering, no GPU).
+- Program's target pulse draws at most about 20 frames a second and stays still with reduced motion. Program's renderer no longer keeps its drawing buffer (the setup sheet picture is taken right after a draw).
+- Fitting the Design view keeps the part above the Bends bar and the floating View toolbar, so the starter part no longer runs under them when the app opens.
+- Program's standard views and the run screen frame the bend head and the finished part instead of the whole cabinet.
+- The run screen gives the run time in the same m:ss form as Program (it used to round 11 s up to "about 1 min"), and the status line sits above the Start/Hold/Stop bar instead of on the feed buttons.
+- At widths up to 1360 px the header shows only the brand mark and marks unsaved changes with a dot, so the part name and Undo no longer overlap.
+- The desktop File menu has New Part (Ctrl/Cmd+N), Open from the Library (Ctrl/Cmd+O), Import a File (Ctrl/Cmd+I), Save Part (Ctrl/Cmd+S), Save as a Copy (Ctrl/Cmd+Shift+S), Export (Ctrl/Cmd+E), Export G-code (Ctrl/Cmd+G, opens Program's G-code tab) and the setup export and import. Installed builds leave Reload, Force Reload and DevTools out of the View menu.
+- The run screen shows a **Before you start** card while something blocks Start (the pre-flight's blocking items: not connected, GRBL not idle, interlock, not homed, plan errors or collisions). It offers the next step as a button: *Connect to the bender* or *Try the simulator* when offline, *Home* when homing is needed (through the usual head check). Start is dimmed and the state pill reads *Not ready* until the card clears.
+
+## Homing for the CAD v3 point targets (2026-12-11)
+
+- Y, Z and A now home on one screw head each instead of a half-travel sensor strip: Y on an M6 head on the Igus nut block (M8 sensor), Z on an M3 head in the disc rim (radial M5 sensor), A on an M5 head on the 72T pulley at r45 (M8 sensor), all with a 1.5 mm gap.
+- The Home button runs a bounded search before `$H` (`app/homing.js`, `WBHoming`). It lowers the pins in 0.25 mm steps until the Y sensor fires (up to 14 mm). The sensor switches about 0.5 mm above the hard stop at Y0, so a step can't reach the stop. Then it turns Z (2° steps) and A (4° steps) toward their target from the saved side, up to the saved distance + 15°. It backs each axis off its target on the + side and sends `$H`. A target that isn't found stops homing with a message, and nothing turns further.
+- The last Z is now kept like the last A (`wirecam.lastZ`, marked as moving before any line with a `Z` word or `$H` goes out), and the machine position at the end of homing is kept in `wirecam.homeAt`. When Z or A is unknown, the app asks you to bring it within 30° of its screw by eye and then searches up to 45° each way. The old "head past ±160°" turn-back is gone: within the ±200° sweep the A target is unique.
+- Expected GRBL settings: `$131=12`, `$132=20`, `$133=20` (were `$132`/`$133` ≥ 360). Soft limits are off, so these only bound GRBL's own homing seek (1.5 × max travel: 18 mm, 30°). A sensor that fails between the search and `$H` then ends in ALARM:9 instead of winding the head. `$21=0`, `$23=14`, `$27=2` and the homing order `$50`–`$52` are unchanged. Hard limits must stay off because Z and A pass their targets in normal moves.
+- Machine tests › Homing repeatability now runs the full Home button procedure instead of a bare `$H`.
+- The GRBL simulator models the point targets (Z 6° and A 10° wide by default, the narrow end of the design estimates; A repeats every turn). Its `$H` seeks toward − for at most 1.5 × `$13x` and raises ALARM:9 when it finds nothing. The Pico simulator is unchanged, because the Pico doesn't read the home sensors.
+- New tests: `tests/homing.test.js` (search against the simulator: known and unknown positions, A at +190°, dead or stuck sensor, wrong by-eye guess, interlock between jogs, travel bounds), plus point-target and ALARM:9 tests in `tests/grblsim.test.js`.
+
+## Run safety, part 2 (2026-12-11)
+
+- The feed monitor counts as stopped when no `E` line has arrived for 1.5 s. The app then holds the machine and says so, and nothing may start, home, jog or resume until the monitor answers again or is disconnected. If the page itself was busy, the check waits for the queued lines first.
+- Any line that can turn the head (an `A` word, or `$H`) records the head as moving in `wirecam.lastA` before it is sent. Before, the record came only from the status poll, up to 0.7 s later, so a crash in that window left a stale "stopped" angle for the next homing.
+- The bend disc's travel default is ±155° (CAD v2.8 half-ring sensor), and the homed Z jog limit follows it. Saved profiles that still have the old ±160° default move to ±155° once (`z155`). The travel check now also covers the moves before each bend and coordinated moves.
+- A failed serial write closes the port with "Write failed: …" instead of only logging to the developer console.
+- When GRBL stops answering during a part, the part pauses and a feed hold is tried. A disconnect during a part closes its run log entry as stopped and keeps the part for recovery.
+- New tests: `tests/sim.travel.test.js`, plus a second test in `tests/electron/run-safety.test.js` (silent feed monitor, head angle recorded before an A move).
+
+## Run safety guards (2026-12-11)
+
+- A start, homing and every jog are refused while the feed monitor reports the E-stop, a driver alarm or an open lid. The pre-flight check lists the interlock as a blocker; before, these were only checked on resume.
+- Nothing typed, clicked or jogged reaches the machine while a program is running or paused (console, Zero, Zero all, Go to zero, jogs, `$100` from the feed card). Only the read-only reports `$$`, `$I`, `$G` and `$#` still go through. Before, they were queued ahead of the next program line.
+- Jogs are bounded because soft and hard limits are off on the board. Once homed, Y, Z and A stop at the CAM travel (Y 0 to the pin lift, Z `zMin`…`zMax`, A ±`rotLimit`). Before homing, and always for the feed, one jog moves at most 100 mm X, 5 mm Y, 45° Z or 90° A. A continuous jog used to be a 100000-unit move that only a button release stopped.
+- The pre-flight check blocks plans with errors (for example the disc past its travel) and, with `$22=1`, a machine that hasn't been homed since connecting. Both were warnings or not checked before.
+- When GRBL rejects a program line (`error:N`) or a feed-monitor correction, the app pauses the part and sends a feed hold, so lines already in GRBL's buffer don't run on past the skipped one. A paused part is no longer marked done when its last line is acknowledged.
+- Closing or reloading the window while a part runs asks first. If you close anyway, the app sends a feed hold and waits for it to be written before the port closes. If the page crashes, the desktop shell sends a feed hold on its ports. The serial ports now close after the windows, so a cancelled quit keeps the connection.
+- New Electron test `tests/electron/run-safety.test.js` covers these guards on the GRBL and Pico simulators.
+
 ## Program Plan tab tidy-up (2026-12-11)
 
 - The Plan tab shows the simulation status, closest approach, run time and *Send to Control* first, then **Warnings**, then the bend list. At about 1350×740 the sample part's four bends fit without scrolling.
@@ -464,6 +580,8 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Next step button, File menu, one Settings window, notifications, inline dimension editing, drawing guides, multi-select, closest-moment preview, job queue, Control help when not connected (CP210x), run log charts, phone layouts, accessibility, German interface; workers with replay, geometry helper, photo measurement, learning corrections, rod test, pre-flight, lid and cutter, power-loss recovery, shop-floor mode, family table, self-test; faster cycles and hardware what-ifs; springback model, force check, Find a better plan, setup wizard (Rabbit GRBL masks X=1 Y=2 Z=4 A=8), resume, batch, run log; Fusion 360-style Design workspace; SHAPES ribbon and step-bent coil.
 
 ## Not yet verified on the real machine
+- CAD v3 homing (2026-12-11) was tested on the simulator only. Check on the machine: the real trigger window of each screw head (design estimate ±3–5° on Z and ±5–8° on A; the search steps need at least 4° and 8° in total), that each trigger is centred on the axis zero, that the Y sensor switches about 0.5 mm above the hard stop at Y0 (the Y search can overrun the trigger by up to 0.25 mm), that Rabbit GRBL bounds the homing seek by `$131`–`$133`, and that `$H` locates the + edge of each target repeatably (Machine tests › Homing repeatability).
+- Run safety guards (2026-12-11) were tested on the simulators only. On the Rabbit board, check two things: the feed hold sent on close reaches the board before the port closes, and the homed jog bounds match the real travel.
 - Deviation tolerances, prompt timing and WCO latency on the Rabbit board.
 - Springback and force estimates until calibrated; the resume program assumes Y/Z/A know their position (home first after a power loss).
 - Coils: whether the coil holds its Ø when the pins push far back along a small coil.
@@ -475,6 +593,8 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Phone layouts (incl. the bottom tab bar and the Program timeline) tested in a phone-sized browser, not on a real phone.
 - The big Control button was tested on the built-in simulator only (Connect → Home → Run… → pre-flight); on the Rabbit board check that `$22` reports homing on, so it offers Home first.
 - Feed monitor, rod changes, G38.5 tail capture, the first-part check, live status and the machine tests were tested only on the simulators (GRBL + Pico). Not yet tried: a real Pico, the Rabbit board's probe pin behaviour with the sensor, G38.5 on the real machine, and whether the 120 ms settle time is enough for the real wheel.
+- Audit safety fixes (2026-12-11) were tested on the simulators only. On the Rabbit board, check three things: a feed hold sent on page reload reaches the board before the port closes; an idle status follows the last move of a program without `M30`; a `$110`–`$113` write is answered with `ok` so the speed-test value is put back.
+- Feed monitor firmware 1.1 has not run on a Pico. Check there: a 0x03 byte no longer stops it, and holding the feed hold button at power-up lets Thonny stop it.
 - Round 21 homing assumes:
   - Rabbit GRBL reports limit pins as letters `Y`, `Z`, `A` in `Pn:`.
   - `$J` jogs are accepted after `$X` before homing.

@@ -133,6 +133,15 @@ class SerialManager {
       );
     });
 
+    // A failed write (the board gone, a driver fault) must not pass silently: a lost feed hold or reset
+    // byte looks like a machine that ignores it. Report it like any other port failure.
+    entry.fail = (err) => {
+      notifyClose(`Write failed: ${err && err.message ? err.message : 'serial port error'}`);
+      try {
+        if (port.isOpen) port.close();
+      } catch (_) {}
+    };
+
     port.on('error', (err) => {
       notifyClose(err && err.message ? err.message : 'Serial port error');
       try {
@@ -152,7 +161,10 @@ class SerialManager {
     if (!entry || entry.closed || !entry.port.isOpen) return false;
     const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
     entry.port.write(buf, (err) => {
-      if (err) console.warn(`[serial] write error on #${id}:`, err.message);
+      if (err) {
+        console.warn(`[serial] write error on #${id}:`, err.message);
+        if (entry.fail) entry.fail(err);
+      }
     });
     return true;
   }
@@ -163,14 +175,22 @@ class SerialManager {
     entry.closed = true;
     this.ports.delete(id);
     if (entry.port.isOpen) {
+      /* let a last realtime byte (feed hold) reach the board before the port goes away */
+      if (typeof entry.port.drain === 'function')
+        await Promise.race([
+          new Promise((resolve) => entry.port.drain(() => resolve())),
+          new Promise((resolve) => setTimeout(resolve, 300)),
+        ]);
       await new Promise((resolve) => entry.port.close(() => resolve()));
     }
   }
 
-  async closeForWebContents(webContents) {
+  async closeForWebContents(webContents, opts = {}) {
     const closing = [];
     for (const [id, entry] of this.ports.entries()) {
       if (entry.webContents === webContents) {
+        // GRBL feed hold ('!'); the Pico feed monitor ignores the byte
+        if (opts.hold) this.write(id, Buffer.from([0x21]));
         closing.push(this.close(id));
       }
     }

@@ -188,6 +188,13 @@
         };
         const updateSheet = () => {
           if (!PH || PH.corners.length < 4) return;
+          /* angles measured with the old sheet size are wrong for the new one: measure them again */
+          if (Object.keys(PH.res).length) {
+            PH.res = {};
+            PH.k = 0;
+            PH.clicks = [];
+            toast('The sheet size changed. Measure the bends again.');
+          }
           if (phH()) PH.err = '';
           else {
             PH.err = DEGENERATE_CORNERS_MSG;

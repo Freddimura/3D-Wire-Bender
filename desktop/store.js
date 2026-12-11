@@ -7,7 +7,19 @@ function atomicWriteSync(filePath, content) {
   const dir = path.dirname(filePath);
   fs.mkdirSync(dir, { recursive: true });
   const tmp = `${filePath}.${process.pid}.tmp`;
+  // Flush the data to disk before the rename: after a power cut the rename can survive without it,
+  // leaving an empty file where the settings or a part used to be
   fs.writeFileSync(tmp, content, 'utf8');
+  try {
+    const fd = fs.openSync(tmp, 'r+');
+    try {
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch (_) {
+    // Best effort: a file system without fsync still gets the write and the rename
+  }
   try {
     fs.renameSync(tmp, filePath);
   } catch (err) {
@@ -38,7 +50,7 @@ class DiskStore {
 
     fs.mkdirSync(this.partsDir, { recursive: true });
 
-    this.kv = this._loadJson(this.kvFile, {});
+    this.kv = this._loadJson(this.kvFile, {}, { keepDamaged: true });
     this._kvDirty = false;
     this._kvTimer = null;
 
@@ -50,14 +62,20 @@ class DiskStore {
     this._winTimer = null;
   }
 
-  _loadJson(filePath, fallback) {
+  _loadJson(filePath, fallback, opts = {}) {
     try {
       if (!fs.existsSync(filePath)) return fallback;
       const raw = fs.readFileSync(filePath, 'utf8');
       const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' ? parsed : fallback;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+      throw new Error('not a JSON object');
     } catch (err) {
       console.warn(`[store] Could not read ${filePath}:`, err.message);
+      // The next save replaces this file, so keep the damaged one beside it for recovery
+      if (opts.keepDamaged)
+        try {
+          if (fs.existsSync(filePath)) fs.copyFileSync(filePath, `${filePath}.bad-${Date.now()}`);
+        } catch (_) {}
       return fallback;
     }
   }

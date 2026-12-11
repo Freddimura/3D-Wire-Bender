@@ -3,26 +3,9 @@
   'use strict';
   const $ = (s) => document.querySelector(s),
     $$ = (s) => [...document.querySelectorAll(s)];
-  const esc = (s) =>
-    String(s).replace(
-      /[&<>"']/g,
-      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
-    );
+  /* shared helpers live in ui.js */
+  const { esc, LS } = window.WBU;
   const f3 = (v) => (isFinite(v) ? (+v).toFixed(3) : '—');
-  const LS = {
-    get(k) {
-      try {
-        return JSON.parse(localStorage.getItem(k));
-      } catch (e) {
-        return null;
-      }
-    },
-    set(k, v) {
-      try {
-        localStorage.setItem(k, JSON.stringify(v));
-      } catch (e) {}
-    },
-  };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let toastT;
   const toast = (t, o) => {
@@ -137,6 +120,7 @@
   /* ---------- transports (native Electron SerialPort + built-in GRBL simulator) ---------- */
   const enc = new TextEncoder();
   const serialHost = () => window.WBHost && window.WBHost.serial;
+  /* false in the browser version (webhost.js has no serial): only the simulator connects there */
   const bridgeOK = () => !!serialHost();
   async function listPorts() {
     const s = serialHost();
@@ -220,13 +204,17 @@
     lastStatus: 0,
   };
   const wpos = () => G.mpos.map((v, i) => v - (G.wco[i] || 0));
+  const jobActive = () =>
+    !!(G.job && (G.job.state === 'run' || G.job.state === 'paused' || G.job.state === 'stopping'));
   function rawWrite(bytes) {
     if (G.link) G.link.write(bytes);
   }
+  /* why nothing may move now: E-stop, driver alarm or open lid from the feed monitor ('' = fine) */
+  const interlock = () => (window.WBFeedBlock && window.WBFeedBlock()) || '';
   function realtime(code) {
     if (!G.connected) return;
-    if (code === 0x7e && window.WBFeedBlock) {
-      const w = window.WBFeedBlock();
+    if (code === 0x7e) {
+      const w = interlock();
       if (w) {
         toast('Resume refused: ' + w);
         log('Resume refused: ' + w + '.', 'err');
@@ -248,6 +236,22 @@
     }
     line = asciiOnly(line).trim();
     if (!line) return false;
+    /* nothing typed, clicked or jogged may slip in between the lines of a running program: only read-only reports */
+    if (jobActive() && !o.job && !/^\$[$IG#]$/i.test(line.replace(/\s+/g, ''))) {
+      toast('A program is running or paused. Stop it first.');
+      log(`Not sent while a program is running or paused: ${line}`, 'err');
+      return false;
+    }
+    /* a move from any button, test, wizard or the console obeys the E-stop, driver alarms and the lid, like
+       Start, Home and Jog do. Program lines are checked when the program starts and before every resume. */
+    if (!o.job && movesAxis(line)) {
+      const w = interlock();
+      if (w) {
+        toast('Not moving: ' + w);
+        log(`Not sent (${w}): ${line}`, 'err');
+        return false;
+      }
+    }
     {
       const m = /^\$100=([\d.]+)$/.exec(line.replace(/\s+/g, ''));
       if (m && !o.nocal) {
@@ -273,6 +277,11 @@
     pump();
     return true;
   }
+  /* would this line move an axis? jogs, homing, and any line with an axis word that is not an offset (G92, G10) */
+  const movesAxis = (t) => {
+    t = String(t).replace(/\s+/g, '').toUpperCase();
+    return /^\$(J=|H)/.test(t) || (/[XYZA][-+.\d]/.test(t) && !/^\$|G(92|10)(?!\d)/.test(t));
+  };
   const isMotion = (t) =>
     /^(N\d+)?(G0?[01](?!\d)|[XYZABC][-+.\d])/i.test(t) && !/^(N\d+)?G(92|10|4|28|30|53)/i.test(t);
   function jobNext() {
@@ -324,6 +333,7 @@
         break;
       G.queue.shift();
       G.inflight.push({ ...it, len });
+      markAMove(it.line);
       rawWrite(enc.encode(it.line + '\n'));
       if (!G.connected) break;
       if (it.src === 'job') {
@@ -356,13 +366,23 @@
         j.errors++;
         if (j.state === 'run') {
           j.state = 'paused';
+          /* GRBL skipped that line but keeps running what is already in its buffer: hold the machine too */
+          if (!j.check) realtime(0x21);
           log(
-            `Program paused at line ${it.ln + 1} because of the error. Fix it, then Resume or Stop.`,
+            `Program paused at line ${it.ln + 1} because of the error${j.check ? '' : ' (feed hold)'}. GRBL skipped that line: Resume runs on without it, Stop ends the part.`,
             'err',
           );
         }
       }
-      if (j.acked >= j.cmds.length && j.state !== 'stopped') jobDone();
+      /* a paused part is not finished (GRBL is held with moves still in its buffer; Resume completes it),
+         and a stopping one ends as stopped */
+      if (j.acked >= j.cmds.length && (j.state === 'run' || (j.state === 'paused' && j.check)))
+        jobDone();
+    } else if (it && it.src === 'feed' && !ok && G.job && G.job.state === 'run' && !G.job.check) {
+      G.job.state = 'paused';
+      G.job.errors++;
+      realtime(0x21);
+      log('Program paused (feed hold): GRBL refused a feed-monitor line. Resume or Stop.', 'err');
     }
     pump();
     renderJob();
@@ -370,6 +390,13 @@
   function jobDone() {
     const j = G.job;
     if (!j || j.state === 'done') return;
+    /* GRBL answers ok when a move is planned, not when it has been made. A program that does not end in
+       M30 or M2 can still be moving here, so it stays a running job (Stop, Pause and the hold on closing
+       keep working) until a status report shows the machine idle: see the status handler */
+    if (!j.check && G.connected && !j.settled) {
+      if (!j.finishing) j.finishing = Date.now();
+      return;
+    }
     j.state = 'done';
     j.end = Date.now();
     if (!j.check && window.WBNotify)
@@ -537,6 +564,17 @@
       G.job.state = 'stopped';
       setTimeout(flushBuffers, 50);
     }
+    if (
+      G.job &&
+      G.job.finishing &&
+      G.job.state === 'run' &&
+      G.st === 'Idle' &&
+      !G.inflight.length &&
+      G.lastStatus - G.job.finishing > 250
+    ) {
+      G.job.settled = true;
+      jobDone();
+    }
     renderDRO();
     runStatus();
     if (window.WBFeedStatus)
@@ -550,7 +588,7 @@
   let ports = [],
     portSel = LS.get('wirecam.port') || '';
   function pickTransport() {
-    return cfg.transport === 'sim' ? 'sim' : 'bridge';
+    return cfg.transport === 'sim' || !bridgeOK() ? 'sim' : 'bridge';
   }
   async function refreshPorts() {
     if (!bridgeOK()) return;
@@ -629,6 +667,19 @@
         G.st !== 'No response'
       ) {
         G.st = 'No response';
+        const j = G.job;
+        if (j && j.state === 'run') {
+          /* the board stopped answering mid-part: stop streaming, try a hold, and tell the operator */
+          j.state = 'paused';
+          rawWrite(new Uint8Array([0x21]));
+          log(
+            'GRBL stopped answering: the part is paused and a feed hold was sent. Check the machine and the USB cable.',
+            'err',
+          );
+          if (window.WBNotify)
+            WBNotify('No response', 'GRBL stopped answering during a part. It is paused.', { bad: true });
+          renderJob();
+        }
         renderDRO();
       }
     }, 200);
@@ -657,7 +708,12 @@
     G.st = 'Disconnected';
     G.sub = '';
     G.lastStatus = 0;
-    if (G.job && G.job.state !== 'done') G.job.state = 'stopped';
+    if (G.job && G.job.state !== 'done') {
+      const was = G.job.state;
+      G.job.state = 'stopped';
+      /* close the run log entry of a part that was cut off (not a loaded-but-idle or check run) */
+      if (!G.job.check && (was === 'run' || was === 'paused' || was === 'stopping')) runEnded('stopped');
+    }
     G.inflight = [];
     G.queue = [];
     log(msg, 'info');
@@ -757,6 +813,14 @@
     if (!G.connected) return toast('Connect first');
     if (G.st !== 'Idle' && G.st !== 'Check')
       return toast(`GRBL is ${G.st}. It must be Idle to start.`);
+    if (!check) {
+      const w = interlock();
+      if (w) {
+        toast('Start refused: ' + w);
+        log('Start refused: ' + w + '.', 'err');
+        return;
+      }
+    }
     /* in a batch, parts after the first skip the load prompt (the wire tip is already at the nozzle after the cut) */
     let skip = null;
     if (o.skipLoad) {
@@ -776,6 +840,8 @@
       t0: Date.now(),
       end: 0,
       check: !!check,
+      finishing: 0,
+      settled: false,
       k: (j.meta && j.meta.k0) || 0,
       lt: 0,
       locOk: false,
@@ -792,6 +858,7 @@
     if (check) {
       send('$C', {
         quiet: true,
+        job: true,
         cb: (ok) => {
           if (!ok) {
             j.state = 'stopped';
@@ -857,8 +924,7 @@
   };
   /* ---------- console ---------- */
   const LOGMAX = 1500;
-  let logLines = [],
-    logPending = [],
+  let logPending = [],
     logRAF = 0;
   function log(t, c = 'rx') {
     logPending.push([t, c]);
@@ -938,7 +1004,8 @@
       k = pickTransport(),
       box = $('#cConn');
     if (!box) return;
-    $('#cTrans').value = cfg.transport;
+    $('#cTrans').value = k;
+    $('#cTrans').querySelector('[value="bridge"]').disabled = !bridgeOK();
     $('#cBaud').value = String(cfg.baud);
     $('#cPortRow').hidden = k !== 'bridge';
     $('#cPort').innerHTML = ports.length
@@ -959,8 +1026,9 @@
     });
     $('#cInfo').textContent = c ? `${G.link ? G.link.name : ''}${G.ver ? ' · ' + G.ver : ''}` : '';
     const note = $('#cNote');
-    note.textContent =
-      k === 'sim'
+    note.textContent = !bridgeOK()
+      ? 'This is the browser version: it runs the built-in simulator. Use the desktop app to connect the bender.'
+      : k === 'sim'
         ? 'The simulator acts like GRBL with 4 axes, so you can try everything without the machine.'
         : '';
     renderHero();
@@ -1100,7 +1168,7 @@
     if (!j) {
       $('#jStats').textContent =
         'Open a .nc or .gcode file, or press Send to Control in the Program step.';
-      $('#jBar').style.width = '0%';
+      $('#jBar').style.transform = 'scaleX(0)';
       $('#pin').style.height = '0px';
       $('#pin').innerHTML = '';
       renderJobBtns();
@@ -1108,7 +1176,7 @@
     }
     const n = j.cmds.length,
       pct = n ? (j.acked / n) * 100 : 0;
-    $('#jBar').style.width = pct.toFixed(1) + '%';
+    $('#jBar').style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
     $('#jBar').className =
       'bar ' + (j.state === 'paused' || j.state === 'stopping' ? 'warn' : j.errors ? 'err' : '');
     const el = j.t0 ? ((j.end || Date.now()) - j.t0) / 1000 : 0,
@@ -1280,10 +1348,13 @@
   $('#aUnlock2').onclick = () => send('$X');
   $('#aHome2').onclick = () => smartHome();
   $('#aWZero').onclick = () => setWireZero();
-  /* ---------- homing for CAD v2.8: Y, Z and A have sector-type NC inductive sensors that are active over half the travel.
-   Y: active at the bottom; Z: active while Z < 0; A: active while A is in (−180°, 0°), ambiguous past ±160°.
-   Before $H every active switch is jogged clear in the + direction, so GRBL always seeks onto the switch edge.
-   The last machine A is kept after every move (wirecam.lastA) so the head side is known after a power cycle. ---------- */
+  /* ---------- homing for CAD v3: Y, Z and A each have one point target (a screw head) read by an NPN NC inductive
+   sensor with a 1.5 mm gap. Y: active at and below Y0; Z: active over a few degrees at Z0; A: active a few degrees
+   once per turn. A point target is only found by moving toward it, so before $H the app finds each target itself
+   with short, bounded jogs (WBHoming in homing.js): Y down first, then Z and A toward their target from the saved
+   position, then each axis is backed just off the + side so GRBL's $H seek toward − is only a few degrees.
+   The last machine Z and A are kept after every move (wirecam.lastZ, wirecam.lastA) and the machine position at
+   the end of the last homing in wirecam.homeAt, so the side of each target is known after a power cycle. ---------- */
   const HM = { busy: false };
   const sendP = (l, o = {}) =>
     new Promise((r) => {
@@ -1308,24 +1379,45 @@
     }
     return String(G.pins || '');
   }
-  const swOn = (pn, k) => String(pn).includes(k);
+  /* axes whose position is kept across power cycles: their home target sits mid-travel (Z) or repeats every turn (A) */
+  const KEEP = { Z: { i: 2, key: 'wirecam.lastZ' }, A: { i: 3, key: 'wirecam.lastA' } };
+  /* a line that can turn the disc or the head is about to go out: mark that axis as moving at once, so a crash
+     before the next status report can't leave a stale "stopped" position behind (the status poll lags by up to 0.7 s) */
+  function markAMove(line) {
+    const home = /^\$H/i.test(line);
+    for (const k in KEEP) {
+      if (!home && !new RegExp(`^(?!\\$\\d)[^;(]*${k}[-+.\\d]`, 'i').test(line)) continue;
+      const { i, key } = KEEP[k],
+        o = LS.get(key),
+        a =
+          G.homed && Array.isArray(G.mpos) && isFinite(G.mpos[i])
+            ? +G.mpos[i].toFixed(2)
+            : o && isFinite(o.a)
+              ? o.a
+              : null;
+      G.aMarkT = Date.now();
+      if (a != null) LS.set(key, { a, moving: true, t: Date.now() });
+    }
+  }
   function saveLastA() {
-    if (!G.connected || !G.homed || !Array.isArray(G.mpos) || !isFinite(G.mpos[3])) return;
-    const moving = /^(Run|Jog|Hold)/.test(G.st || ''),
-      a = +G.mpos[3].toFixed(2),
-      o = LS.get('wirecam.lastA');
-    if (o && o.a === a && o.moving === moving) return;
-    LS.set('wirecam.lastA', { a, moving, t: Date.now() });
+    if (!G.connected || !G.homed || !Array.isArray(G.mpos)) return;
+    const moving = /^(Run|Jog|Hold|Home)/.test(G.st || '') || Date.now() - (G.aMarkT || 0) < 1500;
+    for (const k in KEEP) {
+      const { i, key } = KEEP[k];
+      if (!isFinite(G.mpos[i])) continue;
+      const a = +G.mpos[i].toFixed(2),
+        o = LS.get(key);
+      if (o && o.a === a && o.moving === moving) continue;
+      LS.set(key, { a, moving, t: Date.now() });
+    }
   }
   setInterval(saveLastA, 500);
-  async function jogClear(k, step, F, max) {
-    /* jog + in steps until the switch for axis k reads clear, then 5 more */
-    for (let i = 0; i < max; i++) {
-      if (!swOn(await freshPins(), k))
-        return sendP(`$J=G91G21${k}${step}F${F}`).then(() => waitIdle());
-      if (!(await sendP(`$J=G91G21${k}${step}F${F}`)) || !(await waitIdle())) return false;
-    }
-    return false;
+  /* saved position of Z or A relative to the home point (0 = at the target), null if unknown or cut off mid-move */
+  function lastRel(k) {
+    const o = LS.get(KEEP[k].key),
+      h = LS.get('wirecam.homeAt') || {};
+    if (!o || !isFinite(o.a) || o.moving) return null;
+    return o.a - (isFinite(h[k]) ? h[k] : 0);
   }
   async function smartHome() {
     if (HM.busy) return toast('Homing is already running');
@@ -1335,60 +1427,52 @@
       return toast('Homing is off on the board ($22=0). Turn it on in Machine setup › Settings.');
     if (!['Idle', 'Alarm'].includes(G.st))
       return toast(`The machine is ${G.st}: wait until it is idle`);
+    if (jobActive()) return toast('A program is running or paused. Stop it first.');
+    {
+      const w = interlock();
+      if (w) return toast('Homing refused: ' + w);
+    }
+    if (!window.WBHoming) return toast('Homing is not available (homing.js did not load)');
     HM.busy = true;
     const msg = (t, o) => (window.WBMsg ? WBMsg(t, o) : toast(t));
+    const name = { Z: 'bend disc (Z)', A: 'head (A)' };
     try {
       if (G.st === 'Alarm' && !(await sendP('$X'))) throw new Error('Unlock ($X) was refused');
       await waitIdle(3000);
-      let pn = await freshPins();
-      const la = LS.get('wirecam.lastA'),
-        known = la && isFinite(la.a) && !la.moving;
-      if (known && Math.abs(la.a) > 160) {
-        if (
-          !(await WBAsk({
-            title: 'Head past ±160°',
-            text: `The head was last at A ${la.a.toFixed(0)}°. Past ±160° the home sensor can't tell which side it is on, so the head is first turned back ${(-la.a).toFixed(0)}° to about A0. Check that the cables are free.`,
-            ok: 'Turn back and home',
-          }))
-        )
-          throw 0;
-        if (!(await sendP(`$J=G91G21A${(-la.a).toFixed(2)}F1800`)) || !(await waitIdle(60000)))
-          throw new Error('The A jog did not finish');
-        pn = await freshPins();
-      } else if (!known) {
-        if (
-          !(await WBAsk({
-            title: 'Check the head by eye',
-            text: `The app doesn't know where the head (A) was left${la && la.moving ? ': the last move was cut off' : ''}. Look at it: the bend plane must be within about 160° of horizontal, not turned nearly half a turn. If it is further round, jog A back first (Jog card), then home.`,
-            ok: 'It is within 160°: home',
-            cancel: 'Cancel',
-          }))
-        )
-          throw 0;
-      }
-      msg('Homing: clearing active switches…');
-      if (swOn(pn, 'Y')) {
-        if (!(await sendP('$J=G91G21Y3F300')) || !(await waitIdle()))
-          throw new Error('Could not jog Y off its switch');
-      }
-      if (swOn(await freshPins(), 'Z') && !(await jogClear('Z', 5, 1800, 40)))
-        throw new Error('Z did not clear its switch within 200°');
-      if (swOn(await freshPins(), 'A') && !(await jogClear('A', 5, 1800, 40)))
-        throw new Error('A did not clear its switch within 200°');
-      msg('Homing: Y, then Z, then A…');
-      log('> $H  (switches clear)', 'tx');
-      const ok = await sendP('$H', { quiet: false });
-      const t0 = Date.now();
-      while (
-        Date.now() - t0 < 180000 &&
-        G.connected &&
-        !(G.st === 'Idle' && G.homed) &&
-        G.st !== 'Alarm'
-      )
-        await sleep(150);
-      if (!ok || G.st === 'Alarm' || !G.homed)
-        throw new Error('Homing did not finish (see the console)');
+      const last = { Z: lastRel('Z'), A: lastRel('A') };
+      const r = await WBHoming.run(
+        {
+          jog: async (k, d, F) => (await sendP(`$J=G91G21${k}${d}F${F}`)) && waitIdle(60000),
+          pins: freshPins,
+          blocked: interlock,
+          say: (t) => msg(t),
+          ask: (axes) =>
+            WBAsk({
+              title: 'Check by eye',
+              text: `The app doesn't know where the ${axes.map((k) => name[k]).join(' and the ')} ${axes.length > 1 ? 'were' : 'was'} left (first homing, or the last move was cut off). Jog ${axes.length > 1 ? 'each' : 'it'} until its screw head is within about ${WBHoming.NEAR}° of its sensor (Jog card), with the pins down. The app then searches up to ${WBHoming.NEAR + 15}° each way.`,
+              ok: `Within ${WBHoming.NEAR}°: home`,
+              cancel: 'Cancel',
+            }),
+          home: async () => {
+            log('> $H  (targets found, axes just past them)', 'tx');
+            const ok = await sendP('$H', { quiet: false });
+            const t0 = Date.now();
+            while (
+              Date.now() - t0 < 180000 &&
+              G.connected &&
+              !(G.st === 'Idle' && G.homed) &&
+              G.st !== 'Alarm'
+            )
+              await sleep(150);
+            return ok && G.st !== 'Alarm' && G.homed;
+          },
+        },
+        { last },
+      );
+      if (!r.ok) throw 0;
       G.homed = true;
+      if (Array.isArray(G.mpos))
+        LS.set('wirecam.homeAt', { Z: +G.mpos[2].toFixed(2), A: +G.mpos[3].toFixed(2) });
       saveLastA();
       msg('Homed. Y, Z and A are at their zero.');
       renderAll();
@@ -1422,7 +1506,7 @@
     log('> !  (feed hold)', 'tx');
   };
   $('#aStart').onclick = () => {
-    realtime(0x7e);
+    if (realtime(0x7e) === false) return;
     log('> ~  (cycle start)', 'tx');
   };
   $('#aZeroAll').onclick = () =>
@@ -1464,13 +1548,40 @@
     saveCfg();
   };
   let contJog = null;
+  /* soft and hard limits are off on this machine ($20=0, $21=0), so the app bounds every jog itself.
+     Homed: Y, Z and A stay inside the CAM travel (work coordinates). Not homed, and always for the feed:
+     one jog moves at most JOG_BLIND, so a lost button release can't run an axis into its end or wind the head. */
+  const JOG_BLIND = { X: 100, Y: 5, Z: 45, A: 90 };
+  function jogRoom(k, dir) {
+    const blind = JOG_BLIND[k] || 10,
+      i = { X: 0, Y: 1, Z: 2, A: 3 }[k];
+    if (k === 'X' || !G.homed || i == null) return blind;
+    const w = wpos()[i];
+    if (!isFinite(w)) return blind;
+    const P = (window.WBProgram && WBProgram.profile && WBProgram.profile()) || {},
+      num = (v, d) => (isFinite(+v) ? +v : d),
+      rot = num(P.rotLimit, 200),
+      lim = {
+        Y: [0, num(P.lift, 10)],
+        Z: [num(P.zMin, -155), num(P.zMax, 155)],
+        A: [-rot, rot],
+      }[k];
+    return Math.max(0, dir > 0 ? lim[1] - w : w - lim[0]);
+  }
   function jog(k, dir, cont) {
     if (!G.connected) return toast('Connect first');
     if (G.st === 'Alarm') return toast('GRBL is in alarm: home or unlock first');
+    {
+      const w = interlock();
+      if (w) return toast('Jog refused: ' + w);
+    }
+    const room = jogRoom(k, dir);
+    let d = cont ? room : Math.min(cfg.steps[cfg.stepI], room);
+    d = Math.floor(d * 1e4) / 1e4;
+    if (!(d > 0.0005)) return toast(`${k} is at the end of its travel`);
     if (cont) {
-      contJog = k;
-      send(`$J=G91G21${k}${dir * 100000}F${cfg.jogFeed}`, { quiet: true });
-    } else send(`$J=G91G21${k}${+(dir * cfg.steps[cfg.stepI]).toFixed(4)}F${cfg.jogFeed}`);
+      if (send(`$J=G91G21${k}${dir * d}F${cfg.jogFeed}`, { quiet: true })) contJog = k;
+    } else send(`$J=G91G21${k}${dir * d}F${cfg.jogFeed}`);
   }
   $('#jogAxes').addEventListener('pointerdown', (e) => {
     const b = e.target.closest('[data-jog]');
@@ -1566,7 +1677,6 @@
   function pfItems() {
     const it = [],
       set = G.settings || {},
-      j = G.job,
       plan = planOK() ? WBProgram.plan() : null,
       P = plan ? plan.P : null,
       haveSet = Object.keys(set).length > 0;
@@ -1581,12 +1691,16 @@
           ? 'GRBL is idle'
           : `GRBL is ${G.st}${G.st === 'Alarm' ? ': home ($H) or unlock ($X) first' : G.st === 'Door' ? ': close the lid' : ''}`,
     });
+    {
+      const w = interlock();
+      if (w) it.push({ st: 'bad', t: `Interlock: ${w}` });
+    }
     if (set[22] === '1')
       it.push({
-        st: G.homed ? 'ok' : 'warn',
+        st: G.homed ? 'ok' : 'bad',
         t: G.homed
           ? 'Homed since connecting'
-          : 'Not homed since connecting. Home ($H) first, so the pins, disc and head start where the plan expects.',
+          : 'Not homed since connecting. Home ($H) first: with soft and hard limits off, nothing else keeps the pins, disc and head inside their travel.',
       });
     else if (set[22] === '0')
       it.push({
@@ -1596,6 +1710,12 @@
     if (!haveSet)
       it.push({ st: 'warn', t: 'Board settings not read yet, so soft limits are not checked.' });
     if (plan) {
+      const perr = (plan.errors || []).length;
+      if (perr)
+        it.push({
+          st: 'bad',
+          t: `The plan has ${perr} error${perr > 1 ? 's' : ''} (${String(plan.errors[0].msg || plan.errors[0])}${perr > 1 ? ', …' : ''}). Fix it in Program first.`,
+        });
       it.push({
         st: plan.coll ? 'bad' : plan.warn ? 'warn' : 'ok',
         t: plan.coll
@@ -1721,6 +1841,15 @@
         setTimeout(draw, 400);
       };
       $('#pfGo').onclick = () => {
+        /* the list above is from when the dialog was drawn: check again at the moment of starting */
+        if (G.job !== j) {
+          ov.hidden = true;
+          return toast('Another program was loaded. Press Start again.');
+        }
+        if (pfItems().some((x) => x.st === 'bad')) {
+          draw();
+          return toast('Something changed since the check. Fix the items marked ✕ first.');
+        }
         ov.hidden = true;
         go();
       };
@@ -1981,7 +2110,6 @@
     return f && isM0(f.line) ? f.ln : -1;
   }
   function runLoaded() {
-    const j = G.job;
     RS.lastPrompt = -1;
     if (RS.open) {
       runMount();
@@ -2175,10 +2303,10 @@
               ? 'Tail: feed out'
               : 'Starting';
     } else if (R)
-      bend = `${R.nDesign} bend${R.nDesign === 1 ? '' : 's'} · about ${Math.max(1, Math.round(R.time / 60))} min`;
+      bend = `${R.nDesign} bend${R.nDesign === 1 ? '' : 's'} · about ${dur(R.time)}`;
     else if (j) bend = `Line ${Math.min(j.acked + 1, j.cmds.length)} of ${j.cmds.length}`;
     $('#rBend').innerHTML = bend;
-    $('#rBar').style.width = (frac * 100).toFixed(1) + '%';
+    $('#rBar').style.transform = `scaleX(${frac.toFixed(4)})`;
     $('#rBar').className = cls === 'err' ? 'err' : cls === 'warn' ? 'warn' : '';
     const el = j && j.t0 ? ((j.end || Date.now()) - j.t0) / 1000 : 0;
     $('#rTime').textContent =
@@ -2205,13 +2333,19 @@
     pr.hidden = pl < 0 && !door;
     if (door) {
       const t = 'The lid is open. The machine is holding. Close the lid, then press Resume.';
-      if ($('#rPText').textContent !== t) {
+      /* compared with what was set, not with the text on screen: the German interface rewrites that
+         text, and a mismatch on every render kept pulling the focus back to Resume */
+      if ($('#rPText').dataset.src !== t) {
+        $('#rPText').dataset.src = t;
         $('#rPText').textContent = t;
         $('#rResume').focus();
       }
     } else if (pl >= 0) {
       const t = promptText(pl);
-      if ($('#rPText').textContent !== t) {
+      /* compared with what was set, not with the text on screen: the German interface rewrites that
+         text, and a mismatch on every render kept pulling the focus back to Resume */
+      if ($('#rPText').dataset.src !== t) {
+        $('#rPText').dataset.src = t;
         $('#rPText').textContent = t;
         $('#rResume').focus();
       }
@@ -2250,6 +2384,10 @@
       const c = $('#rList .cur');
       if (c) c.scrollIntoView({ block: 'nearest' });
     } else $('#rList').innerHTML = '';
+    if (renderReady(j, act) && lbl === 'Ready') {
+      p.textContent = 'Not ready';
+      p.className = 'pill warn';
+    }
     /* buttons */
     const can = G.connected && j && !act && st === 'Idle';
     $('#rStart').disabled = !can;
@@ -2336,6 +2474,47 @@
         cls === 'off' ? '' : cls === 'run' ? 'ok' : cls,
       );
   }
+  /* readiness card: before a run, what still blocks Start (the pre-flight's blocking items) and the next step as a button */
+  function renderReady(j, act) {
+    const box = $('#rReady');
+    let bad = [];
+    if (!act && j) {
+      try {
+        bad = pfItems().filter((x) => x.st === 'bad');
+      } catch (e) {
+        bad = [];
+      }
+    }
+    box.hidden = !bad.length;
+    $('#rStart').classList.toggle('wait', !!bad.length);
+    if (!bad.length) return 0;
+    const html = bad.map((x) => `<li>${esc(x.t)}</li>`).join('');
+    if ($('#rReadyL').innerHTML !== html) $('#rReadyL').innerHTML = html;
+    const needHome =
+      G.connected && G.st !== 'Door' && (G.st === 'Alarm' || ((G.settings || {})[22] === '1' && !G.homed));
+    const btns = !G.connected
+      ? bridgeOK()
+        ? '<button class="btn pri" data-rr="conn">Connect to the bender</button><button class="btn" data-rr="sim">Try the simulator</button>'
+        : '<button class="btn pri" data-rr="sim">Try the simulator</button>'
+      : needHome && !HM.busy
+        ? '<button class="btn pri" data-rr="home">Home</button>'
+        : '';
+    if ($('#rReadyB').innerHTML !== btns) $('#rReadyB').innerHTML = btns;
+    return bad.length;
+  }
+  $('#rReadyB').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rr]');
+    if (!b) return;
+    const k = b.dataset.rr;
+    if (k === 'home') smartHome();
+    else if (k === 'conn' || k === 'sim') {
+      cfg.transport = k === 'sim' ? 'sim' : cfg.transport === 'sim' ? 'bridge' : cfg.transport;
+      saveCfg();
+      renderConn();
+      connect();
+    }
+    runRender();
+  });
   $('#rStart').onclick = () => {
     const j = G.job;
     if (!j) return;
@@ -2691,7 +2870,11 @@
     );
     clearTimeout(RS.auto);
     RS.auto = setTimeout(() => {
-      if (G.job && (G.job.state === 'done' || G.job.state === 'ready') && G.st === 'Idle')
+      /* only the program the batch was counting: one loaded in these 2 s (dropped file, Send to Control)
+         must not be started here, with its first prompt skipped and no pre-flight */
+      if (G.job !== j)
+        log('Batch paused: another program was loaded. Press Start to run it.', 'err');
+      else if ((j.state === 'done' || j.state === 'ready') && G.st === 'Idle')
         startJob(false, { skipLoad: !B.newRod });
       else log('Batch paused: the machine is not idle.', 'err');
       runRender();
@@ -2839,8 +3022,7 @@
     runRender();
   };
   $('#rResume').onclick = () => {
-    realtime(0x7e);
-    log('Resumed after the prompt.', 'info');
+    if (realtime(0x7e) !== false) log('Resumed after the prompt.', 'info');
     runRender();
   };
   $('#rDevGo').onclick = () => {
@@ -2983,11 +3165,11 @@
         'Hard limits',
         0,
         'eq',
-        'must stay off: the sector switches are active over half the travel',
+        'must stay off: Z and A pass their home targets in normal moves',
       ],
       [22, 'Homing cycle', 1, 'eq', ''],
-      [23, 'Homing direction invert mask', 14, 'eq', 'Y, Z and A home toward −'],
-      [24, 'Homing locate feed', 60, 'eq', 'slow approach onto the switch edge'],
+      [23, 'Homing direction invert mask', 14, 'eq', 'Y, Z and A home toward − onto the + edge of their target'],
+      [24, 'Homing locate feed', 60, 'eq', 'slow approach onto the target edge'],
       [25, 'Homing seek rate', 600, 'eq', ''],
       [26, 'Homing debounce (ms)', 250, 'eq', ''],
       [27, 'Homing pull-off', 2, 'eq', 'mm on Y, degrees on Z and A'],
@@ -2997,8 +3179,11 @@
       [53, 'Homing step 4', 0, 'eq', 'X (feed) is not homed'],
       [54, 'Homing step 5', 0, 'eq', ''],
       [55, 'Homing step 6', 0, 'eq', ''],
-      [132, 'Z max travel (°)', 360, 'min', 'for the soft-limit check'],
-      [133, 'A max travel (°)', 360, 'min', '±200° head'],
+      /* soft limits are off, so these only bound GRBL's own homing seek (1.5 × max travel): the app has already
+         put each axis a few degrees past its target, and a failed sensor then stops in ALARM:9 instead of winding on */
+      [131, 'Y max travel (mm)', 12, 'eq', 'bounds the $H seek to 18 mm'],
+      [132, 'Z max travel (°)', 20, 'eq', 'bounds the $H seek to 30°'],
+      [133, 'A max travel (°)', 20, 'eq', 'bounds the $H seek to 30° (cables)'],
     ];
   }
   function cwOpen() {
@@ -3069,10 +3254,10 @@
         : '';
     })()}`;
     } else {
-      h = `<p>Homing order on this machine: <b>Y</b> (pins down, sensor at the bottom), then <b>Z</b> (bend disc: half-ring sensor, home at Z0), then <b>A</b> (head: 180° band, home at A0). Each sensor is active over half of its travel, so the Home button first jogs any active one clear (+ direction), then sends $H. The head side is ambiguous past ±160°: the app keeps the last A, or asks you to check it by eye. X has no home: trim the wire at the nozzle and press Set wire zero (G92 X0).</p>
+      h = `<p>Homing order on this machine: <b>Y</b> (pins down, screw head on the nut block), then <b>Z</b> (bend disc: screw head in the rim, home at Z0), then <b>A</b> (head: screw head on the 72T pulley, home at A0). Each sensor sees its screw head at one spot only, so the Home button first finds each target with short jogs (Y down, then Z and A from their saved side), backs each just past it on the + side, then sends $H. When the app doesn't know where Z or A was left, it asks you to bring them within 30° of their screw by eye. X has no home: trim the wire at the nozzle and press Set wire zero (G92 X0).</p>
     <div class="pkv"><div><span>$22 homing</span><b>${esc(G.settings[22] || '—')}</b></div><div><span>$23 homing direction mask</span><b>${esc(G.settings[23] || '—')}</b></div><div><span>$50 / $51 / $52</span><b>${['50', '51', '52'].map((k) => esc(G.settings[k] || '—')).join(' / ')}</b></div><div><span>State</span><b>${esc(st)}</b></div></div>
     <div class="row" style="margin-top:8px"><button class="btn pri" id="cwHome"${st === 'Idle' || st === 'Alarm' ? '' : ' disabled'}>Home now</button><button class="btn" id="cwZero"${st === 'Idle' && G.homed ? '' : ' disabled'}>Store G54 zero here (Y0 Z0 A0)</button></div>
-    <p class="hint">Keep a hand on the e-stop for the first homing. Afterwards jog so the pins straddle the wire and the bend plane is horizontal, then store the G54 zero once (G10 L20 P1 Y0 Z0 A0). Switches now: <b class="mono">${esc(G.pins || 'none')}</b> (P = wire at the sensor).</p>`;
+    <p class="hint">Keep a hand on the e-stop for the first homing. The app first finds each screw-head target with short jogs, then runs $H. Afterwards jog so the pins straddle the wire and the bend plane is horizontal, then store the G54 zero once (G10 L20 P1 Y0 Z0 A0). Sensors now: <b class="mono">${esc(G.pins || 'none')}</b> (P = wire at the sensor).</p>`;
     }
     b.innerHTML = h;
     $('#cwBack').disabled = CW.step === 0;
@@ -3201,7 +3386,15 @@
   renderAll();
   log('Control ready. Pick a connection and press Connect.', 'info');
   if (bridgeOK() && pickTransport() === 'bridge') refreshPorts();
-  addEventListener('beforeunload', () => {
+  /* closing or reloading with a program running: desktop/main.js asks first; if the page does go, hold the machine */
+  addEventListener('beforeunload', (e) => {
+    if (G.connected && jobActive() && !G.job.check) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+  addEventListener('pagehide', () => {
+    if (G.connected && jobActive() && !G.job.check) rawWrite(new Uint8Array([0x21]));
     if (G.link) G.link.close();
   });
 
@@ -3292,8 +3485,7 @@
     if (!QUEUE.length || !window.WBSim || QUEUE.some((q) => !(q.meta && q.meta.U > 0))) return null;
     const rc = rodCfg();
     let rods = 0,
-      scrap = 0,
-      used = 0;
+      scrap = 0;
     for (const g of qGroups()) {
       const seq = [];
       for (const q of QUEUE.filter((x) => wireOf(x) === g.w)) {
@@ -3304,7 +3496,6 @@
       if (!isFinite(r.rods)) return null;
       rods += r.rods;
       scrap += r.scrap;
-      used += r.used;
     }
     return { rods, scrap, scrapPct: (scrap / (rods * rc.R)) * 100 };
   }
@@ -3506,6 +3697,14 @@
     h.hidden = !!(G.connected || G.connecting);
     if (h.hidden) return;
     $('#hConnect').textContent = 'Connect to the bender';
+    if (!bridgeOK()) {
+      /* the browser version: no USB serial, so the simulator is the one way in */
+      $('#hConnect').hidden = true;
+      $('#hHelp').hidden = true;
+      $('#hSim').classList.add('pri');
+      $('#hHint').textContent =
+        'This is the browser version: try everything on the built-in simulator, which behaves like GRBL with 4 axes. Use the desktop app to connect the bender.';
+    }
   }
   document.addEventListener('click', (e) => {
     if (!e.target.closest) return;

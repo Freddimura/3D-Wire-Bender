@@ -275,3 +275,72 @@ test('STEP: text that is not a STEP file gives a clear failure, not an exception
   assert.equal(r.ok, false);
   assert.equal(typeof r.reason, 'string');
 });
+
+test('DXF: blank lines after EOF do not make the file look binary', () => {
+  const text = dxfOf(line(0, 0, 60, 0), line(60, 0, 60, 40));
+  const r = I.dxf(text + '\n\n');
+  assert.equal(r.ok, true, r.reason);
+  assert.deepEqual(pts(r), pts(I.dxf(text)));
+});
+
+test('DXF: a bulge fillet on a mirrored plane (extrusion 0,0,-1) is the mirror image of the normal one', () => {
+  const verts = [
+    [0, 0],
+    [40, 0, Math.tan(Math.PI / 8)],
+    [50, 10],
+    [50, 50],
+  ];
+  const plain = I.dxf(dxfOf(lwpoly(verts)));
+  const mirrored = I.dxf(dxfOf([...lwpoly(verts), '230', '-1']));
+  assert.equal(mirrored.ok, true, mirrored.reason);
+  assert.deepEqual(mirrored.radii, plain.radii);
+  assert.deepEqual(
+    pts(mirrored),
+    pts(plain).map(([x, y, z]) => [x ? -x : 0, y, z]),
+  );
+  assert.equal(mirrored.notes.some((n) => /not tangent/.test(n)), false);
+});
+
+/* the path reader only needs a few DOM calls, so a tiny stand-in for DOMParser covers it in Node */
+const withSvgPath = (d, fn) => {
+  const path = {
+    nodeName: 'path',
+    getAttribute: (k) => (k === 'd' ? d : null),
+    closest: () => null,
+  };
+  const root = {
+    nodeName: 'svg',
+    parentNode: null,
+    getAttribute: () => null,
+    querySelectorAll: () => [path],
+  };
+  path.parentNode = root;
+  const had = Object.prototype.hasOwnProperty.call(globalThis, 'DOMParser'),
+    old = globalThis.DOMParser;
+  globalThis.DOMParser = class {
+    parseFromString() {
+      return { documentElement: root, getElementsByTagName: () => [] };
+    }
+  };
+  try {
+    return fn(I.svg('<svg/>'));
+  } finally {
+    if (had) globalThis.DOMParser = old;
+    else delete globalThis.DOMParser;
+  }
+};
+
+test('SVG: a number straight after Z ends the path instead of hanging', () => {
+  withSvgPath('M0 0 L50 0 L50 40 Z 5 5', (r) => {
+    assert.equal(r.ok, true, r.reason);
+  });
+});
+
+test('SVG: arc flags written without separators read the same as spaced flags', () => {
+  const spaced = withSvgPath('M0 0 L50 0 A10 10 0 0 0 60 -10 L60 -40', (r) => r);
+  const compact = withSvgPath('M0 0 L50 0 A10 10 0 0060-10 L60 -40', (r) => r);
+  assert.equal(spaced.ok, true, spaced.reason);
+  assert.equal(compact.ok, true, compact.reason);
+  assert.deepEqual(pts(compact), pts(spaced));
+  assert.deepEqual(compact.radii, spaced.radii);
+});

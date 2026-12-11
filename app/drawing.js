@@ -252,6 +252,10 @@
       );
       y += 3.4;
     });
+    if (d.lra.length > lra.length) {
+      T(bx, y, `… ${d.lra.length - lra.length} more bends in the part file`, 2.4, 'l');
+      y += 3.4;
+    }
     if (d.tail != null) {
       T(bx, y, `Tail ${f(d.tail, 2)} mm`, 2.5, 'l');
       y += 3.4;

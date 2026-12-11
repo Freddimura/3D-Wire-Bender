@@ -1,7 +1,8 @@
 /* Wire Bender: consistent switches and a quicker feel.
    - two-way <select>s become sliding pills (the select stays as the source of truth, hidden)
    - on/off buttons marked .tgl get a small sliding switch
-   - WBBusy: a thin progress bar at the top while anything simulates */
+   - WBBusy: a thin progress bar at the top while anything simulates
+   - the active-step underline glides between workspaces */
 (function () {
   /* ---------- two-way choices: <select> with exactly two options -> sliding pill ---------- */
   const short = (t) => {
@@ -189,4 +190,47 @@
     },
     keys: () => [...K.keys()],
   };
+})();
+
+/* the active-step underline glides between Design, Program and Control (styles: nav.steps .stepmark) */
+(function () {
+  const nav = document.querySelector('nav.steps');
+  if (!nav || !window.ResizeObserver) return;
+  const m = document.createElement('i');
+  m.className = 'stepmark';
+  m.setAttribute('aria-hidden', 'true');
+  nav.appendChild(m);
+  const phone = matchMedia('(max-width: 760px)');
+  function place() {
+    const on = nav.querySelector('.step.on');
+    if (!on || !on.offsetWidth) {
+      m.hidden = true;
+      return;
+    }
+    m.hidden = false;
+    m.style.width = on.offsetWidth + 'px';
+    m.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop + (phone.matches ? 0 : on.offsetHeight - 3)}px)`;
+  }
+  new MutationObserver(place).observe(nav, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ['class'],
+  });
+  // the marker glides when the step changes, and jumps when the window is resized or the steps change size (the web
+  // font arriving after the first frame, a translated label)
+  const jump = () => {
+    m.style.transition = 'none';
+    place();
+    requestAnimationFrame(() => requestAnimationFrame(() => (m.style.transition = '')));
+  };
+  const sizes = new ResizeObserver(jump);
+  sizes.observe(nav);
+  nav.querySelectorAll('.step').forEach((s) => sizes.observe(s));
+  if (document.fonts) document.fonts.addEventListener('loadingdone', jump);
+  m.style.transition = 'none';
+  place();
+  nav.classList.add('glide');
+  requestAnimationFrame(() => requestAnimationFrame(() => (m.style.transition = '')));
 })();

@@ -251,11 +251,8 @@
 
   const $ = (s) => document.querySelector(s),
     $$ = (s) => [...document.querySelectorAll(s)];
-  const esc = (s) =>
-    String(s).replace(
-      /[&<>"']/g,
-      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
-    );
+  /* shared helpers live in ui.js */
+  const { esc, LS } = window.WBU;
   const fmt = (v, d = 2) => {
     if (v == null || !isFinite(v)) return '—';
     let s = (+v).toFixed(d);
@@ -270,22 +267,7 @@
   const DEG = Math.PI / 180,
     EPS = 0.05 * DEG;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const LS = {
-    get(k) {
-      try {
-        return JSON.parse(localStorage.getItem(k));
-      } catch (e) {
-        return null;
-      }
-    },
-    set(k, v) {
-      try {
-        localStorage.setItem(k, JSON.stringify(v));
-      } catch (e) {}
-    },
-  };
   /* toasts can carry one action, so a problem message always offers the way out */
-  let toastT;
   function toast(t, o) {
     window.WBMsg(t, o);
   }
@@ -1354,9 +1336,41 @@
     if (rr.length) return `Change ${rr.length} radii`;
     return 'Edit';
   }
+  /* bend corrections (corr, corrLog) are stored by point number. When points are inserted, deleted or
+     the part is reversed, move each correction with its own point (by point id) and drop those whose
+     point is gone; before this they stayed on the old numbers and ended up on the wrong bends */
+  function corrFollow(prev) {
+    if (!prev || !Array.isArray(prev.pts) || !(part.corr || part.corrLog)) return;
+    /* only when the same part was edited: its corrections are untouched and it shares points with before */
+    if (JSON.stringify([prev.corr || null, prev.corrLog || null]) !== JSON.stringify([part.corr || null, part.corrLog || null])) return;
+    const was = prev.pts.map((q) => q.k),
+      now = new Map(part.pts.map((q, i) => [q.k, i]));
+    if (was.some((k) => !k) || !was.some((k) => now.has(k))) return;
+    if (was.length === part.pts.length && was.every((k, i) => now.get(k) === i)) return;
+    const move = (o) => {
+      if (!o) return null;
+      const r = {};
+      for (const i in o) {
+        const j = now.get(was[i]);
+        /* the first and last point are not bends */
+        if (j != null && j > 0 && j < part.pts.length - 1) r[j] = o[i];
+      }
+      return Object.keys(r).length ? r : null;
+    };
+    const c = move(part.corr),
+      l = move(part.corrLog);
+    if (c) part.corr = c;
+    else if (part.corr) part.corr = null;
+    if (l) part.corrLog = l;
+    else delete part.corrLog;
+  }
   function commit(label) {
     ensureIds();
     if (part.cons && part.cons.length) consSolve(sel >= 0 ? sel : 0);
+    if (part.corr || part.corrLog)
+      try {
+        corrFollow(JSON.parse(lastSig));
+      } catch (e) {}
     const s = JSON.stringify(part);
     if (s !== lastSig) {
       let prev = null;
@@ -1499,7 +1513,18 @@
   /* ---------- 3D scene ---------- */
   const vp = $('#vp'),
     host = $('#gl');
+  /* the studio lighting is baked from a 64 px source instead of three.js's 256 px: these rough, barely metallic materials
+     only ever sample its blurred low-resolution levels, and the smaller source takes a sixteenth of the pixel work */
+  const envSize = (pm) => {
+    const f = pm._setSize;
+    pm._setSize = () => f.call(pm, 64);
+  };
   const renderer = new THREE.WebGLRenderer({ antialias: true });
+  /* the view draws on demand (see loop): anything that changes the scene outside user input calls wakeFrames */
+  let busyUntil = 0;
+  function wakeFrames(ms = 600) {
+    busyUntil = Math.max(busyUntil, performance.now() + ms);
+  }
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1516,6 +1541,7 @@
   if (THREE.RoomEnvironment) {
     try {
       const pm = new THREE.PMREMGenerator(renderer);
+      envSize(pm);
       scene.environment = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
     } catch (e) {}
   }
@@ -1610,6 +1636,16 @@
     roughness: 0.45,
     envMapIntensity: 0.35,
   });
+  /* three.js deletes a compiled shader when the last material using it is disposed and compiles it again when the next
+     rebuild makes the same kind of material. One extra reference per shader keeps the few dozen kinds compiled. */
+  const keptPrograms = new WeakSet();
+  const keepPrograms = () => {
+    for (const p of renderer.info.programs)
+      if (!keptPrograms.has(p)) {
+        keptPrograms.add(p);
+        p.usedTimes++;
+      }
+  };
   const disposeG = (g) => {
     for (const o of [...g.children]) {
       g.remove(o);
@@ -1925,7 +1961,37 @@
       }
     }
   }
+  /* motion: when a different part is opened, its wire traces itself from start to end once (400 ms).
+     Edits, undo and redo of the same part redraw instantly; off under Reduce motion. */
+  let drawInPart = null,
+    drawInName = null,
+    drawIn = null;
+  function wireDrawIn(g) {
+    const fresh = part !== drawInPart && part.name !== drawInName;
+    drawInPart = part;
+    drawInName = part.name;
+    if (drawIn && !fresh) drawIn.g = g;
+    else if (fresh) {
+      const calm =
+        document.documentElement.classList.contains('reduce') ||
+        document.body.classList.contains('running') ||
+        matchMedia('(prefers-reduced-motion: reduce)').matches;
+      drawIn = calm ? null : { g, t0: performance.now() };
+      if (drawIn) wakeFrames(500);
+    }
+    if (drawIn) drawInStep();
+  }
+  function drawInStep() {
+    const k = Math.min(1, (performance.now() - drawIn.t0) / 400),
+      e = 1 - (1 - k) ** 3,
+      n = drawIn.g.index ? drawIn.g.index.count : 0;
+    if (k >= 1 || !n) {
+      drawIn.g.setDrawRange(0, Infinity);
+      drawIn = null;
+    } else drawIn.g.setDrawRange(0, Math.max(3, Math.floor((n * e) / 3) * 3));
+  }
   function rebuild3D0() {
+    wakeFrames();
     if (!C) return;
     disposeG(G.wire);
     disposeG(G.glyph);
@@ -1958,7 +2024,10 @@
         }
       }
       const g = tubeGeo(path, cols, part.wireD / 2);
-      if (g) G.wire.add(new THREE.Mesh(g, wireMaterial));
+      if (g) {
+        G.wire.add(new THREE.Mesh(g, wireMaterial));
+        wireDrawIn(g);
+      }
       const ln = mkLine(C.P, TH.mute, true, 0.5, Math.max(1.2, diag * 0.01));
       ln.material.depthTest = true;
       ln.renderOrder = 0;
@@ -2142,6 +2211,7 @@
     labelBends = $('#fbb');
   let labDivs = [];
   function buildLabels() {
+    wakeFrames();
     labEl.textContent = '';
     labKey = '';
     const ro = rngOK();
@@ -2481,7 +2551,7 @@
     const inset = hovered ? 5 : 2;
     g.strokeRect(inset, inset, 128 - inset * 2, 128 - inset * 2);
     g.fillStyle = cssStr('--ink');
-    g.font = `${hovered ? '600' : '500'} 22px "Inter","Helvetica Neue","IBM Plex Sans",system-ui,sans-serif`;
+    g.font = `${hovered ? '600' : '500'} 22px "Geist","Segoe UI",system-ui,sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText(label, 64, 66);
@@ -2542,9 +2612,22 @@
 
   /* ---------- camera ---------- */
   let anim = null;
-  function fitDist(b) {
-    const r = Math.max(30, b.getSize(V3()).length() / 2);
-    return ((r / Math.sin((camera.fov * DEG) / 2)) * 1.05) / Math.min(1, camera.aspect);
+  function fitDist(b, f = 1) {
+    const r = Math.max(30, b.getSize(V3()).length() / 2),
+      half = Math.atan(Math.tan((camera.fov * DEG) / 2) * f);
+    return ((r / Math.sin(half)) * 1.05) / Math.min(1, camera.aspect);
+  }
+  /* pixels at the bottom of the view covered by the Bends bar and the floating View toolbar: a fit keeps the part above them */
+  function fitInset() {
+    const h = vp.clientHeight;
+    if (!h) return 0;
+    const top = vp.getBoundingClientRect().top;
+    let free = h;
+    for (const e of [labelBends, vp.querySelector('.fnav')]) {
+      const r = e && e.getBoundingClientRect();
+      if (r && r.height) free = Math.min(free, r.top - top - 8);
+    }
+    return h - Math.max(h * 0.6, free);
   }
   function goView(dir, doFit, instant) {
     dir = (dir || camera.position.clone().sub(orbit.target)).clone().normalize();
@@ -2558,6 +2641,16 @@
         d: dir,
         dist: doFit ? fitDist(b) : camera.position.distanceTo(orbit.target),
       };
+    if (doFit) {
+      const h = vp.clientHeight,
+        cut = fitInset();
+      if (h && cut > 0) {
+        /* fit into the free part of the view and move the aim down so the part's centre sits in its middle */
+        to.dist = fitDist(b, (h - cut) / h);
+        const up = V3(0, 0, 1).addScaledVector(dir, -dir.z).normalize();
+        to.t.addScaledVector(up, (-cut / h) * to.dist * Math.tan((camera.fov * DEG) / 2));
+      }
+    }
     const from = {
       t: orbit.target.clone(),
       d: camera.position.clone().sub(orbit.target).normalize(),
@@ -2644,14 +2737,29 @@
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) requestAnimationFrame(wake3D);
   });
-  let loopErr = 0;
-  function loop() {
+  /* draw on demand: every frame while the view moves, something animates or the user is busy in the window; otherwise a
+   few frames a second, which picks up background results (machine check colours, Where next) without spending a full
+   frame rate on a still picture */
+  let loopErr = 0,
+    lastFrame = 0;
+  const IDLE_MS = 250;
+  ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'keyup', 'input', 'change'].forEach((t) =>
+    window.addEventListener(t, () => wakeFrames(), { capture: true, passive: true }),
+  );
+  orbit.addEventListener('change', () => wakeFrames());
+  tc.addEventListener('change', () => wakeFrames());
+  new ResizeObserver(() => wakeFrames()).observe(vp);
+  function loop(now) {
     requestAnimationFrame(loop);
     if (
       document.body.classList.contains('ws-control') ||
       document.body.classList.contains('ws-program')
     )
       return;
+    now = now || performance.now();
+    const busy = anim || RM.started != null || now < busyUntil;
+    if (!busy && now - lastFrame < IDLE_MS) return;
+    lastFrame = now;
     try {
       frame3D();
     } catch (e) {
@@ -2659,6 +2767,7 @@
     }
   }
   function frame3D() {
+    if (drawIn) drawInStep();
     if (anim) {
       const k = Math.min(1, (performance.now() - anim.t0) / anim.dur);
       applyView(anim.from, anim.to, k);
@@ -2701,6 +2810,7 @@
     renderer.render(cube.scene, cube.cam);
     renderer.setScissorTest(false);
     renderer.autoClear = true;
+    keepPrograms();
     placeLabels();
     placeDims();
     placeTriad();
@@ -2786,7 +2896,7 @@
         let bq = null,
           bd = tol;
         part.pts.forEach((q, i) => {
-          if (ex.includes(i) || (!a && false)) return;
+          if (ex.includes(i)) return;
           const d = Math.abs(P3(i).sub(p).dot(ax));
           if (d < bd) {
             bd = d;
@@ -2886,7 +2996,8 @@
     return drawFrom === 'start' ? prevDirAt(0, 1) : prevDirAt(n - 1, n - 2);
   };
   function drawPreview(e) {
-    if (e) lastEvt = { clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey };
+    if (e)
+      lastEvt = { clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey, altKey: e.altKey };
     disposeG(G.prev);
     DS = null;
     try {
@@ -4110,7 +4221,12 @@
     $('#bRedo').title = fut.length
       ? `Redo: ${fut[fut.length - 1].l} (Ctrl+Shift+Z)`
       : 'Nothing to redo';
-    $('#dirty').textContent = sig() !== savedSig ? 'unsaved' : '';
+    {
+      const d = $('#dirty'),
+        un = sig() !== savedSig;
+      d.textContent = un ? 'unsaved' : '';
+      d.title = un ? 'Unsaved changes' : '';
+    }
     if (document.activeElement !== $('#pname')) $('#pname').value = part.name;
     renderMat();
     renderWire();
@@ -4973,6 +5089,7 @@
     }
   }
   function reachDraw(pending) {
+    wakeFrames();
     const g =
       G.reach ||
       (G.reach = (() => {
@@ -5208,6 +5325,11 @@
       part.pts = e.p.map(([x, y, z]) => ({ x, y, z, r: M.defR }));
       sel = -1;
       if (part.cons) part.cons = [];
+      /* an example is a new part: without this, Save overwrote the library part that was open
+         and its bend corrections were applied to the example (Undo restores them with the part) */
+      part.corr = null;
+      delete part.corrLog;
+      delete part.id;
       closeModal();
       commit('Example: ' + e.n);
       goView(null, true);
@@ -5633,6 +5755,24 @@
       closed: o.z,
     });
   }
+  /* the desktop app's native File menu: the same actions as the File button, in the Design workspace */
+  if (window.WBHost && window.WBHost.onMenu)
+    window.WBHost.onMenu((k) => {
+      const go = (w) => {
+        const b = document.querySelector(`[data-wsbtn="${w}"]`);
+        if (b && !b.classList.contains('on')) b.click();
+      };
+      if (k === 'save') return savePart(false);
+      if (k === 'gcode') {
+        go('program');
+        const t = document.querySelector('[data-ptab="gc"]');
+        if (t) t.click();
+        return;
+      }
+      if (!['new', 'lib', 'copy', 'imp', 'exp', 'setx', 'seti'].includes(k)) return;
+      if (k !== 'copy' && k !== 'setx' && k !== 'seti') go('design');
+      fileAct(k);
+    });
   async function fileAct(k) {
     if (k === 'new') newBlank();
     else if (k === 'lib') showTab('lib');
@@ -5741,11 +5881,15 @@
     ['app', 'App'],
   ];
   let setMoved = [];
+  /* the Settings sections are found by their English heading: remember it before the German
+     interface (i18n.js, loaded later) rewrites the text, or those sections vanish in German */
+  document.querySelectorAll('.blk > h3').forEach((h) => (h.dataset.en = h.textContent));
   function setBlocks() {
     const byH = (pane, re) =>
-      [...document.querySelectorAll(pane + ' > .blk')].filter((b) =>
-        re.test((b.querySelector('h3') || {}).textContent || ''),
-      );
+      [...document.querySelectorAll(pane + ' > .blk')].filter((b) => {
+        const h = b.querySelector('h3');
+        return re.test(h ? h.dataset.en || h.textContent || '' : '');
+      });
     return {
       machine: [
         ...byH('#p-mach', /^Machine limits/),
@@ -5870,7 +6014,11 @@
         tourStart();
       };
     const d = $('#appDataDir');
-    if (d) d.onclick = () => window.WBHost && window.WBHost.app.openDataDir();
+    if (d) {
+      /* the browser version keeps its data in the browser: there is no folder to open */
+      d.hidden = !(window.WBHost && window.WBHost.isDesktop);
+      d.onclick = () => window.WBHost && window.WBHost.app.openDataDir();
+    }
   }
   function resolvedTheme() {
     if (APP.shop || APP.theme === 'dark') return 'dark';
@@ -7864,8 +8012,7 @@
     return { pts, errs };
   }
   function chDesc(c) {
-    const d = c.d,
-      u = d.unit;
+    const d = c.d;
     if (d.t === 'len')
       return `${c.v < d.v0 ? 'Shorten' : 'Lengthen'} ${segName(d.i)} from ${fmt(d.v0, 1)} to ${fmt(c.v, 1)} mm`;
     if (d.t === 'ang')
@@ -8243,7 +8390,6 @@
       fxBtn('Close');
       return;
     }
-    const c0 = FX.cands[FX.pick];
     el.innerHTML =
       head +
       prob +
@@ -8673,7 +8819,6 @@
 
   /* ---------- 2D drawing (PDF / SVG) ---------- */
   function drawingSpec(o) {
-    const { str } = pieces();
     const lra = [];
     let k = 0;
     C.V.forEach((v, i) => {
@@ -9180,6 +9325,9 @@
     (b) =>
       (b.onclick = async () => {
         if (!part.pts.length) return toast('Nothing to export yet');
+        /* a solid needs at least one straight: one point has no centreline to sweep */
+        if (b.dataset.exp === 'stl' && part.pts.length < 2)
+          return toast('Add a second point before exporting a solid');
         const { name, text } = exportText(b.dataset.exp);
         await window.WBSaveFile(name, text);
       }),
@@ -9301,9 +9449,10 @@
         delete p.id;
       } else {
         const pts = [];
+        /* a table with semicolons between the columns uses the comma as its decimal mark (German CSV) */
+        const semi = /;/.test(t);
         t.split(/\r?\n/).forEach((l) => {
-          const v = l
-            .split(/[\s,;]+/)
+          const v = (semi ? l.replace(/,/g, '.').split(/[\s;]+/) : l.split(/[\s,;]+/))
             .filter(Boolean)
             .map(Number);
           if (v.length >= 3 && v.slice(0, 3).every(isFinite))
@@ -9382,6 +9531,11 @@
     const tg = e.target.tagName;
     const typing = tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT';
     const mod = e.ctrlKey || e.metaKey;
+    /* a dialog is open: Delete, arrows, Ctrl+Z and the tool keys must not edit the part behind it */
+    if (e.key !== 'Escape') {
+      const ask = document.getElementById('askOv');
+      if (!$('#modal').hidden || !$('#setOv').hidden || (ask && !ask.hidden)) return;
+    }
     if (e.key === 'Escape' && msel.size > 1 && !typing) {
       msel.clear();
       rebuild3D();
@@ -9432,7 +9586,8 @@
       redo();
     } else if (mod && e.key.toLowerCase() === 's') {
       e.preventDefault();
-      savePart(false);
+      /* the desktop File menu owns Ctrl/Cmd+S (and saves once) */
+      if (!(window.WBHost && window.WBHost.onMenu)) savePart(false);
     } else if (mod) return;
     /* plane by key: 1 = XY, 2 = XZ, 3 = YZ while no plane is picked; Shift+1/2/3 any time (plain digits then type a length) */
     else if (
@@ -9947,7 +10102,6 @@
       ar = pieces().arcs[i];
     if (!ar) return;
     const mid = ar.pts[Math.floor(ar.pts.length / 2)],
-      w = ar.u.clone().multiplyScalar(-1),
       c = v.p.clone(),
       dirOut = mid.clone().sub(c);
     if (dirOut.lengthSq() < 1e-12) dirOut.copy(ar.u);

@@ -2,7 +2,30 @@
    and tooltips: any element with data-tip shows its text in a floating box on hover, focus or tap. */
 (() => {
   'use strict';
-  const $ = (s) => document.querySelector(s);
+  /* ---------- helpers shared by the workspace files (design, program, control, feed, mtest, setup) ---------- */
+  window.WBU = {
+    /* text into HTML */
+    esc: (s) =>
+      String(s).replace(
+        /[&<>"']/g,
+        (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+      ),
+    /* JSON in localStorage; a missing or damaged value reads as null, a failed write is ignored */
+    LS: {
+      get(k) {
+        try {
+          return JSON.parse(localStorage.getItem(k));
+        } catch (e) {
+          return null;
+        }
+      },
+      set(k, v) {
+        try {
+          localStorage.setItem(k, JSON.stringify(v));
+        } catch (e) {}
+      },
+    },
+  };
   /* ---------- step bar status ---------- */
   const st = { design: { t: '', l: '' }, program: { t: '', l: '' }, control: { t: '', l: '' } };
   function render() {
@@ -145,7 +168,8 @@
       const no = document.getElementById('askNo');
       if (no) no.onclick = () => done(o.input != null ? null : false);
       ov.onkeydown = (ev) => {
-        if (ev.key === 'Enter') document.getElementById('askOk').click();
+        /* Enter on the focused Cancel button presses Cancel (the button does that itself), not OK */
+        if (ev.key === 'Enter' && ev.target !== no) document.getElementById('askOk').click();
         if (ev.key === 'Escape' && no) no.click();
       };
     });

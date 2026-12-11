@@ -22,7 +22,7 @@ test('workspace scripts load after their dependencies', () => {
   const at = (s) => html.indexOf(`<script src="${s}"></script>`);
   const dependencies = {
     'design.js': ['design-examples.js'],
-    'control.js': ['grblsim.js', 'control-reference.js', 'control-charts.js'],
+    'control.js': ['grblsim.js', 'homing.js', 'control-reference.js', 'control-charts.js'],
     'program.js': ['sim.js', 'program-workers.js', 'program-photo.js'],
   };
   for (const [script, before] of Object.entries(dependencies)) {

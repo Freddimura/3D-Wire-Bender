@@ -15,23 +15,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { DiskStore } = require('./store');
 const { SerialManager } = require('./serial');
+const { readAppFile } = require('./static');
 
-const APP_DIR = path.resolve(__dirname, '..', 'app');
 const ICON_PATH = path.resolve(__dirname, '..', 'build', 'icon.png');
-
-const MIME_TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.txt': 'text/plain; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2',
-  '.woff': 'font/woff',
-  '.wasm': 'application/wasm',
-};
 
 // Must be called before app 'ready'
 protocol.registerSchemesAsPrivileged([
@@ -43,6 +29,8 @@ protocol.registerSchemesAsPrivileged([
       supportFetchAPI: true,
       corsEnabled: true,
       stream: true,
+      // keep V8's compiled code for the app's scripts between launches
+      codeCache: true,
     },
   },
 ]);
@@ -68,27 +56,8 @@ if (!gotLock) {
 
 function registerAppProtocol() {
   protocol.handle('app', async (req) => {
-    const url = new URL(req.url);
-    let pathname = decodeURIComponent(url.pathname);
-    if (pathname === '/' || pathname === '') pathname = '/index.html';
-
-    // Prevent path traversal outside APP_DIR
-    const filePath = path.resolve(APP_DIR, '.' + pathname);
-    const rel = path.relative(APP_DIR, filePath);
-    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
-      return new Response('Forbidden', { status: 403 });
-    }
-
-    try {
-      const data = await fs.promises.readFile(filePath);
-      const ext = path.extname(filePath).toLowerCase();
-      return new Response(data, {
-        status: 200,
-        headers: { 'content-type': MIME_TYPES[ext] || 'application/octet-stream' },
-      });
-    } catch (err) {
-      return new Response('Not Found', { status: 404 });
-    }
+    const file = await readAppFile(new URL(req.url).pathname);
+    return new Response(file.data, { status: file.status, headers: { 'content-type': file.type } });
   });
 }
 
@@ -165,6 +134,10 @@ function registerIPC() {
   });
 }
 
+function menuCmd(cmd) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('menu:cmd', cmd);
+}
+
 function buildMenu() {
   const isMac = process.platform === 'darwin';
   const template = [
@@ -189,6 +162,18 @@ function buildMenu() {
     {
       label: 'File',
       submenu: [
+        { label: 'New Part', accelerator: 'CmdOrCtrl+N', click: () => menuCmd('new') },
+        { label: 'Open from the Library…', accelerator: 'CmdOrCtrl+O', click: () => menuCmd('lib') },
+        { label: 'Import a File…', accelerator: 'CmdOrCtrl+I', click: () => menuCmd('imp') },
+        { type: 'separator' },
+        { label: 'Save Part', accelerator: 'CmdOrCtrl+S', click: () => menuCmd('save') },
+        { label: 'Save as a Copy', accelerator: 'CmdOrCtrl+Shift+S', click: () => menuCmd('copy') },
+        { label: 'Export…', accelerator: 'CmdOrCtrl+E', click: () => menuCmd('exp') },
+        { label: 'Export G-code…', accelerator: 'CmdOrCtrl+G', click: () => menuCmd('gcode') },
+        { type: 'separator' },
+        { label: 'Export the Whole Setup…', click: () => menuCmd('setx') },
+        { label: 'Import a Setup…', click: () => menuCmd('seti') },
+        { type: 'separator' },
         {
           label: 'Open Data Folder',
           click: () => shell.openPath(store.dataDir),
@@ -212,10 +197,10 @@ function buildMenu() {
     {
       label: 'View',
       submenu: [
-        { role: 'reload' },
-        { role: 'forceReload' },
-        { role: 'toggleDevTools' },
-        { type: 'separator' },
+        // Reload drops the serial connection, so installed builds leave it (and DevTools) out; npm start keeps them
+        ...(app.isPackaged
+          ? []
+          : [{ role: 'reload' }, { role: 'forceReload' }, { role: 'toggleDevTools' }, { type: 'separator' }]),
         { role: 'resetZoom' },
         { role: 'zoomIn' },
         { role: 'zoomOut' },
@@ -330,15 +315,32 @@ function createWindow() {
       ev.preventDefault();
     }
   };
+  // The page refuses to unload while a program runs on the bender (control.js); ask before quitting
+  mainWindow.webContents.on('will-prevent-unload', (ev) => {
+    const choice = dialog.showMessageBoxSync(mainWindow, {
+      type: 'warning',
+      buttons: ['Keep running', 'Hold and close'],
+      defaultId: 0,
+      cancelId: 0,
+      title: 'A program is running',
+      message: 'A program is running on the bender.',
+      detail:
+        'Closing sends a feed hold to the machine and drops the connection. The part will not be finished, and the feed monitor and interlocks stop watching.',
+    });
+    if (choice === 1) ev.preventDefault();
+  });
   mainWindow.webContents.on('will-navigate', guardNavigation);
   mainWindow.webContents.on('will-redirect', guardNavigation);
 
   // Release any open serial ports if the renderer reloads or closes
   mainWindow.webContents.on('did-start-navigation', (_ev, _url, isInPlace) => {
-    if (!isInPlace) serial.closeForWebContents(mainWindow.webContents);
+    // The ports go before the old page's pagehide can send its own feed hold, so hold here.
+    // GRBL ignores '!' when it is idle and the Pico ignores the byte.
+    if (!isInPlace) serial.closeForWebContents(mainWindow.webContents, { hold: true });
   });
   mainWindow.webContents.on('render-process-gone', () => {
-    serial.closeForWebContents(mainWindow.webContents);
+    // The page crashed: nothing watches the machine any more, so hold it before dropping the ports
+    serial.closeForWebContents(mainWindow.webContents, { hold: true });
   });
 
   // Open external links in the OS browser instead of spawning Electron windows
@@ -376,5 +378,9 @@ app.on('before-quit', () => {
     if (state) store.saveWindowState(state, { immediate: true });
     store.flushSync();
   }
+});
+
+// After the windows have closed (a window with a running program can cancel the quit), not before
+app.on('will-quit', () => {
   serial.closeAll().catch(() => {});
 });

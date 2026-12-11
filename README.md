@@ -16,6 +16,7 @@ A DIY CNC 3D wire bending machine and the software to drive it: draw a wire part
 | Folder | What's in it | License |
 |---|---|---|
 | [`desktop/`](desktop) | Standalone Electron desktop shell (native USB serial, disk storage, file dialogs) | GPL-3.0-or-later |
+| [`web/`](web) | Local server that opens the same app in a browser tab (design and simulation only) | GPL-3.0-or-later |
 | [`app/`](app) | The Wire Bender UI, 3D CAD, CAM simulator, and GRBL controller (100% offline, vendored Three.js & fonts) | GPL-3.0-or-later |
 | [`firmware/pico/`](firmware/pico) | MicroPython feed-monitor firmware for the Raspberry Pi Pico | GPL-3.0-or-later |
 | [`docs/`](docs) | Design notes: machine, CAM, feed control, wiring, straightener, references | CERN-OHL-S-2.0 |
@@ -23,7 +24,7 @@ A DIY CNC 3D wire bending machine and the software to drive it: draw a wire part
 
 ## Run the desktop app
 
-Wire Bender is a standalone desktop application for **Windows** and **macOS** (100% offline — Three.js, OpenCascade WASM, and IBM Plex fonts are bundled locally).
+Wire Bender is a standalone desktop application for **Windows** and **macOS** (100% offline — Three.js, OpenCascade WASM, and the Geist fonts are bundled locally).
 
 ### From source (development)
 
@@ -34,6 +35,20 @@ npm install
 npm start
 npm run check   # lint + tests
 ```
+
+### In a browser (design and simulation)
+
+The same app also runs in a browser tab, for designing parts and simulating them without installing anything:
+
+```sh
+npm install
+npm run web     # then open http://localhost:8137
+```
+
+- Design, Program and the built-in GRBL and Pico simulators work as in the desktop app.
+- It does **not** control the real machine: there is no USB serial in the browser version, so Control offers the simulator only. Use the desktop app at the bender.
+- Settings and the parts library are kept in that browser, for that address. *File › Export the whole setup* makes a backup that the desktop app (or another browser) can import. Saved files arrive in the browser's download folder.
+- Nothing is sent anywhere: the server only hands out the files in `app/` to this computer. `npm run web -- --port 9000` picks another port (the browser then starts with empty settings, because they belong to the address).
 
 ### Build installers
 

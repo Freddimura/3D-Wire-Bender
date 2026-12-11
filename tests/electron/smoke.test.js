@@ -53,10 +53,21 @@ test('Electron first-run tour supports keyboard navigation, Finish and replay', 
     await page.keyboard.press('Enter');
     await assertStep(page, '2 / 3 · Program', 'program');
     await page.locator('#firstRunTourRing').waitFor();
-    assert.match(await page.locator('#firstRunTourText').textContent(), /status chip shows simulation progress and results/);
-    const ring = await page.locator('#firstRunTourRing').boundingBox();
-    const chip = await page.locator('#pChip').boundingBox();
-    assert.ok(Math.abs(ring.x - (chip.x - 4)) < 1 && Math.abs(ring.y - (chip.y - 4)) < 1);
+    // The tour points at More actions when it fits in the window, otherwise at the status chip
+    const moreFits = await page.locator('#pMore').evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight;
+    });
+    assert.match(
+      await page.locator('#firstRunTourText').textContent(),
+      moreFits ? /choose More actions → Simulate again/ : /status chip shows simulation progress and results/,
+    );
+    // the ring lands on the target once Program has finished sliding in
+    await page.waitForFunction((sel) => {
+      const ring = document.querySelector('#firstRunTourRing').getBoundingClientRect();
+      const target = document.querySelector(sel).getBoundingClientRect();
+      return Math.abs(ring.x - (target.x - 4)) < 1 && Math.abs(ring.y - (target.y - 4)) < 1;
+    }, moreFits ? '#pMore' : '#pChip');
     assert.equal(await page.evaluate(() => Boolean(window.WBProgram.plan())), false);
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
@@ -96,6 +107,8 @@ test('Electron first-run tour supports keyboard navigation, Finish and replay', 
     assert.equal(disk['wirecam.firstRunTour'], 'dismissed');
     app = await launch(profile);
     page = await app.firstWindow();
+    // the Help menu works as soon as Design has loaded; the tour listens from the page's last script
+    await page.waitForLoadState('load');
     await page.locator('#bHelp').focus();
     assert.equal(await tour(page).isVisible(), false);
     await page.keyboard.press('Enter');
@@ -135,6 +148,8 @@ test('Electron upgraded German profile can skip with an unavailable target', { t
     assert.equal(JSON.parse(await readFile(settingsPath, 'utf8'))['wirecam.firstRunTour'], 'dismissed');
     app = await launch(profile);
     page = await app.firstWindow();
+    // the Help menu works as soon as Design has loaded; the tour listens from the page's last script
+    await page.waitForLoadState('load');
     await page.locator('#bHelp').focus();
     assert.equal(await tour(page).isVisible(), false);
     assert.equal(await page.locator('html').getAttribute('lang'), 'de');
@@ -207,7 +222,11 @@ test(
       await page.locator('[data-wsbtn="control"]').click();
       await page.getByRole('button', { name: 'Try the simulator', exact: true }).click();
       await page.locator('#cBig').filter({ hasText: /^Home$/ }).click();
-      await page.getByRole('button', { name: 'It is within 160°: home' }).click();
+      await page.getByRole('button', { name: 'Within 30°: home' }).click();
+      // the target search takes a few seconds before $H: wait for the homed state, not just the button
+      await page.waitForFunction(() => window.WBControl._G.homed && window.WBControl._G.st === 'Idle', null, {
+        timeout: 60_000,
+      });
       await page.locator('#cBig').filter({ hasText: 'Open a program' }).waitFor();
       await page.locator('[data-wsbtn="program"]').click();
       await page.locator('#pSend').click();

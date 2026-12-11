@@ -135,6 +135,9 @@
     dismiss();
   });
   window.addEventListener('resize', place);
+  // A workspace slides in when it is shown: place the ring again once the target has settled.
+  document.addEventListener('animationend', place, true);
+  document.addEventListener('transitionend', place, true);
   window.addEventListener('keydown', (event) => {
     if (!dialog.open) return;
     // Keep application shortcuts from acting behind the modal.

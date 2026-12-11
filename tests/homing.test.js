@@ -1,0 +1,175 @@
+/* Homing for the CAD v3 point targets (app/homing.js) run against the GRBL simulator, which models the screw-head
+   targets: Y active at and below its home point, Z over a few degrees at Z0, A a few degrees once per turn.
+   Fake clock: no timers, no waiting. Every test also records how far each axis travelled, so a search that runs
+   the head into its cables or the disc past ±155° fails here first. */
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { SimGrbl } = require('../app/grblsim.js');
+const H = require('../app/homing.js');
+
+/* a simulator with the CAD v3 settings, an io for WBHoming.run, and the min/max of every axis seen */
+function rig(opt = {}) {
+  let t = 0;
+  let out = '';
+  const g = new SimGrbl((s) => (out += s), { manual: true, now: () => t, zones: opt.zones });
+  const seen = { Y: [0, 0], Z: [0, 0], A: [0, 0] };
+  const note = () => {
+    ['Y', 'Z', 'A'].forEach((k, j) => {
+      const v = g.pos[j + 1];
+      seen[k][0] = Math.min(seen[k][0], v);
+      seen[k][1] = Math.max(seen[k][1], v);
+    });
+  };
+  const send = (s) => {
+    out = '';
+    g.input(Buffer.from(s + '\n'));
+    return out;
+  };
+  const run = (ms) => {
+    for (let k = 0; k < ms; k += 20) {
+      t += 20;
+      g.tick();
+      note();
+    }
+  };
+  const until = (f, ms = 600000) => {
+    for (let k = 0; k < ms && !f(); k += 20) run(20);
+    return f();
+  };
+  for (const [k, v] of Object.entries({ 131: 12, 132: 20, 133: 20, ...(opt.set || {}) })) send(`$${k}=${v}`);
+  const log = { jogs: 0, asked: null, said: [] };
+  const io = {
+    async jog(k, d, F) {
+      log.jogs++;
+      if (!/ok/.test(send(`$J=G91G21${k}${d}F${F}`))) return false;
+      return until(() => g.st === 'Idle');
+    },
+    async pins() {
+      out = '';
+      g.report();
+      const m = /Pn:([A-Z]*)/.exec(out);
+      return m ? m[1] : '';
+    },
+    async home() {
+      send('$H');
+      until(() => g.st !== 'Home');
+      return g.st === 'Idle';
+    },
+    blocked: () => (opt.blocked ? opt.blocked(log) : ''),
+    async ask(axes) {
+      log.asked = axes;
+      return opt.ask !== false;
+    },
+    say: (s) => log.said.push(s),
+  };
+  /* put the machine somewhere (machine coordinates) without the recorder seeing the setup move */
+  const place = (y, z, a) => {
+    g.pos[1] = y;
+    g.pos[2] = z;
+    g.pos[3] = a;
+    for (const k in seen) seen[k] = [Infinity, -Infinity];
+    note();
+  };
+  return { g, io, log, seen, place, send };
+}
+
+test('known positions: finds each target straight from the saved side, then $H ends at 0', async () => {
+  const r = rig();
+  r.place(8, 100, -150);
+  const res = await H.run(r.io, { last: { Z: 100, A: -150 } });
+  assert.equal(res.ok, true);
+  assert.equal(r.log.asked, null, 'no question when the positions are known');
+  assert.deepEqual(r.g.pos.slice(1, 4), [0, 0, 0]);
+  assert.equal(r.g.st, 'Idle');
+  // never moved away from the target by more than a step before turning back
+  assert.ok(r.seen.Z[1] <= 100 + 1e-6, `Z went up to ${r.seen.Z[1]}`);
+  assert.ok(r.seen.A[0] >= -150 - 1e-6, `A went down to ${r.seen.A[0]}`);
+  assert.ok(r.seen.Y[0] >= -2 - H.AXES.Y.step - 1e-6, `Y went down to ${r.seen.Y[0]}`);
+});
+
+test('the head past ±160° is fine now: from A +190 it unwinds toward the target and never further', async () => {
+  const r = rig();
+  r.place(0, 0, 190);
+  const res = await H.run(r.io, { last: { Z: 0, A: 190 } });
+  assert.equal(res.ok, true);
+  assert.ok(r.seen.A[1] <= 190 + 1e-6);
+  assert.ok(r.seen.A[0] >= -10 - 2 - 1e-6, `A went down to ${r.seen.A[0]}`);
+});
+
+test('unknown position: asks for Z and A by eye, then a bounded two-way search', async () => {
+  const r = rig();
+  r.place(5, 20, -25);
+  const res = await H.run(r.io, { last: { Z: null, A: null } });
+  assert.equal(res.ok, true);
+  assert.deepEqual(r.log.asked, ['Z', 'A']);
+  assert.deepEqual(r.g.pos.slice(1, 4), [0, 0, 0]);
+  const reach = H.NEAR + H.AXES.Z.margin;
+  assert.ok(r.seen.Z[0] >= 20 - reach - 1e-6 && r.seen.Z[1] <= 20 + reach + 1e-6, `Z ${r.seen.Z}`);
+});
+
+test('cancelling the by-eye question moves nothing', async () => {
+  const r = rig({ ask: false });
+  r.place(5, 20, -25);
+  const res = await H.run(r.io, {});
+  assert.equal(res.cancelled, true);
+  assert.equal(r.log.jogs, 0);
+});
+
+test('an axis already on its target is not searched, only backed off before $H', async () => {
+  const r = rig();
+  r.place(-3, -5, -6); // all three sensors active
+  assert.equal(await r.io.pins(), 'PYZA');
+  const res = await H.run(r.io, { last: { Z: null, A: null } });
+  assert.equal(res.ok, true);
+  assert.equal(r.log.asked, null, 'on the target: nothing to ask');
+  assert.deepEqual(r.g.pos.slice(1, 4), [0, 0, 0]);
+});
+
+test('a dead A sensor stops the search at the saved angle + margin, before $H', async () => {
+  const r = rig({ zones: { A: 0 } });
+  r.place(0, 0, 120);
+  await assert.rejects(H.run(r.io, { last: { Z: 0, A: 120 } }), (e) => {
+    assert.ok(e instanceof H.HomeError);
+    assert.match(e.message, /A target not found within 135°/);
+    return true;
+  });
+  assert.ok(r.seen.A[0] >= -15 - 1e-6, `A went down to ${r.seen.A[0]}`);
+  assert.notEqual(r.g.st, 'Home');
+});
+
+test('a wrong by-eye guess fails inside ±45° instead of winding on', async () => {
+  const r = rig();
+  r.place(0, 0, 120); // user said "within 30°", but the head is at 120°
+  await assert.rejects(H.run(r.io, { last: { Z: 0, A: null } }), /A target not found within ±45°/);
+  assert.ok(r.seen.A[0] >= 75 - 1e-6 && r.seen.A[1] <= 165 + 1e-6, `A ${r.seen.A}`);
+});
+
+test('a sensor that never clears stops before $H', async () => {
+  const r = rig();
+  const sw = r.g.sw.bind(r.g);
+  r.g.sw = () => ({ ...sw(), Z: true }); // as if a bolt sat in front of the Z sensor
+  r.place(0, -5, 0);
+  await assert.rejects(H.run(r.io, { last: { Z: 0, A: 0 } }), /Z sensor stays on/);
+});
+
+test('an interlock (lid, E-stop, driver alarm) stops the search between jogs', async () => {
+  const r = rig({ blocked: (log) => (log.jogs >= 3 ? 'the lid is open' : '') });
+  r.place(8, 100, 0);
+  await assert.rejects(H.run(r.io, { last: { Z: 100, A: 0 } }), /Homing stopped: the lid is open/);
+  assert.equal(r.log.jogs, 3);
+});
+
+test('legs(): known side goes straight to the target, unknown searches both ways', () => {
+  assert.deepEqual(H.legs('A', 90), [{ dir: -1, max: 105 }]);
+  assert.deepEqual(H.legs('A', -90), [{ dir: 1, max: 105 }]);
+  assert.deepEqual(H.legs('Z', 0), [{ dir: -1, max: 15 }], 'at the home point the target is just below');
+  assert.deepEqual(H.legs('Z', null), [{ dir: -1, max: 45 }, { dir: 1, max: 90 }]);
+});
+
+test('every search step is shorter than half the narrowest modelled target', () => {
+  const sim = new SimGrbl(() => {}, { manual: true, now: () => 0 });
+  const z = sim.zones();
+  assert.ok(H.AXES.Z.step <= z.Z / 2);
+  assert.ok(H.AXES.A.step <= z.A / 2);
+});

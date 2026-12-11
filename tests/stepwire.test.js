@@ -261,3 +261,10 @@ test('STEP parseArgs parses strings, escaped quotes, refs, enums, nulls, and typ
     [1, 2],
   ]);
 });
+
+test('STEP: a file cut off inside an argument list fails cleanly instead of running out of memory', () => {
+  assert.deepEqual(STEP.parseArgs("('',(#3,#4"), STEP.parseArgs("('',(#3,#4))"));
+  const r = STEP.findWire("ISO-10303-21;\nDATA;\n#2=ADVANCED_FACE('',(#3,#4");
+  assert.equal(r.ok, false);
+  assert.equal(typeof r.reason, 'string');
+});

@@ -1,29 +1,38 @@
-/* 3D Wire Bender — Visual Style Rules v1.2
-   Aesthetic: Open, flat industrial-drafting surfaces separated by sparse 1px hairline dividers,
-   uniform 1px monoline wireframe icons, sharp square containers, strictly monochrome Warm Stone
-   & Black UI chrome with 3px inward hover borders, calibrated drafting 3D viewports with shared
-   purple wire as the sole purple surface, borderless 3D measurement labels, and a safety-yellow
-   warning triangle for Design issues. */
+/* 3D Wire Bender — Visual Style Rules v1.3 "Shop-floor contrast"
+   Aesthetic: Open, flat industrial-drafting surfaces in three tones (stone page, darker panel, pale
+   paper for inputs) separated by soft hairlines, with stronger ink, rules and muted text so the app
+   reads at arm's length next to the machine. Status gets filled tints as well as coloured text.
+   Uniform 1px monoline wireframe icons, sharp square containers, 3px inward hover borders,
+   calibrated drafting 3D viewports with shared purple wire, and a safety-yellow warning triangle. */
 :root {
   color-scheme: light;
-  --bg: #EFE9DC;
+  --bg: #F1ECE1;
   --ink: #000000;
-  --muted: #524C42;
-  --rule: #8A8172;
-  --danger: #B42318;
-  /* 3D Viewports, Shared Purple Wire & Safety-Yellow Issues Indicator (v1.2) */
-  --viewport-bg: #FAF4E1;
+  --muted: #3F3A32;
+  --rule: #6E6658;
+  --hair: #BDB39E;
+  --danger: #A1180F;
+  /* 3D Viewports, Shared Purple Wire & Safety-Yellow Issues Indicator */
+  --viewport-bg: #FBF7EC;
   --viewport-grid-minor: #E6DEC8;
-  --viewport-grid-major: #CFC5AC;
+  --viewport-grid-major: #CBBFA3;
   --wire-design: #6B2FA0;
   --wire-program: #6B2FA0;
   --collision: #C92A2A;
   --warn-bg: #FFCC00;
   --warn-icon: #000000;
-  --warn-ink: #7A5600;
-  /* Semantic aliases onto the v1.2 palette */
-  --panel: var(--bg);
-  --field: var(--bg);
+  --warn-ink: #664600;
+  /* Surfaces (v1.3): panels one step darker than the page, inputs and cards one step paler */
+  --panel-bg: #E6DFCF;
+  --field-bg: #FCFAF5;
+  /* Filled status tints (v1.3), always paired with status text */
+  --ok-tint: #D5E9DC;
+  --warn-tint: #FFE795;
+  --err-tint: #F6D6D1;
+  /* Semantic aliases onto the palette */
+  --panel: var(--panel-bg);
+  --field: var(--field-bg);
+  --pop: var(--field-bg);
   --vp: var(--viewport-bg);
   --mute: var(--muted);
   --line: var(--rule);
@@ -33,35 +42,46 @@
   /* High-contrast status colors (always paired with text or 1px wireframe iconography) */
   --err: var(--danger);
   --warn: var(--warn-ink);
-  --ok: #165E40;
-  /* Typography (100% offline local & vendored stacks) */
-  --font-sans: 'Inter', 'Helvetica Neue', 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, 'Consolas', monospace;
+  --ok: #0F5A3A;
+  /* Typography (bundled offline in vendor/fonts; Geist + Geist Mono, SIL OFL 1.1) */
+  --font-sans: 'Geist', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'Consolas', monospace;
   --t-s: 12px;
   --t-m: 13px;
   --t-l: 14px;
   --t-h: 18px;
+  /* Motion (v1.3): opacity and transform only where possible; all off under Reduce motion and during a run */
+  --m-fast: 90ms;
+  --m: 160ms;
+  --m-slow: 240ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 :root[data-theme='light'] {
   color-scheme: light;
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #000000;
-  --ink: #EFE9DC;
-  --muted: #A8A091;
-  --rule: #5E584E;
-  --danger: #F07167;
-  --viewport-bg: #222222;
-  --viewport-grid-minor: #303030;
-  --viewport-grid-major: #424242;
-  --wire-design: #C28FF0;
-  --wire-program: #C28FF0;
+  --bg: #0D0C0A;
+  --ink: #F7F1E3;
+  --muted: #C2B9A8;
+  --rule: #7D7566;
+  --hair: #3A362F;
+  --danger: #FF8A80;
+  --viewport-bg: #1A1814;
+  --viewport-grid-minor: #2A2722;
+  --viewport-grid-major: #3E3A32;
+  --wire-design: #C894F2;
+  --wire-program: #C894F2;
   --collision: #FF5C5C;
   --warn-bg: #FFCC00;
   --warn-icon: #000000;
-  --warn-ink: #FFCC00;
-  --ok: #56D49B;
+  --warn-ink: #FFD23F;
+  --panel-bg: #181613;
+  --field-bg: #211F1B;
+  --ok-tint: #12301F;
+  --warn-tint: #3A2E05;
+  --err-tint: #3A1512;
+  --ok: #6BE0A9;
 }
 * {
   box-sizing: border-box;
@@ -507,6 +527,7 @@ body.expert #vp .hud {
   color: var(--muted);
   font-size: var(--t-s);
   white-space: nowrap;
+  flex: none;
 }
 .tb {
   display: flex;
@@ -553,14 +574,19 @@ select:hover:not(:disabled) {
   cursor: not-allowed;
 }
 .btn.pri {
-  background: transparent;
+  background: var(--ink);
   border-color: var(--ink);
-  color: var(--ink);
+  color: var(--bg);
   font-weight: 500;
 }
 .btn.pri:hover:not(:disabled) {
   border-color: var(--ink);
-  box-shadow: inset 0 0 0 2px var(--ink);
+  box-shadow: inset 0 0 0 2px var(--bg);
+}
+.btn.pri:disabled {
+  background: transparent;
+  color: var(--mute);
+  border-color: var(--rule);
 }
 .btn.on {
   background: transparent;
@@ -983,6 +1009,15 @@ body.noinsp .dside {
   height: 8px;
   border-radius: 50%;
   background: var(--muted);
+}
+.dmach.ok {
+  background: var(--ok-tint);
+}
+.dmach.warn {
+  background: var(--warn-tint);
+}
+.dmach.err {
+  background: var(--err-tint);
 }
 .dmach.ok::before {
   background: var(--ok);
@@ -1827,7 +1862,7 @@ body .tiles {
 }
 body .tile {
   border: 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
   border-radius: 0;
   background: none;
   padding: 8px 1px 9px;
@@ -1837,7 +1872,7 @@ body .tdet .tiles .tile:nth-last-child(-n + 2) {
 }
 body .brow {
   border: 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
   border-radius: 0;
   background: none;
   padding: 8px 4px;
@@ -1865,7 +1900,7 @@ body .iss li:hover {
 body .setmain .blk,
 .setmain .cpane {
   border: 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
   border-radius: 0;
   background: none;
   padding: 12px 2px;
@@ -1973,7 +2008,7 @@ body .setmain .blk,
   overflow: auto;
 }
 .mtbox details {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--hair);
   padding: 8px 0;
 }
 .mtbox summary {
@@ -1986,7 +2021,7 @@ body .setmain .blk,
   gap: 6px 10px;
   align-items: flex-end;
   padding: 6px 0;
-  border-bottom: 1px dashed var(--line);
+  border-bottom: 1px dashed var(--hair);
 }
 .mtrow > b {
   min-width: 120px;
@@ -2082,6 +2117,15 @@ body .setmain .blk,
   justify-content: flex-end;
   gap: 6px;
   flex: none;
+}
+/* on the run screen the status line sits above the Start/Hold/Stop and feed bar, not on top of the feed buttons */
+body:has(#run:not([hidden])) #sline {
+  position: fixed;
+  right: 16px;
+  bottom: 96px;
+}
+body:has(#run.shop:not([hidden])) #sline {
+  bottom: 124px;
 }
 #sline .slb {
   position: relative;
@@ -2179,7 +2223,7 @@ body .setmain .blk,
   top: 0;
   z-index: 4;
   width: min(330px, calc(100% - 20px));
-  background: var(--panel);
+  background: var(--pop);
   border: 1px solid var(--line);
   border-radius: 0;
   padding: 10px 12px;
@@ -2215,7 +2259,7 @@ body .setmain .blk,
   width: 320px;
   max-height: min(60vh, 480px);
   overflow: auto;
-  background: var(--panel);
+  background: var(--pop);
   border: 1px solid var(--line);
   border-radius: 0;
   padding: 6px;
@@ -2707,11 +2751,13 @@ select.sel2src {
 .frb,
 .seg2b,
 .dmi,
-.chipt {
+.chipt,
+.step {
   transition:
-    border-color 0.12s,
-    color 0.12s,
-    box-shadow 0.12s;
+    border-color var(--m-fast) var(--ease),
+    color var(--m-fast) var(--ease),
+    box-shadow var(--m-fast) var(--ease),
+    translate var(--m-fast) var(--ease);
 }
 .btn.busy {
   position: relative;
@@ -2733,7 +2779,7 @@ select.sel2src {
 }
 .btn.pri.busy::after {
   border-color: var(--rule);
-  border-top-color: var(--ink);
+  border-top-color: var(--bg);
 }
 body.pstale #pTiles,
 body.pstale #pIss,
@@ -2881,7 +2927,7 @@ body.pstale .pvp canvas {
 .blk {
   margin-bottom: 18px;
   padding-bottom: 14px;
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--hair);
 }
 .blk:last-child {
   border-bottom: 0;
@@ -2958,7 +3004,7 @@ th {
   color: var(--mute);
   text-align: right;
   padding: 4px 3px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
   white-space: nowrap;
 }
 th:first-child {
@@ -2966,7 +3012,7 @@ th:first-child {
 }
 td {
   padding: 2px 3px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
   text-align: right;
   white-space: nowrap;
 }
@@ -3053,7 +3099,7 @@ td.na {
 }
 .kv div {
   border: 0;
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--hair);
   border-radius: 0;
   padding: 8px 0;
   background: transparent;
@@ -3081,14 +3127,16 @@ td.na {
   border-radius: 0;
   padding: 7px 10px;
   cursor: pointer;
-  background: var(--field);
+  background: color-mix(in srgb, var(--warn-tint) 55%, var(--field));
   font-size: var(--t-m);
 }
 .iss li.err {
   border-left-color: var(--err);
+  background: color-mix(in srgb, var(--err-tint) 55%, var(--field));
 }
 .iss li.info {
   border-left-color: var(--mute);
+  background: var(--field);
 }
 .iss li small {
   color: var(--mute);
@@ -3101,7 +3149,7 @@ td.na {
   justify-content: space-between;
   margin-top: 6px;
   padding-top: 6px;
-  border-top: 1px dashed var(--line);
+  border-top: 1px dashed var(--hair);
   font-size: var(--t-m);
 }
 .iss .rec span {
@@ -3119,7 +3167,7 @@ td.na {
 }
 .lib li {
   border: 0;
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--hair);
   border-radius: 0;
   padding: 9px 2px;
   display: flex;
@@ -3247,7 +3295,7 @@ td.na {
   accent-color: var(--ink);
 }
 details {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--hair);
   padding-top: 10px;
 }
 summary {
@@ -3485,7 +3533,7 @@ body:not(.ws-control) .cz {
 .card {
   background: var(--bg);
   border: 0;
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--hair);
   border-radius: 0;
   padding: 14px 2px 12px;
 }
@@ -3535,7 +3583,7 @@ textarea.ti {
   column-gap: 8px;
   align-items: center;
   padding: 7px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
 }
 .ax .an {
   grid-row: span 2;
@@ -3657,8 +3705,10 @@ textarea.ti {
 .bar {
   height: 100%;
   background: var(--ok);
-  width: 0;
-  transition: width 0.3s;
+  width: 100%;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.3s linear;
 }
 .bar.warn {
   background: var(--warn);
@@ -3963,9 +4013,11 @@ textarea.ti {
 }
 #rBar {
   height: 100%;
-  width: 0;
+  width: 100%;
   background: var(--ink);
-  transition: width 0.4s;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.4s linear;
 }
 #rBar.warn {
   background: var(--warn);
@@ -4023,6 +4075,20 @@ textarea.ti {
   letter-spacing: 0.04em;
   color: var(--mute);
   margin-bottom: 6px;
+}
+.rready ul {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  color: var(--ink);
+}
+.rready li + li {
+  margin-top: 4px;
+}
+.rready .row:empty {
+  display: none;
+}
+.rbtn.go.wait {
+  opacity: 0.45;
 }
 .rprompt {
   border: 2px solid var(--warn);
@@ -4296,7 +4362,7 @@ textarea.ti {
 .cwt td,
 .cwt th {
   padding: 6px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
   text-align: center;
 }
 .cwt small {
@@ -4343,7 +4409,7 @@ textarea.ti {
 .logt td,
 .logt th {
   padding: 5px 6px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
   text-align: center;
 }
 .logt small {
@@ -4425,7 +4491,7 @@ textarea.ti {
   display: none;
 }
 .mbox {
-  background: var(--panel);
+  background: var(--pop);
   border: 1px solid var(--line);
   border-radius: 0;
   width: min(720px, 100%);
@@ -4529,6 +4595,26 @@ textarea {
 :focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
+}
+/* laptop widths: the header keeps the part name readable; the brand shows only its mark and "unsaved" becomes a dot */
+@media (max-width: 1360px) {
+  .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  #dirty {
+    font-size: 0;
+  }
+  #dirty:not(:empty)::before {
+    content: '';
+    display: block;
+    width: 7px;
+    height: 7px;
+    background: var(--ink);
+  }
+  .nxt {
+    flex-basis: 170px;
+  }
 }
 .nxt {
   position: relative;
@@ -4714,7 +4800,7 @@ textarea {
   border-radius: 0;
   padding: 12px 14px;
   margin-bottom: 12px;
-  background: var(--panel);
+  background: var(--pop);
 }
 @media (max-width: 760px) {
   .setbd {
@@ -4730,7 +4816,7 @@ textarea {
 .filem {
   position: fixed;
   z-index: 61;
-  background: var(--panel);
+  background: var(--pop);
   border: 1px solid var(--line);
   border-radius: 0;
   padding: 4px;
@@ -4739,7 +4825,7 @@ textarea {
 }
 .filem hr {
   border: 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--hair);
   margin: 4px 0;
 }
 .toast[hidden] {
@@ -4887,7 +4973,7 @@ body:not(.ws-program) .prg {
   gap: 8px;
   padding: 7px 10px;
   border: 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
   background: none;
   color: var(--ink);
   font: inherit;
@@ -4928,7 +5014,7 @@ body:not(.ws-program) .prg {
   padding: 5px;
   border: 1px solid var(--line);
   border-radius: 0;
-  background: var(--panel);
+  background: var(--pop);
   display: grid;
 }
 #pTiles > .tile.st {
@@ -5057,7 +5143,7 @@ body:not(.ws-program) .prg {
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 0;
-  background: var(--panel);
+  background: var(--pop);
   display: grid;
   gap: 1px;
 }
@@ -5113,7 +5199,7 @@ body:not(.ws-program) .prg {
   max-width: 290px;
   padding: 7px 10px;
   border-radius: 0;
-  background: var(--panel);
+  background: var(--pop);
   border: 1px solid var(--line);
   border-left: 4px solid var(--ok);
   font:
@@ -5245,7 +5331,7 @@ body:not(.ws-program) .prg {
   gap: 14px;
   align-items: start;
   padding: 10px 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--hair);
 }
 .rule h4 {
   margin: 0 0 4px;
@@ -5527,14 +5613,17 @@ body.ctl-off.ctl-more #cTools {
 .pchip.ok {
   color: var(--ok);
   border-color: var(--ok);
+  background: var(--ok-tint);
 }
 .pchip.warn {
   color: var(--warn);
   border-color: var(--warn);
+  background: var(--warn-tint);
 }
 .pchip.err {
   color: var(--err);
   border-color: var(--err);
+  background: var(--err-tint);
 }
 .pchip.run {
   color: var(--mute);
@@ -5568,7 +5657,7 @@ body.ctl-off.ctl-more #cTools {
 .pread .cl {
   margin-top: 4px;
   padding-top: 4px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--hair);
   font-family: var(--font-sans);
   max-width: 220px;
   white-space: normal;
@@ -6002,7 +6091,7 @@ body.ctl-off.ctl-more #cTools {
 .hwt td {
   text-align: left;
   padding: 5px 6px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
   vertical-align: top;
 }
 .hwt th {
@@ -6040,7 +6129,7 @@ body.ctl-off.ctl-more #cTools {
 .phbox {
   width: min(1100px, calc(100vw - 24px));
   height: min(820px, calc(100vh - 24px));
-  background: var(--panel);
+  background: var(--pop);
   border: 1px solid var(--line);
   border-radius: 0;
   display: grid;
@@ -6062,14 +6151,14 @@ body.ctl-off.ctl-more #cTools {
 .phstep {
   font-size: var(--t-m);
   padding: 8px 14px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
   background: transparent;
 }
 .phcv {
   position: relative;
   overflow: hidden;
   background: var(--bg);
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--hair);
   cursor: crosshair;
   touch-action: none;
 }
@@ -6119,7 +6208,7 @@ body.ctl-off.ctl-more #cTools {
   position: fixed;
   z-index: 2147481001;
   width: min(340px, calc(100vw - 24px));
-  background: var(--panel);
+  background: var(--pop);
   border: 1px solid var(--line);
   border-radius: 0;
   padding: 14px 16px;
@@ -6187,7 +6276,7 @@ body.ctl-off.ctl-more #cTools {
 .helpm {
   position: absolute;
   z-index: 40;
-  background: var(--panel);
+  background: var(--pop);
   border: 1px solid var(--line);
   border-radius: 0;
   padding: 4px;
@@ -6260,7 +6349,7 @@ body.ctl-off.ctl-more #cTools {
 }
 .srchbox {
   width: min(440px, calc(100vw - 32px));
-  background: var(--panel);
+  background: var(--pop);
   border: 1px solid var(--line);
   border-radius: 0;
   padding: 20px 22px;
@@ -6406,7 +6495,7 @@ body.searching .app {
 }
 .pkv div {
   border: 0;
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--hair);
   border-radius: 0;
   padding: 6px 0;
   background: transparent;
@@ -6607,7 +6696,7 @@ body.searching .app {
   display: none;
 }
 .wbox {
-  background: var(--panel);
+  background: var(--pop);
   border: 1px solid var(--line);
   border-radius: 0;
   width: min(760px, 100%);
@@ -6974,7 +7063,7 @@ body.expert #vp {
 body .dwarn-list li {
   border: 0;
   border-left: 2px solid var(--warn-bg);
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--hair);
   border-radius: 0;
   background: transparent;
   padding: 9px 10px;
@@ -7026,7 +7115,7 @@ body .dwarn-list li.info .dwarn-sev {
   margin-top: 7px;
 }
 body .dwarn-list .rec {
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--hair);
   margin-top: 7px;
   padding-top: 7px;
   color: var(--muted);
@@ -7206,7 +7295,7 @@ body .dwarn-list .rec-btns {
   margin-top: 6px;
 }
 .psec {
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--hair);
   padding: 0;
 }
 .psec > summary {
@@ -7242,4 +7331,136 @@ body .dwarn-list .rec-btns {
 }
 .paccbad:hover {
   box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+/* ---------- Motion v1.3 ----------
+   Short (90–240 ms), opacity and transform first, one easing. Every rule here is switched off by
+   prefers-reduced-motion, by Settings › Reduce motion (:root.reduce) and, for decorative motion,
+   while a program runs (body.running, set by control.js for the whole run). */
+/* 1. workspace switch: Design, Program and Control fade in and rise 4 px when shown */
+.work,
+.prg,
+.ctl {
+  animation: wb-ws-in var(--m) var(--ease);
+}
+@keyframes wb-ws-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+/* 2. step underline glides between Design, Program and Control (marker placed by feel.js) */
+nav.steps {
+  position: relative;
+}
+nav.steps .stepmark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 3px;
+  background: var(--ink);
+  pointer-events: none;
+  transition:
+    transform 200ms var(--ease),
+    width 200ms var(--ease);
+}
+nav.steps.glide .step.on {
+  box-shadow: none;
+}
+nav.steps.glide .step.on:hover {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+@media (max-width: 760px) {
+  nav.steps {
+    position: fixed;
+  }
+  nav.steps.glide .step.on {
+    box-shadow: none;
+  }
+}
+/* 3. press: buttons sink 1 px (hover borders already grow in through the transition above) */
+.btn:active:not(:disabled),
+.frb:active:not(:disabled),
+.step:active {
+  translate: 0 1px;
+}
+/* 4. menus and pop-overs unroll from their button; dialogs rise in */
+.dmenu,
+.ipop,
+.pmore,
+.helpm,
+.filem,
+.hpop {
+  animation: wb-unroll 120ms var(--ease);
+}
+@keyframes wb-unroll {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+    translate: 0 -4px;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.mbox {
+  animation: wb-ws-in var(--m) var(--ease);
+}
+/* 5. sections (<details>) open to their real height; chevrons turn */
+details {
+  interpolate-size: allow-keywords;
+}
+details::details-content {
+  block-size: 0;
+  overflow: clip;
+  overflow-clip-margin: 6px;
+  transition:
+    block-size var(--m-slow) var(--ease),
+    content-visibility var(--m-slow) allow-discrete;
+}
+details[open]::details-content {
+  block-size: auto;
+}
+.iss summary::after,
+.psec > summary::after {
+  transition: transform var(--m-slow) var(--ease);
+}
+/* 6. results settle: status chips and step states crossfade to their new colour */
+.pchip,
+.pchip i,
+.dmach,
+.step .sn,
+.step .sst {
+  transition:
+    color var(--m-slow) var(--ease),
+    background-color var(--m-slow) var(--ease),
+    border-color var(--m-slow) var(--ease);
+}
+/* 7. toasts rise 8 px into place and sink away */
+.toast {
+  transition:
+    opacity var(--m) var(--ease),
+    translate var(--m) var(--ease);
+}
+.toast[hidden] {
+  translate: 0 8px;
+}
+/* 8. the Design wire traces itself when a part is opened: design.js (wireDrawIn) */
+/* 9. run progress bars scale instead of changing width, so updates skip page layout: #rBar, .bar above */
+/* run-safe: during a run only progress bars and busy spinners move; everything else is instant */
+body.running *,
+body.running *::before,
+body.running *::after {
+  animation: none !important;
+  transition: none !important;
+}
+body.running #rBar,
+body.running .bar {
+  transition: transform 0.4s linear !important;
+}
+body.running .btn.busy::after {
+  animation: rspin 0.7s linear infinite !important;
+}
+body.running .wbbusy.ind i {
+  animation: wbind 1.1s ease-in-out infinite !important;
 }

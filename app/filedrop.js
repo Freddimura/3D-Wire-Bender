@@ -5,7 +5,8 @@
   'use strict';
 
   const PART_EXTS = new Set(['step', 'stp', 'dxf', 'svg', 'lra', 'json', 'csv', 'xyz', 'txt']);
-  const GCODE_EXTS = new Set(['nc', 'gcode', 'gc', 'tap']);
+  // The same G-code types as Control's Open dialog (#jOpen), except .txt, which is a part table here
+  const GCODE_EXTS = new Set(['nc', 'gcode', 'ngc', 'gc', 'g', 'cnc', 'tap']);
   const MAX_GCODE_BYTES = 20e6;
 
   const t = (key) => (window.WBI18N && typeof window.WBI18N.t === 'function' ? window.WBI18N.t(key) : key);
