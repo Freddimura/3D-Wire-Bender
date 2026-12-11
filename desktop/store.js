@@ -7,7 +7,19 @@ function atomicWriteSync(filePath, content) {
   const dir = path.dirname(filePath);
   fs.mkdirSync(dir, { recursive: true });
   const tmp = `${filePath}.${process.pid}.tmp`;
+  // Flush the data to disk before the rename: after a power cut the rename can survive without it,
+  // leaving an empty file where the settings or a part used to be
   fs.writeFileSync(tmp, content, 'utf8');
+  try {
+    const fd = fs.openSync(tmp, 'r+');
+    try {
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch (_) {
+    // Best effort: a file system without fsync still gets the write and the rename
+  }
   try {
     fs.renameSync(tmp, filePath);
   } catch (err) {

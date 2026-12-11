@@ -52,11 +52,19 @@
 
   // Unified native Save dialog helper used across Design, Program, and Control
   window.WBSaveFile = async (filename, data, opts = {}) => {
-    const res = await host.dialog.saveFile({
-      filename,
-      data,
-      encoding: opts.encoding || 'utf8',
-    });
+    let res;
+    try {
+      res = await host.dialog.saveFile({
+        filename,
+        data,
+        encoding: opts.encoding || 'utf8',
+      });
+    } catch (err) {
+      /* a full disk or a read-only folder: say so, instead of leaving the user to think it was saved */
+      const why = err && err.message ? err.message : String(err);
+      if (window.WBMsg) window.WBMsg(`Could not save ${filename}: ${why}`, { pop: 1 });
+      return { canceled: true, error: why };
+    }
     if (res && !res.canceled && window.WBMsg && !opts.quiet) {
       window.WBMsg(`Saved ${res.basename}`);
     }
