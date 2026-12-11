@@ -442,7 +442,12 @@ test('Design 3D readouts stay within the canvas and clear of the bottom toolbars
         assert.equal(await page.evaluate(() => window.WB.sel().sel), 1);
         const angle = page.locator('#labels [data-edit="A:1"]');
         await angle.hover();
-        assert.match(await angle.evaluate((el) => getComputedStyle(el).boxShadow), /inset/);
+        // Design rebuilds every label when the view settles; a label replaced during a one-shot read is
+        // detached and has no style. Wait for the label that is under the pointer now.
+        await page.waitForFunction(() => {
+          const el = document.querySelector('#labels [data-edit="A:1"]');
+          return el && /inset/.test(getComputedStyle(el).boxShadow);
+        });
         await angle.click();
         assert.equal(await page.evaluate(() => document.activeElement.id), 'edIn');
         await page.keyboard.press('Escape');
