@@ -7,7 +7,7 @@
   const $ = (s) => document.querySelector(s),
     $$ = (s) => [...document.querySelectorAll(s)];
   /* shared helpers live in ui.js */
-  const { esc, LS } = window.WBU;
+  const { esc, LS, clamp, GAUGES } = window.WBU;
   let toastT;
   const toast = (t, o) => {
     if (window.WBMsg) return window.WBMsg(t, o);
@@ -17,7 +17,6 @@
     clearTimeout(toastT);
     toastT = setTimeout(() => (e.hidden = true), 2800);
   };
-  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const DEG = Math.PI / 180;
   if (!S || !window.THREE) {
     const m = $('#pmsg');
@@ -34,7 +33,6 @@
   };
   const visible = () => document.body.classList.contains('ws-program');
   const status = (t, l) => window.WBStatus && window.WBStatus.set('program', t, l);
-  const GAUGES = Array.from({ length: 19 }, (_, i) => +(0.5 + i * 0.25).toFixed(2));
   const MATS = Object.keys(S.MATERIALS);
 
   /* ---------- settings ---------- */
@@ -4140,7 +4138,7 @@
     let n = 0;
     for (const p of parts || []) {
       if (p.group === 'ignore') continue;
-      if (p.wire || WM.isWire(p.name, p.bb || (p.pos ? WM.bboxOf(p.pos) : null))) {
+      if (p.wire || WM.isWire(p.name, p.bb || (p.pos ? WM.bbox(p.pos) : null))) {
         p.wire = true;
         p.group = 'ignore';
         n++;

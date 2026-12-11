@@ -9,19 +9,9 @@
    status LED with "L0".."L3". An optional second E-stop contact on GRBL's X limit input (Pn:X) stops the job. */
 (() => {
   'use strict';
-  const $ = (s) => document.querySelector(s),
-    esc = (s) =>
-      String(s).replace(
-        /[&<>"']/g,
-        (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
-      );
+  const $ = (s) => document.querySelector(s);
   /* shared helpers live in ui.js */
-  const { LS } = window.WBU;
-  const fx = (v, d = 2) => {
-    let s = (+v).toFixed(d);
-    if (s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, '');
-    return s === '-0' ? '0' : s;
-  };
+  const { esc, LS, fx } = window.WBU;
   const msg = (t, o) => (window.WBMsg ? WBMsg(t, o) : console.log(t));
   const I = () => window.WBControl && WBControl._int;
 

@@ -12,21 +12,11 @@
    settings (reflashed, reset to defaults, a new board), the app offers to put the whole setup back in one go. */
 (() => {
   'use strict';
-  const $ = (s) => document.querySelector(s),
-    esc = (s) =>
-      String(s).replace(
-        /[&<>"']/g,
-        (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
-      );
+  const $ = (s) => document.querySelector(s);
   /* shared helpers live in ui.js */
-  const { LS } = window.WBU;
-  const fx = (v, d = 3) => {
-    let s = (+v).toFixed(d);
-    if (s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, '');
-    return s;
-  };
-  const I = () => window.WBControl && WBControl._int,
-    sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const { esc, LS, sleep } = window.WBU;
+  const fx = (v, d = 3) => window.WBU.fx(v, d);
+  const I = () => window.WBControl && WBControl._int;
   const msg = (t, o) => (window.WBMsg ? WBMsg(t, o) : console.log(t));
 
   /* settings that are the same on every build of this bender, on top of Control's expected() list */

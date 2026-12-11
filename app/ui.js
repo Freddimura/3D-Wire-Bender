@@ -27,6 +27,16 @@
         }
       },
     },
+    /* a number with trailing zeros dropped: fx(2.50) is "2.5", fx(-0.0001) is "0" */
+    fx: (v, d = 2) => {
+      let s = (+v).toFixed(d);
+      if (s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, '');
+      return s === '-0' ? '0' : s;
+    },
+    clamp: (v, a, b) => Math.min(b, Math.max(a, v)),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    /* wire gauges the tooling covers: 0.5 to 5 mm in 0.25 mm steps */
+    GAUGES: Array.from({ length: 19 }, (_, i) => +(0.5 + i * 0.25).toFixed(2)),
   };
   /* ---------- step bar status ---------- */
   const st = { design: { t: '', l: '' }, program: { t: '', l: '' }, control: { t: '', l: '' } };
