@@ -941,8 +941,7 @@
   };
   /* ---------- console ---------- */
   const LOGMAX = 1500;
-  let logLines = [],
-    logPending = [],
+  let logPending = [],
     logRAF = 0;
   function log(t, c = 'rx') {
     logPending.push([t, c]);
@@ -1695,7 +1694,6 @@
   function pfItems() {
     const it = [],
       set = G.settings || {},
-      j = G.job,
       plan = planOK() ? WBProgram.plan() : null,
       P = plan ? plan.P : null,
       haveSet = Object.keys(set).length > 0;
@@ -2129,7 +2127,6 @@
     return f && isM0(f.line) ? f.ln : -1;
   }
   function runLoaded() {
-    const j = G.job;
     RS.lastPrompt = -1;
     if (RS.open) {
       runMount();
@@ -2353,13 +2350,19 @@
     pr.hidden = pl < 0 && !door;
     if (door) {
       const t = 'The lid is open. The machine is holding. Close the lid, then press Resume.';
-      if ($('#rPText').textContent !== t) {
+      /* compared with what was set, not with the text on screen: the German interface rewrites that
+         text, and a mismatch on every render kept pulling the focus back to Resume */
+      if ($('#rPText').dataset.src !== t) {
+        $('#rPText').dataset.src = t;
         $('#rPText').textContent = t;
         $('#rResume').focus();
       }
     } else if (pl >= 0) {
       const t = promptText(pl);
-      if ($('#rPText').textContent !== t) {
+      /* compared with what was set, not with the text on screen: the German interface rewrites that
+         text, and a mismatch on every render kept pulling the focus back to Resume */
+      if ($('#rPText').dataset.src !== t) {
+        $('#rPText').dataset.src = t;
         $('#rPText').textContent = t;
         $('#rResume').focus();
       }
@@ -3499,8 +3502,7 @@
     if (!QUEUE.length || !window.WBSim || QUEUE.some((q) => !(q.meta && q.meta.U > 0))) return null;
     const rc = rodCfg();
     let rods = 0,
-      scrap = 0,
-      used = 0;
+      scrap = 0;
     for (const g of qGroups()) {
       const seq = [];
       for (const q of QUEUE.filter((x) => wireOf(x) === g.w)) {
@@ -3511,7 +3513,6 @@
       if (!isFinite(r.rods)) return null;
       rods += r.rods;
       scrap += r.scrap;
-      used += r.used;
     }
     return { rods, scrap, scrapPct: (scrap / (rods * rc.R)) * 100 };
   }

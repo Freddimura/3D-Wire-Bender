@@ -268,7 +268,6 @@
 
   /* ---------- the steps ---------- */
   async function stepBoard() {
-    const G = I().G;
     log('Reading the board ($I, $$)…');
     const inf = await readInfo();
     await readAll();

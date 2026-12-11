@@ -2,7 +2,6 @@
    and tooltips: any element with data-tip shows its text in a floating box on hover, focus or tap. */
 (() => {
   'use strict';
-  const $ = (s) => document.querySelector(s);
   /* ---------- step bar status ---------- */
   const st = { design: { t: '', l: '' }, program: { t: '', l: '' }, control: { t: '', l: '' } };
   function render() {

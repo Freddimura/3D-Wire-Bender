@@ -925,7 +925,6 @@
     const rs = rodState(),
       tr = trend(),
       G = I() && I().G;
-    const st = FM.connected ? 'on' : FM.connecting ? 'run' : 'off';
     el.querySelector('.fmst').innerHTML =
       `<span class="pill ${FM.connected ? 'ok' : 'off'}">${FM.connected ? 'Connected' : FM.connecting ? 'Connecting…' : 'Not connected'}</span>${FM.connected ? `<span class="hint">${esc((FM.link && FM.link.name) || '')}</span>` : ''}`;
     $('#fmConn').textContent = FM.connected ? 'Disconnect' : 'Connect';

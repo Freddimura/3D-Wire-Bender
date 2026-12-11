@@ -14,6 +14,12 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Desktop app: no change in behaviour. The `app://` handler now reads files through `desktop/static.js`, shared with the web server.
 - Tested: `tests/web-server.test.js` (files, types, nothing outside `app/`), `tests/web/smoke.test.js` in Chromium (simulator-only Control, library survives a reload, download, and the full L bracket run on the simulator), and the Electron tests.
 
+## Audit bug fixes, part 2 (2026-12-11)
+
+- Design: bend corrections follow their point. Inserting, deleting or reversing points used to leave the corrections on the old point numbers, so they landed on the wrong bends; a correction whose point is deleted is dropped. Undo restores them with the part.
+- Program › Measure: typed angles are dropped when the points change or another part is opened. Calibrate followed by Apply no longer counts the same measurements twice. An angle 30° or more away from the drawing is refused as a typo (before, the resulting correction was silently discarded together with the existing one).
+- German interface: Settings shows the Machine limits, Motion and Material sections again (they were found by their English headings), and the run-screen prompt no longer pulls the focus back to Resume on every refresh.
+
 ## Audit safety fixes (2026-12-11)
 
 - Every move obeys the interlock. Go to zero, console G-code, the machine tests, the feed-wheel calibration and the setup jogs are refused while the E-stop is pressed, a driver alarm is active, the lid is open or the feed monitor is silent. Before, only Start, Home, Jog and Resume checked. Reports, settings and offsets (`G92`, `G10`) still go out.

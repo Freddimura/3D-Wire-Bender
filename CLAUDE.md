@@ -98,6 +98,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `program-workers.js` | `WBProgramWorkers` | Planning worker pool and local fallback | no |
 | `program-photo.js` | `WBProgramPhoto` | Bend-angle measurement from a photo | no |
 | `program.js` | `WBProgram`, `WBTool` | **Program** workspace: CAM UI, 3D playback, G-code export | no |
+| `spotlight.js` | – | First-run tour of the three workspaces | no |
 | `filedrop.js` | – | Window-wide drag-and-drop file opener (part imports and G-code preview) | no |
 | `planworker.js` | – | Web worker that runs `sim.js` plans off the page | worker |
 | `machine/wb2.json`, `wb2.mesh.txt` | – | Built-in machine model for the collision check | data |
