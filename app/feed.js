@@ -256,6 +256,7 @@
     FM.connected = true;
     FM.connecting = false;
     FM.sim = kind === 'sim' ? link : null;
+    FM.t = Date.now();
     PI.led = -1;
     write('?');
     write('I');
@@ -282,6 +283,7 @@
     PI.alarm = 0;
     PI.lid = -1;
     PI.led = -1;
+    PI.stale = false;
     const C = I();
     if (C) C.log(t, 'info');
     render();
@@ -587,11 +589,36 @@
 
   /* ---------- Pico inputs (buttons, driver alarms, lid), the status LED, and the E-stop on GRBL's X limit input ---------- */
   const AXN = ['X feed', 'Y lift', 'Z bend', 'A rotate'];
-  const PI = { alarm: 0, lid: -1, led: -1, estop: false };
+  const PI = { alarm: 0, lid: -1, led: -1, estop: false, stale: false };
+  /* the Pico sends an E line 50 times a second: silence means its buttons, alarms and lid are no longer watched */
+  const STALE_MS = 1500;
+  const stale = () => FM.connected && Date.now() - FM.t > STALE_MS;
+  let staleTick = Date.now();
+  setInterval(() => {
+    /* after the page itself was busy, let the queued E lines arrive before judging the Pico */
+    const now = Date.now(),
+      late = now - staleTick > 1000;
+    staleTick = now;
+    if (late) return;
+    const s = stale();
+    if (s === PI.stale) return;
+    PI.stale = s;
+    const C = I();
+    renderSoon();
+    if (!C) return;
+    if (s) {
+      holdNow('the feed monitor stopped answering');
+      const t =
+        'The feed monitor stopped answering: driver alarms, the lid and the buttons are not watched. Check its USB cable, or disconnect it in the feed card.';
+      C.log(t, 'err');
+      msg(t, { pop: 1 });
+    } else C.log('The feed monitor is answering again.', 'info');
+  }, 250);
   const axList = (m) => AXN.filter((_, i) => (m >> i) & 1).join(', ');
   /* why the machine must not resume now ('' = fine); control.js asks before every resume */
   function blockWhy() {
     if (PI.estop) return 'the E-stop is pressed';
+    if (stale()) return 'the feed monitor stopped answering';
     if (FM.connected && PI.alarm) return `driver alarm on ${axList(PI.alarm)}`;
     if (FM.connected && PI.lid === 1) return 'the lid is open';
     return '';

@@ -133,6 +133,15 @@ class SerialManager {
       );
     });
 
+    // A failed write (the board gone, a driver fault) must not pass silently: a lost feed hold or reset
+    // byte looks like a machine that ignores it. Report it like any other port failure.
+    entry.fail = (err) => {
+      notifyClose(`Write failed: ${err && err.message ? err.message : 'serial port error'}`);
+      try {
+        if (port.isOpen) port.close();
+      } catch (_) {}
+    };
+
     port.on('error', (err) => {
       notifyClose(err && err.message ? err.message : 'Serial port error');
       try {
@@ -152,7 +161,10 @@ class SerialManager {
     if (!entry || entry.closed || !entry.port.isOpen) return false;
     const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
     entry.port.write(buf, (err) => {
-      if (err) console.warn(`[serial] write error on #${id}:`, err.message);
+      if (err) {
+        console.warn(`[serial] write error on #${id}:`, err.message);
+        if (entry.fail) entry.fail(err);
+      }
     });
     return true;
   }

@@ -17,6 +17,15 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - The desktop File menu has New Part (Ctrl/Cmd+N), Open from the Library (Ctrl/Cmd+O), Import a File (Ctrl/Cmd+I), Save Part (Ctrl/Cmd+S), Save as a Copy (Ctrl/Cmd+Shift+S), Export (Ctrl/Cmd+E), Export G-code (Ctrl/Cmd+G, opens Program's G-code tab) and the setup export and import. Installed builds leave Reload, Force Reload and DevTools out of the View menu.
 - The run screen shows a **Before you start** card while something blocks Start (the pre-flight's blocking items: not connected, GRBL not idle, interlock, not homed, plan errors or collisions). It offers the next step as a button: *Connect to the bender* or *Try the simulator* when offline, *Home* when homing is needed (through the usual head check). Start is dimmed and the state pill reads *Not ready* until the card clears.
 
+## Run safety, part 2 (2026-12-11)
+
+- The feed monitor counts as stopped when no `E` line has arrived for 1.5 s. The app then holds the machine and says so, and nothing may start, home, jog or resume until the monitor answers again or is disconnected. If the page itself was busy, the check waits for the queued lines first.
+- Any line that can turn the head (an `A` word, or `$H`) records the head as moving in `wirecam.lastA` before it is sent. Before, the record came only from the status poll, up to 0.7 s later, so a crash in that window left a stale "stopped" angle for the next homing.
+- The bend disc's travel default is ±155° (CAD v2.8 half-ring sensor), and the homed Z jog limit follows it. Saved profiles that still have the old ±160° default move to ±155° once (`z155`). The travel check now also covers the moves before each bend and coordinated moves.
+- A failed serial write closes the port with "Write failed: …" instead of only logging to the developer console.
+- When GRBL stops answering during a part, the part pauses and a feed hold is tried. A disconnect during a part closes its run log entry as stopped and keeps the part for recovery.
+- New tests: `tests/sim.travel.test.js`, plus a second test in `tests/electron/run-safety.test.js` (silent feed monitor, head angle recorded before an A move).
+
 ## Run safety guards (2026-12-11)
 
 - A start, homing and every jog are refused while the feed monitor reports the E-stop, a driver alarm or an open lid. The pre-flight check lists the interlock as a blocker; before, these were only checked on resume.

@@ -334,6 +334,7 @@
         break;
       G.queue.shift();
       G.inflight.push({ ...it, len });
+      markAMove(it.line);
       rawWrite(enc.encode(it.line + '\n'));
       if (!G.connected) break;
       if (it.src === 'job') {
@@ -649,6 +650,19 @@
         G.st !== 'No response'
       ) {
         G.st = 'No response';
+        const j = G.job;
+        if (j && j.state === 'run') {
+          /* the board stopped answering mid-part: stop streaming, try a hold, and tell the operator */
+          j.state = 'paused';
+          rawWrite(new Uint8Array([0x21]));
+          log(
+            'GRBL stopped answering: the part is paused and a feed hold was sent. Check the machine and the USB cable.',
+            'err',
+          );
+          if (window.WBNotify)
+            WBNotify('No response', 'GRBL stopped answering during a part. It is paused.', { bad: true });
+          renderJob();
+        }
         renderDRO();
       }
     }, 200);
@@ -677,7 +691,12 @@
     G.st = 'Disconnected';
     G.sub = '';
     G.lastStatus = 0;
-    if (G.job && G.job.state !== 'done') G.job.state = 'stopped';
+    if (G.job && G.job.state !== 'done') {
+      const was = G.job.state;
+      G.job.state = 'stopped';
+      /* close the run log entry of a part that was cut off (not a loaded-but-idle or check run) */
+      if (!G.job.check && (was === 'run' || was === 'paused' || was === 'stopping')) runEnded('stopped');
+    }
     G.inflight = [];
     G.queue = [];
     log(msg, 'info');
@@ -1338,9 +1357,23 @@
     return String(G.pins || '');
   }
   const swOn = (pn, k) => String(pn).includes(k);
+  /* a line that can turn the head is about to go out: mark A as moving at once, so a crash before the next
+     status report can't leave a stale "stopped" angle behind (the status poll alone lags by up to 0.7 s) */
+  function markAMove(line) {
+    if (!/^\$H/i.test(line) && !/^(?!\$\d)[^;(]*A[-+.\d]/i.test(line)) return;
+    const o = LS.get('wirecam.lastA'),
+      a =
+        G.homed && Array.isArray(G.mpos) && isFinite(G.mpos[3])
+          ? +G.mpos[3].toFixed(2)
+          : o && isFinite(o.a)
+            ? o.a
+            : null;
+    G.aMarkT = Date.now();
+    if (a != null) LS.set('wirecam.lastA', { a, moving: true, t: Date.now() });
+  }
   function saveLastA() {
     if (!G.connected || !G.homed || !Array.isArray(G.mpos) || !isFinite(G.mpos[3])) return;
-    const moving = /^(Run|Jog|Hold)/.test(G.st || ''),
+    const moving = /^(Run|Jog|Hold|Home)/.test(G.st || '') || Date.now() - (G.aMarkT || 0) < 1500,
       a = +G.mpos[3].toFixed(2),
       o = LS.get('wirecam.lastA');
     if (o && o.a === a && o.moving === moving) return;
