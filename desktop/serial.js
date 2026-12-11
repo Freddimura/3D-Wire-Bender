@@ -163,14 +163,22 @@ class SerialManager {
     entry.closed = true;
     this.ports.delete(id);
     if (entry.port.isOpen) {
+      /* let a last realtime byte (feed hold) reach the board before the port goes away */
+      if (typeof entry.port.drain === 'function')
+        await Promise.race([
+          new Promise((resolve) => entry.port.drain(() => resolve())),
+          new Promise((resolve) => setTimeout(resolve, 300)),
+        ]);
       await new Promise((resolve) => entry.port.close(() => resolve()));
     }
   }
 
-  async closeForWebContents(webContents) {
+  async closeForWebContents(webContents, opts = {}) {
     const closing = [];
     for (const [id, entry] of this.ports.entries()) {
       if (entry.webContents === webContents) {
+        // GRBL feed hold ('!'); the Pico feed monitor ignores the byte
+        if (opts.hold) this.write(id, Buffer.from([0x21]));
         closing.push(this.close(id));
       }
     }
