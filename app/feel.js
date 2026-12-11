@@ -218,7 +218,17 @@
     attributes: true,
     attributeFilter: ['class'],
   });
-  new ResizeObserver(place).observe(nav);
+  // the marker glides when the step changes, and jumps when the window is resized or the steps change size (the web
+  // font arriving after the first frame, a translated label)
+  const jump = () => {
+    m.style.transition = 'none';
+    place();
+    requestAnimationFrame(() => requestAnimationFrame(() => (m.style.transition = '')));
+  };
+  const sizes = new ResizeObserver(jump);
+  sizes.observe(nav);
+  nav.querySelectorAll('.step').forEach((s) => sizes.observe(s));
+  if (document.fonts) document.fonts.addEventListener('loadingdone', jump);
   m.style.transition = 'none';
   place();
   nav.classList.add('glide');

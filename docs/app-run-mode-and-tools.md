@@ -24,6 +24,16 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Fonts: Geist and Geist Mono (SIL OFL 1.1, `app/vendor/fonts/OFL-Geist.txt`) replace IBM Plex, with real 400–700 weights. Before this, the bundled Plex 500 and 600 pointed at the 400 file (synthesised bold), and Macs showed Helvetica Neue.
 - Motion: tokens `--m-fast` 90 ms, `--m` 160 ms, `--m-slow` 240 ms with one easing. Workspaces fade in, the step underline glides, buttons sink 1 px when pressed, menus unroll, dialogs rise in, `<details>` sections open to their height, status colours crossfade, toasts rise in, and the Design wire traces itself once when a different part is opened. The Control progress bars (`#rBar`, `#jBar`) scale instead of changing width, so updates skip page layout.
 - While a program runs (`body.running`), all of this is off; only progress bars and busy spinners move. Reduce motion (system or Settings) turns it all off.
+## Faster start, planner and workspace switches (2026-12-11)
+
+Measured on the Linux test machine with software rendering (no GPU), medians of 4 to 5 launches, before → after:
+
+- Start to first drawn frame: about 4.0 s → 1.8 s. Program's 3D view is created when it is first needed (pointing at Program or Next, or once the app has been idle a few seconds after launch) instead of at launch. Both 3D views bake their studio lighting from a 64 px source instead of 256 px (the wire and machine look the same; a pixel comparison found differences of at most 13/255 on edge highlights). The desktop app keeps V8's compiled scripts between launches.
+- Planner: about 46 % less time for the same plans (the 12 examples: greedy 0.70 s → 0.37 s, whole-part search 12.6 s → 7.0 s). The collision check now works on flat number arrays and computes each sine, cosine and wire speed once per move instead of per sample; G-code, collisions, closest approach, cycle times and the per-move readouts are bit-identical (golden tests, plus 380 random parts compared against the old planner).
+- Back to Design from Program or Control: about 0.4 s → under 0.1 s. Both 3D views keep their compiled shaders for the session; three.js used to throw a shader away whenever the last part using it was rebuilt and compile it again on the next draw. Idle CPU use with Design open also fell by about a third (software rendering).
+- First Program visit: about 0.68 s → 0.55 s.
+- The getting-started tour's ring follows its target once a workspace has finished sliding in, and the active-step underline jumps (instead of gliding) when the window or the step labels change size. Both used to be left a few pixels off when the app started quickly.
+
 ## Lighter 3D views, framing and File menu (2026-12-11)
 
 - The Design 3D view draws every frame only while the view moves, something animates, or you are using the mouse or keyboard; a still view refreshes about four times a second. Idle GPU use with Design open fell from about 70 % to about 12 % of a core (software rendering, no GPU).

@@ -564,6 +564,10 @@ test(
       await page.waitForLoadState('load');
       await page.waitForFunction(() => Boolean(window.WB && window.WBProgram && window.WBControl));
 
+      // read settled styles: buttons fade into their pressed state, which the faster start can catch halfway
+      await page.waitForFunction(() =>
+        document.getAnimations().every((a) => a.effect?.getTiming().iterations === Infinity),
+      );
       // 1. Fresh profile defaults to Light Mode with exact Style Rules v1.2 tokens & shared purple wire
       const lightCheck = await page.evaluate(() => {
         const root = document.documentElement;

@@ -43,6 +43,8 @@ protocol.registerSchemesAsPrivileged([
       supportFetchAPI: true,
       corsEnabled: true,
       stream: true,
+      // keep V8's compiled code for the app's scripts between launches
+      codeCache: true,
     },
   },
 ]);
