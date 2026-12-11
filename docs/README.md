@@ -11,6 +11,7 @@ These are the working design notes of the project, written while the machine and
 | [feed-control.md](feed-control.md) | Feed: measuring wheel, wire sensor, rod-to-rod pushing, Pico protocol, closed-loop length |
 | [wiring.md](wiring.md) | Electronics: power, E-stop, Rabbit board terminals, Pico pins |
 | [straightener.md](straightener.md) | Wire straightener add-on |
+| [signing.md](signing.md) | Signing the Windows and macOS installers: which certificates and which GitHub secrets |
 | [resources.md](resources.md) | Rabbit GRBL, GRBL protocol, bending math, papers, reference machines, CAD sources |
 
 Some notes mention files that are not in the repo yet: the CadQuery scripts and check scripts (`bend_head.py`, `check3.py`, …), the browser tests (`t1xx.py`) and the full mechanical design doc and parts list. The CAD will be added under [`../cad/`](../cad).

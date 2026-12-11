@@ -28,7 +28,7 @@ npm run dist:win            # build the installer (dist:mac on a Mac)
 CI (`.github/workflows/ci.yml`) runs `lint` and `test` on Ubuntu and Windows for every push to `main`
 and every pull request. The Electron smoke test runs in a separate Ubuntu job using Xvfb, and the
 browser smoke test in another.
-`build.yml` builds installers on `v*` tags only.
+`build.yml` builds installers on `v*` tags only, and signs each platform when its secrets exist (`docs/signing.md`).
 
 If `npm install` leaves Electron without its binary (npm 11 can skip install scripts:
 "Electron failed to install correctly"), run `node node_modules/electron/install.js`.
@@ -78,6 +78,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `feel.js` | `WBBusy` | Switches, busy indicators | no |
 | `vendor/three/*` | `THREE` | 3D rendering | no |
 | `stepwire.js` | `WBStep` | STEP → bend points, radii, wire diameter | **yes** |
+| `stepexport.js` | `WBStepOut` | Wire part → exact STEP solid (cylinders, torus bends, end caps) | **yes** |
 | `importers.js` | `WBImp` | DXF, SVG (browser only), LRA import | **yes** (not SVG) |
 | `drawing.js` | `WBDraw` | 2D drawings (SVG/PDF) | no |
 | `index.html`, `styles.css` | – | Page markup and styles | n/a |
@@ -106,7 +107,8 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `planworker.js` | – | Web worker that runs `sim.js` plans off the page | worker |
 | `machine/wb2.json`, `wb2.mesh.txt` | – | Built-in machine model for the collision check | data |
 
-Pure engine code (`sim.js`, `grblsim.js`, `homing.js`, `importers.js`, `stepwire.js`, `design-core.js`, `design-shapes.js`, `setup-backup.js`) uses a UMD footer
+Pure engine code (`sim.js`, `grblsim.js`, `homing.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
+`design-shapes.js`, `setup-backup.js`) uses a UMD footer
 (`module.exports` in Node, `window.WB*` in the page) and must not touch the DOM: that is what makes it
 testable. Keep new engine logic there, not in the workspace files.
 

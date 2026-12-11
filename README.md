@@ -4,7 +4,7 @@ A DIY CNC 3D wire bending machine and the software to drive it: draw a wire part
 
 - **Machine:** 4 closed-loop NEMA23 axes (feed X, pin lift Y, bend disc Z, head rotation A) on a [SourceRabbit Rabbit Board 4-Axis](https://www.sourcerabbit.com/Shop/pr-i-106-t-rabbit-board-4-axis.htm) running [Rabbit GRBL](https://github.com/SourceRabbit/RabbitGRBL) (ESP32). Fixed wire, rotating bend head, two-pin fork that bends both ways. Wire 0.5–5 mm in 0.25 mm steps, five tooling sets (T1–T5).
 - **Software:** one browser app with three workspaces:
-  - **Design**: draw wire parts in 3D (bend points + radius), import STEP / DXF / SVG / LRA, live machine-collision check with fix suggestions.
+  - **Design**: draw wire parts in 3D (bend points + radius), import STEP / DXF / SVG / LRA, export a STEP or STL solid, DXF and 2D drawings, live machine-collision check with fix suggestions.
   - **Program**: CAM. Plans the bend sequence, simulates every move (feed, head turn, pin lift, bend, release) with a continuous collision check, compensates springback and lost motion, predicts accuracy, writes Rabbit GRBL G-code.
   - **Control**: a G-code sender modelled on Universal G-code Sender, with homing for the machine's sector switches, a guided first setup, machine tests, job queue, rod nesting and a closed-loop feed monitor.
 - **Feed monitor:** a Raspberry Pi Pico counts a measuring-wheel encoder so the app can correct feed slip, and reads the operator buttons, driver alarms and lid switch.
@@ -60,7 +60,7 @@ npm run dist:win
 npm run dist:mac
 ```
 
-GitHub Actions (`.github/workflows/build.yml`) also builds both the Windows `.exe` and macOS `.dmg` automatically on `v*` release tags or manual workflow runs.
+GitHub Actions (`.github/workflows/build.yml`) also builds both the Windows `.exe` and macOS `.dmg` automatically on `v*` release tags or manual workflow runs. They are unsigned until certificate secrets are added; see [docs/signing.md](docs/signing.md).
 
 - **Try it without hardware:** Control › *Try the simulator* runs the built-in 4-axis GRBL simulator and Pico feed-monitor simulator.
 - **Connect the real machine:** Control › *Connect* uses native USB serial (115200 baud, with DTR/RTS control so the ESP32 Rabbit Board does not reset and the Pico USB CDC streams cleanly).
