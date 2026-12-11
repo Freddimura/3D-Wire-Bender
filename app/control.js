@@ -406,6 +406,13 @@
   function jobDone() {
     const j = G.job;
     if (!j || j.state === 'done') return;
+    /* GRBL answers ok when a move is planned, not when it has been made. A program that does not end in
+       M30 or M2 can still be moving here, so it stays a running job (Stop, Pause and the hold on closing
+       keep working) until a status report shows the machine idle: see the status handler */
+    if (!j.check && G.connected && !j.settled) {
+      if (!j.finishing) j.finishing = Date.now();
+      return;
+    }
     j.state = 'done';
     j.end = Date.now();
     if (!j.check && window.WBNotify)
@@ -572,6 +579,17 @@
       realtime(0x18);
       G.job.state = 'stopped';
       setTimeout(flushBuffers, 50);
+    }
+    if (
+      G.job &&
+      G.job.finishing &&
+      G.job.state === 'run' &&
+      G.st === 'Idle' &&
+      !G.inflight.length &&
+      G.lastStatus - G.job.finishing > 250
+    ) {
+      G.job.settled = true;
+      jobDone();
     }
     renderDRO();
     runStatus();
@@ -838,6 +856,8 @@
       t0: Date.now(),
       end: 0,
       check: !!check,
+      finishing: 0,
+      settled: false,
       k: (j.meta && j.meta.k0) || 0,
       lt: 0,
       locOk: false,
