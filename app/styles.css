@@ -4034,6 +4034,20 @@ textarea.ti {
   color: var(--mute);
   margin-bottom: 6px;
 }
+.rready ul {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  color: var(--ink);
+}
+.rready li + li {
+  margin-top: 4px;
+}
+.rready .row:empty {
+  display: none;
+}
+.rbtn.go.wait {
+  opacity: 0.45;
+}
 .rprompt {
   border: 2px solid var(--warn);
   border-radius: 0;

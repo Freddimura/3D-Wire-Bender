@@ -2321,6 +2321,10 @@
       const c = $('#rList .cur');
       if (c) c.scrollIntoView({ block: 'nearest' });
     } else $('#rList').innerHTML = '';
+    if (renderReady(j, act) && lbl === 'Ready') {
+      p.textContent = 'Not ready';
+      p.className = 'pill warn';
+    }
     /* buttons */
     const can = G.connected && j && !act && st === 'Idle';
     $('#rStart').disabled = !can;
@@ -2407,6 +2411,45 @@
         cls === 'off' ? '' : cls === 'run' ? 'ok' : cls,
       );
   }
+  /* readiness card: before a run, what still blocks Start (the pre-flight's blocking items) and the next step as a button */
+  function renderReady(j, act) {
+    const box = $('#rReady');
+    let bad = [];
+    if (!act && j) {
+      try {
+        bad = pfItems().filter((x) => x.st === 'bad');
+      } catch (e) {
+        bad = [];
+      }
+    }
+    box.hidden = !bad.length;
+    $('#rStart').classList.toggle('wait', !!bad.length);
+    if (!bad.length) return 0;
+    const html = bad.map((x) => `<li>${esc(x.t)}</li>`).join('');
+    if ($('#rReadyL').innerHTML !== html) $('#rReadyL').innerHTML = html;
+    const needHome =
+      G.connected && G.st !== 'Door' && (G.st === 'Alarm' || ((G.settings || {})[22] === '1' && !G.homed));
+    const btns = !G.connected
+      ? '<button class="btn pri" data-rr="conn">Connect to the bender</button><button class="btn" data-rr="sim">Try the simulator</button>'
+      : needHome && !HM.busy
+        ? '<button class="btn pri" data-rr="home">Home</button>'
+        : '';
+    if ($('#rReadyB').innerHTML !== btns) $('#rReadyB').innerHTML = btns;
+    return bad.length;
+  }
+  $('#rReadyB').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rr]');
+    if (!b) return;
+    const k = b.dataset.rr;
+    if (k === 'home') smartHome();
+    else if (k === 'conn' || k === 'sim') {
+      cfg.transport = k === 'sim' ? 'sim' : cfg.transport === 'sim' ? 'bridge' : cfg.transport;
+      saveCfg();
+      renderConn();
+      connect();
+    }
+    runRender();
+  });
   $('#rStart').onclick = () => {
     const j = G.job;
     if (!j) return;

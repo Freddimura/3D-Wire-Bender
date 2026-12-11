@@ -97,3 +97,43 @@ test('File menu commands, idle Design drawing and the fitted starter part', { ti
     await rm(profile, { recursive: true, force: true, maxRetries: 5 });
   }
 });
+
+test('Run screen says what blocks Start and offers the next step', { timeout: 120_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'wire-bender-ready-'));
+  let app;
+  try {
+    app = await launch(profile);
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(30_000);
+    await page.waitForFunction(() => Boolean(window.WB && window.WBProgram));
+    await page.locator('[data-wsbtn="program"]').click();
+    await page.waitForFunction(() => window.WBProgram.plan());
+    await page.getByRole('button', { name: 'Send to Control', exact: true }).first().click();
+    await page.getByRole('button', { name: /Looks right/ }).click({ force: true });
+    await page.locator('#run').waitFor();
+
+    // Not connected: the card says so, offers Connect and the simulator, and Start is disabled
+    await page.locator('#rReady').waitFor();
+    assert.match(await page.locator('#rReadyL').innerText(), /not connected/i);
+    assert.equal(await page.locator('#rReadyB [data-rr="sim"]').count(), 1);
+    assert.equal(await page.locator('#rStart').isDisabled(), true);
+    assert.equal(await page.locator('#rState').textContent(), 'Not connected');
+
+    // Connected to the simulator but not homed: the card offers Home and the pill says Not ready
+    await page.locator('#rReadyB [data-rr="sim"]').click();
+    await page.locator('#rReadyB [data-rr="home"]').waitFor();
+    assert.match(await page.locator('#rReadyL').innerText(), /Not homed/);
+    assert.equal(await page.locator('#rState').textContent(), 'Not ready');
+    assert.equal(await page.locator('#rStart').evaluate((b) => b.classList.contains('wait')), true);
+
+    // Home (through the usual head check) clears the card
+    await page.locator('#rReadyB [data-rr="home"]').click();
+    await page.getByRole('button', { name: /home$/ }).last().click();
+    await page.locator('#rReady').waitFor({ state: 'hidden', timeout: 60_000 });
+    assert.equal(await page.locator('#rState').textContent(), 'Ready');
+    assert.equal(await page.locator('#rStart').evaluate((b) => b.classList.contains('wait')), false);
+  } finally {
+    await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
