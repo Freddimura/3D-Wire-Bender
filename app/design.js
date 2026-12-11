@@ -7,7 +7,7 @@
   const $ = (s) => document.querySelector(s),
     $$ = (s) => [...document.querySelectorAll(s)];
   /* shared helpers live in ui.js */
-  const { esc, LS } = window.WBU;
+  const { esc, LS, GAUGES } = window.WBU;
   const DCore = window.WBDesignCore;
   const { fmt, clamp, num, rnd, DEG, EPS } = DCore;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -3413,7 +3413,6 @@
     if (document.activeElement !== $('#wMat')) $('#wMat').value = matOther ? m : '';
   }
   /* wire bar: the machine's gauges (0.5 to 5 mm in 0.25 steps) and what each gauge sets */
-  const GAUGES = Array.from({ length: 19 }, (_, i) => +(0.5 + i * 0.25).toFixed(2));
   function renderWire() {
     const s = $('#wD'),
       d = +(+part.wireD).toFixed(3),

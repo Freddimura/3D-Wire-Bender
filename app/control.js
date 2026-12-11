@@ -4,9 +4,8 @@
   const $ = (s) => document.querySelector(s),
     $$ = (s) => [...document.querySelectorAll(s)];
   /* shared helpers live in ui.js */
-  const { esc, LS } = window.WBU;
+  const { esc, LS, sleep } = window.WBU;
   const f3 = (v) => (isFinite(v) ? (+v).toFixed(3) : '—');
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let toastT;
   const toast = (t, o) => {
     if (window.WBMsg) return window.WBMsg(t, o);

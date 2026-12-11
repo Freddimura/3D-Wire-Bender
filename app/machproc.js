@@ -227,17 +227,6 @@
       Math.abs(cz) < 0.8
     );
   }
-  const bboxOf = (pos) => {
-    const mn = [1e9, 1e9, 1e9],
-      mx = [-1e9, -1e9, -1e9];
-    for (let i = 0; i < pos.length; i += 3)
-      for (let k = 0; k < 3; k++) {
-        const v = pos[i + k];
-        if (v < mn[k]) mn[k] = v;
-        if (v > mx[k]) mx[k] = v;
-      }
-    return { min: mn, max: mx };
-  };
   /* collision-model entries that belong to a wire, grouped by part */
   function wireEntries(model) {
     const by = new Map();
@@ -365,7 +354,6 @@
     guessGroup,
     isWire,
     dropWire,
-    bboxOf,
     voxelBoxes,
     partBoxes,
     bbox,
