@@ -121,7 +121,8 @@ No behaviour change. From here on, new code cannot add to F3, F4, F9 or F12.
 
 Electron 35 to the current supported version, `electron-builder` 26, `serialport` 13, one at a time, each
 with the Electron tests and a manual serial check on Windows and macOS before a release. Dependabot keeps
-them current afterwards. Fixes F15.
+them current within a major version (weekly minor and patch updates); a new major version is done by hand
+as in this step. Fixes F15.
 
 ## Order and effort
 

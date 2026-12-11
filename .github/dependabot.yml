@@ -1,5 +1,6 @@
 # Weekly update pull requests for the npm packages and the GitHub Actions, grouped so they stay few.
-# Major versions (Electron, serialport, ESLint) come as their own pull request: test them before merging.
+# Major versions of npm packages (Electron, serialport, ESLint) are left out: they are planned work, step 22 of
+# docs/code-quality-plan.md, not a weekly pull request.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -10,6 +11,9 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: github-actions
     directory: /
