@@ -180,9 +180,6 @@
     } catch (e) {
       return msg(e.message, { pop: 1 });
     }
-    if (a.k === 'Z' || a.k === 'A' || a.k === 'Y') {
-      /* bring it back so the next test starts from the same place */
-    }
     const inp = $('#mtM' + a.k);
     if (f0 != null && a.k === 'X') {
       await sleep(300);
@@ -243,7 +240,7 @@
   /* ---------- 2. backlash: come to the same angle from both sides ---------- */
   async function runLash(k) {
     if (!ready()) return;
-    const step = k === 'Z' ? 10 : 10,
+    const step = 10,
       F = 1200;
     const G = I().G,
       p = (G.mpos[k === 'Z' ? 2 : 3] || 0) - (G.wco[k === 'Z' ? 2 : 3] || 0);
@@ -353,7 +350,6 @@
     if (!ready()) return;
     if ($('#mtSA').value === 'Z' && !zFits(Z_SPEED_SWING)) return;
     const a = AX.find((x) => x.k === $('#mtSA').value),
-      G = I().G,
       n = 110 + a.i,
       old = setv(n);
     if (!old) return msg('Read the board settings first ($$).', { pop: 1 });

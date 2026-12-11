@@ -285,7 +285,6 @@
     },
   };
   /* toasts can carry one action, so a problem message always offers the way out */
-  let toastT;
   function toast(t, o) {
     window.WBMsg(t, o);
   }
@@ -2882,7 +2881,7 @@
         let bq = null,
           bd = tol;
         part.pts.forEach((q, i) => {
-          if (ex.includes(i) || (!a && false)) return;
+          if (ex.includes(i)) return;
           const d = Math.abs(P3(i).sub(p).dot(ax));
           if (d < bd) {
             bd = d;
@@ -7990,8 +7989,7 @@
     return { pts, errs };
   }
   function chDesc(c) {
-    const d = c.d,
-      u = d.unit;
+    const d = c.d;
     if (d.t === 'len')
       return `${c.v < d.v0 ? 'Shorten' : 'Lengthen'} ${segName(d.i)} from ${fmt(d.v0, 1)} to ${fmt(c.v, 1)} mm`;
     if (d.t === 'ang')
@@ -8369,7 +8367,6 @@
       fxBtn('Close');
       return;
     }
-    const c0 = FX.cands[FX.pick];
     el.innerHTML =
       head +
       prob +
@@ -8799,7 +8796,6 @@
 
   /* ---------- 2D drawing (PDF / SVG) ---------- */
   function drawingSpec(o) {
-    const { str } = pieces();
     const lra = [];
     let k = 0;
     C.V.forEach((v, i) => {
@@ -10077,7 +10073,6 @@
       ar = pieces().arcs[i];
     if (!ar) return;
     const mid = ar.pts[Math.floor(ar.pts.length / 2)],
-      w = ar.u.clone().multiplyScalar(-1),
       c = v.p.clone(),
       dirOut = mid.clone().sub(c);
     if (dirOut.lengthSq() < 1e-12) dirOut.copy(ar.u);

@@ -940,8 +940,7 @@
   };
   /* ---------- console ---------- */
   const LOGMAX = 1500;
-  let logLines = [],
-    logPending = [],
+  let logPending = [],
     logRAF = 0;
   function log(t, c = 'rx') {
     logPending.push([t, c]);
@@ -1692,7 +1691,6 @@
   function pfItems() {
     const it = [],
       set = G.settings || {},
-      j = G.job,
       plan = planOK() ? WBProgram.plan() : null,
       P = plan ? plan.P : null,
       haveSet = Object.keys(set).length > 0;
@@ -2126,7 +2124,6 @@
     return f && isM0(f.line) ? f.ln : -1;
   }
   function runLoaded() {
-    const j = G.job;
     RS.lastPrompt = -1;
     if (RS.open) {
       runMount();
@@ -3494,8 +3491,7 @@
     if (!QUEUE.length || !window.WBSim || QUEUE.some((q) => !(q.meta && q.meta.U > 0))) return null;
     const rc = rodCfg();
     let rods = 0,
-      scrap = 0,
-      used = 0;
+      scrap = 0;
     for (const g of qGroups()) {
       const seq = [];
       for (const q of QUEUE.filter((x) => wireOf(x) === g.w)) {
@@ -3506,7 +3502,6 @@
       if (!isFinite(r.rods)) return null;
       rods += r.rods;
       scrap += r.scrap;
-      used += r.used;
     }
     return { rods, scrap, scrapPct: (scrap / (rods * rc.R)) * 100 };
   }
