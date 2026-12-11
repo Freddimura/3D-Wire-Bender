@@ -165,6 +165,10 @@ function registerIPC() {
   });
 }
 
+function menuCmd(cmd) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('menu:cmd', cmd);
+}
+
 function buildMenu() {
   const isMac = process.platform === 'darwin';
   const template = [
@@ -189,6 +193,18 @@ function buildMenu() {
     {
       label: 'File',
       submenu: [
+        { label: 'New Part', accelerator: 'CmdOrCtrl+N', click: () => menuCmd('new') },
+        { label: 'Open from the Library…', accelerator: 'CmdOrCtrl+O', click: () => menuCmd('lib') },
+        { label: 'Import a File…', accelerator: 'CmdOrCtrl+I', click: () => menuCmd('imp') },
+        { type: 'separator' },
+        { label: 'Save Part', accelerator: 'CmdOrCtrl+S', click: () => menuCmd('save') },
+        { label: 'Save as a Copy', accelerator: 'CmdOrCtrl+Shift+S', click: () => menuCmd('copy') },
+        { label: 'Export…', accelerator: 'CmdOrCtrl+E', click: () => menuCmd('exp') },
+        { label: 'Export G-code…', accelerator: 'CmdOrCtrl+G', click: () => menuCmd('gcode') },
+        { type: 'separator' },
+        { label: 'Export the Whole Setup…', click: () => menuCmd('setx') },
+        { label: 'Import a Setup…', click: () => menuCmd('seti') },
+        { type: 'separator' },
         {
           label: 'Open Data Folder',
           click: () => shell.openPath(store.dataDir),
@@ -212,10 +228,10 @@ function buildMenu() {
     {
       label: 'View',
       submenu: [
-        { role: 'reload' },
-        { role: 'forceReload' },
-        { role: 'toggleDevTools' },
-        { type: 'separator' },
+        // Reload drops the serial connection, so installed builds leave it (and DevTools) out; npm start keeps them
+        ...(app.isPackaged
+          ? []
+          : [{ role: 'reload' }, { role: 'forceReload' }, { role: 'toggleDevTools' }, { type: 'separator' }]),
         { role: 'resetZoom' },
         { role: 'zoomIn' },
         { role: 'zoomOut' },

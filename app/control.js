@@ -2175,7 +2175,7 @@
               ? 'Tail: feed out'
               : 'Starting';
     } else if (R)
-      bend = `${R.nDesign} bend${R.nDesign === 1 ? '' : 's'} · about ${Math.max(1, Math.round(R.time / 60))} min`;
+      bend = `${R.nDesign} bend${R.nDesign === 1 ? '' : 's'} · about ${dur(R.time)}`;
     else if (j) bend = `Line ${Math.min(j.acked + 1, j.cmds.length)} of ${j.cmds.length}`;
     $('#rBend').innerHTML = bend;
     $('#rBar').style.width = (frac * 100).toFixed(1) + '%';

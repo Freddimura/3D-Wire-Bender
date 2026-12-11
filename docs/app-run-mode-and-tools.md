@@ -6,6 +6,16 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Lighter 3D views, framing and File menu (2026-12-11)
+
+- The Design 3D view draws every frame only while the view moves, something animates, or you are using the mouse or keyboard; a still view refreshes about four times a second. Idle GPU use with Design open fell from about 70 % to about 12 % of a core (software rendering, no GPU).
+- Program's target pulse draws at most about 20 frames a second and stays still with reduced motion. Program's renderer no longer keeps its drawing buffer (the setup sheet picture is taken right after a draw).
+- Fitting the Design view keeps the part above the Bends bar and the floating View toolbar, so the starter part no longer runs under them when the app opens.
+- Program's standard views and the run screen frame the bend head and the finished part instead of the whole cabinet.
+- The run screen gives the run time in the same m:ss form as Program (it used to round 11 s up to "about 1 min"), and the status line sits above the Start/Hold/Stop bar instead of on the feed buttons.
+- At widths up to 1360 px the header shows only the brand mark and marks unsaved changes with a dot, so the part name and Undo no longer overlap.
+- The desktop File menu has New Part (Ctrl/Cmd+N), Open from the Library (Ctrl/Cmd+O), Import a File (Ctrl/Cmd+I), Save Part (Ctrl/Cmd+S), Save as a Copy (Ctrl/Cmd+Shift+S), Export (Ctrl/Cmd+E), Export G-code (Ctrl/Cmd+G, opens Program's G-code tab) and the setup export and import. Installed builds leave Reload, Force Reload and DevTools out of the View menu.
+
 ## Program Plan tab tidy-up (2026-12-11)
 
 - The Plan tab shows the simulation status, closest approach, run time and *Send to Control* first, then **Warnings**, then the bend list. At about 1350×740 the sample part's four bends fit without scrolling.

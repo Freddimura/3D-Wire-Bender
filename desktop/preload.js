@@ -25,11 +25,20 @@ ipcRenderer.on('serial:close', (_ev, id, reason) => {
   if (cb) cb(reason);
 });
 
+// File menu commands from the native menu (desktop/main.js), handled by the page (design.js)
+let menuHandler = null;
+ipcRenderer.on('menu:cmd', (_ev, cmd) => {
+  if (menuHandler && typeof cmd === 'string') menuHandler(cmd);
+});
+
 contextBridge.exposeInMainWorld('WBHost', {
   isDesktop: true,
   platform: appInfo.platform,
   version: appInfo.version,
   dataDir: appInfo.dataDir,
+  onMenu(cb) {
+    menuHandler = typeof cb === 'function' ? cb : null;
+  },
 
   kv: {
     all() {

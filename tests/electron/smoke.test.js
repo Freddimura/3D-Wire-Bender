@@ -53,10 +53,18 @@ test('Electron first-run tour supports keyboard navigation, Finish and replay', 
     await page.keyboard.press('Enter');
     await assertStep(page, '2 / 3 · Program', 'program');
     await page.locator('#firstRunTourRing').waitFor();
-    assert.match(await page.locator('#firstRunTourText').textContent(), /status chip shows simulation progress and results/);
+    // The tour points at More actions when it fits in the window, otherwise at the status chip
+    const moreFits = await page.locator('#pMore').evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight;
+    });
+    assert.match(
+      await page.locator('#firstRunTourText').textContent(),
+      moreFits ? /choose More actions → Simulate again/ : /status chip shows simulation progress and results/,
+    );
     const ring = await page.locator('#firstRunTourRing').boundingBox();
-    const chip = await page.locator('#pChip').boundingBox();
-    assert.ok(Math.abs(ring.x - (chip.x - 4)) < 1 && Math.abs(ring.y - (chip.y - 4)) < 1);
+    const target = await page.locator(moreFits ? '#pMore' : '#pChip').boundingBox();
+    assert.ok(Math.abs(ring.x - (target.x - 4)) < 1 && Math.abs(ring.y - (target.y - 4)) < 1);
     assert.equal(await page.evaluate(() => Boolean(window.WBProgram.plan())), false);
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');

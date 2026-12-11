@@ -1500,6 +1500,11 @@
   const vp = $('#vp'),
     host = $('#gl');
   const renderer = new THREE.WebGLRenderer({ antialias: true });
+  /* the view draws on demand (see loop): anything that changes the scene outside user input calls wakeFrames */
+  let busyUntil = 0;
+  function wakeFrames(ms = 600) {
+    busyUntil = Math.max(busyUntil, performance.now() + ms);
+  }
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1926,6 +1931,7 @@
     }
   }
   function rebuild3D0() {
+    wakeFrames();
     if (!C) return;
     disposeG(G.wire);
     disposeG(G.glyph);
@@ -2142,6 +2148,7 @@
     labelBends = $('#fbb');
   let labDivs = [];
   function buildLabels() {
+    wakeFrames();
     labEl.textContent = '';
     labKey = '';
     const ro = rngOK();
@@ -2542,9 +2549,22 @@
 
   /* ---------- camera ---------- */
   let anim = null;
-  function fitDist(b) {
-    const r = Math.max(30, b.getSize(V3()).length() / 2);
-    return ((r / Math.sin((camera.fov * DEG) / 2)) * 1.05) / Math.min(1, camera.aspect);
+  function fitDist(b, f = 1) {
+    const r = Math.max(30, b.getSize(V3()).length() / 2),
+      half = Math.atan(Math.tan((camera.fov * DEG) / 2) * f);
+    return ((r / Math.sin(half)) * 1.05) / Math.min(1, camera.aspect);
+  }
+  /* pixels at the bottom of the view covered by the Bends bar and the floating View toolbar: a fit keeps the part above them */
+  function fitInset() {
+    const h = vp.clientHeight;
+    if (!h) return 0;
+    const top = vp.getBoundingClientRect().top;
+    let free = h;
+    for (const e of [labelBends, vp.querySelector('.fnav')]) {
+      const r = e && e.getBoundingClientRect();
+      if (r && r.height) free = Math.min(free, r.top - top - 8);
+    }
+    return h - Math.max(h * 0.6, free);
   }
   function goView(dir, doFit, instant) {
     dir = (dir || camera.position.clone().sub(orbit.target)).clone().normalize();
@@ -2558,6 +2578,16 @@
         d: dir,
         dist: doFit ? fitDist(b) : camera.position.distanceTo(orbit.target),
       };
+    if (doFit) {
+      const h = vp.clientHeight,
+        cut = fitInset();
+      if (h && cut > 0) {
+        /* fit into the free part of the view and move the aim down so the part's centre sits in its middle */
+        to.dist = fitDist(b, (h - cut) / h);
+        const up = V3(0, 0, 1).addScaledVector(dir, -dir.z).normalize();
+        to.t.addScaledVector(up, (-cut / h) * to.dist * Math.tan((camera.fov * DEG) / 2));
+      }
+    }
     const from = {
       t: orbit.target.clone(),
       d: camera.position.clone().sub(orbit.target).normalize(),
@@ -2644,14 +2674,29 @@
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) requestAnimationFrame(wake3D);
   });
-  let loopErr = 0;
-  function loop() {
+  /* draw on demand: every frame while the view moves, something animates or the user is busy in the window; otherwise a
+   few frames a second, which picks up background results (machine check colours, Where next) without spending a full
+   frame rate on a still picture */
+  let loopErr = 0,
+    lastFrame = 0;
+  const IDLE_MS = 250;
+  ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'keyup', 'input', 'change'].forEach((t) =>
+    window.addEventListener(t, () => wakeFrames(), { capture: true, passive: true }),
+  );
+  orbit.addEventListener('change', () => wakeFrames());
+  tc.addEventListener('change', () => wakeFrames());
+  new ResizeObserver(() => wakeFrames()).observe(vp);
+  function loop(now) {
     requestAnimationFrame(loop);
     if (
       document.body.classList.contains('ws-control') ||
       document.body.classList.contains('ws-program')
     )
       return;
+    now = now || performance.now();
+    const busy = anim || RM.started != null || now < busyUntil;
+    if (!busy && now - lastFrame < IDLE_MS) return;
+    lastFrame = now;
     try {
       frame3D();
     } catch (e) {
@@ -4110,7 +4155,12 @@
     $('#bRedo').title = fut.length
       ? `Redo: ${fut[fut.length - 1].l} (Ctrl+Shift+Z)`
       : 'Nothing to redo';
-    $('#dirty').textContent = sig() !== savedSig ? 'unsaved' : '';
+    {
+      const d = $('#dirty'),
+        un = sig() !== savedSig;
+      d.textContent = un ? 'unsaved' : '';
+      d.title = un ? 'Unsaved changes' : '';
+    }
     if (document.activeElement !== $('#pname')) $('#pname').value = part.name;
     renderMat();
     renderWire();
@@ -4973,6 +5023,7 @@
     }
   }
   function reachDraw(pending) {
+    wakeFrames();
     const g =
       G.reach ||
       (G.reach = (() => {
@@ -5633,6 +5684,24 @@
       closed: o.z,
     });
   }
+  /* the desktop app's native File menu: the same actions as the File button, in the Design workspace */
+  if (window.WBHost && window.WBHost.onMenu)
+    window.WBHost.onMenu((k) => {
+      const go = (w) => {
+        const b = document.querySelector(`[data-wsbtn="${w}"]`);
+        if (b && !b.classList.contains('on')) b.click();
+      };
+      if (k === 'save') return savePart(false);
+      if (k === 'gcode') {
+        go('program');
+        const t = document.querySelector('[data-ptab="gc"]');
+        if (t) t.click();
+        return;
+      }
+      if (!['new', 'lib', 'copy', 'imp', 'exp', 'setx', 'seti'].includes(k)) return;
+      if (k !== 'copy' && k !== 'setx' && k !== 'seti') go('design');
+      fileAct(k);
+    });
   async function fileAct(k) {
     if (k === 'new') newBlank();
     else if (k === 'lib') showTab('lib');
@@ -9432,7 +9501,8 @@
       redo();
     } else if (mod && e.key.toLowerCase() === 's') {
       e.preventDefault();
-      savePart(false);
+      /* the desktop File menu owns Ctrl/Cmd+S (and saves once) */
+      if (!(window.WBHost && window.WBHost.onMenu)) savePart(false);
     } else if (mod) return;
     /* plane by key: 1 = XY, 2 = XZ, 3 = YZ while no plane is picked; Shift+1/2/3 any time (plain digits then type a length) */
     else if (

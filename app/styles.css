@@ -507,6 +507,7 @@ body.expert #vp .hud {
   color: var(--muted);
   font-size: var(--t-s);
   white-space: nowrap;
+  flex: none;
 }
 .tb {
   display: flex;
@@ -2082,6 +2083,15 @@ body .setmain .blk,
   justify-content: flex-end;
   gap: 6px;
   flex: none;
+}
+/* on the run screen the status line sits above the Start/Hold/Stop and feed bar, not on top of the feed buttons */
+body:has(#run:not([hidden])) #sline {
+  position: fixed;
+  right: 16px;
+  bottom: 96px;
+}
+body:has(#run.shop:not([hidden])) #sline {
+  bottom: 124px;
 }
 #sline .slb {
   position: relative;
@@ -4529,6 +4539,26 @@ textarea {
 :focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
+}
+/* laptop widths: the header keeps the part name readable; the brand shows only its mark and "unsaved" becomes a dot */
+@media (max-width: 1360px) {
+  .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  #dirty {
+    font-size: 0;
+  }
+  #dirty:not(:empty)::before {
+    content: '';
+    display: block;
+    width: 7px;
+    height: 7px;
+    background: var(--ink);
+  }
+  .nxt {
+    flex-basis: 170px;
+  }
 }
 .nxt {
   position: relative;
