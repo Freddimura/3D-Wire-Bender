@@ -251,11 +251,8 @@
 
   const $ = (s) => document.querySelector(s),
     $$ = (s) => [...document.querySelectorAll(s)];
-  const esc = (s) =>
-    String(s).replace(
-      /[&<>"']/g,
-      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
-    );
+  /* shared helpers live in ui.js */
+  const { esc, LS } = window.WBU;
   const fmt = (v, d = 2) => {
     if (v == null || !isFinite(v)) return '—';
     let s = (+v).toFixed(d);
@@ -270,20 +267,6 @@
   const DEG = Math.PI / 180,
     EPS = 0.05 * DEG;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const LS = {
-    get(k) {
-      try {
-        return JSON.parse(localStorage.getItem(k));
-      } catch (e) {
-        return null;
-      }
-    },
-    set(k, v) {
-      try {
-        localStorage.setItem(k, JSON.stringify(v));
-      } catch (e) {}
-    },
-  };
   /* toasts can carry one action, so a problem message always offers the way out */
   function toast(t, o) {
     window.WBMsg(t, o);

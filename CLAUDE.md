@@ -74,7 +74,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 |---|---|---|---|
 | `webhost.js` | `WBHost` (browser only) | Stands in for the preload when the page runs in a browser tab: parts in IndexedDB, saving downloads the file, **no `serial`** (so Control offers the simulator only). Does nothing in Electron. | no |
 | `host.js` | `WBSaveFile` | Mirrors `localStorage` `wirecam.*` keys to disk via `WBHost` (preload; a no-op in the browser, where `localStorage` is the store). | no |
-| `ui.js` | `WBMsg`, `WBAsk`, `WBStatus` | Messages, dialogs, status line | no |
+| `ui.js` | `WBMsg`, `WBAsk`, `WBStatus`, `WBU` | Messages, dialogs, status line, shared helpers (`esc`, `LS`) | no |
 | `feel.js` | `WBBusy` | Switches, busy indicators | no |
 | `vendor/three/*` | `THREE` | 3D rendering | no |
 | `stepwire.js` | `WBStep` | STEP → bend points, radii, wire diameter | **yes** |

@@ -3,26 +3,9 @@
   'use strict';
   const $ = (s) => document.querySelector(s),
     $$ = (s) => [...document.querySelectorAll(s)];
-  const esc = (s) =>
-    String(s).replace(
-      /[&<>"']/g,
-      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
-    );
+  /* shared helpers live in ui.js */
+  const { esc, LS } = window.WBU;
   const f3 = (v) => (isFinite(v) ? (+v).toFixed(3) : '—');
-  const LS = {
-    get(k) {
-      try {
-        return JSON.parse(localStorage.getItem(k));
-      } catch (e) {
-        return null;
-      }
-    },
-    set(k, v) {
-      try {
-        localStorage.setItem(k, JSON.stringify(v));
-      } catch (e) {}
-    },
-  };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let toastT;
   const toast = (t, o) => {
