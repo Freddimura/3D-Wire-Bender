@@ -6,6 +6,18 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Audit bug fixes (2026-12-11)
+
+- Dialogs: Enter on a focused Cancel button now cancels. It used to confirm the question (`WBAsk`).
+- Program: Send to Control, Queue, Download and Copy refuse while a new simulation is due or running, so the previous part's G-code cannot leave Program as the current plan.
+- Program: the springback and rod-test prompts no longer break on a material with brackets ("Annealed steel (tie wire)"), test angles past the disc travel are dropped, and the "Tower decks 10 mm lower" what-if is now simulated on the changed model.
+- Design: opening an example starts a new part (Save no longer overwrites the library part that was open, and its bend corrections are not carried over). Alt turns the sketch guides off while drawing. STL export asks for a second point.
+- German interface: the material lists keep their English values, so the springback presets are still found.
+- Decimal comma: list and text fields (jog steps, test angles, tags, part name) are left alone.
+- Imports: a cut-off STEP file and an SVG path with a number after `Z` fail cleanly (both used to hang). SVG arc flags without separators, DXF files with blank lines after `EOF`, and DXF polyline fillets on a mirrored plane now import.
+- Drawing: the bend table says how many bends did not fit. Photo measuring starts over when the sheet size changes.
+- Storage: a damaged `settings.json` is kept as `settings.json.bad-<time>` before it is replaced. Dropped `.ngc`, `.g` and `.cnc` files open as G-code.
+
 ## Visual Style Rules v1.3: shop-floor contrast, Geist, motion (2026-12-11)
 
 - Palette: page `#F1ECE1`, darker panels `#E6DFCF` (top bar, ribbon, side panels), pale paper `#FCFAF5` for inputs, cards, menus and dialogs. Stronger muted text `#3F3A32` and rules `#6E6658`; soft hairlines `#BDB39E` (`--hair`) between rows, tables and sections. Status chips, the Design machine chip and warning rows get filled tints (`--ok-tint`, `--warn-tint`, `--err-tint`); primary buttons are filled black. Dark mode is warm charcoal (`#0D0C0A`, panels `#181613`, viewport `#1A1814`) instead of pure black and neutral grey.
