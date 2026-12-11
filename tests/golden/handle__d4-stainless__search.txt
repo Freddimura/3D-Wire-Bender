@@ -55,19 +55,19 @@ G1 Z94.52 F7200         ; bend
 G1 Z90 F7200            ; release
 ; --- Bend 2 of 4 (point 2): -90 deg (disc 94.52 deg incl. springback 3.32 + lost motion 1.2), plane A 0 deg
 G1 Y0 F1200             ; pins down
-G1 X63.566 Z-0 F7824   ; feed + disc to the wire
+G1 X63.566 Z0 F7824    ; feed + disc to the wire
 G1 Y10 F1200            ; pins up
 G1 Z-94.52 F7200        ; bend
 G1 Z-90 F7200           ; release
 ; --- Bend 3 of 4 (point 3): -90 deg (disc 94.52 deg incl. springback 3.32 + lost motion 1.2), plane A 0 deg
 G1 Y0 F1200             ; pins down
-G1 X141.85 Z-0 F6095   ; feed + disc to the wire
+G1 X141.85 Z0 F6095    ; feed + disc to the wire
 G1 Y10 F1200            ; pins up
 G1 Z-94.52 F7200        ; bend
 G1 Z-90 F7200           ; release
 ; --- Bend 4 of 4 (point 4): +90 deg (disc 94.52 deg incl. springback 3.32 + lost motion 1.2), plane A 0 deg
 G1 Y0 F1200             ; pins down
-G1 X180.133 Z-0 F7824  ; feed + disc to the wire
+G1 X180.133 Z0 F7824   ; feed + disc to the wire
 G1 Y10 F1200            ; pins up
 G1 Z94.52 F7200         ; bend
 G1 Z90 F7200            ; release

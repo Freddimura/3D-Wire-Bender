@@ -286,6 +286,8 @@ test('Bend radius editor keeps both modes usable at desktop and compact sizes', 
     app = await launch(profile);
     const page = await app.firstWindow();
     await page.locator('#fbb').waitFor();
+    // #fbb is in the page markup, so it can be there before design.js has set up window.WB
+    await page.waitForFunction(() => window.WB && window.WB.setPts);
     await page.evaluate(() => {
       window.WB.setPts([
         { x: 0, y: 0, z: 0, r: 2.5 },
