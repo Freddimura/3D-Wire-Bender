@@ -141,7 +141,9 @@
       if (IGNORE.test(rec.msg)) return;
       try {
         root.localStorage.setItem(KEY, JSON.stringify(addError(load(), rec)));
-      } catch (e) {}
+      } catch (e) {
+        /* storage full or blocked: the toast below still tells the user */
+      }
       tell(rec);
     } catch (e) {
       // the catcher itself must never throw
@@ -178,14 +180,18 @@
   api.clear = () => {
     try {
       root.localStorage.removeItem(KEY);
-    } catch (e) {}
+    } catch (e) {
+      /* storage blocked: nothing was stored to clear */
+    }
   };
   api.report = async () => {
     const host = root.WBHost || {};
     let crashes = [];
     try {
       if (host.app && host.app.crashLog) crashes = await host.app.crashLog();
-    } catch (e) {}
+    } catch (e) {
+      /* no crash log from the desktop shell: the report goes out without it */
+    }
     return buildReport({
       version: host.version || '',
       platform: host.platform || '',

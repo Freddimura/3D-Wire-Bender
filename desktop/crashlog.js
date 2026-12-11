@@ -22,7 +22,9 @@ function appendCrash(dataDir, entry, now = new Date()) {
     let size = 0;
     try {
       size = fs.statSync(file).size;
-    } catch (_) {}
+    } catch (_) {
+      /* no log yet: start at 0 */
+    }
     if (size + line.length > MAX_BYTES) {
       const old = fs.readFileSync(file, 'utf8');
       const keep = old.slice(Math.floor(old.length / 2));
@@ -48,7 +50,9 @@ function readCrashes(dataDir, max = 50) {
     if (!l.trim()) continue;
     try {
       out.push(JSON.parse(l));
-    } catch (_) {}
+    } catch (_) {
+      /* a line cut short by a crash mid-write: skip it */
+    }
   }
   return out.slice(-max);
 }
