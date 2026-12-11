@@ -87,6 +87,45 @@ test('File menu commands, idle Design drawing and the fitted starter part', { ti
   }
 });
 
+test('Saving after Undo past the first save updates the same library entry', { timeout: 90_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'wire-bender-undo-'));
+  let app;
+  try {
+    app = await launch(profile);
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(30_000);
+    await page.waitForFunction(() => Boolean(window.WB && window.WB.setPts));
+    const menu = (k) =>
+      app.evaluate(({ BrowserWindow }, cmd) => BrowserWindow.getAllWindows()[0].webContents.send('menu:cmd', cmd), k);
+    const count = () => page.evaluate(() => window.WB.libParts().length);
+    const saved = (n) => page.waitForFunction((want) => window.WB.libParts().length === want && window.WB.part().id, n);
+    const move = (d) =>
+      page.evaluate((dx) => {
+        const p = window.WB.part().pts;
+        p[p.length - 1].x += dx;
+        window.WB.setPts(p);
+      }, d);
+    const undo = () => page.evaluate(() => document.querySelector('#tlPrev').click());
+
+    await move(5);
+    await move(5);
+    await menu('save');
+    await saved(1);
+    // The steps before the first save now belong to the saved part
+    await undo();
+    assert.ok(await page.evaluate(() => window.WB.part().id), 'undo keeps the library id');
+    await menu('save');
+    await undo();
+    await undo();
+    await menu('save');
+    await page.waitForTimeout(300);
+    assert.equal(await count(), 1);
+  } finally {
+    await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
 test('Run screen says what blocks Start and offers the next step', { timeout: 120_000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'wire-bender-ready-'));
   let app;

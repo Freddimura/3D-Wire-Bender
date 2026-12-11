@@ -6,6 +6,10 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Undo past the first save (2026-12-11)
+
+- Undo back past the first save of a part, then Save, now updates that part in the library. Before, the steps from before the first save had no library id, so saving from there added a second copy. Steps from before opening or starting another part stay separate.
+
 ## No note for step bending (2026-12-11)
 
 - Design no longer lists a note (or counts a design issue) when a bend's radius is larger than the machine's, and Program no longer adds a "Step bending: …" line under notes. Program still makes those bends from small steps, the bend details still show "+ N steps", and the G-code is unchanged (including its step-bending comment).

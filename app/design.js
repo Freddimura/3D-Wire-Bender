@@ -105,12 +105,19 @@
     showLabels = true,
     tabMode = 'xyz',
     C = null;
+  let LIN = 0;
+  /* a new part starts here (new, example, open, import, mirrored copy): its undo steps share this token, so the
+     first Save can give them the part's library ID (see savePart). Not saved: record() lists its own fields. */
+  const newLineage = () => (part.lin = 'L' + ++LIN);
+  newLineage();
   const hist = [];
   let fut = [],
     lastSig = JSON.stringify(part),
     savedSig = LS.get('wirecam.savedSig') || '';
   const sig = () => {
-    const { id, ...r } = part;
+    const r = { ...part };
+    delete r.id;
+    delete r.lin;
     return JSON.stringify(r);
   };
   const P3 = (i) => {
@@ -4498,6 +4505,7 @@
       const b = ev.target.closest('[data-ex]');
       if (!b) return;
       const e = EXAMPLES[+b.dataset.ex];
+      newLineage();
       part.name = e.n;
       part.pts = e.p.map(([x, y, z]) => ({ x, y, z, r: M.defR }));
       sel = -1;
@@ -4910,6 +4918,7 @@
         label: 'Open it',
         fn: () => {
           part = p;
+          newLineage();
           sel = -1;
           commit('Open ' + p.name);
           location.hash = 'design';
@@ -4991,6 +5000,7 @@
           const p = fromShare($('#shIn').value);
           if (!p.pts.length) throw 0;
           part = p;
+          newLineage();
           sel = -1;
           commit('Open ' + p.name);
           fit(HOME);
@@ -5587,6 +5597,7 @@
       ...(keep.params ? { params: JSON.parse(JSON.stringify(keep.params)) } : {}),
       ...(keep.closed ? { closed: true } : {}),
     };
+    newLineage();
     sel = -1;
     commit(label);
     fit(HOME);
@@ -6121,6 +6132,7 @@
     if (typeof cmdS !== 'undefined' && cmdS) cmdClose(false);
     const had = part.pts.length;
     part = { name: 'Untitled part', material: part.material, wireD: part.wireD, pts: [] };
+    newLineage();
     measL = [];
     mCur = [];
     sel = -1;
@@ -8047,8 +8059,25 @@
     if (!part.pts.length) return toast('Nothing to save yet');
     ensureIds();
     if (copy || !part.id) {
+      const first = !part.id;
       part.id = newId();
       if (copy) part.name = part.name + ' copy';
+      if (first && part.lin) {
+        const lin = part.lin,
+          id = part.id,
+          stamp = (js) => {
+            try {
+              const o = JSON.parse(js);
+              if (o.lin === lin && !o.id) return JSON.stringify({ ...o, id });
+            } catch (e) {
+              /* not a part snapshot: leave it */
+            }
+            return js;
+          };
+        for (const h of hist) h.s = stamp(h.s);
+        for (const h of fut) h.s = stamp(h.s);
+        lastSig = stamp(lastSig);
+      }
     }
     const rec = record();
     const prev = copy ? null : libList().find((x) => x.id === part.id);
@@ -8183,6 +8212,7 @@
         v = d && (d.versions || [])[+rs.dataset.vj];
       if (!v) return;
       part = cleanPart({ ...v, id: d.id, folder: d.folder, tags: d.tags, notes: d.notes });
+      newLineage();
       sel = -1;
       commit('Restore version of ' + d.name);
       fit(HOME);
@@ -8211,6 +8241,7 @@
         src = lib.find((x) => x.id === id);
       if (!src) return;
       part = cleanPart({ ...src, id });
+      newLineage();
       sel = -1;
       commit('Open “' + part.name + '”');
       savedSig = sig();
@@ -8443,6 +8474,7 @@
       });
     }
     part = cleanPart({ name: s.name, material: part.material, wireD: s.d, pts });
+    newLineage();
     sel = -1;
     stepPending = null;
     commit('Import ' + s.name);
@@ -8526,6 +8558,7 @@
           { label: 'Choose another', fn: () => $('#imp').click() },
         );
       part = p;
+      newLineage();
       sel = -1;
       commit('Import ' + f.name);
       fit(HOME);
