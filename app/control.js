@@ -2347,13 +2347,19 @@
     pr.hidden = pl < 0 && !door;
     if (door) {
       const t = 'The lid is open. The machine is holding. Close the lid, then press Resume.';
-      if ($('#rPText').textContent !== t) {
+      /* compared with what was set, not with the text on screen: the German interface rewrites that
+         text, and a mismatch on every render kept pulling the focus back to Resume */
+      if ($('#rPText').dataset.src !== t) {
+        $('#rPText').dataset.src = t;
         $('#rPText').textContent = t;
         $('#rResume').focus();
       }
     } else if (pl >= 0) {
       const t = promptText(pl);
-      if ($('#rPText').textContent !== t) {
+      /* compared with what was set, not with the text on screen: the German interface rewrites that
+         text, and a mismatch on every render kept pulling the focus back to Resume */
+      if ($('#rPText').dataset.src !== t) {
+        $('#rPText').dataset.src = t;
         $('#rPText').textContent = t;
         $('#rResume').focus();
       }

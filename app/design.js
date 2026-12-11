@@ -1353,9 +1353,41 @@
     if (rr.length) return `Change ${rr.length} radii`;
     return 'Edit';
   }
+  /* bend corrections (corr, corrLog) are stored by point number. When points are inserted, deleted or
+     the part is reversed, move each correction with its own point (by point id) and drop those whose
+     point is gone; before this they stayed on the old numbers and ended up on the wrong bends */
+  function corrFollow(prev) {
+    if (!prev || !Array.isArray(prev.pts) || !(part.corr || part.corrLog)) return;
+    /* only when the same part was edited: its corrections are untouched and it shares points with before */
+    if (JSON.stringify([prev.corr || null, prev.corrLog || null]) !== JSON.stringify([part.corr || null, part.corrLog || null])) return;
+    const was = prev.pts.map((q) => q.k),
+      now = new Map(part.pts.map((q, i) => [q.k, i]));
+    if (was.some((k) => !k) || !was.some((k) => now.has(k))) return;
+    if (was.length === part.pts.length && was.every((k, i) => now.get(k) === i)) return;
+    const move = (o) => {
+      if (!o) return null;
+      const r = {};
+      for (const i in o) {
+        const j = now.get(was[i]);
+        /* the first and last point are not bends */
+        if (j != null && j > 0 && j < part.pts.length - 1) r[j] = o[i];
+      }
+      return Object.keys(r).length ? r : null;
+    };
+    const c = move(part.corr),
+      l = move(part.corrLog);
+    if (c) part.corr = c;
+    else if (part.corr) part.corr = null;
+    if (l) part.corrLog = l;
+    else delete part.corrLog;
+  }
   function commit(label) {
     ensureIds();
     if (part.cons && part.cons.length) consSolve(sel >= 0 ? sel : 0);
+    if (part.corr || part.corrLog)
+      try {
+        corrFollow(JSON.parse(lastSig));
+      } catch (e) {}
     const s = JSON.stringify(part);
     if (s !== lastSig) {
       let prev = null;
@@ -5866,11 +5898,15 @@
     ['app', 'App'],
   ];
   let setMoved = [];
+  /* the Settings sections are found by their English heading: remember it before the German
+     interface (i18n.js, loaded later) rewrites the text, or those sections vanish in German */
+  document.querySelectorAll('.blk > h3').forEach((h) => (h.dataset.en = h.textContent));
   function setBlocks() {
     const byH = (pane, re) =>
-      [...document.querySelectorAll(pane + ' > .blk')].filter((b) =>
-        re.test((b.querySelector('h3') || {}).textContent || ''),
-      );
+      [...document.querySelectorAll(pane + ' > .blk')].filter((b) => {
+        const h = b.querySelector('h3');
+        return re.test(h ? h.dataset.en || h.textContent || '' : '');
+      });
     return {
       machine: [
         ...byH('#p-mach', /^Machine limits/),
