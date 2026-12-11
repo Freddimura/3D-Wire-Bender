@@ -5,7 +5,8 @@
    manual = no timers (call tick() yourself, boot banner sent at once); now() = clock in ms; wire() = inlet sensor. */
 (function (root) {
   'use strict';
-  const AXK = ['X', 'Y', 'Z', 'A', 'B', 'C'];
+  const AXK = ['X', 'Y', 'Z', 'A', 'B', 'C'],
+    RX_SIZE = 128; // receive buffer in bytes
   class SimGrbl {
     constructor(out, opt = {}) {
       this.out = out;
@@ -25,6 +26,7 @@
       this.plan = [];
       this.lines = [];
       this.rx = '';
+      this.rxLost = 0;
       this.ov = [100, 100, 100];
       this.check = false;
       this.cnt = 0;
@@ -81,8 +83,11 @@
       return this.g54.map((v, i) => v + this.g92[i]);
     }
     boot() {
+      /* power-up with homing on ($22=1): locked in Alarm until $H or $X (GRBL's HOMING_INIT_LOCK) */
+      if (+this.S[22]) this.st = 'Alarm';
       this.say("\r\nGrbl 1.1h ['$' for help]");
       this.say('[MSG:Simulator: no machine is attached]');
+      if (this.st === 'Alarm') this.say("[MSG:'$H'|'$X' to unlock]");
     }
     say(s) {
       this.out(s + '\r\n');
@@ -115,12 +120,24 @@
           const d = { 0x90: 0, 0x91: 10, 0x92: -10, 0x93: 1, 0x94: -1 }[b];
           this.ov[0] = d === 0 ? 100 : Math.max(10, Math.min(200, this.ov[0] + d));
         } else if (b >= 0x95 && b <= 0x97) this.ov[1] = { 0x95: 100, 0x96: 50, 0x97: 25 }[b];
+        else if (b < 0x80 && this.rxUsed() >= RX_SIZE) this.rxLost++;
         else if (b === 10) {
           this.lines.push(this.rx);
           this.rx = '';
+          this.process();
         } else if (b !== 13 && b < 0x80) this.rx += String.fromCharCode(b);
       }
       this.process();
+    }
+    /* GRBL reads bytes out of its receive buffer as they come, except while it waits: planner full, homing, M0.
+       Then they pile up in the buffer (lines not yet executed, each with its newline, and the line being received). */
+    blocked() {
+      return !!(this.home || this.waitM0 || this.plan.length >= 15);
+    }
+    rxUsed() {
+      let n = this.lines.length || this.blocked() ? this.rx.length : 0;
+      for (const l of this.lines) n += l.length + 1;
+      return n;
     }
     jogCancel() {
       if (this.st === 'Jog' || this.plan.some((p) => p.jog)) {
@@ -132,8 +149,9 @@
       }
     }
     reset() {
-      const moving =
-        (this.st === 'Run' || this.st === 'Jog' || this.st === 'Home') && this.plan.length;
+      const homing = !!this.home,
+        moving =
+          !homing && (this.st === 'Run' || this.st === 'Jog' || this.st === 'Hold') && this.plan.length;
       this.plan = [];
       this.lines = [];
       this.rx = '';
@@ -142,12 +160,16 @@
       this.g92 = [0, 0, 0, 0, 0, 0];
       this.wcoNow = true;
       this.abs = true;
+      this.mode = 0;
+      this.feed = 0;
       this.ov = [100, 100, 100];
       this.check = false;
       this.sub = '';
-      this.st = moving || this.st === 'Alarm' ? 'Alarm' : 'Idle';
+      this.st = homing || moving || this.st === 'Alarm' ? 'Alarm' : 'Idle';
+      /* GRBL reports the alarm before the welcome line of the reset */
+      if (homing) this.say('ALARM:6');
+      else if (moving) this.say('ALARM:3');
       this.say("\r\nGrbl 1.1h ['$' for help]");
-      if (moving) this.say('ALARM:3');
       if (this.st === 'Alarm') this.say("[MSG:'$H'|'$X' to unlock]");
     }
     /* CAD v3 sensors: wire on the probe input; Y/Z/A point targets (screw heads) read by inductive sensors.
@@ -194,18 +216,13 @@
         (f(w.A) ? 'A' : '')
       );
     }
-    planned() {
-      return this.plan.length
-        ? this.plan[this.plan.length - 1].to || this.planned0()
-        : this.pos.slice();
-    }
     planned0() {
       for (let i = this.plan.length - 1; i >= 0; i--)
         if (this.plan[i].to) return this.plan[i].to.slice();
       return this.pos.slice();
     }
     process() {
-      while (this.lines.length && !this.home && !this.waitM0 && this.plan.length < 15) {
+      while (this.lines.length && !this.blocked()) {
         const l = this.lines.shift();
         const r = this.exec(l.replace(/\s+/g, '').toUpperCase());
         if (r != null) this.say(r);
@@ -229,7 +246,7 @@
         const pn = this.pins();
         if (pn) s += '|Pn:' + pn;
       }
-      s += `|Bf:${15 - this.plan.length},127>`;
+      s += `|Bf:${15 - this.plan.length},${Math.max(0, RX_SIZE - 1 - this.rxUsed())}>`;
       this.cnt++;
       this.say(s);
     }
@@ -239,7 +256,9 @@
       if (this.st === 'Alarm' && !alarmOK) return 'error:9';
       if (l === '$')
         return '[HLP:$$ $# $G $I $N $x=val $Nx=line $J=line $SLP $C $X $H ~ ! ? ctrl-x]\r\nok';
+      const busy = this.st === 'Run' || this.st === 'Hold' || this.st === 'Jog' || this.st === 'Home';
       if (l === '$$') {
+        if (busy) return 'error:8';
         return (
           Object.keys(this.S)
             .map(Number)
@@ -248,6 +267,7 @@
             .join('\r\n') + '\r\nok'
         );
       }
+      if ((l === '$I' || l === '$#' || l === '$N') && busy) return 'error:8';
       if (l === '$I') return '[VER:1.1h.20190825:Wire bender simulator]\r\n[OPT:V,15,128]\r\nok';
       if (l === '$G')
         return `[GC:G${this.mode} G54 G17 G21 ${this.abs ? 'G90' : 'G91'} G94 M5 M9 T0 F${this.feed} S0]\r\nok`;
@@ -268,6 +288,7 @@
       }
       if (l === '$H') {
         if (!this.S[22]) return 'error:5';
+        if (this.st !== 'Idle' && this.st !== 'Alarm') return 'error:8';
         /* Y, then Z, then A, each seeking toward − ($23=14) for at most 1.5 × its max travel ($131–$133) */
         const w = this.sw();
         let t = 1500,
@@ -285,6 +306,7 @@
         return null;
       }
       if (l === '$C') {
+        if (!this.check && this.st !== 'Idle') return 'error:8';
         this.check = !this.check;
         this.st = this.check ? 'Check' : 'Idle';
         if (!this.check) {
@@ -398,6 +420,7 @@
       return 'ok';
     }
     words(l) {
+      l = l.replace(/\(.*?\)|;.*$/g, '');
       const w = { G: [] };
       const re = /([A-Z])([-+]?\d*\.?\d+)/g;
       let m,
@@ -410,7 +433,7 @@
         else if (k === 'M' || k === 'N' || k === 'T' || k === 'S') continue;
         else w[k] = v;
       }
-      return used === l.replace(/\(.*?\)|;.*$/g, '').length ? w : null;
+      return used === l.length ? w : null;
     }
     tick() {
       const now = this.now(),
@@ -439,7 +462,7 @@
           return;
         }
         if (now >= this.home.t) {
-          this.pos = [0, 0, 0, 0, 0, this.pos[5]];
+          this.pos = [this.pos[0], 0, 0, 0, this.pos[4], this.pos[5]];
           this.home = null;
           this.st = 'Idle';
           this.say('ok');
@@ -482,6 +505,18 @@
       const rate = (p.rate * (p.rapid ? this.ov[1] : p.jog ? 100 : this.ov[0])) / 100;
       this.curRate = rate;
       const step = (rate / 60) * dt;
+      if (p.probe && !p.started) {
+        p.started = true;
+        if (!this.wire()) {
+          this.plan = [];
+          this.st = 'Alarm';
+          this.sub = '';
+          this.curRate = 0;
+          this.say('ALARM:4');
+          this.say('[MSG:Sim: G38.5 started with no wire at the inlet sensor]');
+          return;
+        }
+      }
       if (p.probe && !this.wire()) {
         this.say(
           `[PRB:${this.pos

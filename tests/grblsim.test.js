@@ -22,6 +22,11 @@ function board(opt = {}) {
     state() { return /^<([A-Za-z]+)/.exec(api.status())[1]; },
   };
   api.banner = api.take(); // the boot banner, kept apart so tests see only the replies to what they send
+  /* with homing on ($22=1) the board boots locked in Alarm, as the real one does; most tests start unlocked */
+  if (!opt.locked) {
+    api.send('$X\n');
+    api.take();
+  }
   return api;
 }
 
@@ -103,7 +108,7 @@ test('the default settings match the machine (CAD v3 homing setup)', () => {
   assert.equal(S[23], 14, 'Y, Z, A home negative');
 });
 
-test('$H homes all axes to 0 after the homing time (seek distance at $25 included)', () => {
+test('$H homes Y, Z and A to 0 after the homing time (seek distance at $25 included); X keeps its place', () => {
   const b = board();
   b.send('G1 X4 Y3 Z10 A20 F3000\n').run(2000).take();
   b.send('$H\n');
@@ -113,7 +118,7 @@ test('$H homes all axes to 0 after the homing time (seek distance at $25 include
   assert.equal(b.state(), 'Home', '5 + 12 + 22 units of seek at 600/min take 3.9 s more');
   b.run(4000);
   assert.deepEqual(b.take(), ['ok']);
-  assert.deepEqual(b.mpos(), [0, 0, 0, 0]);
+  assert.deepEqual(b.mpos(), [4, 0, 0, 0], 'X (wire fed) has no switch and is not homed');
   assert.equal(b.state(), 'Idle');
 });
 
@@ -187,15 +192,80 @@ test('G38.5 probes for the rod tail: stops with PRB:...:1 when the wire leaves t
   assert.ok(b.mpos()[0] < 100);
 });
 
-test('the planner rings the buffer: at most 15 blocks are queued, the rest wait for room', () => {
+test('the planner rings the buffer: at most 15 blocks are queued, the rest wait in the 128-byte receive buffer', () => {
   const b = board();
-  const lines = Array.from({ length: 30 }, (_, i) => `G1 X${i + 1} F60000`).join('\n') + '\n';
-  b.send(lines);
+  const line = (i) => `G1 X${i} F60000\n`; // 14 bytes for X10–X99
+  b.send(Array.from({ length: 15 }, (_, i) => line(i + 10)).join(''));
   assert.equal(b.take().length, 15);
   assert.match(b.status(), /Bf:0,127/);
+  b.send(Array.from({ length: 8 }, (_, i) => line(i + 25)).join('')); // 112 bytes, as a character-counting sender may
+  assert.deepEqual(b.take(), []);
+  assert.match(b.status(), /Bf:0,15>/, 'the waiting lines use 112 of the 127 bytes');
   b.run(5000);
-  assert.equal(b.take().length, 15);
-  assert.deepEqual(b.mpos(), [30, 0, 0, 0]);
+  assert.equal(b.take().length, 8);
+  assert.deepEqual(b.mpos(), [32, 0, 0, 0]);
+});
+
+test('bytes sent past the full receive buffer are lost, so a sender that miscounts gets broken lines', () => {
+  const b = board();
+  const lines = Array.from({ length: 30 }, (_, i) => `G1 X${i + 10} F60000`).join('\n') + '\n';
+  b.send(lines); // 420 bytes while the planner fills up after 15 lines
+  b.run(10000);
+  const replies = b.take();
+  assert.ok(replies.length < 30, 'some lines never arrived');
+  assert.notDeepEqual(b.mpos(), [39, 0, 0, 0]);
+});
+
+test('with homing on the board boots locked in Alarm, like Rabbit GRBL; $X unlocks it', () => {
+  const b = board({ locked: true });
+  assert.ok(b.banner.includes("[MSG:'$H'|'$X' to unlock]"));
+  assert.equal(b.state(), 'Alarm');
+  assert.deepEqual(b.send('G1 X1 F100\n').take(), ['error:9']);
+  assert.deepEqual(b.send('$X\n').take(), ['[MSG:Caution: Unlocked]', 'ok']);
+  assert.equal(b.state(), 'Idle');
+});
+
+test('soft reset during homing ends in ALARM:6', () => {
+  const b = board();
+  b.send('G1 Y3 F3000\n').run(1000).take();
+  b.send('$H\n').run(200);
+  assert.equal(b.state(), 'Home');
+  b.send('\x18');
+  const out = b.take();
+  assert.equal(out[0], 'ALARM:6');
+  assert.equal(b.state(), 'Alarm');
+});
+
+test('soft reset puts the parser back to G0, F0 and G90', () => {
+  const b = board();
+  b.send('G91 G1 X1 F500\n').run(1000).take();
+  b.send('\x18').take();
+  assert.deepEqual(b.send('$G\n').take(), ['[GC:G0 G54 G17 G21 G90 G94 M5 M9 T0 F0 S0]', 'ok']);
+  assert.deepEqual(b.send('G1 X2\n').take(), ['error:22'], 'no feed rate after the reset');
+});
+
+test('$H, $C, $$, $I and $# are refused (error:8) while the machine moves', () => {
+  const b = board();
+  b.send('G1 X50 F100\n').run(100).take();
+  assert.equal(b.state(), 'Run');
+  for (const c of ['$H', '$C', '$$', '$I', '$#']) assert.deepEqual(b.send(c + '\n').take(), ['error:8'], c);
+  assert.deepEqual(b.send('$G\n').take().slice(-1), ['ok'], '$G still answers');
+});
+
+test('G38.5 with no wire at the inlet sensor ends in ALARM:4 instead of a probe result', () => {
+  const b = board({ wire: () => false });
+  b.send('G38.5 X100 F500\n').take();
+  b.run(100);
+  const out = b.take();
+  assert.equal(out[0], 'ALARM:4');
+  assert.ok(!out.some((l) => l.startsWith('[PRB:')));
+  assert.equal(b.state(), 'Alarm');
+});
+
+test('comments may hold letters and numbers', () => {
+  const b = board();
+  assert.deepEqual(b.send('G1 X1 F100 (T1 set, 2.1 x 6 bushing)\n').take(), ['ok']);
+  assert.deepEqual(b.send('G4 P10 ; wait 10 ms\n').take(), ['ok']);
 });
 
 test('every Design example\'s G-code is accepted by the simulator in check mode ($C)', () => {
