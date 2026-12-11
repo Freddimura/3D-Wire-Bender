@@ -60,7 +60,7 @@ npm run dist:win
 npm run dist:mac
 ```
 
-GitHub Actions (`.github/workflows/build.yml`) also builds both the Windows `.exe` and macOS `.dmg` automatically on `v*` release tags or manual workflow runs.
+GitHub Actions (`.github/workflows/build.yml`) also builds both the Windows `.exe` and macOS `.dmg` automatically on `v*` release tags or manual workflow runs. They are unsigned until certificate secrets are added; see [docs/signing.md](docs/signing.md).
 
 - **Try it without hardware:** Control › *Try the simulator* runs the built-in 4-axis GRBL simulator and Pico feed-monitor simulator.
 - **Connect the real machine:** Control › *Connect* uses native USB serial (115200 baud, with DTR/RTS control so the ESP32 Rabbit Board does not reset and the Pico USB CDC streams cleanly).
