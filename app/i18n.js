@@ -478,7 +478,8 @@
       'Genauigkeit: $1 von $2 kritischen Maßen außerhalb der Toleranz',
     ],
   ];
-  const SKIP = 'script,style,textarea,code,pre,#clog,#pG,#cInfo,.gc,.raw';
+  /* never translated: code, G-code, the console, and anything marked with the standard translate="no" */
+  const SKIP = 'script,style,textarea,code,pre,#clog,#pG,#cInfo,.gc,.raw,[translate="no"]';
   const dec = (s) => s.replace(/(?<![\d.\w])(\d+)\.(\d+)(?![.\d])/g, '$1,$2');
   function fixText(n) {
     const pe = n.parentElement;
@@ -492,7 +493,13 @@
       if (x) t = t.replace(k, k.replace(x[0], x[1]));
     }
     t = dec(t);
-    if (t !== o) n.nodeValue = t;
+    if (t === o) return;
+    /* the English text stays on the element as its key (data-en), so code never has to read the German */
+    if (!pe.dataset.en) {
+      const en = pe.textContent.trim();
+      if (en.length <= 200) pe.dataset.en = en;
+    }
+    n.nodeValue = t;
   }
   function fixEl(e) {
     for (const a of ['title', 'aria-label', 'placeholder', 'data-tip']) {
@@ -534,5 +541,10 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
-  window.WBI18N = { lang: 'de', t: (k) => D[k] || k };
+  window.WBI18N = {
+    lang: 'de',
+    t: (k) => D[k] || k,
+    /* the English text of an element, whatever the page shows */
+    en: (el) => (el ? el.dataset.en || el.textContent : ''),
+  };
 })();

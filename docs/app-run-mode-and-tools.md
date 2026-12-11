@@ -11,6 +11,12 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Control › *Try the simulator* now behaves like the board (Rabbit GRBL follows GRBL 1.1) in eight places: with homing on it starts locked in Alarm until Home or Unlock; a reset during homing gives ALARM:6; G38.5 with no wire at the inlet sensor gives ALARM:4; homing leaves X (the wire fed) where it was; a reset puts the G-code modes back to G0, F0 and G90; `$H`, `$C`, `$$`, `$I` and `$#` are refused while the machine moves; lines wait in a 128-byte receive buffer while the board is busy, and bytes sent past it are lost; comments may contain letters and numbers.
 - So the Run screen now shows *Alarm* right after connecting to the simulator, as it will on the board, until the machine is homed.
 
+## German interface: tested end to end, English kept as the key (2026-12-11)
+
+- German mode keeps the English text of everything it translates on the element (`data-en`), so code can find a section or a heading without reading the German. Settings and File › Export… use it; the snapshot Design took at load (which missed headings drawn later) is gone. Text marked `translate="no"` is never touched.
+- New `tests/electron/german.test.js`: in German, opens the L bracket from Examples, checks File › Export… and that every Settings section has its panels, connects the simulator, homes, sends the plan and runs it to the end with no errors.
+- Rule for new code (CLAUDE.md): never read on-screen text for logic.
+
 ## Design logic in its own files, with tests (2026-12-11)
 
 - No change in behaviour. `app/design.js` (10,749 lines) is split: the part logic moved to `design-core.js` (part and machine records, the live check under the view, bend arcs, parameter expressions, dimension locks), the parametric shapes to `design-shapes.js`, and the setup backup checks to `setup-backup.js`. These run in Node, so they are tested without the page; `design.js` keeps the interface (9,705 lines).
