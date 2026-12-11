@@ -11,6 +11,25 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - The installer build (`.github/workflows/build.yml`) signs the Mac app (and notarizes it) and the Windows installer as soon as the certificate secrets are added, and builds unsigned as before when they are not. Windows can use Azure Artifact Signing or a `.pfx` file. A new step writes each build's signature to the run summary. Which secrets, and where to get the certificates: `docs/signing.md`.
 - Tested: workflow checked with actionlint, the signing choice dry-run for every case, and electron-builder accepts the Azure options. Not tried with a real certificate.
 
+## Audit bug fixes, part 4 (2026-12-11)
+
+- Machine import: plates thinner than the collision grid (about 1 mm) no longer drop out of an imported machine's collision boxes. The fill now looks along all three axes.
+- Program: one plan that runs 20 s without progress replaces only its background worker. Before, it switched all background planning off until the app restarted; now that takes three stalls in a row.
+- Library: two part IDs that clean to the same file name (`hook a` and `hook_a`, or long IDs that share their first 80 characters) keep two files instead of overwriting each other.
+- Design, geometry helper: a value typed under "Or set your own" can be applied only after it has been simulated. Before, Apply could take it with the previous suggestion's result.
+- Design: splitting a part saves each piece with its own length, bends and errors, not the whole part's.
+
+## Planner fixes from the audit (2026-12-11)
+
+- A plan set to start from the first point no longer comes back reversed when a proven sequence for the same shape started from the last point.
+- Feed rates of 0 or below in a saved profile fall back to the defaults, so the G-code never contains `F0`.
+- A move that needs more than 40,000 collision samples now gets a warning that its end was not checked. Before, the check stopped there without saying so.
+- G-code writes `Z0` instead of `Z-0` (44 golden files change only in that). The "(pins are down)" comment is only written when the pins are down, a tail move that is not a feed is no longer called "Tail feed", and the note for a reversed plan no longer claims the other direction would collide.
+
+## Faster collision check (2026-12-11)
+
+- Simulating a part, and the background part checks in Design, run about 2 to 3 times faster on large parts. The collision check in `sim.js` no longer creates new objects at every time step; collisions, clearances, G-code and cycle times for a given bend sequence are unchanged. The whole-part search still has a fixed time budget, so within it, it can now try more sequences than before.
+
 ## Feed monitor firmware 1.1: Ctrl-C no longer stops it (2026-12-11)
 
 - `firmware/pico/main.py`: a Ctrl-C byte (0x03) on the USB port used to end the script and leave the driver alarms, the lid and the buttons unwatched. It is now ignored while the monitor runs. To stop the script for an update (Thonny, mpremote), hold the feed hold button while plugging the Pico in. The serial protocol is unchanged.

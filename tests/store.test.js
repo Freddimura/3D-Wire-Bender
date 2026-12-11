@@ -103,6 +103,19 @@ test('DiskStore parts library supports CRUD, versioning/updates, sorting, and sa
   const sanitized = store.savePart('../escape/part?1', { name: 'Safe', updated: 4000 });
   assert.doesNotMatch(sanitized.id, /[\\/]/);
   assert.ok(fs.existsSync(path.join(store.partsDir, `${sanitized.id}.json`)));
+  assert.equal(store.savePart(sanitized.id, { name: 'Safe', updated: 4000 }).id, sanitized.id, 'a cleaned ID maps to itself');
+
+  // IDs that clean to the same name keep separate files
+  const a = store.savePart('hook a', { name: 'A' }),
+    b = store.savePart('hook_a', { name: 'B' }),
+    long1 = store.savePart('x'.repeat(80) + '1', { name: 'L1' }),
+    long2 = store.savePart('x'.repeat(80) + '2', { name: 'L2' });
+  assert.notEqual(a.id, b.id);
+  assert.notEqual(long1.id, long2.id);
+  assert.ok(long1.id.length <= 80);
+  const names = store.listParts().map((p) => p.name);
+  for (const n of ['A', 'B', 'L1', 'L2']) assert.ok(names.includes(n), n);
+  for (const p of [a, b, long1, long2]) store.deletePart(p.id);
 
   // Invalid IDs are rejected
   for (const badId of ['', '.', '..', null, undefined]) {

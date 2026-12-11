@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
 function atomicWriteSync(filePath, content) {
   const dir = path.dirname(filePath);
@@ -32,12 +33,16 @@ function atomicWriteSync(filePath, content) {
 }
 
 function safeId(id) {
-  const cleaned = String(id || '')
-    .replace(/[^a-zA-Z0-9._-]/g, '_')
-    .slice(0, 80);
+  const raw = String(id || '');
+  let cleaned = raw.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
   if (!cleaned || cleaned === '.' || cleaned === '..') {
     throw new Error('Invalid part ID');
   }
+  /* an ID that had to change gets a short hash of the original, so two IDs that clean to the same name
+     ("a b" and "a_b", or two long ones sharing 80 characters) keep two files */
+  if (cleaned !== raw)
+    cleaned =
+      cleaned.slice(0, 71) + '-' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 8);
   return cleaned;
 }
 
