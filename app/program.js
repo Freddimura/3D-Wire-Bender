@@ -224,7 +224,7 @@
   const vp = $('#pvp'),
     host = $('#pgl'),
     blabs = $('#pBlabs');
-  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1428,12 +1428,21 @@
     }
     return b;
   }
+  /* what the standard views frame: the bend head and the finished part, so the wire isn't lost in the whole cabinet
+     (panning is still limited by bounds()) */
+  function viewBounds() {
+    const b = new THREE.Box3(new THREE.Vector3(-50, -60, -70), new THREE.Vector3(60, 60, 40));
+    if (R && R.final) {
+      for (const p of R.final.W.p) b.expandByPoint(new THREE.Vector3(...p));
+    }
+    return b;
+  }
   function view(k) {
     if (k !== 'keep') {
       camera.up.set(0, 0, 1);
       lastA = null;
     }
-    const b = bounds(),
+    const b = viewBounds(),
       bc = b.getCenter(new THREE.Vector3()),
       c = new THREE.Vector3(15, 0, -15),
       r = Math.max(120, b.getSize(new THREE.Vector3()).length() / 2 + bc.distanceTo(c) * 0.6),
@@ -1469,7 +1478,9 @@
     }
     dirty = true;
   });
-  let lastT = performance.now();
+  let lastT = performance.now(),
+    ghostT = 0;
+  const ghostStill = matchMedia('(prefers-reduced-motion: reduce)');
   /* the 3D view holds still while the search window is up: the frozen scene sits under the window, and the CPU goes to the search */
   let srchDrawn = false;
   function loop(now) {
@@ -1507,7 +1518,9 @@
       show();
       needShow = false;
     }
-    if (ghost && gGhost.visible) {
+    /* the target's slow pulse needs no more than ~20 frames a second, and none with reduced motion */
+    if (ghost && gGhost.visible && !ghostStill.matches && now - ghostT >= 50) {
+      ghostT = now;
       pulseGhost(now);
       dirty = true;
     }
