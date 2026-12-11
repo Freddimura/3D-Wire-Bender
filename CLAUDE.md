@@ -16,17 +16,22 @@ developed against built-in GRBL and Pico simulators.
 npm install                 # Node 22+
 npm start                   # run the desktop app (Electron)
 npm run web                 # serve the app for a browser tab at http://localhost:8137 (design + simulators only)
-npm run check               # lint + headless tests: run this before you call a change done
+npm run check               # lint + type check + headless tests: run this before you call a change done
 npm test                    # node --test "tests/*.test.js" (~25 s, no browser, no Electron)
+npm run test:coverage       # the same tests with the coverage floor for the engine files
 npm run test:e2e             # launch Electron and run an example on the built-in simulator
 npm run test:web             # the same run in Chromium against the browser version
-npm run lint                # ESLint, correctness rules only
+npm run lint                # ESLint: mistakes plus size limits; old findings are in eslint-suppressions.json
+npm run lint:prune          # after fixing old findings: drop their entries from the baseline
+npm run typecheck           # tsc on the files in tsconfig.json (JSDoc types, nothing is compiled)
+npm run format              # Prettier (.prettierrc.json); use it on new files
 npm run test:golden:update  # regenerate tests/golden/ after an INTENDED planner change
 npm run dist:win            # build the installer (dist:mac on a Mac)
 ```
 
-CI (`.github/workflows/ci.yml`) runs `lint` and `test` on Ubuntu and Windows for every push to `main`
-and every pull request. The Electron smoke test runs in a separate Ubuntu job using Xvfb, and the
+CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck` and `test` on Ubuntu and Windows for every push to
+`main` and every pull request, plus the engine coverage floor and, on pull requests, the check that the lint
+baseline did not grow. The Electron smoke test runs in a separate Ubuntu job using Xvfb, and the
 browser smoke test in another.
 `build.yml` builds installers on `v*` tags only, and signs each platform when its secrets exist (`docs/signing.md`).
 
@@ -49,9 +54,31 @@ If `npm install` leaves Electron without its binary (npm 11 can skip install scr
   files when the G-code, collisions, closest approach or cycle time move. If the change is intended, run
   `npm run test:golden:update` and summarise the `tests/golden/` diff for the user; never update the
   golden files just to make a failing test pass.
-- **Match the existing code style.** Keep formatting changes outside behaviour diffs.
-  Use `git blame --ignore-revs-file .git-blame-ignore-revs` to skip the one-time JavaScript formatting commit.
+- **Follow `docs/coding-standards.md`.** The short version is under "Code quality" below. Keep formatting
+  and clean-up changes outside behaviour diffs.
+- **The lint baseline only shrinks.** `eslint-suppressions.json` lists findings that were in the code before
+  the rules were tightened. Fix a new finding in the code; never run `npm run lint:rebaseline` to get new
+  code through, never skip or weaken a test, never take a file out of `tsconfig.json`.
 - Commit or push only when asked. One topic per pull request.
+
+## Code quality
+
+New and changed code follows [docs/coding-standards.md](docs/coding-standards.md). The plan for the older
+code is [docs/code-quality-plan.md](docs/code-quality-plan.md): check it before a refactor, and tick off a
+step there when you finish one. The rules that matter most:
+
+- Logic that needs no DOM goes in an engine module with Node tests, not in a workspace file. Decide in a
+  pure function, draw in the workspace file.
+- Limits for a function: complexity 20, 150 lines, nesting 5, 6 parameters. A file over 1,500 lines gets no
+  new feature: start a new module.
+- One copy of each helper (`WBU` in `ui.js` for the DOM side). One `clean*` reader per stored `wirecam.*` key.
+- No new use of `WBControl._int`, no new comparison of job state strings, no bare protocol bytes: named
+  API, named states, named constants.
+- No silent `catch`. Escape every text that goes into HTML with `WBU.esc`.
+- A bug fix comes with a test that fails without it. New engine, `desktop/`, `web/` and `tools/` files go in
+  `tsconfig.json` and get JSDoc types on their public functions.
+- Descriptive names in new code. The legacy short names (`S`, `P`, `T`, `R`, `G`, `j`) are listed in the
+  standards: keep them where they are, add no new ones.
 
 ## Layout
 
@@ -61,6 +88,8 @@ If `npm install` leaves Electron without its binary (npm 11 can skip install scr
 | `web/` | `serve.js`: local static server for the browser version (`npm run web`). No serial, so no machine control. CommonJS. |
 | `app/` | The whole UI and engine, loaded by `app/index.html`. |
 | `tests/` | Node tests and planner snapshots in `tests/golden/`. The Playwright Electron smoke test lives in `tests/electron/`, the browser one in `tests/web/`. |
+| `tools/` | Repository checks run by CI (`lint-baseline.js`). CommonJS. |
+| `types/` | Type declarations for the type check only (`app-globals.d.ts`). Not loaded by the app. |
 | `firmware/pico/main.py` | MicroPython feed monitor (encoder counts, buttons, driver alarms, lid). |
 | `docs/` | Design notes, dated. **Later notes win where they disagree with earlier ones** (e.g. `app-plan.md` sections for CAD v1.5 are history; "CAD v2.8 status" wins). |
 | `cad/` | Machine CAD, not added yet. |
@@ -143,7 +172,8 @@ function that reads it (`cleanProfile`, `cleanC`, …), because users' existing 
 
 ## Testing a change
 
-1. `npm run check` (lint + tests).
+1. `npm run check` (lint + type check + tests). If lint reports unused baseline entries because you fixed
+   old findings, run `npm run lint:prune` and commit the smaller `eslint-suppressions.json`.
 2. For UI or Control changes run `npm run test:e2e`. It connects to the built-in simulator, homes it,
    plans the L bracket and runs it through the on-screen prompts. The test uses a temporary Electron profile
    with native serial disabled. On Linux without a display, use `xvfb-run --auto-servernum npm run test:e2e`.
@@ -157,3 +187,6 @@ function that reads it (`cleanProfile`, `cleanC`, …), because users' existing 
 - Code changes that affect behaviour the user sees: add a line to the change log in
   `docs/app-run-mode-and-tools.md`.
 - Hardware-dependent assumptions go on the "Not yet verified on the real machine" list in the same file.
+- A finished step of `docs/code-quality-plan.md`: mark it done there, with the pull request number.
+- A new module: the module map above, the table in `CONTRIBUTING.md`, `APP_GLOBALS` in `eslint.config.js`,
+  and `tsconfig.json` and the `test:coverage` list in `package.json` when it is an engine file.

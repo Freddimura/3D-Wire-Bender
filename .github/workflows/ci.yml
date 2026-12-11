@@ -38,8 +38,25 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # eslint-suppressions.json lists the findings that were already in the code. It may shrink, not grow.
+      - name: Lint baseline may only shrink
+        if: github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+          node tools/lint-baseline.js "origin/${BASE_REF}"
+
+      - name: Type check
+        run: npm run typecheck
+
       - name: Test
         run: npm test
+
+      # The engine files (planner, simulators, importers, storage) must stay covered by the Node tests.
+      - name: Engine test coverage
+        if: matrix.os == 'ubuntu-latest'
+        run: npm run test:coverage
 
   electron-smoke:
     name: Electron simulator smoke test
