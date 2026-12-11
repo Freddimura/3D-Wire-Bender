@@ -16,6 +16,12 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Closing or reloading the window while a part runs asks first. If you close anyway, the app sends a feed hold and waits for it to be written before the port closes. If the page crashes, the desktop shell sends a feed hold on its ports. The serial ports now close after the windows, so a cancelled quit keeps the connection.
 - New Electron test `tests/electron/run-safety.test.js` covers these guards on the GRBL and Pico simulators.
 
+## Program Plan tab tidy-up (2026-12-11)
+
+- The Plan tab shows the simulation status, closest approach, run time and *Send to Control* first, then **Warnings**, then the bend list. At about 1350×740 the sample part's four bends fit without scrolling.
+- Each warning, error and collision is one line that opens to the full text and its buttons. *Find a better plan* and *Change the part…* stay outside the fold (Expert, as before). Accuracy problems on critical dimensions keep their own line, which opens the accuracy table.
+- Routine notes (including *Calibrate*) are under **Notes**, and wire, tooling set, radius, springback, bending force and accuracy are under **Details**, both closed below the bend list. Tile text wraps instead of being cut off.
+
 ## Design Where next loading (2026-12-10)
 
 - Undo clears the canceled machine check's progress when it restores a previously checked shape from cache.

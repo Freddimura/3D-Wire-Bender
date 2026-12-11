@@ -7134,3 +7134,112 @@ body .dwarn-list .rec-btns {
     background: HighlightText;
   }
 }
+
+/* Program › Plan: status and Send first, one line per warning, the bend list in view,
+   routine notes and technical numbers folded away below it */
+#pp-plan.pane {
+  padding-top: 8px;
+}
+#pp-plan .tiles {
+  margin-bottom: 8px;
+}
+#pp-plan .brow {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+#pp-plan #pDir {
+  height: 30px !important;
+}
+#pp-plan .tile {
+  padding: 6px 1px 7px;
+}
+#pp-plan .tile b,
+#pp-plan .tile small {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+#pp-plan .blk {
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+}
+#pp-plan .blk > h3 {
+  margin-bottom: 6px;
+}
+#pp-plan .psendrow {
+  margin-bottom: 10px !important;
+}
+#pp-plan .iss li {
+  padding: 6px 10px;
+}
+.iss details {
+  border: 0;
+  padding: 0;
+}
+.iss summary {
+  min-height: 0;
+  font-weight: 400;
+  justify-content: space-between;
+  gap: 8px;
+  list-style: none;
+}
+.iss summary::-webkit-details-marker,
+.psec > summary::-webkit-details-marker {
+  display: none;
+}
+.iss summary::after,
+.psec > summary::after {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 3px 0 auto;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(-45deg);
+}
+.iss details[open] > summary::after,
+.psec[open] > summary::after {
+  transform: rotate(45deg);
+}
+.iss .issb {
+  margin-top: 6px;
+}
+.psec {
+  border-top: 1px solid var(--rule);
+  padding: 0;
+}
+.psec > summary {
+  gap: 8px;
+  list-style: none;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.psec[open] {
+  padding-bottom: 10px;
+}
+.psec .pkv {
+  margin-bottom: 6px;
+}
+.psec .pkv small {
+  display: block;
+  font-size: var(--t-s);
+  color: var(--mute);
+}
+.paccbad {
+  grid-column: 1/-1;
+  text-align: left;
+  border: 0;
+  border-left: 3px solid var(--err);
+  background: none;
+  color: var(--err);
+  padding: 6px 10px;
+  font-size: var(--t-m);
+  cursor: pointer;
+}
+.paccbad:hover {
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
