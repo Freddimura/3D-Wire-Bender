@@ -3955,7 +3955,6 @@
       renderMachineTab();
       return toast('The file could not be read');
     }
-    const keep = new Uint8Array(buf.slice(0));
     try {
       if (mWorker) mWorker.terminate();
       mWorker = new Worker('machworker.js');
@@ -3986,7 +3985,6 @@
           busy: false,
           parts: d.parts,
           tris: d.tris,
-          step: keep,
           source: 'Loaded by hand',
         };
         $('#mReview').hidden = false;

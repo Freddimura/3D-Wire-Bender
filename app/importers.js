@@ -238,8 +238,7 @@
     let sec = '',
       units = 0,
       ents = [],
-      cur = null,
-      poly = null;
+      cur = null;
     const notes = [],
       skipped = {};
     for (let i = 0; i < pairs.length; i++) {

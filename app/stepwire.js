@@ -159,8 +159,7 @@
   function read(text) {
     const { E, complex } = entities(text),
       U = lengthScale(complex, text),
-      sc = U.s,
-      cache = new Map();
+      sc = U.s;
     const A = (id) => {
       const e = E.get(id);
       if (!e) return null;
