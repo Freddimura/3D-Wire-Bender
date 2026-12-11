@@ -44,9 +44,6 @@
   const onAx = (p) => Math.abs(p[1]) < 1e-7 && Math.abs(p[2]) < 1e-7;
 
   /* ---------------- tooling ---------------- */
-  /* Pin sets and their bend limits, checked in CAD v2.1 (limits21.py, 6 Dec 2026): each pair turned against the exact
-   cone nose and bushing at 0.5° steps. dir = largest direct bend, sh = with a pin shift (pins down, disc −37.3°, pins up).
-   Used while the pin geometry is the designed one (pin circle R25 at 18.66°); otherwise the limits are computed. */
   /* CAD v2.8 tooling sets: pins (head Ø), nozzle bushing, guides, V-groove feed rolls and the measuring wheel change together.
    s100 = feed steps/mm at [d_min, d_max] of the set (the wire sits deeper in the V when thinner). Bend limits are
    computed from the geometry (no CAD check of the v2.8 heads yet). */
@@ -115,7 +112,6 @@
     noseR: 9,
     rnAuto: true,
     rn: 2,
-    cadLimits: true,
     geo21: true,
     machSource: 'latest',
     feedF: 4000,
@@ -1050,19 +1046,8 @@
     const gap = P.pinR * Math.sin(P.pinAng * DEG) - hr - wr;
     const lost = Math.max(0, P.pinAng - Math.asin(clamp((hr + wr) / P.pinR, -1, 1)) / DEG);
     const sArg = (P.noseR + hr) / P.pinR;
-    let direct = sArg < 1 ? 180 - Math.asin(sArg) / DEG - P.pinAng : 0,
+    const direct = sArg < 1 ? 180 - Math.asin(sArg) / DEG - P.pinAng : 0,
       shift = direct + 2 * P.pinAng;
-    const cad =
-      set &&
-      set.dir &&
-      P.cadLimits !== false &&
-      Math.abs(P.pinR - 25) < 0.05 &&
-      Math.abs(P.pinAng - 18.66) < 0.1 &&
-      Math.abs(head - set.head) < 1e-6;
-    if (cad) {
-      direct = set.dir;
-      shift = set.sh;
-    }
     const pinX = P.pinR * Math.cos(P.pinAng * DEG);
     return {
       wireD,
@@ -1080,7 +1065,6 @@
       lost,
       direct,
       shift,
-      cadLim: !!cad,
       pinX,
       minFeed: Math.ceil(pinX + rn + 1),
       minEnd: Math.ceil(pinX + rn + 1),
@@ -4032,7 +4016,6 @@
   const API = {
     toGroup,
     insight,
-    segClear,
     setBuiltinModel,
     summarize,
     moveDur,
@@ -4040,31 +4023,18 @@
     lc: S_lc,
     ascii,
     MATPROP,
-    matProps,
     strength,
-    physics,
-    matFit,
-    force,
-    geomOf,
     calKey,
-    springback,
     fitSpringback,
     stepPlan,
-    expandSteps,
     planGen,
     moveName,
-    PIN_SETS,
-    setS100,
-    swingF,
     sbConf,
-    sbWeights,
-    shapeOf,
     tolPredict,
     calPlan,
     nestRods,
     rodSim,
     MATERIALS,
-    PDEF,
     DEFAULT_MODEL,
     cleanProfile,
     cleanModel,
@@ -4073,12 +4043,7 @@
     plan,
     gcode,
     clearance,
-    bentW,
-    feedW,
-    prepPart,
-    camGeometry,
     fx,
-    DEG,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBSim = API;
