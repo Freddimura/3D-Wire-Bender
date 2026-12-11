@@ -16,7 +16,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Pre-flight: Start checks the list again at the moment it is pressed.
 - A resume program skips the rod-joint check, which could feed scrap and ask to cut off the half-made part.
 - First setup: the homing step clears the homed flag first, so a refused homing cannot pass as "Homed".
-- Machine tests: one move at a time; the pin-lift test stays inside 0 to `$131`; after a `$100`–`$103` correction is written the measurement is cleared; a speed test that is left half-way puts the old `$110`–`$113` back as soon as the bender is connected and idle (the pending value is kept in `wirecam.mtest.rate`); homing readings are kept as numbers.
+- Machine tests: one move at a time; the pin-lift test stays inside 0 to `$131`; the Z steps test (now 90° by default) and the Z speed test (now ±120°) stay inside the ±155° disc travel; after a `$100`–`$103` correction is written the measurement is cleared; a speed test that is left half-way puts the old `$110`–`$113` back as soon as the bender is connected and idle (the pending value is kept in `wirecam.mtest.rate`); homing readings are kept as numbers.
 - Resume and cycle start no longer log success when the interlock refused them. The feed-wheel calibration stops when the connection is lost.
 - Tested on the simulators: `tests/electron/run-safety.test.js` (third test) covers the interlock on moves, the lost feed monitor and the wait for idle.
 

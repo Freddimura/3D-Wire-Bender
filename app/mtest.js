@@ -53,8 +53,8 @@
       i: 2,
       u: '°',
       name: 'Bend disc',
-      dist: 360,
-      what: 'how far the disc really turned (mark the disc and the head; 360 means the marks line up again)',
+      dist: 90,
+      what: 'how far the disc really turned (mark the disc and the head; 90 is a quarter turn)',
     },
     {
       k: 'A',
@@ -172,6 +172,7 @@
           { pop: 1 },
         );
     }
+    if (a.k === 'Z' && !zFits(dist)) return;
     const f0 = window.WBFeed && WBFeed.connected ? WBFeed.fed() : null;
     sendAll(['G91', `G1${a.k}${dist}F${a.k === 'Y' ? 300 : a.k === 'X' ? 1500 : 1800}`, 'G90']);
     try {
@@ -195,6 +196,19 @@
       $('#mtB' + a.k).hidden = false;
     }
     renderSteps();
+  }
+  /* the bend disc travels ±155° from its zero: a test move must end inside that */
+  const Z_TRAVEL = 155;
+  function zFits(d) {
+    const G = I().G,
+      z = (G.mpos[2] || 0) - (G.wco[2] || 0),
+      to = z + d;
+    if (Math.abs(z) <= Z_TRAVEL + 0.01 && Math.abs(to) <= Z_TRAVEL + 0.01) return true;
+    msg(
+      `That move would take the bend disc from ${fx(z, 1)}° to ${fx(to, 1)}°, outside ±${Z_TRAVEL}°. Jog the disc towards 0 or use a shorter move.`,
+      { pop: 1 },
+    );
+    return false;
   }
   function renderSteps() {
     for (const a of AX) {
@@ -333,8 +347,11 @@
 
   /* ---------- 4. top speed per axis ---------- */
   let SP = null;
+  /* the Z speed test swings this far forward and back, inside the ±155° disc travel */
+  const Z_SPEED_SWING = 120;
   async function runSpeed() {
     if (!ready()) return;
+    if ($('#mtSA').value === 'Z' && !zFits(Z_SPEED_SWING)) return;
     const a = AX.find((x) => x.k === $('#mtSA').value),
       G = I().G,
       n = 110 + a.i,
@@ -368,7 +385,7 @@
     if (!s) return;
     const rate = s.steps[s.k],
       a = s.a,
-      d = a.k === 'X' ? 50 : a.k === 'Y' ? 8 : a.k === 'Z' ? 180 : 180;
+      d = a.k === 'X' ? 50 : a.k === 'Y' ? 8 : a.k === 'Z' ? Z_SPEED_SWING : 180;
     sendAll([
       `$${s.n}=${rate}`,
       'G91',
