@@ -13,6 +13,7 @@ interface Window {
   WBDesignLibrary: unknown;
   WBNextStep: unknown;
   WBProgramInsights: unknown;
+  WBProgramCalibration: unknown;
   WBImp: unknown;
   WBSim: unknown;
   WBStep: unknown;
