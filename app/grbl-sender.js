@@ -38,6 +38,43 @@
   /* how long Stop waits in feed hold before the soft reset, if the board never reports the hold */
   const STOP_RESET_MS = 3000;
 
+  /* the states of a job (the loaded program) */
+  const JOB = Object.freeze({
+    READY: 'ready',
+    RUN: 'run',
+    PAUSED: 'paused',
+    STOPPING: 'stopping',
+    STOPPED: 'stopped',
+    DONE: 'done',
+  });
+  /* what each event does to a job: the states it is allowed in, and the state it leads to. Anything else is
+     refused, so a late callback cannot, for example, restart a part that was stopped. */
+  const JOB_EVENTS = Object.freeze({
+    /* Start (again): a loaded, stopped or finished program */
+    start: { from: [JOB.READY, JOB.STOPPED, JOB.DONE], to: JOB.RUN },
+    /* feed hold, an error, an alarm, a lost board, the feed monitor or the path check pauses the part */
+    hold: { from: [JOB.RUN, JOB.PAUSED], to: JOB.PAUSED },
+    resume: { from: [JOB.PAUSED], to: JOB.RUN },
+    /* Stop: feed hold first, the reset follows */
+    stop: { from: [JOB.RUN, JOB.PAUSED], to: JOB.STOPPING },
+    /* the part ended early: reset, Stop finished, link lost */
+    end: { from: [JOB.READY, JOB.RUN, JOB.PAUSED, JOB.STOPPING, JOB.STOPPED], to: JOB.STOPPED },
+    /* every line answered and the machine idle */
+    finish: { from: [JOB.RUN, JOB.PAUSED], to: JOB.DONE },
+  });
+  /**
+   * The state a job moves to on an event, or null if the event is not allowed in that state.
+   * @param {string} state
+   * @param {string} event one of the keys of JOB_EVENTS
+   * @returns {string|null}
+   */
+  function nextJobState(state, event) {
+    const e = /** @type {Record<string, {from: string[], to: string}>} */ (JOB_EVENTS)[event];
+    return e && e.from.includes(state) ? e.to : null;
+  }
+  /** program lines are streaming or held: run, paused or stopping @param {string} state */
+  const jobBusy = (state) => state === JOB.RUN || state === JOB.PAUSED || state === JOB.STOPPING;
+
   /** @param {unknown} s */
   const asciiOnly = (s) =>
     String(s)
@@ -183,10 +220,26 @@
     }
     jobActive() {
       const G = this.G;
-      return !!(
-        G.job &&
-        (G.job.state === 'run' || G.job.state === 'paused' || G.job.state === 'stopping')
-      );
+      return !!(G.job && jobBusy(G.job.state));
+    }
+
+    /**
+     * Move a job to its next state. An event the state does not allow is refused and logged.
+     * @param {any} j
+     * @param {string} event one of the keys of JOB_EVENTS
+     * @returns {boolean}
+     */
+    jobEvent(j, event) {
+      const to = nextJobState(j.state, event);
+      if (!to) {
+        this.log(
+          `Program: "${event}" is not possible while the part is ${j.state}; ignored.`,
+          'err',
+        );
+        return false;
+      }
+      j.state = to;
+      return true;
     }
 
     /* ---------- writing to the board ---------- */
@@ -245,7 +298,7 @@
     jobNext() {
       const G = this.G;
       const j = G.job;
-      if (!j || j.state !== 'run') return null;
+      if (!j || j.state !== JOB.RUN) return null;
       while (j.idx < j.cmds.length && j.skip && j.skip.has(j.idx)) {
         const c = j.cmds[j.idx++];
         j.acked++;
@@ -347,8 +400,8 @@
       j.done[it.ln] = ok ? 1 : 2;
       if (!ok) {
         j.errors++;
-        if (j.state === 'run') {
-          j.state = 'paused';
+        if (j.state === JOB.RUN) {
+          this.jobEvent(j, 'hold');
           /* GRBL skipped that line but keeps running what is already in its buffer: hold the machine too */
           if (!j.check) this.realtime(RT.FEED_HOLD);
           this.log(
@@ -359,14 +412,14 @@
       }
       /* a paused part is not finished (GRBL is held with moves still in its buffer; Resume completes it),
          and a stopping one ends as stopped */
-      if (j.acked >= j.cmds.length && (j.state === 'run' || (j.state === 'paused' && j.check)))
+      if (j.acked >= j.cmds.length && (j.state === JOB.RUN || (j.state === JOB.PAUSED && j.check)))
         this.jobDone();
     }
     /* GRBL refused a line the feed monitor put in: hold a running part */
     feedLineRefused() {
       const j = this.G.job;
-      if (!j || j.state !== 'run' || j.check) return;
-      j.state = 'paused';
+      if (!j || j.state !== JOB.RUN || j.check) return;
+      this.jobEvent(j, 'hold');
       j.errors++;
       this.realtime(RT.FEED_HOLD);
       this.log(
@@ -377,7 +430,7 @@
     jobDone() {
       const G = this.G;
       const j = G.job;
-      if (!j || j.state === 'done') return;
+      if (!j || j.state === JOB.DONE) return;
       /* GRBL answers ok when a move is planned, not when it has been made. A program that does not end in
          M30 or M2 can still be moving here, so it stays a running job (Stop, Pause and the hold on closing
          keep working) until a status report shows the machine idle: see settleJob */
@@ -385,7 +438,7 @@
         if (!j.finishing) j.finishing = this.now();
         return;
       }
-      j.state = 'done';
+      if (!this.jobEvent(j, 'finish')) return;
       j.end = this.now();
       if (!j.check) this.emit('finished', j);
       this.log(
@@ -396,7 +449,7 @@
         this.send('$C', { quiet: true });
         return;
       }
-      this.emit('ended', 'done');
+      this.emit('ended', JOB.DONE);
     }
     /* a command dropped by a reset or a lost link never gets its ok or error: tell whoever waits for it (homing,
        a wizard step, a machine test) that it failed, so nothing stays busy forever */
@@ -421,10 +474,10 @@
     }
     /** the part ends as stopped: say so and close its run log entry, once @param {any} j */
     endStopped(j) {
-      j.state = 'stopped';
+      this.jobEvent(j, 'end');
       j.end = this.now();
       this.log('Program stopped.', 'info');
-      if (!j.check) this.emit('ended', 'stopped');
+      if (!j.check) this.emit('ended', JOB.STOPPED);
     }
     /** bytes from the board, split into lines @param {string} chunk */
     onData(chunk) {
@@ -468,9 +521,7 @@
       this.log(`ALARM:${code}  ${text}`, 'err');
       G.st = 'Alarm';
       G.homed = false;
-      if (G.job && G.job.state === 'run') {
-        G.job.state = 'paused';
-      }
+      if (G.job && G.job.state === JOB.RUN) this.jobEvent(G.job, 'hold');
       this.emit('state');
       this.emit('alarm', +code);
     }
@@ -553,7 +604,7 @@
         } catch (e) {
           console.warn(e);
         }
-      if (G.job && G.job.state === 'run' && !G.inflight.length) this.pump();
+      if (G.job && G.job.state === JOB.RUN && !G.inflight.length) this.pump();
     }
     /** @param {string[]} parts */
     readStatusFields(parts) {
@@ -577,7 +628,11 @@
     settleJob() {
       const G = this.G;
       const j = G.job;
-      if (j && j.state === 'stopping' && (G.st === 'Idle' || (G.st === 'Hold' && G.sub === '0'))) {
+      if (
+        j &&
+        j.state === JOB.STOPPING &&
+        (G.st === 'Idle' || (G.st === 'Hold' && G.sub === '0'))
+      ) {
         this.realtime(RT.SOFT_RESET);
         this.endStopped(j);
         this.later(() => this.flushBuffers(), 50);
@@ -585,7 +640,7 @@
       if (
         j &&
         j.finishing &&
-        j.state === 'run' &&
+        j.state === JOB.RUN &&
         G.st === 'Idle' &&
         !G.inflight.length &&
         G.lastStatus - j.finishing > 250
@@ -668,9 +723,9 @@
       ) {
         G.st = 'No response';
         const j = G.job;
-        if (j && j.state === 'run') {
+        if (j && j.state === JOB.RUN) {
           /* the board stopped answering mid-part: stop streaming, try a hold, and tell the operator */
-          j.state = 'paused';
+          this.jobEvent(j, 'hold');
           this.rawWrite(new Uint8Array([RT.FEED_HOLD]));
           this.log(
             'GRBL stopped answering: the part is paused and a feed hold was sent. Check the machine and the USB cable.',
@@ -705,12 +760,11 @@
       G.st = 'Disconnected';
       G.sub = '';
       G.lastStatus = 0;
-      if (G.job && G.job.state !== 'done') {
+      if (G.job && G.job.state !== JOB.DONE) {
         const was = G.job.state;
-        G.job.state = 'stopped';
+        this.jobEvent(G.job, 'end');
         /* close the run log entry of a part that was cut off (not a loaded-but-idle or check run) */
-        if (!G.job.check && (was === 'run' || was === 'paused' || was === 'stopping'))
-          this.emit('ended', 'stopped');
+        if (!G.job.check && jobBusy(was)) this.emit('ended', JOB.STOPPED);
       }
       const dropped = G.inflight.concat(G.queue);
       G.inflight = [];
@@ -725,13 +779,13 @@
     pauseJob() {
       const j = this.G.job;
       if (!j) return;
-      if (j.state === 'run') {
+      if (j.state === JOB.RUN) {
         this.realtime(RT.FEED_HOLD);
-        j.state = 'paused';
+        this.jobEvent(j, 'hold');
         this.log('Paused (feed hold).', 'info');
-      } else if (j.state === 'paused') {
+      } else if (j.state === JOB.PAUSED) {
         if (this.realtime(RT.CYCLE_START) === false) return;
-        j.state = 'run';
+        this.jobEvent(j, 'resume');
         this.log('Resumed.', 'info');
         this.pump();
       }
@@ -741,14 +795,15 @@
     stopJob() {
       const G = this.G;
       const j = G.job;
-      if (!j || !(j.state === 'run' || j.state === 'paused')) return;
-      j.state = 'stopping';
+      /* Stop with nothing running does nothing, quietly */
+      if (!j || !nextJobState(j.state, 'stop')) return;
+      this.jobEvent(j, 'stop');
       this.log('Stopping: feed hold, then reset…', 'info');
       this.realtime(RT.FEED_HOLD);
       G.queue = [];
       this.emit('job');
       this.later(() => {
-        if (j.state === 'stopping') {
+        if (j.state === JOB.STOPPING) {
           this.realtime(RT.SOFT_RESET);
           this.flushBuffers();
         }
@@ -762,6 +817,10 @@
   const API = {
     GrblSender,
     RT,
+    JOB,
+    JOB_EVENTS,
+    nextJobState,
+    jobBusy,
     DROPPED,
     asciiOnly,
     movesAxis,
