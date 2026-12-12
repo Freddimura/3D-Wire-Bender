@@ -55,6 +55,7 @@ Where things live (in `app/` unless noted):
 | `homing.js` | Search for the screw-head home targets before `$H` (no DOM, also runs in Node) |
 | `grbl-sender.js` | GRBL sender: streaming, ok/error matching, realtime bytes, alarms, Pause and Stop (no DOM, also runs in Node; protected) |
 | `preflight-core.js` | Control's pre-flight check: what blocks Start and what the operator confirms (no DOM, also runs in Node) |
+| `run-log-core.js` | Control's run log entries, CSV and batch figures (no DOM, also runs in Node) |
 | `control.js` | **Control** workspace (connection, jog, homing, run screen; streams through `grbl-sender.js`) |
 | `control-reference.js`, `control-charts.js` | GRBL descriptions and run history charts |
 | `feed-core.js` | Feed monitor decisions: feed-length check, rod joint and rod change, interlock reason (no DOM, also runs in Node; protected) |
