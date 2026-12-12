@@ -352,7 +352,68 @@
     }
     return out;
   }
+  /* the groups a machine part can be in, with the names the parts review shows */
+  const GROUPS = Object.freeze({
+    head: 'Head (turns with A)',
+    lift: 'Bend unit (moves with lift)',
+    fixed: 'Fixed',
+    ignore: 'Ignore',
+  });
+  /**
+   * Leaves the wire out of a machine: marks each part that is the wire and moves it to 'ignore'.
+   * Changes the parts; returns how many were marked.
+   * @param {{name: string, group: string, wire?: boolean, bb?: unknown, pos?: ArrayLike<number>}[] | null} parts
+   * @returns {number}
+   */
+  function markWireParts(parts) {
+    let n = 0;
+    for (const p of parts || []) {
+      if (p.group === 'ignore') continue;
+      if (p.wire || isWire(p.name, p.bb || (p.pos ? bbox(p.pos) : null))) {
+        p.wire = true;
+        p.group = 'ignore';
+        n++;
+      }
+    }
+    return n;
+  }
+  /**
+   * What the profile remembers about a machine from CAD.
+   * @param {{group: string}[]} parts
+   * @param {{name: string, date?: number, tris?: number, liftDown?: boolean, source?: string}} meta
+   * @param {number} boxes collision boxes in the model
+   * @param {number} now
+   */
+  const machineRecord = (parts, meta, boxes, now) => ({
+    name: meta.name,
+    date: meta.date || now,
+    parts: parts.filter((p) => p.group !== 'ignore').length,
+    tris: meta.tris || 0,
+    boxes,
+    liftDown: !!meta.liftDown,
+    source: meta.source || '',
+  });
+  /**
+   * The shapes kept in the browser's storage to draw the machine.
+   * @param {{id: unknown, name: string, group: string, pos: unknown, idx: unknown, tris: unknown}[]} parts
+   * @param {number} liftOffset
+   */
+  const meshCache = (parts, liftOffset) => ({
+    parts: parts.map((p) => ({
+      id: p.id,
+      name: p.name,
+      group: p.group,
+      pos: p.pos,
+      idx: p.idx,
+      tris: p.tris,
+    })),
+    liftOffset,
+  });
   const API = {
+    GROUPS,
+    markWireParts,
+    machineRecord,
+    meshCache,
     convert,
     toModel,
     guessGroup,

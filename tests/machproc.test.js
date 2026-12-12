@@ -39,3 +39,43 @@ test('plates thinner than a voxel stay in the collision boxes, whichever axis th
   assert.ok(covered([40, 30, 70.4]), 'the plate thin in Z');
   assert.ok(!covered([40, 40, 40]), 'the empty space between the plates stays free');
 });
+
+test('the wire is left out of an imported machine, and only once', () => {
+  const parts = [
+    { name: 'Wire 2mm', group: 'fixed' },
+    { name: 'Head plate', group: 'head', bb: { min: [0, 0, 0], max: [80, 80, 10] } },
+    { name: 'Wire 2mm copy', group: 'ignore' },
+    { name: 'Marked', group: 'lift', wire: true },
+  ];
+  assert.equal(M.markWireParts(parts), 2);
+  assert.deepEqual(
+    parts.map((p) => [p.group, !!p.wire]),
+    [
+      ['ignore', true],
+      ['head', false],
+      ['ignore', false],
+      ['ignore', true],
+    ],
+  );
+  assert.equal(M.markWireParts(null), 0);
+  assert.deepEqual(Object.keys(M.GROUPS), ['head', 'lift', 'fixed', 'ignore']);
+});
+
+test('the machine record counts the parts in use; the mesh cache keeps only what draws them', () => {
+  const parts = [
+    { id: 1, name: 'A', group: 'head', pos: [0], idx: [0], tris: 4, boxes: [{}] },
+    { id: 2, name: 'B', group: 'ignore', pos: [1], idx: [1], tris: 2, boxes: [] },
+  ];
+  assert.deepEqual(M.machineRecord(parts, { name: 'wb.step', liftDown: 1 }, 7, 99), {
+    name: 'wb.step',
+    date: 99,
+    parts: 1,
+    tris: 0,
+    boxes: 7,
+    liftDown: true,
+    source: '',
+  });
+  const cache = M.meshCache(parts, 10);
+  assert.equal(cache.liftOffset, 10);
+  assert.deepEqual(Object.keys(cache.parts[0]), ['id', 'name', 'group', 'pos', 'idx', 'tris']);
+});
