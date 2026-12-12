@@ -6,6 +6,17 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Safer operator controls in Control (2026-12-12)
+
+- A safety bar sits at the top of Control and stays in view while the columns scroll: Stop (filled red when there is something to stop), Hold/Resume, the machine state and the X, Y, Z and A positions. Stop and Hold are at the left end so a side panel on the right never covers them. The old Stop beside the main button moved into the bar.
+- Keys: Space holds and Escape stops while the machine moves (a program, homing, MDI); Escape during a jog cancels the jog, as before. When nothing moves the keys keep their usual meaning, and Escape closes the run screen only then (it used to close it mid-run). Arrow keys and Page Up/Down jog only with the new *Keyboard jog* switch on in the Jog card (off by default, `cfg.keyJog`); the bar shows "Keyboard jog on" while it is.
+- Jog buttons are greyed, with the reason under them, in alarm, while a program runs or is paused, and while the app homes. Before homing they stay on: the homing check by eye needs them.
+- The alarm box no longer repeats Home and Unlock: the main button does the next step, and Actions keeps both.
+- While the app homes, the header pill and the bar say Homing, the main button shows "Homing…" with the current step under it (Y, then each target, backing off, `$H`).
+- Run screen: Start shows only while no program runs, Hold/Resume only while one does, Stop is always in its place and filled red when it can stop. Greyed buttons now look greyed (a CSS rule had kept Start green while running). The side panel shows the axis positions.
+- Bring-up checklist: the home sensor fix now says a 0.3–0.5 mm gap (the sensors switch within 1 mm), not 1.5 mm.
+- The decisions are in `operator-core.js` (`WBOperator`) with Node tests; no protocol code changed: the bar and the keys call the existing feed hold, cycle start, job pause and job stop handlers.
+
 ## Bring-up checklist for the first power-on (2026-12-12)
 
 - Control › *Bring-up checklist…* walks a newly built machine from "nothing powered" to the first real part in nine steps: before power-on (wiring, earth, DIP switches, clear bend zone, E-stop pressed), board talks, safety inputs (E-stop, lid, the four driver alarms, Power ON, buttons), feed monitor (encoder counts, LED), slow mode, first setup, wire sensor (`Pn:P`, `G38.5` tail catch), machine tests, and first bends (calibration bends, an air run and the first L bracket).
@@ -651,6 +662,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - Next step button, File menu, one Settings window, notifications, inline dimension editing, drawing guides, multi-select, closest-moment preview, job queue, Control help when not connected (CP210x), run log charts, phone layouts, accessibility, German interface; workers with replay, geometry helper, photo measurement, learning corrections, rod test, pre-flight, lid and cutter, power-loss recovery, shop-floor mode, family table, self-test; faster cycles and hardware what-ifs; springback model, force check, Find a better plan, setup wizard (Rabbit GRBL masks X=1 Y=2 Z=4 A=8), resume, batch, run log; Fusion 360-style Design workspace; SHAPES ribbon and step-bent coil.
 
 ## Not yet verified on the real machine
+- Operator keys and the safety bar (2026-12-12) were tested on the simulators only. On the Rabbit board, check that Space (feed hold) and Escape (Stop) reach the board quickly while it streams, and that Escape during a jog still cancels it.
 - CAD v3 homing (2026-12-11) was tested on the simulator only. Check on the machine: the real trigger window of each screw head (design estimate ±3–5° on Z and ±5–8° on A; the search steps need at least 4° and 8° in total), that each trigger is centred on the axis zero, that the Y sensor switches about 0.5 mm above the hard stop at Y0 (the Y search can overrun the trigger by up to 0.25 mm), that Rabbit GRBL bounds the homing seek by `$131`–`$133`, and that `$H` locates the + edge of each target repeatably (Machine tests › Homing repeatability).
 - Run safety guards (2026-12-11) were tested on the simulators only. On the Rabbit board, check two things: the feed hold sent on close reaches the board before the port closes, and the homed jog bounds match the real travel.
 - Deviation tolerances, prompt timing and WCO latency on the Rabbit board.
