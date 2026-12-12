@@ -8,6 +8,7 @@ interface Window {
   WBGrblSender: unknown;
   WBFeedCore: unknown;
   WBDesignFix: unknown;
+  WBDesignSketches: unknown;
   WBImp: unknown;
   WBSim: unknown;
   WBStep: unknown;

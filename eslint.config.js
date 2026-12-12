@@ -35,6 +35,7 @@ const APP_GLOBALS = Object.fromEntries(
     'WBGrblSender',
     'WBFeedCore',
     'WBDesignFix',
+    'WBDesignSketches',
     'WBHost',
     'WBI18N',
     'WBImp',
