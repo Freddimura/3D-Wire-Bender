@@ -192,6 +192,7 @@
   const RunLog = window.WBRunLog;
   const Queue = window.WBQueue;
   const RunScreen = window.WBRunScreen;
+  const Settings = window.WBMachineSettings;
   const sender = WBGrblSender.createSender({
     cfg: () => cfg,
     log: (t, k) => log(t, k),
@@ -2615,87 +2616,11 @@
       want: 'The bend head turns counter-clockwise, seen from the front (looking at the nozzle).',
     },
   ];
+  /* the $ settings this machine expects (machine-settings.js, protected) */
   function expected() {
-    const P =
-        window.WBProgram && WBProgram.profile
-          ? WBProgram.profile()
-          : { feedF: 4000, liftF: 1200, discF: 7200, rotF: 7200 },
-      up = (v) => Math.ceil((v * 1.25) / 100) * 100;
-    const T = curTool(),
-      s100 = s100For(T);
-    return [
-      [
-        100,
-        'X steps per mm (feed)',
-        s100 || 69.84,
-        'eq',
-        T && T.set
-          ? `tooling set ${T.set} for Ø${T.wireD} wire (5:1 gearbox, V-groove rolls)`
-          : 'T5 set, 5:1 gearbox',
-      ],
-      [101, 'Y steps per mm (pin lift)', 533.333, 'eq', 'TR12×3 screw, 1600 pulses/rev'],
-      [102, 'Z steps per degree (bend disc)', 88.889, 'eq', '20:1 gearbox'],
-      [
-        103,
-        'A steps per degree (head)',
-        177.778,
-        'eq',
-        'EG23-G10 10:1 gearbox × 4:1 belt (40:1, CAD v2.1)',
-      ],
-      [110, 'X max rate (mm/min)', up(P.feedF), 'min', `program feed ${P.feedF}`],
-      [111, 'Y max rate (mm/min)', up(P.liftF), 'min', `pin lift ${P.liftF}`],
-      [112, 'Z max rate (°/min)', up(P.discF), 'min', `disc return ${P.discF}`],
-      [113, 'A max rate (°/min)', up(P.rotF), 'min', `head turn ${P.rotF}`],
-      [120, 'X acceleration', 200, 'sug', 'design doc start value'],
-      [121, 'Y acceleration', 300, 'sug', 'design doc start value'],
-      [122, 'Z acceleration', 1000, 'sug', 'design doc start value'],
-      [
-        123,
-        'A acceleration',
-        720,
-        'sug',
-        '11.7 kg head: 720°/s² needs ~5 N·m on top of 17.5 N·m gravity',
-      ],
-      [
-        1,
-        'Step idle delay (ms)',
-        255,
-        'eq',
-        'keeps the motors powered so the wire and the pins hold still',
-      ],
-      [13, 'Report in inches', 0, 'eq', 'the app works in mm'],
-      [20, 'Soft limits', 0, 'eq', 'the CAM checks the limits'],
-      [
-        21,
-        'Hard limits',
-        0,
-        'eq',
-        'must stay off: Z and A pass their home targets in normal moves',
-      ],
-      [22, 'Homing cycle', 1, 'eq', ''],
-      [
-        23,
-        'Homing direction invert mask',
-        14,
-        'eq',
-        'Y, Z and A home toward − onto the + edge of their target',
-      ],
-      [24, 'Homing locate feed', 60, 'eq', 'slow approach onto the target edge'],
-      [25, 'Homing seek rate', 600, 'eq', ''],
-      [26, 'Homing debounce (ms)', 250, 'eq', ''],
-      [27, 'Homing pull-off', 2, 'eq', 'mm on Y, degrees on Z and A'],
-      [50, 'Homing step 1 (axis mask)', 2, 'eq', 'Y: pins first'],
-      [51, 'Homing step 2', 4, 'eq', 'then Z: bend disc'],
-      [52, 'Homing step 3', 8, 'eq', 'then A: head'],
-      [53, 'Homing step 4', 0, 'eq', 'X (feed) is not homed'],
-      [54, 'Homing step 5', 0, 'eq', ''],
-      [55, 'Homing step 6', 0, 'eq', ''],
-      /* soft limits are off, so these only bound GRBL's own homing seek (1.5 × max travel): the app has already
-         put each axis a few degrees past its target, and a failed sensor then stops in ALARM:9 instead of winding on */
-      [131, 'Y max travel (mm)', 12, 'eq', 'bounds the $H seek to 18 mm'],
-      [132, 'Z max travel (°)', 20, 'eq', 'bounds the $H seek to 30°'],
-      [133, 'A max travel (°)', 20, 'eq', 'bounds the $H seek to 30° (cables)'],
-    ];
+    const profile = window.WBProgram && WBProgram.profile ? WBProgram.profile() : null,
+      T = curTool();
+    return Settings.expected(profile, T, s100For(T));
   }
   function cwOpen() {
     $('#cw').hidden = false;
@@ -2733,16 +2658,9 @@
         ? `<table class="cwt"><thead><tr><th></th><th style="text-align:left">Setting</th><th>Board</th><th>For this machine</th></tr></thead><tbody>${E.map(
             ([k, l, v, t, why]) => {
               const cur = G.settings[k],
-                n = parseFloat(cur),
-                ok =
-                  cur == null
-                    ? null
-                    : t === 'eq'
-                      ? Math.abs(n - v) <= Math.max(1e-3, Math.abs(v) * 0.002)
-                      : t === 'min'
-                        ? n >= v
-                        : true;
-              return `<tr class="${ok === false ? 'bad' : ''}"><td>${ok === false && t !== 'sug' ? `<input type="checkbox" data-cwk="${k}" data-cwv="${v}" checked aria-label="Write $${k}">` : ''}</td><td style="text-align:left"><span class="mono">$${k}</span> ${esc(l)}<small> ${esc(why)}</small></td><td class="mono">${cur == null ? '—' : esc(cur)}</td><td class="mono ${ok === false ? (t === 'sug' ? '' : 'c warn') : ok ? 'c ok' : ''}">${t === 'min' ? '≥ ' : ''}${v}${t === 'sug' ? ' (suggested)' : ''}</td></tr>`;
+                ok = Settings.fits(cur, v, t),
+                sug = t === Settings.KIND.SUGGESTED;
+              return `<tr class="${ok === false ? 'bad' : ''}"><td>${ok === false && !sug ? `<input type="checkbox" data-cwk="${k}" data-cwv="${v}" checked aria-label="Write $${k}">` : ''}</td><td style="text-align:left"><span class="mono">$${k}</span> ${esc(l)}<small> ${esc(why)}</small></td><td class="mono">${cur == null ? '—' : esc(cur)}</td><td class="mono ${ok === false ? (sug ? '' : 'c warn') : ok ? 'c ok' : ''}">${t === Settings.KIND.MIN ? '≥ ' : ''}${v}${sug ? ' (suggested)' : ''}</td></tr>`;
             },
           ).join('')}</tbody></table>
       <div class="row" style="margin-top:8px"><button class="btn pri" id="cwWrite"${CW.busy ? ' disabled' : ''}>Write the ticked settings</button><button class="btn" id="cwBackup">Save a backup of all settings</button><button class="btn" id="cwReread">Read again</button></div>
@@ -2757,9 +2675,8 @@
       return `<div class="cwa ${r || ''}"><b>${a.k} · ${a.name}</b><p>${esc(a.want)}</p><div class="row"><button class="btn sm pri" data-cwj="${a.k}"${idle && !CW.busy ? '' : ' disabled'}>Move ${a.k}+${a.d}${a.u === '°' ? '°' : ' mm'}</button>${CW.pending === a.k ? `<span class="hint" style="margin:0">Did it move as described?</span><button class="btn sm" data-cwa="ok">Yes</button><button class="btn sm" data-cwa="rev">Other way</button><button class="btn sm" data-cwa="none">Didn't move</button>` : r ? `<span class="c ${r === 'ok' ? 'ok' : 'warn'}">${r === 'ok' ? 'correct' : r === 'rev' ? 'reversed: will be flipped' : 'did not move: check wiring, enable and $' + (100 + a.i)}</span>` : ''}</div></div>`;
     }).join('')}</div>
     ${(() => {
-      const cur = parseInt(G.settings[3] || '0', 10) || 0;
-      let m = cur;
-      for (const a of AXT) if (CW.dir[a.k] === 'rev') m ^= a.bit;
+      const cur = parseInt(G.settings[3] || '0', 10) || 0,
+        m = Settings.directionMask(cur, CW.dir, AXT);
       return m !== cur
         ? `<div class="row"><button class="btn pri" id="cwDir" data-v="${m}">Write $3=${m} (was ${cur})</button><span class="hint" style="margin:0">If homing then runs the wrong way, flip the same bits in $23.</span></div>`
         : '';
@@ -2872,7 +2789,7 @@
       if (G.st !== 'Idle') return toast('The machine must be Idle');
       CW.busy = true;
       CW.pending = a.k;
-      send(`$J=G91G21${a.k}${a.d}F${a.k === 'Y' ? 300 : a.k === 'X' ? 600 : 1800}`, {
+      send(Settings.jogLine(a.k, a.d), {
         cb: () => {
           CW.busy = false;
           cwRender();
@@ -2884,9 +2801,7 @@
       if (!a) return;
       CW.dir[a.k] = t.dataset.cwa;
       CW.pending = null;
-      send(`$J=G91G21${a.k}${-a.d}F${a.k === 'Y' ? 300 : a.k === 'X' ? 600 : 1800}`, {
-        quiet: true,
-      });
+      send(Settings.jogLine(a.k, -a.d), { quiet: true });
       cwRender();
     }
   });

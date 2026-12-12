@@ -19,6 +19,7 @@ interface Window {
   WBRunLog: unknown;
   WBQueue: unknown;
   WBRunScreen: unknown;
+  WBMachineSettings: unknown;
   WBImp: unknown;
   WBSim: unknown;
   WBSimVector: unknown;

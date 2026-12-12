@@ -46,6 +46,7 @@ const APP_GLOBALS = Object.fromEntries(
     'WBRunLog',
     'WBQueue',
     'WBRunScreen',
+    'WBMachineSettings',
     'WBHost',
     'WBI18N',
     'WBImp',
