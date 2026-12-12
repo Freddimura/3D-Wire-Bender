@@ -542,8 +542,8 @@
       }
     }).observe(document.body, { subtree: true, childList: true, characterData: true });
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
-  else start();
+  // deferred script (index.html): DOMContentLoaded is still to come, though readyState already says 'interactive'
+  document.addEventListener('DOMContentLoaded', start);
   window.WBI18N = {
     lang: 'de',
     t: (k) => D[k] || k,

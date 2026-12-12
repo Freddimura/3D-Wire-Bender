@@ -6,6 +6,10 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Faster start-up: scripts load in parallel (2026-12-12)
+
+- `index.html` loads its scripts with `defer`. They used to download one at a time, each waiting for the one before it to run and, once Design had started drawing, for a screen update; now they all download at once and still run in the same order before `DOMContentLoaded`. The page is ready about 40 % sooner in the browser version (median 1.09 s → 0.63 s, headless Chromium) and about 10 % sooner in the desktop app (1.08 s → 0.98 s, Electron under Xvfb). `feel.js` and `i18n.js` wait for `DOMContentLoaded` as before.
+
 ## Toasts keep clear of the closest-moment check (2026-12-12)
 
 - A toast that was showing when Program's closest-moment check opened (for example "Opened … Undo" from Design) could sit over the check's "Looks right — send" button for up to 7 s. The toast now moves off the check when it opens, like it does for the playback bar.
