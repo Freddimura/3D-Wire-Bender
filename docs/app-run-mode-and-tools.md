@@ -6,6 +6,10 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## A part changes state only in the allowed order (2026-12-12)
+
+- The loaded program's states (ready, run, paused, stopping, stopped, done) have names, and every change goes through one transition table in `grbl-sender.js`: Start only from ready, stopped or done; Resume only from paused; Stop only from run or paused; and so on. A change the table does not allow is refused and written to the console. One case this closes: pressing Continue on a feed-monitor pause (rod change, jam) after the board had been reset used to set the part back to running and stream the rest of the program; now the part stays stopped.
+
 ## Stop closes the part's run log entry (2026-12-12)
 
 - When Stop ended the normal way (the board reports the hold, then the app resets it), the part was marked stopped before the buffers were flushed, so the run log entry stayed open and the console never said "Program stopped.". Only the 3 s fallback, a lost link or a board reset closed it. The part now ends as stopped once, on every path (`grbl-sender.js`, `endStopped`), which also keeps it for the restart after a power loss like the other stop paths do.

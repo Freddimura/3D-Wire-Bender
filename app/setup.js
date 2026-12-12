@@ -17,6 +17,8 @@
   const { esc, LS, sleep } = window.WBU;
   const fx = (v, d = 3) => window.WBU.fx(v, d);
   const I = () => window.WBControl && WBControl._int;
+  /* the states of the loaded program (grbl-sender.js) */
+  const { JOB } = WBGrblSender;
   const msg = (t, o) => (window.WBMsg ? WBMsg(t, o) : console.log(t));
 
   /* settings that are the same on every build of this bender, on top of Control's expected() list */
@@ -587,7 +589,7 @@
       msg('Connect the bender first (Control › Connection).', { pop: 1 });
       return;
     }
-    if (G.job && (G.job.state === 'run' || G.job.state === 'paused')) {
+    if (G.job && (G.job.state === JOB.RUN || G.job.state === JOB.PAUSED)) {
       msg('A program is running.', { pop: 1 });
       return;
     }
