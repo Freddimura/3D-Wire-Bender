@@ -6,6 +6,13 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Interlocks stop a jog or homing that just started (2026-12-12)
+
+- A driver alarm, the lid or the feed hold button right after a jog or `$H` was sent now stops it. Before, the app chose how to stop from its last status report (up to 200 ms old). If that still said Idle, it sent nothing, and the jog or homing ran on. The choice is now `WBOperator.interlockStop` in `operator-core.js`. A move sent since the last settled status report counts as started: `$H` gets a soft reset, a jog a jog cancel (0x85), any other move a feed hold.
+- Homing that ends while a driver alarm or the E-stop is active is not accepted ("Homing not accepted: …"). The machine stays not homed.
+- Commands dropped by a GRBL reset or a lost link now report a failure to whoever waits for them. Before, a reset during `$H` (E-stop, alarm, lid) left homing busy, and Home answered "Homing is already running" until the app restarted.
+- Tested on the simulators with the full matrix in `tests/electron/interlocks.test.js`: E-stop, driver alarm and lid during a program, a jog, the homing search and `$H`, before and after the app's status shows the motion.
+
 ## Bring-up checklist as a side panel (2026-12-12)
 
 - The bring-up checklist opens as a panel on the right, below the header (at most 480 px wide), instead of a window over the whole page. Control stays in view and usable beside it, including the safety bar with Stop and Hold.

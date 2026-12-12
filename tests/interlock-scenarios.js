@@ -295,6 +295,27 @@ async function scenario(page, input, context, timing = 'seen') {
 }
 
 /**
+ * Homing whose $H ends while a driver alarm is active is not accepted, even if nothing stopped it (here the
+ * alarm is set without its "A" line, so the app never sent a reset): the machine stays not homed.
+ * @param {import('playwright').Page} page
+ */
+async function homingRefusedUnderAlarm(page) {
+  try {
+    await startMoving(page, 'home', 'seen');
+    await page.evaluate(() => (window.WBFeed.PI.alarm = 4));
+    await homingEnds(page, 'alarm set quietly during $H', 30_000);
+    assert.equal(await page.evaluate(() => window.WBControl._G.homed), false, 'not homed');
+    assert.match(
+      await page.evaluate(() => window.msgs.join('\n')),
+      /Homing not accepted: driver alarm on Z bend/,
+    );
+  } finally {
+    await page.evaluate(() => (window.WBFeed.PI.alarm = 0));
+    await cleanUp(page);
+  }
+}
+
+/**
  * The lid switch is not fitted (firmware LID_PIN = None): the monitor reports lid -1 in its state line and never
  * sends a D line. The app shows no lid, blocks nothing for it, and a program runs.
  * @param {import('playwright').Page} page
@@ -327,4 +348,4 @@ async function lidNotFitted(page) {
   await page.waitForFunction(() => window.WBFeed.inputs().lid === 0);
 }
 
-module.exports = { INPUTS, CONTEXTS, prepare, scenario, lidNotFitted };
+module.exports = { INPUTS, CONTEXTS, prepare, scenario, lidNotFitted, homingRefusedUnderAlarm };
