@@ -6,6 +6,13 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Clearer Design status and tour (2026-12-12)
+
+- The machine chip says "finding safe ranges 56 %" while the safe ranges are worked out, and its tooltip says what they are: how far each length and angle can change before the part hits the machine.
+- Dimension labels stay hidden until they are placed next to their point, so an unplaced label no longer shows at the top-left corner of the 3D view.
+- Fold-out sections (Sketch controls, Transform tools and the plain ones in Settings and Program) have a chevron that turns when they open.
+- The first-run tour card sits below the whole toolbar it describes, not over it, with a pointer from the card to the highlighted button.
+
 ## Bring-up checklist for the first power-on (2026-12-12)
 
 - Control › *Bring-up checklist…* walks a newly built machine from "nothing powered" to the first real part in nine steps: before power-on (wiring, earth, DIP switches, clear bend zone, E-stop pressed), board talks, safety inputs (E-stop, lid, the four driver alarms, Power ON, buttons), feed monitor (encoder counts, LED), slow mode, first setup, wire sensor (`Pn:P`, `G38.5` tail catch), machine tests, and first bends (calibration bends, an air run and the first L bracket).

@@ -3305,6 +3305,23 @@ summary {
   display: flex;
   align-items: center;
 }
+/* a chevron on plain fold-out sections, so they read as something that opens */
+details.blk > summary::before,
+details:not([class]):not(.iss details) > summary::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 10px 2px 2px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  transition: transform var(--m-slow) var(--ease);
+}
+details.blk[open] > summary::before,
+details:not([class]):not(.iss details)[open] > summary::before {
+  transform: rotate(45deg);
+}
 
 /* Control workspace */
 /* step bar: one accent for the current step; the number's fill says the step's status */
@@ -6307,6 +6324,33 @@ body.ctl-off.ctl-more #cTools {
 }
 #firstRunTour:has(#firstRunTourRing[hidden])::backdrop {
   background: rgb(0 0 0 / 0.62);
+}
+/* the line from the tour card to what it describes; light on the dimmed page in both themes */
+#firstRunTourArrow {
+  --tour-pointer: var(--bg);
+  position: absolute;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--tour-pointer);
+}
+:root[data-theme='dark'] #firstRunTourArrow {
+  --tour-pointer: var(--ink);
+}
+#firstRunTourArrow::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  width: 7px;
+  height: 7px;
+  border: solid var(--tour-pointer);
+  border-width: 0 2px 2px 0;
+  transform: translateX(-50%) rotate(45deg);
+}
+#firstRunTourArrow.up::before {
+  top: 1px;
+  bottom: auto;
+  transform: translateX(-50%) rotate(225deg);
 }
 #firstRunTourCard {
   position: absolute;

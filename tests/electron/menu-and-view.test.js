@@ -1,4 +1,4 @@
-/* global document, window, requestAnimationFrame */
+/* global document, window, requestAnimationFrame, getComputedStyle */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { mkdtemp, rm } = require('node:fs/promises');
@@ -81,6 +81,47 @@ test('File menu commands, idle Design drawing and the fitted starter part', { ti
     // New Part goes back to Design with an empty part
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('menu:cmd', 'new'));
     await page.waitForFunction(() => document.querySelector('[data-wsbtn="design"]').classList.contains('on'));
+  } finally {
+    await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+test('Design labels wait for their spot and fold-out sections show a chevron', { timeout: 90_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'wire-bender-labels-'));
+  let app;
+  try {
+    app = await launch(profile);
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(30_000);
+    await page.waitForFunction(() => Boolean(window.WB && window.WB.setPts));
+    // A rebuilt label is hidden until it is placed next to its point, so it never shows at the view's top-left corner
+    const built = await page.evaluate(() => {
+      window.WB.setPts([{ x: 0, y: 0, z: 0 }, { x: 60, y: 0, z: 0 }, { x: 60, y: 40, z: 0 }, { x: 60, y: 40, z: 35 }]);
+      return [...document.querySelectorAll('#labels > div')].map((e) => ({
+        text: e.textContent,
+        placed: Boolean(e.style.transform),
+        hidden: getComputedStyle(e).visibility === 'hidden',
+      }));
+    });
+    assert.ok(built.length > 0, 'the part has labels');
+    for (const label of built) assert.ok(label.placed || label.hidden, `label ${label.text} is placed or hidden`);
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll('#labels .lbl.ix')].some(
+        (e) => e.style.transform && getComputedStyle(e).visibility !== 'hidden',
+      ),
+    );
+
+    for (const name of ['Sketch controls', 'Transform tools']) {
+      const summary = page.locator('summary', { hasText: name });
+      const turn = () => summary.evaluate((e) => getComputedStyle(e, '::before').transform);
+      assert.notEqual(await summary.evaluate((e) => getComputedStyle(e, '::before').content), 'none', `${name} has a chevron`);
+      const closed = await turn();
+      await summary.click();
+      await page.waitForFunction((el) => el.parentElement.open, await summary.elementHandle());
+      await page.waitForTimeout(400);
+      assert.notEqual(await turn(), closed, `${name}'s chevron turns when it opens`);
+    }
   } finally {
     await app?.close();
     await rm(profile, { recursive: true, force: true, maxRetries: 5 });
