@@ -15,6 +15,8 @@
   const Sketch = window.WBDesignSketches;
   /* what the background simulation found, in words (design-explain.js) */
   const Explain = window.WBDesignExplain;
+  /* the parts library's decisions: search, sort, records, versions, import (design-library.js) */
+  const Library = window.WBDesignLibrary;
   const { fmt, clamp, num, rnd, DEG, EPS } = DCore;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   /* toasts can carry one action, so a problem message always offers the way out */
@@ -7816,22 +7818,7 @@
     libSort = 'recent',
     libOpen = null;
   function thumb(pts) {
-    if (!pts || pts.length < 2) return '';
-    const c = Math.cos(Math.PI / 6),
-      pr = pts.map((p) => [(p.x - p.y) * c, -(p.z + (p.x + p.y) * 0.5)]);
-    let x0 = Infinity,
-      y0 = Infinity,
-      x1 = -Infinity,
-      y1 = -Infinity;
-    for (const [x, y] of pr) {
-      x0 = Math.min(x0, x);
-      x1 = Math.max(x1, x);
-      y0 = Math.min(y0, y);
-      y1 = Math.max(y1, y);
-    }
-    const s = Math.max(x1 - x0, y1 - y0, 1),
-      pad = s * 0.12;
-    return `<svg viewBox="${x0 - pad} ${y0 - pad} ${s + 2 * pad} ${s + 2 * pad}" aria-hidden="true"><polyline points="${pr.map((q) => q.map((v) => v.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="currentColor" stroke-width="${(s / 22).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    return Library.thumbnail(pts);
   }
   function libList() {
     return lib;
@@ -7849,7 +7836,7 @@
   }
   function renderLib0() {
     const all = libList(),
-      fold = [...new Set(all.map((d) => d.folder).filter(Boolean))].sort();
+      fold = Library.folders(all);
     $('#store').textContent = 'saved on this computer';
     $('#folderList').innerHTML = fold.map((f) => `<option value="${esc(f)}">`).join('');
     $('#libFolder').innerHTML =
@@ -7863,23 +7850,7 @@
       (all.some((d) => !d.folder) && fold.length
         ? `<option value="-"${libFolder === '-' ? ' selected' : ''}>No folder</option>`
         : '');
-    const q = libQ.trim().toLowerCase();
-    const list = all.filter(
-      (d) =>
-        (!libFolder || (libFolder === '-' ? !d.folder : d.folder === libFolder)) &&
-        (!q ||
-          [d.name, d.material, (d.tags || []).join(' '), d.folder, d.notes]
-            .join(' ')
-            .toLowerCase()
-            .includes(q)),
-    );
-    list.sort(
-      libSort === 'name'
-        ? (a, b) => String(a.name).localeCompare(String(b.name))
-        : libSort === 'length'
-          ? (a, b) => num(a.length) - num(b.length)
-          : (a, b) => num(b.updated) - num(a.updated),
-    );
+    const list = Library.sortParts(Library.matchParts(all, libQ, libFolder), libSort);
     $('#lib').innerHTML = list.length
       ? list
           .map((d) => {
@@ -7896,35 +7867,7 @@
   }
 
   function record() {
-    return {
-      name: part.name,
-      material: part.material,
-      wireD: part.wireD,
-      units: 'mm',
-      pts: part.pts.map((p) => ({ ...p })),
-      corr: part.corr ? { ...part.corr } : null,
-      params: part.params ? part.params.map((q) => ({ ...q })) : null,
-      cons: part.cons ? part.cons.map((q) => ({ ...q })) : null,
-      folder: part.folder || null,
-      tags: part.tags ? part.tags.slice() : null,
-      notes: part.notes || null,
-      tol: part.tol || null,
-      corrLog: part.corrLog || null,
-      family: part.family || null,
-      closed: part.closed || null,
-      length: +C.dev.toFixed(3),
-      bends: C.bends,
-      lra: C.V.map((v, i) => ({
-        i,
-        L: v.L == null ? null : +v.L.toFixed(4),
-        R: v.R == null ? null : +v.R.toFixed(3),
-        A: v.A == null ? null : +v.A.toFixed(3),
-        r: v.r,
-      })),
-      errors: C.iss.filter((x) => x.lvl === 'err').length,
-      updated: Date.now(),
-      v: 1,
-    };
+    return Library.partRecord(part, C, Date.now());
   }
   async function savePart(copy) {
     if (!part.pts.length) return toast('Nothing to save yet');
@@ -7952,26 +7895,7 @@
     }
     const rec = record();
     const prev = copy ? null : libList().find((x) => x.id === part.id);
-    rec.versions = prev ? (prev.versions || []).slice(0, 10) : [];
-    if (
-      prev &&
-      prev.pts &&
-      JSON.stringify(prev.pts.map((q) => [q.x, q.y, q.z, q.r])) !==
-        JSON.stringify(part.pts.map((q) => [q.x, q.y, q.z, q.r]))
-    )
-      rec.versions = [
-        {
-          t: num(prev.updated),
-          name: prev.name,
-          wireD: prev.wireD,
-          material: prev.material,
-          pts: prev.pts,
-          corr: prev.corr || null,
-          params: prev.params || null,
-          cons: prev.cons || null,
-        },
-        ...rec.versions,
-      ].slice(0, 10);
+    rec.versions = Library.versionsAfterSave(prev, part.pts);
     try {
       await diskSavePart(part.id, rec);
       savedSig = sig();
@@ -8001,18 +7925,11 @@
     renderLib();
   };
   const setInfo = () => {
-    const f = $('#piFolder').value.trim(),
-      t = $('#piTags')
-        .value.split(',')
-        .map((x) => x.trim())
-        .filter(Boolean),
-      n = $('#piNotes').value;
-    if (f) part.folder = f.slice(0, 40);
-    else delete part.folder;
-    if (t.length) part.tags = t.slice(0, 12).map((x) => x.slice(0, 24));
-    else delete part.tags;
-    if (n.trim()) part.notes = n.slice(0, 2000);
-    else delete part.notes;
+    const info = Library.partInfo($('#piFolder').value, $('#piTags').value, $('#piNotes').value);
+    for (const key of ['folder', 'tags', 'notes']) {
+      if (info[key] === undefined) delete part[key];
+      else part[key] = info[key];
+    }
     commit('Part info');
   };
   ['#piFolder', '#piTags', '#piNotes'].forEach((s) => $(s).addEventListener('change', setInfo));
@@ -8031,32 +7948,15 @@
     e.target.value = '';
     if (!f) return;
     try {
-      const o = JSON.parse(await f.text()),
-        arr = Array.isArray(o) ? o : o.parts;
-      if (!Array.isArray(arr)) return toast('No parts in that file');
-      const have = new Set(libList().map((x) => x.id));
+      const records = Library.importRecords(
+        JSON.parse(await f.text()),
+        new Set(libList().map((x) => x.id)),
+        newId,
+        Date.now(),
+      );
+      if (!records) return toast('No parts in that file');
       let n = 0;
-      for (const src of arr.slice(0, 1000)) {
-        const p = cleanPart(src);
-        if (p.pts.length < 2) continue;
-        const id =
-          src.id && !have.has(src.id) && /^[\w.~:@+-]{1,80}$/.test(src.id) ? src.id : newId();
-        const rec = {
-          ...p,
-          id: undefined,
-          units: 'mm',
-          length: num(src.length),
-          bends: num(src.bends),
-          updated: num(src.updated) || Date.now(),
-          versions: Array.isArray(src.versions) ? src.versions.slice(0, 10) : [],
-          corr: p.corr || null,
-          params: p.params || null,
-          cons: p.cons || null,
-          folder: p.folder || null,
-          tags: p.tags || null,
-          notes: p.notes || null,
-        };
-        delete rec.id;
+      for (const { id, rec } of records) {
         await diskSavePart(id, rec);
         n++;
       }
@@ -8094,8 +7994,7 @@
       const d = libList().find((x) => x.id === du.dataset.dup);
       if (!d) return;
       const id = newId(),
-        rec = { ...d, name: d.name + ' copy', updated: Date.now(), versions: [] };
-      delete rec.id;
+        rec = Library.copyRecord(d, Date.now());
       try {
         await diskSavePart(id, rec);
         renderLib();

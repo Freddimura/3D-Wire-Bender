@@ -29,6 +29,7 @@ test('workspace scripts load after their dependencies', () => {
       'design-fix.js',
       'design-sketches.js',
       'design-explain.js',
+      'design-library.js',
       'next-step.js',
     ],
     'control.js': [
