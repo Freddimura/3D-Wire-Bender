@@ -7,6 +7,7 @@ const { mkdir } = require('node:fs/promises');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
 const { createServer } = require('../../web/serve');
+const { INPUTS, prepare, scenario, lidNotFitted } = require('../interlock-scenarios');
 
 async function open() {
   const server = createServer();
@@ -270,3 +271,20 @@ test(
     }
   },
 );
+
+test('browser version: E-stop, driver alarm and lid stop a program and a jog', { timeout: 120_000 }, async () => {
+  const { page, errors, url, close } = await open();
+  try {
+    await page.goto(url);
+    await skipTour(page);
+    await page.locator('[data-wsbtn="control"]').click();
+    await page.getByRole('button', { name: 'Try the simulator', exact: true }).click();
+    await prepare(page);
+    await lidNotFitted(page);
+    for (const input of Object.keys(INPUTS)) await scenario(page, input, 'run');
+    await scenario(page, 'alarm', 'jog');
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
