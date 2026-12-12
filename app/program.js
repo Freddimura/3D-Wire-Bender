@@ -1386,14 +1386,17 @@
         curMark.visible = true;
       }
     }
-    setHtml($('#pMove'), `<b>${esc(S.moveName(m, R))}</b> <small>· ${
-      m.multi
-        ? Object.entries(S.moveRange(m))
-            .filter(([a, v]) => Math.abs(v[1] - v[0]) > 1e-6)
-            .map(([a, v]) => `${a} ${fx(v[0], 2)} → ${fx(v[1], 2)}`)
-            .join(', ')
-        : `${m.ax} ${fx(m.from, 2)} → ${fx(m.to, 2)}`
-    } · ${mmss(live ? TL.starts[st.k] : tau)} / ${mmss(TL.total)}</small>`);
+    setHtml(
+      $('#pMove'),
+      `<b>${esc(S.moveName(m, R))}</b> <small>· ${
+        m.multi
+          ? Object.entries(S.moveRange(m))
+              .filter(([a, v]) => Math.abs(v[1] - v[0]) > 1e-6)
+              .map(([a, v]) => `${a} ${fx(v[0], 2)} → ${fx(v[1], 2)}`)
+              .join(', ')
+          : `${m.ax} ${fx(m.from, 2)} → ${fx(m.to, 2)}`
+      } · ${mmss(live ? TL.starts[st.k] : tau)} / ${mmss(TL.total)}</small>`,
+    );
     const now = $('#pNow');
     if (grp) {
       now.hidden = false;
@@ -1407,7 +1410,10 @@
     }
     const r = $('#pRead');
     r.hidden = false;
-    setHtml(r, `<div><b>X</b>${fx(s.X, 2)} mm</div><div><b>Y</b>${fx(s.Y, 2)} mm</div><div><b>Z</b>${fx(s.Z, 2)}°</div><div><b>A</b>${fx(s.A, 2)}°</div><div class="cl ${lvl}">${c.prim ? `${lvl === 'err' ? 'Touching' : 'Clearance ' + fx(c.c, 1) + ' mm to'} the ${esc(S.lc(c.prim.n))}` : 'Nothing nearby'}</div>`);
+    setHtml(
+      r,
+      `<div><b>X</b>${fx(s.X, 2)} mm</div><div><b>Y</b>${fx(s.Y, 2)} mm</div><div><b>Z</b>${fx(s.Z, 2)}°</div><div><b>A</b>${fx(s.A, 2)}°</div><div class="cl ${lvl}">${c.prim ? `${lvl === 'err' ? 'Touching' : 'Clearance ' + fx(c.c, 1) + ' mm to'} the ${esc(S.lc(c.prim.n))}` : 'Nothing nearby'}</div>`,
+    );
     $$('#pTab .brow').forEach((el) => {
       const current = !!(grp && +el.dataset.dn === grp.dn);
       if (el.classList.contains('cur') === current) return;
