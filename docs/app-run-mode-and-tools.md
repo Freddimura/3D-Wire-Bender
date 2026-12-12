@@ -6,6 +6,10 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Design's 3D view stays smooth on slow graphics (2026-12-12)
+
+- When Design's 3D view draws fewer than about 25 frames a second while it moves, it draws at 1× pixels (then 0.75×) until the view holds still, as Program already did. A still view is always drawn at full sharpness. On a 2× display with software graphics, a 60-point part with step bends went from 12 to 34 frames a second while turning the view.
+
 ## Faster start-up: scripts load in parallel (2026-12-12)
 
 - `index.html` loads its scripts with `defer`. They used to download one at a time, each waiting for the one before it to run and, once Design had started drawing, for a screen update; now they all download at once and still run in the same order before `DOMContentLoaded`. The page is ready about 40 % sooner in the browser version (median 1.09 s → 0.63 s, headless Chromium) and about 10 % sooner in the desktop app (1.08 s → 0.98 s, Electron under Xvfb). `feel.js` and `i18n.js` wait for `DOMContentLoaded` as before.
