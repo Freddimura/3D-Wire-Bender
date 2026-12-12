@@ -6,6 +6,10 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Toasts keep clear of the closest-moment check (2026-12-12)
+
+- A toast that was showing when Program's closest-moment check opened (for example "Opened … Undo" from Design) could sit over the check's "Looks right — send" button for up to 7 s. The toast now moves off the check when it opens, like it does for the playback bar.
+
 ## Bring-up checklist as a side panel (2026-12-12)
 
 - The bring-up checklist opens as a panel on the right, below the header (at most 480 px wide), instead of a window over the whole page. Control stays in view and usable beside it, including the safety bar with Stop and Hold.

@@ -4283,6 +4283,7 @@
     bar.innerHTML = `<div><b>Closest moment</b> — ${esc(S.moveName(m, R))}: the wire ${gap} the ${esc(m.res.prim ? S.lc(m.res.prim.n) : 'machine')}. ${reduce ? 'Shown paused.' : 'Playing slowly in a loop.'}</div>
   <label class="chk"><input type="checkbox" id="pRiskSkip"> Don't show this again</label><div class="row"><button class="btn" id="pRiskNo">Back</button><button class="btn pri" id="pRiskGo">Looks right — send</button></div>`;
     $('#pvp').appendChild(bar);
+    WBU.placeToast();
     $('#pRiskGo').focus();
     $('#pRiskNo').onclick = () => riskClose();
     $('#pRiskGo').onclick = () => {

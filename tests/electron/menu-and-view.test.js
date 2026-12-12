@@ -152,6 +152,22 @@ test('Toasts keep clear of the playback bar; Next follows the plan; the first se
     assert.doesNotMatch(spot.line, /Test part/);
     assert.match(spot.history, /Test part/);
 
+    // the closest-moment check opens while the toast shows: the toast moves off it, so its buttons can be pressed
+    await page.waitForFunction(() => window.WBProgram.planCurrent());
+    await page.evaluate(() => window.WBMsg('Opened “Test part”', { label: 'Undo', fn: () => {} }));
+    await page.locator('#pSend').click();
+    const go = page.locator('#pRiskGo');
+    await go.waitFor({ state: 'visible' });
+    const clear = await page.evaluate(() => {
+      const t = document.getElementById('toast').getBoundingClientRect();
+      const r = document.getElementById('pRisk').getBoundingClientRect();
+      const b = document.getElementById('pRiskGo').getBoundingClientRect();
+      const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      return { apart: t.bottom <= r.top || t.top >= r.bottom, onButton: hit && hit.id === 'pRiskGo' };
+    });
+    assert.deepEqual(clear, { apart: true, onButton: true });
+    await page.locator('#pRiskNo').click();
+
     // on Control, a current plan that clears makes the next step "send", and the button shows its whole text
     await page.waitForFunction(() => window.WBProgram.planCurrent());
     await page.locator('[data-wsbtn="control"]').click();
