@@ -38,6 +38,7 @@ test('workspace scripts load after their dependencies', () => {
       'grbl-sender.js',
       'control-reference.js',
       'control-charts.js',
+      'preflight-core.js',
     ],
     'feed.js': ['grbl-sender.js', 'feed-core.js', 'operator-core.js', 'control.js'],
     'program.js': [

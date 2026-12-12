@@ -15,6 +15,7 @@ interface Window {
   WBProgramInsights: unknown;
   WBProgramCalibration: unknown;
   WBProgramMeasure: unknown;
+  WBPreflight: unknown;
   WBImp: unknown;
   WBSim: unknown;
   WBStep: unknown;

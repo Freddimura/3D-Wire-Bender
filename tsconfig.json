@@ -26,6 +26,7 @@
     "app/program-insights.js",
     "app/program-calibration.js",
     "app/program-measure.js",
+    "app/preflight-core.js",
     "app/importers.js",
     "app/setup-backup.js",
     "app/stepexport.js",
