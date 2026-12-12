@@ -29,6 +29,7 @@
     "app/preflight-core.js",
     "app/run-log-core.js",
     "app/queue-core.js",
+    "app/run-screen-core.js",
     "app/importers.js",
     "app/setup-backup.js",
     "app/stepexport.js",
