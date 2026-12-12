@@ -3846,12 +3846,7 @@
   }
   function renderPartsReview() {
     if (!mImport || !mImport.parts) return;
-    const G = {
-      head: 'Head (turns with A)',
-      lift: 'Bend unit (moves with lift)',
-      fixed: 'Fixed',
-      ignore: 'Ignore',
-    };
+    const G = WM.GROUPS;
     $('#mParts').innerHTML =
       '<thead><tr><th>Part</th><th>Group</th><th>Boxes</th></tr></thead><tbody>' +
       mImport.parts
@@ -3975,16 +3970,7 @@
 
   /* leave the wire out of every machine: shapes kept locally, the built-in one and the saved collision boxes */
   function noWireParts(parts) {
-    let n = 0;
-    for (const p of parts || []) {
-      if (p.group === 'ignore') continue;
-      if (p.wire || WM.isWire(p.name, p.bb || (p.pos ? WM.bbox(p.pos) : null))) {
-        p.wire = true;
-        p.group = 'ignore';
-        n++;
-      }
-    }
-    return n;
+    return WM.markWireParts(parts);
   }
   function noWireModel() {
     if (!P.model || !P.model.length) return false;
@@ -4001,26 +3987,8 @@
       model = window.WBMach.toModel(parts, { liftOffset: lift });
     if (!model.length) throw new Error('no parts left to use');
     P.model = S.cleanModel(model);
-    P.machine = {
-      name: m.name,
-      date: m.date || Date.now(),
-      parts: parts.filter((p) => p.group !== 'ignore').length,
-      tris: m.tris || 0,
-      boxes: P.model.length,
-      liftDown: !!m.liftDown,
-      source: m.source || '',
-    };
-    machMesh = {
-      parts: parts.map((p) => ({
-        id: p.id,
-        name: p.name,
-        group: p.group,
-        pos: p.pos,
-        idx: p.idx,
-        tris: p.tris,
-      })),
-      liftOffset: lift,
-    };
+    P.machine = WM.machineRecord(parts, m, P.model.length, Date.now());
+    machMesh = WM.meshCache(parts, lift);
     LS.set(
       'wirecam.machgroups',
       Object.assign(
