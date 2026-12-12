@@ -104,12 +104,10 @@
     }
     c.axV = 2;
     if (Array.isArray(o.macros))
-      c.macros = o.macros
-        .slice(0, 40)
-        .map((m) => ({
-          n: String((m && m.n) || 'Macro').slice(0, 30),
-          g: String((m && m.g) || '').slice(0, 2000),
-        }));
+      c.macros = o.macros.slice(0, 40).map((m) => ({
+        n: String((m && m.n) || 'Macro').slice(0, 30),
+        g: String((m && m.g) || '').slice(0, 2000),
+      }));
     if (!c.steps.length) c.steps = CDEF.steps.slice();
     c.stepI = Math.min(c.stepI, c.steps.length - 1);
     return c;
@@ -703,7 +701,9 @@
             'err',
           );
           if (window.WBNotify)
-            WBNotify('No response', 'GRBL stopped answering during a part. It is paused.', { bad: true });
+            WBNotify('No response', 'GRBL stopped answering during a part. It is paused.', {
+              bad: true,
+            });
           renderJob();
         }
         renderDRO();
@@ -738,7 +738,8 @@
       const was = G.job.state;
       G.job.state = 'stopped';
       /* close the run log entry of a part that was cut off (not a loaded-but-idle or check run) */
-      if (!G.job.check && (was === 'run' || was === 'paused' || was === 'stopping')) runEnded('stopped');
+      if (!G.job.check && (was === 'run' || was === 'paused' || was === 'stopping'))
+        runEnded('stopped');
     }
     const dropped = G.inflight.concat(G.queue);
     G.inflight = [];
@@ -828,7 +829,15 @@
         bf: G.bf,
         settings: G.settings,
         job: j
-          ? { name: j.name, state: j.state, check: !!j.check, lines: j.cmds ? j.cmds.length : 0, sent: j.sent, acked: j.acked, errors: j.errors }
+          ? {
+              name: j.name,
+              state: j.state,
+              check: !!j.check,
+              lines: j.cmds ? j.cmds.length : 0,
+              sent: j.sent,
+              acked: j.acked,
+              errors: j.errors,
+            }
           : null,
         console: lines.concat(logPending.map((p) => p[0])),
       };
@@ -874,7 +883,8 @@
     /* send GRBL feed and rapid override bytes (0x90–0x97) only; anything else is refused */
     applyOverrides(codes) {
       if (!G.connected || !Array.isArray(codes)) return false;
-      if (!codes.every((c) => Number.isInteger(c) && c >= OVERRIDE_FIRST && c <= OVERRIDE_LAST)) return false;
+      if (!codes.every((c) => Number.isInteger(c) && c >= OVERRIDE_FIRST && c <= OVERRIDE_LAST))
+        return false;
       for (const c of codes) realtime(c);
       return true;
     },
@@ -1371,7 +1381,10 @@
   const JOG_WHY = [
     [(s) => !s.connected, ''],
     [(s) => s.homing, 'Jog is off while the app homes.'],
-    [(s) => OP.baseState(s.state) === OP.MACHINE_STATES.ALARM, 'Jog is off in alarm: home or unlock first.'],
+    [
+      (s) => OP.baseState(s.state) === OP.MACHINE_STATES.ALARM,
+      'Jog is off in alarm: home or unlock first.',
+    ],
     [(s) => OP.isJobActive(s.jobState), 'Jog is off while a program runs or is paused.'],
   ];
   function renderJogLock() {
@@ -2511,8 +2524,7 @@
             : b && b.tail
               ? 'Tail: feed out'
               : 'Starting';
-    } else if (R)
-      bend = `${R.nDesign} bend${R.nDesign === 1 ? '' : 's'} · about ${dur(R.time)}`;
+    } else if (R) bend = `${R.nDesign} bend${R.nDesign === 1 ? '' : 's'} · about ${dur(R.time)}`;
     else if (j) bend = `Line ${Math.min(j.acked + 1, j.cmds.length)} of ${j.cmds.length}`;
     $('#rBend').innerHTML = bend;
     $('#rBar').style.transform = `scaleX(${frac.toFixed(4)})`;
@@ -2692,7 +2704,9 @@
     const html = bad.map((x) => `<li>${esc(x.t)}</li>`).join('');
     if ($('#rReadyL').innerHTML !== html) $('#rReadyL').innerHTML = html;
     const needHome =
-      G.connected && G.st !== 'Door' && (G.st === 'Alarm' || ((G.settings || {})[22] === '1' && !G.homed));
+      G.connected &&
+      G.st !== 'Door' &&
+      (G.st === 'Alarm' || ((G.settings || {})[22] === '1' && !G.homed));
     const btns = !G.connected
       ? bridgeOK()
         ? '<button class="btn pri" data-rr="conn">Connect to the bender</button><button class="btn" data-rr="sim">Try the simulator</button>'
@@ -3362,7 +3376,13 @@
         'must stay off: Z and A pass their home targets in normal moves',
       ],
       [22, 'Homing cycle', 1, 'eq', ''],
-      [23, 'Homing direction invert mask', 14, 'eq', 'Y, Z and A home toward − onto the + edge of their target'],
+      [
+        23,
+        'Homing direction invert mask',
+        14,
+        'eq',
+        'Y, Z and A home toward − onto the + edge of their target',
+      ],
       [24, 'Homing locate feed', 60, 'eq', 'slow approach onto the target edge'],
       [25, 'Homing seek rate', 600, 'eq', ''],
       [26, 'Homing debounce (ms)', 250, 'eq', ''],

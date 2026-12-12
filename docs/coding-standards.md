@@ -119,8 +119,7 @@ Lint limits for first-party code (not the tests). They are ceilings, not targets
 
 Prettier with `.prettierrc.json` (single quotes, 100 columns) decides the layout of every `.js` file, and CI
 checks it. Run `npm run format` before you commit. A commit that only reformats existing code is merged
-without squashing and gets its hash in `.git-blame-ignore-revs`. `app/control.js` and `app/homing.js` are in
-`.prettierignore` because they are protected code: write new code there in the same style by hand.
+without squashing and gets its hash in `.git-blame-ignore-revs`.
 
 ## 8. The lint baseline
 
