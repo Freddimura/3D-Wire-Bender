@@ -127,6 +127,8 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `feed.js` | `WBFeed*` | Pico feed monitor, Pico simulator (`SimFeed`), rod changes, closed-loop length, interlocks | no |
 | `mtest.js` | `WBTests` | Machine tests (steps/mm, backlash, homing repeatability, speed) | no |
 | `setup.js` | `WBSetup` | Automatic first setup of a new board (`$` settings) | no |
+| `bringup-core.js` | `WBBringup` | Bring-up checklist: steps, automatic checks from machine snapshots, slow-mode override bytes, report | **yes** |
+| `bringup.js` | `WBBringupUI` | Control › *Bring-up checklist…*: watches the machine, draws the checklist, opens the first setup and machine tests | no |
 | `sim.js` | `WBSim` | **Planner and simulator**: bend sequence, collision check, springback, G-code | **yes** |
 | `machproc.js` | `WBMach` | Machine STEP import (uses `occt-import-js` in `machworker.js`) | partly |
 | `program-workers.js` | `WBProgramWorkers` | Planning worker pool and local fallback | no |
@@ -138,7 +140,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `machine/wb2.json`, `wb2.mesh.txt` | – | Built-in machine model for the collision check | data |
 
 Pure engine code (`sim.js`, `grblsim.js`, `homing.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
-`design-shapes.js`, `setup-backup.js`) uses a UMD footer
+`design-shapes.js`, `setup-backup.js`, `bringup-core.js`) uses a UMD footer
 (`module.exports` in Node, `window.WB*` in the page) and must not touch the DOM: that is what makes it
 testable. Keep new engine logic there, not in the workspace files.
 

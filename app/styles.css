@@ -7464,3 +7464,25 @@ body.running .btn.busy::after {
 body.running .wbbusy.ind i {
   animation: wbind 1.1s ease-in-out infinite !important;
 }
+/* bring-up checklist (bringup.js) */
+.bubox {
+  width: min(820px, calc(100vw - 24px));
+}
+.bustep {
+  border-top: 1px solid var(--hair);
+  padding: 8px 0;
+}
+.bustep > summary {
+  cursor: pointer;
+  padding: 4px 0;
+}
+.burow {
+  align-items: center;
+}
+.burow .butext {
+  flex: 1 1 280px;
+}
+.bufix summary {
+  cursor: pointer;
+  font-size: var(--t-s, 0.9em);
+}

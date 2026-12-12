@@ -821,7 +821,12 @@
       );
   }, 1000);
 
-  window.WBSetup = { open, run, restore, ST };
+  /* when the first setup last finished (ms), 0 = never */
+  const savedAt = () => {
+    const snap = LS.get('wirecam.setup');
+    return snap && +snap.date > 0 ? +snap.date : 0;
+  };
+  window.WBSetup = { open, run, restore, savedAt, ST };
   /* a button beside "Machine setup…" in Control */
   const boot = () => {
     const b0 = $('#cSetup');

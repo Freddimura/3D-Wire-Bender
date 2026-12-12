@@ -1208,6 +1208,18 @@
     PI,
     trend,
     blockWhy,
+    /* a read-only copy of the monitor's inputs (the bring-up wizard watches it) */
+    inputs() {
+      return {
+        connected: !!FM.connected,
+        stale: stale(),
+        ver: FM.ver || '',
+        counts: FM.counts,
+        estop: !!PI.estop,
+        lid: PI.lid,
+        alarm: PI.alarm,
+      };
+    },
     simInsert() {
       if (FM.sim) {
         FM.sim.insert();

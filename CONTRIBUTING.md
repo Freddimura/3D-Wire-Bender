@@ -50,6 +50,7 @@ Where things live (in `app/` unless noted):
 | `feed.js` | Feed monitor (Pico), rod changes, closed-loop length |
 | `setup.js` | Automatic first setup of a new board |
 | `mtest.js` | Machine tests (steps/mm, backlash, homing repeatability, top speed) |
+| `bringup-core.js`, `bringup.js` | Bring-up checklist for the first power-on (steps, automatic checks and report in the core file, no DOM) |
 | `stepwire.js`, `importers.js` | STEP / DXF / SVG / LRA import |
 | `drawing.js` | 2D drawings (SVG/PDF) |
 | `machproc.js`, `machworker.js` | Machine STEP import (uses occt-import-js) |

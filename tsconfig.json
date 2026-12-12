@@ -12,6 +12,7 @@
   },
   "files": [
     "types/app-globals.d.ts",
+    "app/bringup-core.js",
     "app/design-examples.js",
     "app/homing.js",
     "app/importers.js",
