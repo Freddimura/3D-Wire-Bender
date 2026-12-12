@@ -45,7 +45,7 @@ If `npm install` leaves Electron without its binary (npm 11 can skip install scr
   - homing (`control.js`, section "homing for CAD v3", and `homing.js`),
   - streaming and the character-counting protocol, feed hold, cycle start, soft reset and E-stop handling
     (`grbl-sender.js`, and the job and run code in `control.js` that calls it),
-  - GRBL `$` settings written by the first setup (`setup.js`) or their expected values,
+  - GRBL `$` settings written by the first setup (`setup.js`) or their expected values (`machine-settings.js`),
   - alarms and interlocks (`feed.js`: driver alarm, lid, E-stop gate, `WBFeedGate` / `WBFeedBlock`; their decisions
     in `feed-core.js`: feed-length check, rod joint and rod change, interlock reason),
   - `firmware/pico/main.py` and its serial protocol (documented at the top of the file and in `docs/feed-control.md`).
@@ -136,6 +136,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `run-log-core.js` | `WBRunLog` | Control's run log: the entry of each run, the active-run record, the table's result text, the CSV, the batch production line | **yes** |
 | `queue-core.js` | `WBQueue` | Control's job queue: the wire each item needs and where it changes, totals, the run button's words, rods and scrap, the nested order | **yes** |
 | `run-screen-core.js` | `WBRunScreen` | What Control's run screen shows: the state pill, bend counter and progress, time left, bend ticks and list, the bends to resume from, the status line | **yes** |
+| `machine-settings.js` | `WBMachineSettings` | The GRBL `$` settings this machine expects (protected, every value pinned by a test), the match rule, what the first setup writes, the `$3` direction mask, the direction-test jogs; used by Control's setup wizard and `setup.js` | **yes** |
 | `control.js` | `WBControl`, `WBHome`, `WBRun` | **Control** workspace: connection, homing, run screen, queue, run log (streams through `grbl-sender.js`); `WBControl.machine` is the API for `feed.js`, `mtest.js`, `setup.js` | no |
 | `feed-core.js` | `WBFeedCore` | Feed monitor decisions: feed-length check (slip, jam, top-up), rod joint and rod change, probe move at the tail, interlock reason (protected) | **yes** |
 | `feed.js` | `WBFeed*` | Pico feed monitor, Pico simulator (`SimFeed`), rod changes, closed-loop length, interlocks | no |
@@ -164,7 +165,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `machine/wb2.json`, `wb2.mesh.txt` | – | Built-in machine model for the collision check | data |
 
 Pure engine code (`sim.js` and its `sim-*.js` parts, `grblsim.js`, `homing.js`, `grbl-sender.js`, `feed-core.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
-`design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `design-library.js`, `next-step.js`, `program-insights.js`, `program-calibration.js`, `program-measure.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`, `preflight-core.js`, `run-log-core.js`, `queue-core.js`, `run-screen-core.js`) uses a UMD footer
+`design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `design-library.js`, `next-step.js`, `program-insights.js`, `program-calibration.js`, `program-measure.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`, `preflight-core.js`, `run-log-core.js`, `queue-core.js`, `run-screen-core.js`, `machine-settings.js`) uses a UMD footer
 (`module.exports` in Node, `window.WB*` in the page) and must not touch the DOM: that is what makes it
 testable. Keep new engine logic there, not in the workspace files.
 

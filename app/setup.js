@@ -21,15 +21,8 @@
   const { JOB } = WBGrblSender;
   const msg = (t, o) => (window.WBMsg ? WBMsg(t, o) : console.log(t));
 
-  /* settings that are the same on every build of this bender, on top of Control's expected() list */
-  const BASE = [
-    [0, 'Step pulse (µs)', 5, 'eq', 'CL57T drivers need at least 2.5 µs'],
-    [2, 'Step pulse invert', 0, 'eq', ''],
-    [4, 'Step enable invert', 0, 'eq', 'enable is not wired (drivers always on)'],
-    [11, 'Junction deviation (mm)', 0.01, 'eq', 'GRBL default'],
-    [12, 'Arc tolerance (mm)', 0.002, 'eq', 'GRBL default'],
-    [32, 'Laser mode', 0, 'eq', 'must be off'],
-  ];
+  /* the $ settings this machine expects, their match rule and the jog lines (machine-settings.js, protected) */
+  const Settings = window.WBMachineSettings;
   const AX = [
     {
       k: 'X',
@@ -137,7 +130,7 @@
     for (let k = 0; k < 15 && !G.ver; k++) await sleep(100);
     return { ver: G.ver, opt: G.opt };
   }
-  const same = (a, b) => Math.abs(+a - +b) <= Math.max(1e-3, Math.abs(+b) * 0.002);
+  const same = Settings.same;
   function log(t, k) {
     ST.log.push({ t, k: k || '', at: Date.now() });
     if (ST.log.length > 200) ST.log.shift();
@@ -146,34 +139,8 @@
 
   /* ---------- the full list of settings to write ---------- */
   function targets(first) {
-    const E = (I().expected ? I().expected() : []).map(([k, l, v, t, why]) => ({
-      k: +k,
-      l,
-      v: +v,
-      t,
-      why,
-    }));
-    const S = settings(),
-      out = [];
-    for (const [k, l, v, t, why] of BASE) out.push({ k, l, v, t, why });
-    for (const e of E) if (!out.some((o) => o.k === e.k)) out.push(e);
-    /* status reports must carry the machine position (bit 0) */
-    const r = parseInt(S[10] || '1', 10) || 0;
-    if (!(r & 1))
-      out.push({
-        k: 10,
-        l: 'Status report options',
-        v: r | 1,
-        t: 'eq',
-        why: 'the app needs the machine position',
-      });
-    return out.filter((o) => {
-      const cur = S[o.k];
-      if (cur == null) return true;
-      if (o.t === 'min') return +cur < o.v;
-      if (o.t === 'sug') return first && !same(cur, o.v);
-      return !same(cur, o.v);
-    });
+    /* BASE, then Control's list, then the status report's position bit; only what the board lacks */
+    return Settings.toWrite(I().expected ? I().expected() : [], settings(), first);
   }
 
   async function writeList(list) {
@@ -206,7 +173,7 @@
     const S2 = settings();
     for (const o of ST.wrote) {
       const v = S2[o.k];
-      if (v == null || (o.t === 'min' ? +v < o.v : !same(v, o.v))) {
+      if (Settings.readBackWrong(v, o)) {
         ST.bad.push(o);
         log(`$${o.k} reads back as ${v ?? '—'}, not ${fx(o.v, 4)}.`, 'err');
       }
@@ -459,13 +426,13 @@
         if (wq == null) return false;
         if (wq === 'go') {
           const f0 = WBFeed.fed();
-          await sendP('$J=G91G21X5F600');
+          await sendP(Settings.jogLine('X', 5));
           await idle();
           await sleep(300);
           const df = WBFeed.fed() - f0;
           r = df > 2 ? 'ok' : df < -2 ? 'rev' : 'none';
           log(`Feed wheel: ${fx(df, 1)} mm.`);
-          await sendP('$J=G91G21X-5F600');
+          await sendP(Settings.jogLine('X', -5));
           await idle();
         }
       }
@@ -475,7 +442,7 @@
           [['go', 'Move it']],
         );
         if (go == null) return false;
-        await sendP(`$J=G91G21${a.k}${a.d}F${a.k === 'Y' ? 300 : a.k === 'X' ? 600 : 1800}`);
+        await sendP(Settings.jogLine(a.k, a.d));
         await idle();
         r = await ask(`${a.k} · ${a.name}: did it move like this? ${a.want}`, [
           ['ok', 'Yes'],
@@ -483,7 +450,7 @@
           ['none', "It didn't move"],
         ]);
         if (r == null) return false;
-        await sendP(`$J=G91G21${a.k}${-a.d}F${a.k === 'Y' ? 300 : a.k === 'X' ? 600 : 1800}`);
+        await sendP(Settings.jogLine(a.k, -a.d));
         await idle();
       }
       ST.dir[a.k] = r;
@@ -767,7 +734,7 @@
       const S = settings(),
         list = Object.entries(snap.settings)
           .filter(([k, v]) => S[k] == null || !same(S[k], v))
-          .map(([k, v]) => ({ k: +k, l: 'saved value', v: +v, t: 'eq' }));
+          .map(([k, v]) => ({ k: +k, l: 'saved value', v: +v, t: Settings.KIND.EQUAL }));
       if (!list.length) {
         log('The board already has the saved setup.', 'ok');
       } else {

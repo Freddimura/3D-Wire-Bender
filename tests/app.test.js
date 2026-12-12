@@ -42,6 +42,7 @@ test('workspace scripts load after their dependencies', () => {
       'run-log-core.js',
       'queue-core.js',
       'run-screen-core.js',
+      'machine-settings.js',
     ],
     'sim.js': [
       'sim-vector.js',
@@ -52,6 +53,7 @@ test('workspace scripts load after their dependencies', () => {
       'sim-part.js',
     ],
     'feed.js': ['grbl-sender.js', 'feed-core.js', 'operator-core.js', 'control.js'],
+    'setup.js': ['machine-settings.js', 'control.js'],
     'program.js': [
       'sim.js',
       'program-workers.js',
