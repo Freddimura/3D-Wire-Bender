@@ -1296,7 +1296,7 @@
       haloMesh.visible = false;
       $('#pRead').hidden = true;
       $('#pNow').hidden = true;
-      $('#pMove').textContent = '';
+      setHtml($('#pMove'), '');
       blabs.textContent = '';
       return;
     }
@@ -1314,8 +1314,7 @@
       }
       lastA = s.A;
     }
-    const g = tube(s.W.p, Math.max(R.T.wr, 0.35));
-    wireMesh.geometry.dispose();
+    const g = tubeInto(wireMesh.geometry, s.W.p, Math.max(R.T.wr, 0.35));
     wireMesh.geometry = g || new THREE.BufferGeometry();
     wireMesh.visible = !!g;
     haloU.hw.value = Math.max(R.T.wr * 2.4, 1.4) - Math.max(R.T.wr, 0.35);
@@ -1385,23 +1384,28 @@
         curMark.visible = true;
       }
     }
-    $('#pMove').innerHTML = `<b>${esc(S.moveName(m, R))}</b> <small>· ${
+    setHtml($('#pMove'), `<b>${esc(S.moveName(m, R))}</b> <small>· ${
       m.multi
         ? Object.entries(S.moveRange(m))
             .filter(([a, v]) => Math.abs(v[1] - v[0]) > 1e-6)
             .map(([a, v]) => `${a} ${fx(v[0], 2)} → ${fx(v[1], 2)}`)
             .join(', ')
         : `${m.ax} ${fx(m.from, 2)} → ${fx(m.to, 2)}`
-    } · ${mmss(live ? TL.starts[st.k] : tau)} / ${mmss(TL.total)}</small>`;
+    } · ${mmss(live ? TL.starts[st.k] : tau)} / ${mmss(TL.total)}</small>`);
     const now = $('#pNow');
     if (grp) {
       now.hidden = false;
-      now.innerHTML = `Bend <b>${grp.dn} of ${R.nDesign}</b>${grp.step ? `R ${fx(grp.step.R, 1)} · step ${b.step.k}/${b.step.N}` : `${fx(grp.theta, 1)}° · plane ${fx(grp.first.A, 1)}°`}`;
-    } else
-      ((now.hidden = !m.tail), (now.innerHTML = m.tail ? '<b>Tail</b>feed out, then cut' : ''));
+      setHtml(
+        now,
+        `Bend <b>${grp.dn} of ${R.nDesign}</b>${grp.step ? `R ${fx(grp.step.R, 1)} · step ${b.step.k}/${b.step.N}` : `${fx(grp.theta, 1)}° · plane ${fx(grp.first.A, 1)}°`}`,
+      );
+    } else {
+      now.hidden = !m.tail;
+      setHtml(now, m.tail ? '<b>Tail</b>feed out, then cut' : '');
+    }
     const r = $('#pRead');
     r.hidden = false;
-    r.innerHTML = `<div><b>X</b>${fx(s.X, 2)} mm</div><div><b>Y</b>${fx(s.Y, 2)} mm</div><div><b>Z</b>${fx(s.Z, 2)}°</div><div><b>A</b>${fx(s.A, 2)}°</div><div class="cl ${lvl}">${c.prim ? `${lvl === 'err' ? 'Touching' : 'Clearance ' + fx(c.c, 1) + ' mm to'} the ${esc(S.lc(c.prim.n))}` : 'Nothing nearby'}</div>`;
+    setHtml(r, `<div><b>X</b>${fx(s.X, 2)} mm</div><div><b>Y</b>${fx(s.Y, 2)} mm</div><div><b>Z</b>${fx(s.Z, 2)}°</div><div><b>A</b>${fx(s.A, 2)}°</div><div class="cl ${lvl}">${c.prim ? `${lvl === 'err' ? 'Touching' : 'Clearance ' + fx(c.c, 1) + ' mm to'} the ${esc(S.lc(c.prim.n))}` : 'Nothing nearby'}</div>`);
     $$('#pTab .brow').forEach((el) => {
       const current = !!(grp && +el.dataset.dn === grp.dn);
       if (el.classList.contains('cur') === current) return;
@@ -1412,6 +1416,32 @@
     });
     if (window.WBRun && live)
       window.WBRun.onShow && window.WBRun.onShow({ k: st.k, grp, move: m, lvl, c });
+  }
+  /* playback draws the wire again every frame: when the tube keeps its size, its new shape goes into the shown
+     geometry's buffers instead of a new geometry (and new GPU buffers) each frame */
+  function tubeInto(old, pts, rad) {
+    const g = tube(pts, rad),
+      pos = old.getAttribute('position'),
+      nor = old.getAttribute('normal');
+    if (!g || !pos || !nor || !old.index || pos.count !== g.getAttribute('position').count) {
+      old.dispose();
+      return g;
+    }
+    /* the same point count gives the same index: only the positions and normals move */
+    pos.array.set(g.getAttribute('position').array);
+    nor.array.set(g.getAttribute('normal').array);
+    pos.needsUpdate = true;
+    nor.needsUpdate = true;
+    old.boundingSphere = null;
+    old.boundingBox = null;
+    g.dispose();
+    return old;
+  }
+  /* the readouts change only some frames: rewriting the same markup still costs a style pass */
+  function setHtml(el, html) {
+    if (el._html === html) return;
+    el._html = html;
+    el.innerHTML = html;
   }
   function pointAt(W, l) {
     const L = W.lam;
