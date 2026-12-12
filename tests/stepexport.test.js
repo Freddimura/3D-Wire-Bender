@@ -9,7 +9,11 @@ const W = require('../app/stepwire.js');
 const { loadExamples } = require('./helpers.js');
 const occtimportjs = require(path.join(__dirname, '..', 'app', 'occt-import-js.js'));
 
-const asPart = (name, p, r = 4, wireD = 2) => ({ name, wireD, pts: p.map(([x, y, z]) => ({ x, y, z, r })) });
+const asPart = (name, p, r = 4, wireD = 2) => ({
+  name,
+  wireD,
+  pts: p.map(([x, y, z]) => ({ x, y, z, r })),
+});
 
 let occtP = null;
 async function occtVolume(text) {
@@ -48,7 +52,8 @@ function assertReadsBack(part, out) {
   w.pts.forEach((p, i) => {
     const q = part.pts[i];
     assert.ok(Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) < 1e-3, `point ${i + 1} moved`);
-    if (i > 0 && i < part.pts.length - 1) assert.ok(Math.abs(p.r - q.r) < 1e-3, `radius ${i + 1} changed`);
+    if (i > 0 && i < part.pts.length - 1)
+      assert.ok(Math.abs(p.r - q.r) < 1e-3, `radius ${i + 1} changed`);
   });
 }
 
@@ -63,18 +68,25 @@ test('every example exports as a closed solid that reads back as the same wire',
     const o = await occtVolume(out.text);
     assert.equal(o.meshes, 1, `${ex.n}: one body`);
     // a positive volume also means every face points outwards
-    assert.ok(Math.abs(o.vol / out.volume - 1) < 0.002, `${ex.n}: volume ${o.vol} vs ${out.volume}`);
+    assert.ok(
+      Math.abs(o.vol / out.volume - 1) < 0.002,
+      `${ex.n}: volume ${o.vol} vs ${out.volume}`,
+    );
   }
 });
 
 test('bends back to back, a straight through a point, and a 3D path', async () => {
   // two bends whose tangent points meet (no straight between them): 10 = 4·tan(45°) + 6·tan(45°)
-  const p1 = { name: 'tight', wireD: 1.5, pts: [
-    { x: 0, y: 0, z: 0, r: 0 },
-    { x: 20, y: 0, z: 0, r: 4 },
-    { x: 20, y: 10, z: 0, r: 6 },
-    { x: 0, y: 10, z: 0, r: 0 },
-  ] };
+  const p1 = {
+    name: 'tight',
+    wireD: 1.5,
+    pts: [
+      { x: 0, y: 0, z: 0, r: 0 },
+      { x: 20, y: 0, z: 0, r: 4 },
+      { x: 20, y: 10, z: 0, r: 6 },
+      { x: 0, y: 10, z: 0, r: 0 },
+    ],
+  };
   const o1 = X.toStep(p1);
   assert.ok(o1.ok, o1.reason);
   assert.equal(X.sections(p1).sec.filter((s) => s.kind === 'line').length, 2);
@@ -82,13 +94,34 @@ test('bends back to back, a straight through a point, and a 3D path', async () =
   assert.ok(Math.abs((await occtVolume(o1.text)).vol / o1.volume - 1) < 0.002);
 
   // a point on a straight line adds no face
-  const p2 = asPart('inline', [[0, 0, 0], [10, 0, 0], [30, 0, 0], [30, 20, 5]]);
+  const p2 = asPart('inline', [
+    [0, 0, 0],
+    [10, 0, 0],
+    [30, 0, 0],
+    [30, 20, 5],
+  ]);
   const s2 = X.sections(p2);
   assert.ok(s2.ok);
-  assert.deepEqual(s2.sec.map((s) => s.kind), ['line', 'arc', 'line']);
+  assert.deepEqual(
+    s2.sec.map((s) => s.kind),
+    ['line', 'arc', 'line'],
+  );
 
   // a helix-like 3D path with five bends in different planes
-  const p3 = asPart('3d', [[0, 0, 0], [30, 0, 0], [30, 25, 0], [30, 25, 20], [5, 25, 20], [5, 0, 30], [5, 0, 60]], 5, 3);
+  const p3 = asPart(
+    '3d',
+    [
+      [0, 0, 0],
+      [30, 0, 0],
+      [30, 25, 0],
+      [30, 25, 20],
+      [5, 25, 20],
+      [5, 0, 30],
+      [5, 0, 60],
+    ],
+    5,
+    3,
+  );
   const o3 = X.toStep(p3);
   assert.ok(o3.ok, o3.reason);
   assertReadsBack(p3, o3);
@@ -97,15 +130,80 @@ test('bends back to back, a straight through a point, and a 3D path', async () =
 
 test('parts that cannot be a solid are refused with a reason', () => {
   assert.match(X.toStep(asPart('one', [[0, 0, 0]])).reason, /two points/);
-  assert.match(X.toStep(asPart('sharp', [[0, 0, 0], [10, 0, 0], [10, 10, 0]], 0)).reason, /radius of 0 mm/);
-  assert.match(X.toStep(asPart('thin', [[0, 0, 0], [10, 0, 0], [10, 10, 0]], 1, 2)).reason, /more than half the wire diameter/);
-  assert.match(X.toStep(asPart('overlap', [[0, 0, 0], [10, 0, 0], [10, 3, 0], [0, 3, 0]], 4)).reason, /overlap/);
-  assert.match(X.toStep(asPart('back', [[0, 0, 0], [10, 0, 0], [0, 0, 0]])).reason, /straight back/);
-  assert.match(X.toStep({ name: 'no d', wireD: 0, pts: [{ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }] }).reason, /diameter/);
+  assert.match(
+    X.toStep(
+      asPart(
+        'sharp',
+        [
+          [0, 0, 0],
+          [10, 0, 0],
+          [10, 10, 0],
+        ],
+        0,
+      ),
+    ).reason,
+    /radius of 0 mm/,
+  );
+  assert.match(
+    X.toStep(
+      asPart(
+        'thin',
+        [
+          [0, 0, 0],
+          [10, 0, 0],
+          [10, 10, 0],
+        ],
+        1,
+        2,
+      ),
+    ).reason,
+    /more than half the wire diameter/,
+  );
+  assert.match(
+    X.toStep(
+      asPart(
+        'overlap',
+        [
+          [0, 0, 0],
+          [10, 0, 0],
+          [10, 3, 0],
+          [0, 3, 0],
+        ],
+        4,
+      ),
+    ).reason,
+    /overlap/,
+  );
+  assert.match(
+    X.toStep(
+      asPart('back', [
+        [0, 0, 0],
+        [10, 0, 0],
+        [0, 0, 0],
+      ]),
+    ).reason,
+    /straight back/,
+  );
+  assert.match(
+    X.toStep({
+      name: 'no d',
+      wireD: 0,
+      pts: [
+        { x: 0, y: 0, z: 0 },
+        { x: 1, y: 0, z: 0 },
+      ],
+    }).reason,
+    /diameter/,
+  );
 });
 
 test('names with quotes and non-ASCII letters stay valid STEP strings', () => {
-  const out = X.toStep(asPart("Bügel 'A'", [[0, 0, 0], [10, 0, 0]]));
+  const out = X.toStep(
+    asPart("Bügel 'A'", [
+      [0, 0, 0],
+      [10, 0, 0],
+    ]),
+  );
   assert.ok(out.ok);
   assert.match(out.text, /PRODUCT\('B_gel ''A''','B_gel ''A'''/);
   // eslint-disable-next-line no-control-regex -- the range is the test: tab, line feed and printable ASCII

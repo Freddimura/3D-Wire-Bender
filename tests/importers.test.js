@@ -7,14 +7,20 @@ const I = require('../app/importers.js');
 const STEP = require('../app/stepwire.js');
 
 const pts = (r) => r.pts.map((p) => [p.x, p.y, p.z]);
-const dxfOf = (...ents) => ['0', 'SECTION', '2', 'ENTITIES', ...ents.flat(), '0', 'ENDSEC', '0', 'EOF'].join('\n');
-const line = (x1, y1, x2, y2) => ['0', 'LINE', '8', '0', '10', x1, '20', y1, '30', '0', '11', x2, '21', y2, '31', '0'].map(String);
+const dxfOf = (...ents) =>
+  ['0', 'SECTION', '2', 'ENTITIES', ...ents.flat(), '0', 'ENDSEC', '0', 'EOF'].join('\n');
+const line = (x1, y1, x2, y2) =>
+  ['0', 'LINE', '8', '0', '10', x1, '20', y1, '30', '0', '11', x2, '21', y2, '31', '0'].map(String);
 
 test('DXF: two joined lines become an L with one bend at the corner', () => {
   const r = I.dxf(dxfOf(line(0, 0, 60, 0), line(60, 0, 60, 40)));
   assert.equal(r.ok, true);
   assert.equal(r.bends, 1);
-  assert.deepEqual(pts(r), [[0, 0, 0], [60, 0, 0], [60, 40, 0]]);
+  assert.deepEqual(pts(r), [
+    [0, 0, 0],
+    [60, 0, 0],
+    [60, 40, 0],
+  ]);
   assert.equal(r.wireD, null);
 });
 
@@ -135,12 +141,46 @@ test('DXF: LWPOLYLINE supports straight vertices, bulge fillets, and elevation',
 
 test('DXF: legacy 3D POLYLINE/VERTEX entities preserve Z coordinates', () => {
   const poly3d = [
-    '0', 'POLYLINE', '8', '0', '70', '8',
-    '0', 'VERTEX', '10', '0', '20', '0', '30', '0',
-    '0', 'VERTEX', '10', '50', '20', '0', '30', '0',
-    '0', 'VERTEX', '10', '50', '20', '30', '30', '0',
-    '0', 'VERTEX', '10', '50', '20', '30', '30', '25',
-    '0', 'SEQEND',
+    '0',
+    'POLYLINE',
+    '8',
+    '0',
+    '70',
+    '8',
+    '0',
+    'VERTEX',
+    '10',
+    '0',
+    '20',
+    '0',
+    '30',
+    '0',
+    '0',
+    'VERTEX',
+    '10',
+    '50',
+    '20',
+    '0',
+    '30',
+    '0',
+    '0',
+    'VERTEX',
+    '10',
+    '50',
+    '20',
+    '30',
+    '30',
+    '0',
+    '0',
+    'VERTEX',
+    '10',
+    '50',
+    '20',
+    '30',
+    '30',
+    '25',
+    '0',
+    'SEQEND',
   ];
   const r = I.dxf(dxfOf(poly3d));
   assert.equal(r.ok, true, r.reason);
@@ -154,7 +194,9 @@ test('DXF: legacy 3D POLYLINE/VERTEX entities preserve Z coordinates', () => {
 });
 
 test('DXF: $INSUNITS converts inches and cm to mm, and falls back when metres are implausibly huge', () => {
-  const inchR = I.dxf(dxfWithHeader(['9', '$INSUNITS', '70', '1'], line(0, 0, 2, 0), line(2, 0, 2, 1)));
+  const inchR = I.dxf(
+    dxfWithHeader(['9', '$INSUNITS', '70', '1'], line(0, 0, 2, 0), line(2, 0, 2, 1)),
+  );
   assert.equal(inchR.ok, true, inchR.reason);
   assert.equal(inchR.units, 'inches');
   assert.deepEqual(pts(inchR), [
@@ -163,7 +205,9 @@ test('DXF: $INSUNITS converts inches and cm to mm, and falls back when metres ar
     [50.8, 25.4, 0],
   ]);
 
-  const cmR = I.dxf(dxfWithHeader(['9', '$INSUNITS', '70', '5'], line(0, 0, 6, 0), line(6, 0, 6, 4)));
+  const cmR = I.dxf(
+    dxfWithHeader(['9', '$INSUNITS', '70', '5'], line(0, 0, 6, 0), line(6, 0, 6, 4)),
+  );
   assert.equal(cmR.ok, true, cmR.reason);
   assert.equal(cmR.units, 'cm');
   assert.deepEqual(pts(cmR), [
@@ -217,14 +261,21 @@ test('LRA: feed / rotation / bend rows build the part; the bend point sits a tan
   const r = I.lra('# L R A\n50 0 90\ntail 40');
   assert.equal(r.ok, true);
   assert.equal(r.bends, 1);
-  assert.deepEqual(pts(r), [[0, 0, 0], [52, 0, 0], [52, 42, 0]]); // r 2 × tan 45° = 2 mm each side
+  assert.deepEqual(pts(r), [
+    [0, 0, 0],
+    [52, 0, 0],
+    [52, 42, 0],
+  ]); // r 2 × tan 45° = 2 mm each side
 });
 
 test('LRA: a rotation between bends takes the second bend out of plane', () => {
   const r = I.lra('40 0 90\n40 90 90\ntail 30');
   assert.equal(r.ok, true);
   assert.equal(r.bends, 2);
-  assert.ok(Math.abs(r.pts[3].z) > 1, `last point should leave the XY plane: ${JSON.stringify(r.pts[3])}`);
+  assert.ok(
+    Math.abs(r.pts[3].z) > 1,
+    `last point should leave the XY plane: ${JSON.stringify(r.pts[3])}`,
+  );
 });
 
 test('LRA: no bend rows is refused with a reason', () => {
@@ -237,7 +288,10 @@ test('LRA: semicolon-delimited bends and tail match comma-delimited values', () 
   const expected = I.lra('40,0,90,3\n25,30,-45\ntail,20');
   assert.equal(expected.ok, true);
   assert.deepEqual(I.lra('40; 0; 90; 3\n25;30;-45\ntail;20'), expected);
-  assert.deepEqual(I.lra('1;40;0;90;3 # indexed row\n25;30;-45\nTAIL;0 // flush'), I.lra('1,40,0,90,3\n25,30,-45\ntail,0'));
+  assert.deepEqual(
+    I.lra('1;40;0;90;3 # indexed row\n25;30;-45\nTAIL;0 // flush'),
+    I.lra('1,40,0,90,3\n25,30,-45\ntail,0'),
+  );
 });
 
 test('LRA: semicolon rows read a comma as the decimal mark', () => {
@@ -268,10 +322,27 @@ test('LRA: malformed semicolon rows leave geometry and tail unchanged', () => {
   const valid = '40;0;90\ntail;20';
   const expected = I.lra(valid);
   assert.equal(expected.ok, true);
-  for (const row of ['50;10', '50;', '50;;90', ';0;90', '50;0;', '50;0;90;',
-    '50;NaN', '50;Infinity', '50;bad;90', '50;0;bad', '50;bad;', '50;bad;NaN',
-    '50;0;90;bad', '50;0;90;3;4;5', '50.5;0;90;3;4',
-    'tail;', 'tail;bad', 'tail;30mm', 'tail;30;40']) {
+  for (const row of [
+    '50;10',
+    '50;',
+    '50;;90',
+    ';0;90',
+    '50;0;',
+    '50;0;90;',
+    '50;NaN',
+    '50;Infinity',
+    '50;bad;90',
+    '50;0;bad',
+    '50;bad;',
+    '50;bad;NaN',
+    '50;0;90;bad',
+    '50;0;90;3;4;5',
+    '50.5;0;90;3;4',
+    'tail;',
+    'tail;bad',
+    'tail;30mm',
+    'tail;30;40',
+  ]) {
     assert.deepEqual(I.lra(`${valid}\n${row}`), expected, row);
     assert.equal(I.lra(row).ok, false, row);
   }
@@ -305,7 +376,10 @@ test('DXF: a bulge fillet on a mirrored plane (extrusion 0,0,-1) is the mirror i
     pts(mirrored),
     pts(plain).map(([x, y, z]) => [x ? -x : 0, y, z]),
   );
-  assert.equal(mirrored.notes.some((n) => /not tangent/.test(n)), false);
+  assert.equal(
+    mirrored.notes.some((n) => /not tangent/.test(n)),
+    false,
+  );
 });
 
 /* the path reader only needs a few DOM calls, so a tiny stand-in for DOMParser covers it in Node */

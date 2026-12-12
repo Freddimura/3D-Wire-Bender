@@ -167,7 +167,11 @@ function buildMenu() {
       label: 'File',
       submenu: [
         { label: 'New Part', accelerator: 'CmdOrCtrl+N', click: () => menuCmd('new') },
-        { label: 'Open from the Library…', accelerator: 'CmdOrCtrl+O', click: () => menuCmd('lib') },
+        {
+          label: 'Open from the Library…',
+          accelerator: 'CmdOrCtrl+O',
+          click: () => menuCmd('lib'),
+        },
         { label: 'Import a File…', accelerator: 'CmdOrCtrl+I', click: () => menuCmd('imp') },
         { type: 'separator' },
         { label: 'Save Part', accelerator: 'CmdOrCtrl+S', click: () => menuCmd('save') },
@@ -205,7 +209,12 @@ function buildMenu() {
         // Reload drops the serial connection, so installed builds leave it (and DevTools) out; npm start keeps them
         ...(app.isPackaged
           ? []
-          : [{ role: 'reload' }, { role: 'forceReload' }, { role: 'toggleDevTools' }, { type: 'separator' }]),
+          : [
+              { role: 'reload' },
+              { role: 'forceReload' },
+              { role: 'toggleDevTools' },
+              { type: 'separator' },
+            ]),
         { role: 'resetZoom' },
         { role: 'zoomIn' },
         { role: 'zoomOut' },

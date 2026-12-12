@@ -409,7 +409,8 @@
     let e = geoKeep.get(k);
     if (!e) {
       let geo;
-      if (q.t === 'box') geo = new THREE.BoxGeometry(q.max[0] - q.min[0], q.max[1] - q.min[1], q.max[2] - q.min[2]);
+      if (q.t === 'box')
+        geo = new THREE.BoxGeometry(q.max[0] - q.min[0], q.max[1] - q.min[1], q.max[2] - q.min[2]);
       else {
         geo = new THREE.CylinderGeometry(q.r, q.r, q.hi - q.lo, 40);
         if (q.ax === 0) geo.rotateZ(-Math.PI / 2);
@@ -1275,7 +1276,8 @@
     needShow = dirty = true;
   }
   const PLAY = '<svg viewBox="0 0 24 24"><path d="M7 5v14l12-7z"/></svg>',
-    PAUSE = '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>';
+    PAUSE =
+      '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>';
   function setPlay(on) {
     playing = !!on && !!R && R.moves.length > 0;
     if (playing && tau >= TL.total - 1e-6) tau = 0;
@@ -1296,7 +1298,7 @@
       haloMesh.visible = false;
       $('#pRead').hidden = true;
       $('#pNow').hidden = true;
-      $('#pMove').textContent = '';
+      setHtml($('#pMove'), '');
       blabs.textContent = '';
       return;
     }
@@ -1314,8 +1316,7 @@
       }
       lastA = s.A;
     }
-    const g = tube(s.W.p, Math.max(R.T.wr, 0.35));
-    wireMesh.geometry.dispose();
+    const g = tubeInto(wireMesh.geometry, s.W.p, Math.max(R.T.wr, 0.35));
     wireMesh.geometry = g || new THREE.BufferGeometry();
     wireMesh.visible = !!g;
     haloU.hw.value = Math.max(R.T.wr * 2.4, 1.4) - Math.max(R.T.wr, 0.35);
@@ -1385,23 +1386,34 @@
         curMark.visible = true;
       }
     }
-    $('#pMove').innerHTML = `<b>${esc(S.moveName(m, R))}</b> <small>· ${
-      m.multi
-        ? Object.entries(S.moveRange(m))
-            .filter(([a, v]) => Math.abs(v[1] - v[0]) > 1e-6)
-            .map(([a, v]) => `${a} ${fx(v[0], 2)} → ${fx(v[1], 2)}`)
-            .join(', ')
-        : `${m.ax} ${fx(m.from, 2)} → ${fx(m.to, 2)}`
-    } · ${mmss(live ? TL.starts[st.k] : tau)} / ${mmss(TL.total)}</small>`;
+    setHtml(
+      $('#pMove'),
+      `<b>${esc(S.moveName(m, R))}</b> <small>· ${
+        m.multi
+          ? Object.entries(S.moveRange(m))
+              .filter(([a, v]) => Math.abs(v[1] - v[0]) > 1e-6)
+              .map(([a, v]) => `${a} ${fx(v[0], 2)} → ${fx(v[1], 2)}`)
+              .join(', ')
+          : `${m.ax} ${fx(m.from, 2)} → ${fx(m.to, 2)}`
+      } · ${mmss(live ? TL.starts[st.k] : tau)} / ${mmss(TL.total)}</small>`,
+    );
     const now = $('#pNow');
     if (grp) {
       now.hidden = false;
-      now.innerHTML = `Bend <b>${grp.dn} of ${R.nDesign}</b>${grp.step ? `R ${fx(grp.step.R, 1)} · step ${b.step.k}/${b.step.N}` : `${fx(grp.theta, 1)}° · plane ${fx(grp.first.A, 1)}°`}`;
-    } else
-      ((now.hidden = !m.tail), (now.innerHTML = m.tail ? '<b>Tail</b>feed out, then cut' : ''));
+      setHtml(
+        now,
+        `Bend <b>${grp.dn} of ${R.nDesign}</b>${grp.step ? `R ${fx(grp.step.R, 1)} · step ${b.step.k}/${b.step.N}` : `${fx(grp.theta, 1)}° · plane ${fx(grp.first.A, 1)}°`}`,
+      );
+    } else {
+      now.hidden = !m.tail;
+      setHtml(now, m.tail ? '<b>Tail</b>feed out, then cut' : '');
+    }
     const r = $('#pRead');
     r.hidden = false;
-    r.innerHTML = `<div><b>X</b>${fx(s.X, 2)} mm</div><div><b>Y</b>${fx(s.Y, 2)} mm</div><div><b>Z</b>${fx(s.Z, 2)}°</div><div><b>A</b>${fx(s.A, 2)}°</div><div class="cl ${lvl}">${c.prim ? `${lvl === 'err' ? 'Touching' : 'Clearance ' + fx(c.c, 1) + ' mm to'} the ${esc(S.lc(c.prim.n))}` : 'Nothing nearby'}</div>`;
+    setHtml(
+      r,
+      `<div><b>X</b>${fx(s.X, 2)} mm</div><div><b>Y</b>${fx(s.Y, 2)} mm</div><div><b>Z</b>${fx(s.Z, 2)}°</div><div><b>A</b>${fx(s.A, 2)}°</div><div class="cl ${lvl}">${c.prim ? `${lvl === 'err' ? 'Touching' : 'Clearance ' + fx(c.c, 1) + ' mm to'} the ${esc(S.lc(c.prim.n))}` : 'Nothing nearby'}</div>`,
+    );
     $$('#pTab .brow').forEach((el) => {
       const current = !!(grp && +el.dataset.dn === grp.dn);
       if (el.classList.contains('cur') === current) return;
@@ -1412,6 +1424,32 @@
     });
     if (window.WBRun && live)
       window.WBRun.onShow && window.WBRun.onShow({ k: st.k, grp, move: m, lvl, c });
+  }
+  /* playback draws the wire again every frame: when the tube keeps its size, its new shape goes into the shown
+     geometry's buffers instead of a new geometry (and new GPU buffers) each frame */
+  function tubeInto(old, pts, rad) {
+    const g = tube(pts, rad),
+      pos = old.getAttribute('position'),
+      nor = old.getAttribute('normal');
+    if (!g || !pos || !nor || !old.index || pos.count !== g.getAttribute('position').count) {
+      old.dispose();
+      return g;
+    }
+    /* the same point count gives the same index: only the positions and normals move */
+    pos.array.set(g.getAttribute('position').array);
+    nor.array.set(g.getAttribute('normal').array);
+    pos.needsUpdate = true;
+    nor.needsUpdate = true;
+    old.boundingSphere = null;
+    old.boundingBox = null;
+    g.dispose();
+    return old;
+  }
+  /* the readouts change only some frames: rewriting the same markup still costs a style pass */
+  function setHtml(el, html) {
+    if (el._html === html) return;
+    el._html = html;
+    el.innerHTML = html;
   }
   function pointAt(W, l) {
     const L = W.lam;
@@ -1532,7 +1570,9 @@
   const ghostStill = matchMedia('(prefers-reduced-motion: reduce)');
   /* the pulse runs for two sweeps after the target is made or the view is used, then rests with the glow past the tip, so a
      still Program view stops drawing (each frame is a full redraw of the machine) */
-  ['pointerdown', 'wheel', 'keydown'].forEach((t) => host.addEventListener(t, ghostAwake, { passive: true }));
+  ['pointerdown', 'wheel', 'keydown'].forEach((t) =>
+    host.addEventListener(t, ghostAwake, { passive: true }),
+  );
   orbit.addEventListener('change', ghostAwake);
   /* the 3D view holds still while the search window is up: the frozen scene sits under the window, and the CPU goes to the search */
   let srchDrawn = false;
@@ -1624,16 +1664,49 @@
         col4 = box.clone(),
         mats = [],
         g = new THREE.Group();
-      col4.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col4.attributes.position.count * 4), 4));
+      col4.setAttribute(
+        'color',
+        new THREE.BufferAttribute(new Float32Array(col4.attributes.position.count * 4), 4),
+      );
       const std = (o) => ({ metalness: 0.15, roughness: 0.75, envMapIntensity: 0.6, ...o });
       for (const side of [THREE.FrontSide, THREE.DoubleSide])
         for (const t of [false, true])
-          mats.push([box, new THREE.MeshStandardMaterial(std({ side, transparent: t, depthWrite: !t, opacity: t ? 0.2 : 1 }))]);
+          mats.push([
+            box,
+            new THREE.MeshStandardMaterial(
+              std({ side, transparent: t, depthWrite: !t, opacity: t ? 0.2 : 1 }),
+            ),
+          ]);
       mats.push([box, new THREE.LineBasicMaterial({ transparent: true, opacity: 0.5 })]);
-      mats.push([col4, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false })]);
-      mats.push([box, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false })]);
-      mats.push([box, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthTest: false, toneMapped: false })]);
-      for (const [geo, m] of mats) g.add(m.isLineBasicMaterial ? new THREE.LineSegments(geo, m) : new THREE.Mesh(geo, m));
+      mats.push([
+        col4,
+        new THREE.MeshBasicMaterial({
+          vertexColors: true,
+          transparent: true,
+          depthWrite: false,
+          toneMapped: false,
+        }),
+      ]);
+      mats.push([
+        box,
+        new THREE.MeshBasicMaterial({
+          transparent: true,
+          opacity: 0.5,
+          depthWrite: false,
+          toneMapped: false,
+        }),
+      ]);
+      mats.push([
+        box,
+        new THREE.MeshBasicMaterial({
+          transparent: true,
+          opacity: 0.5,
+          depthTest: false,
+          toneMapped: false,
+        }),
+      ]);
+      for (const [geo, m] of mats)
+        g.add(m.isLineBasicMaterial ? new THREE.LineSegments(geo, m) : new THREE.Mesh(geo, m));
       scene.add(g);
       try {
         GL().compile(scene, camera);
@@ -1661,7 +1734,10 @@
       b.addEventListener('pointerenter', warm, { passive: true });
       b.addEventListener('focus', warm);
     });
-    setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(warm, { timeout: 4000 }) : warm()), 2500);
+    setTimeout(
+      () => (window.requestIdleCallback ? requestIdleCallback(warm, { timeout: 4000 }) : warm()),
+      2500,
+    );
   }
 
   /* ---------- planning ---------- */

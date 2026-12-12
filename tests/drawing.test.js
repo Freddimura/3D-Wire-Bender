@@ -15,7 +15,11 @@ test('PDF drawing labels encode Latin-1 text with WinAnsi fonts', () => {
 
 test('PDF drawing labels preserve drawing symbols and escape literal delimiters', () => {
   const pdf = labelPDF('Øø 90° ±×· ²³µ –—… (A\\B) −');
-  assert.ok(pdf.includes(String.raw`(\330\370 90\260 \261\327\267 \262\263\265 \226\227\205 \(A\\B\) -) Tj`));
+  assert.ok(
+    pdf.includes(
+      String.raw`(\330\370 90\260 \261\327\267 \262\263\265 \226\227\205 \(A\\B\) -) Tj`,
+    ),
+  );
 });
 
 test('PDF drawing labels replace unsupported code points with question marks', () => {
@@ -34,6 +38,7 @@ test('PDF stream length and cross-reference offsets address UTF-8 bytes', () => 
     assert.ok(pdf.subarray(offset).toString().startsWith(`${id} 0 obj\n`));
   }
   const stream = /<< \/Length (\d+) >>\nstream\n/.exec(pdf.toString());
-  const end = Buffer.byteLength(pdf.toString().slice(0, stream.index + stream[0].length)) + Number(stream[1]);
+  const end =
+    Buffer.byteLength(pdf.toString().slice(0, stream.index + stream[0].length)) + Number(stream[1]);
   assert.ok(pdf.subarray(end).toString().startsWith('\nendstream\n'));
 });

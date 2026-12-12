@@ -16,8 +16,8 @@ The app (`app/`) is plain HTML and JavaScript with no build step. It runs inside
 ```sh
 npm install
 npm start          # run the app
-npm run check      # lint + type check + tests (run before every pull request)
-npm run format     # Prettier, for the files you add
+npm run check      # lint + format check + type check + tests (run before every pull request)
+npm run format     # Prettier: fixes what the format check reports
 npm run test:e2e   # Electron smoke test (requires a display or Xvfb on Linux)
 npm run web        # the same app in a browser tab (design and simulators only), http://localhost:8137
 npm run test:web   # browser smoke test (headless Chromium)
@@ -45,7 +45,8 @@ Where things live (in `app/` unless noted):
 | `program-photo.js` | Bend-angle measurement from photos |
 | `grblsim.js` | Built-in GRBL simulator (no DOM, also runs in Node) |
 | `homing.js` | Search for the screw-head home targets before `$H` (no DOM, also runs in Node) |
-| `control.js` | **Control** workspace (GRBL sender, jog, homing) |
+| `grbl-sender.js` | GRBL sender: streaming, ok/error matching, realtime bytes, alarms, Pause and Stop (no DOM, also runs in Node; protected) |
+| `control.js` | **Control** workspace (connection, jog, homing, run screen; streams through `grbl-sender.js`) |
 | `control-reference.js`, `control-charts.js` | GRBL descriptions and run history charts |
 | `feed.js` | Feed monitor (Pico), rod changes, closed-loop length |
 | `setup.js` | Automatic first setup of a new board |

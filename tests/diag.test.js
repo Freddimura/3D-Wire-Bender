@@ -16,10 +16,18 @@ function storage(o) {
 
 test('describeError reads script errors and rejected promises', () => {
   const err = new TypeError("Cannot read properties of null (reading 'x')");
-  err.stack = "TypeError: Cannot read properties of null\n    at f (app://wire-bender/design.js:10:5)";
+  err.stack =
+    'TypeError: Cannot read properties of null\n    at f (app://wire-bender/design.js:10:5)';
   const now = new Date('2026-12-11T10:00:00Z');
   const r = D.describeError(
-    { type: 'error', message: err.message, filename: 'app://wire-bender/design.js', lineno: 10, colno: 5, error: err },
+    {
+      type: 'error',
+      message: err.message,
+      filename: 'app://wire-bender/design.js',
+      lineno: 10,
+      colno: 5,
+      error: err,
+    },
     now,
   );
   assert.equal(r.kind, 'error');
@@ -31,7 +39,10 @@ test('describeError reads script errors and rejected promises', () => {
   assert.equal(p.kind, 'promise');
   assert.equal(p.msg, 'Error: disk full');
   assert.equal(D.describeError({ type: 'unhandledrejection', reason: 'no port' }).msg, 'no port');
-  assert.equal(D.describeError({ type: 'unhandledrejection', reason: undefined }).msg, 'Unknown error');
+  assert.equal(
+    D.describeError({ type: 'unhandledrejection', reason: undefined }).msg,
+    'Unknown error',
+  );
 });
 
 test('addError counts repeats and keeps the newest errors only', () => {
@@ -49,7 +60,8 @@ test('addError counts repeats and keeps the newest errors only', () => {
     ],
   );
   assert.equal(list[1].last, '3');
-  for (let i = 0; i < 50; i++) list = D.addError(list, { at: String(i), msg: 'E' + i, src: '', stack: '', n: 1 });
+  for (let i = 0; i < 50; i++)
+    list = D.addError(list, { at: String(i), msg: 'E' + i, src: '', stack: '', n: 1 });
   assert.equal(list.length, D.MAX_ERRORS);
   assert.equal(list[list.length - 1].msg, 'E49');
 });
@@ -91,15 +103,26 @@ test('buildReport collects settings and sources, and survives a failing source',
 });
 
 test('reportName is a dated file name', () => {
-  assert.equal(D.reportName(new Date(2026, 11, 1, 9, 5)), 'wire-bender-diagnostics-2026-12-01-0905.json');
+  assert.equal(
+    D.reportName(new Date(2026, 11, 1, 9, 5)),
+    'wire-bender-diagnostics-2026-12-01-0905.json',
+  );
 });
 
 test('crash log appends, reads back and stays small', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wire-bender-crash-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   assert.deepEqual(crashlog.readCrashes(dir), []);
-  assert.ok(crashlog.appendCrash(dir, { kind: 'page', reason: 'crashed' }, new Date('2026-12-11T10:00:00Z')));
-  assert.deepEqual(crashlog.readCrashes(dir), [{ at: '2026-12-11T10:00:00.000Z', kind: 'page', reason: 'crashed' }]);
+  assert.ok(
+    crashlog.appendCrash(
+      dir,
+      { kind: 'page', reason: 'crashed' },
+      new Date('2026-12-11T10:00:00Z'),
+    ),
+  );
+  assert.deepEqual(crashlog.readCrashes(dir), [
+    { at: '2026-12-11T10:00:00.000Z', kind: 'page', reason: 'crashed' },
+  ]);
   fs.appendFileSync(crashlog.logFile(dir), 'not json\n');
   const pad = 'p'.repeat(1000);
   for (let i = 0; i < 400; i++) crashlog.appendCrash(dir, { kind: 'gpu', i, pad });

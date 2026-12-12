@@ -15,7 +15,8 @@
       targets: ['#pMore', '#pChip'],
       title: '2 / 3 · Program',
       text: 'Program simulates your part. In Plan, choose More actions → Simulate again to rerun it. Review Bends for the bend order and Closest approach for small gaps or contact.',
-      chipText: 'The status chip shows simulation progress and results. In compact view, scroll below the preview to Plan → More actions to rerun. Check Bends for the bend order and Closest approach for small gaps or contact.',
+      chipText:
+        'The status chip shows simulation progress and results. In compact view, scroll below the preview to Plan → More actions to rerun. Check Bends for the bend order and Closest approach for small gaps or contact.',
     },
     {
       workspace: 'control',
@@ -56,23 +57,34 @@
       left: Math.max(gap, Math.min(left, view.width - size.width - gap)),
       top: Math.max(gap, Math.min(top, view.height - size.height - gap)),
     });
-    if (!target) return { ...fit((view.width - size.width) / 2, (view.height - size.height) / 2), side: '' };
+    if (!target)
+      return { ...fit((view.width - size.width) / 2, (view.height - size.height) / 2), side: '' };
     const top = Math.min(target.top, toolbar ? toolbar.top : Infinity);
     const bottom = Math.max(target.bottom, toolbar ? toolbar.bottom : -Infinity);
     const below = bottom + gap + size.height + gap <= view.height;
     const above = !below && top - gap - size.height >= gap;
-    const spot = fit(target.left, below ? bottom + gap : above ? top - gap - size.height : target.bottom + gap);
+    const spot = fit(
+      target.left,
+      below ? bottom + gap : above ? top - gap - size.height : target.bottom + gap,
+    );
     return { ...spot, side: below ? 'below' : above ? 'above' : '' };
   }
 
   function point(target, spot, size) {
     pointer.hidden = !target || !spot.side;
     if (pointer.hidden) return;
-    const x = Math.max(spot.left + 16, Math.min(target.left + target.width / 2, spot.left + size.width - 16));
+    const x = Math.max(
+      spot.left + 16,
+      Math.min(target.left + target.width / 2, spot.left + size.width - 16),
+    );
     const from = spot.side === 'below' ? target.bottom + 4 : spot.top + size.height;
     const to = spot.side === 'below' ? spot.top : target.top - 4;
     pointer.classList.toggle('up', spot.side === 'below');
-    Object.assign(pointer.style, { left: x + 'px', top: from + 'px', height: Math.max(0, to - from) + 'px' });
+    Object.assign(pointer.style, {
+      left: x + 'px',
+      top: from + 'px',
+      height: Math.max(0, to - from) + 'px',
+    });
   }
 
   function place() {
@@ -85,8 +97,15 @@
       const element = $(selector);
       if (!element?.checkVisibility({ visibilityProperty: true })) continue;
       const area = element.getBoundingClientRect();
-      if (!area.width || !area.height ||
-        area.left < 0 || area.top < 0 || area.right > innerWidth || area.bottom > innerHeight) continue;
+      if (
+        !area.width ||
+        !area.height ||
+        area.left < 0 ||
+        area.top < 0 ||
+        area.right > innerWidth ||
+        area.bottom > innerHeight
+      )
+        continue;
       rect = area;
       toolbar = element.closest('[role="toolbar"]')?.getBoundingClientRect();
       if (selector === '#pChip') copy = step.chipText;
@@ -119,7 +138,9 @@
     back.disabled = index === 0;
     next.textContent = t(index === steps.length - 1 ? 'Finish' : 'Next');
     observer.disconnect();
-    document.querySelectorAll(step.targets.join(',')).forEach((element) => observer.observe(element));
+    document
+      .querySelectorAll(step.targets.join(','))
+      .forEach((element) => observer.observe(element));
     place();
     // Read the new heading and instructions before the navigation buttons.
     heading.focus();
@@ -131,7 +152,9 @@
     if (control.connected || control.connecting) {
       if (focus) {
         focus.focus();
-        window.WBMsg(t('Disconnect in Control, then choose Help → Replay getting started tour.'), { pop: true });
+        window.WBMsg(t('Disconnect in Control, then choose Help → Replay getting started tour.'), {
+          pop: true,
+        });
       }
       return;
     }
@@ -171,24 +194,30 @@
   // A workspace slides in when it is shown: place the ring again once the target has settled.
   document.addEventListener('animationend', place, true);
   document.addEventListener('transitionend', place, true);
-  window.addEventListener('keydown', (event) => {
-    if (!dialog.open) return;
-    // Keep application shortcuts from acting behind the modal.
-    event.stopPropagation();
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      dismiss();
-    }
-    if (event.key === 'Tab') {
-      event.preventDefault();
-      const buttons = [skip, back, next].filter((button) => !button.disabled);
-      const current = buttons.indexOf(document.activeElement);
-      const offset = event.shiftKey ? -1 : 1;
-      const destination = current < 0 && event.shiftKey ? buttons.length - 1
-        : (current + offset + buttons.length) % buttons.length;
-      buttons[destination].focus();
-    }
-  }, true);
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (!dialog.open) return;
+      // Keep application shortcuts from acting behind the modal.
+      event.stopPropagation();
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        dismiss();
+      }
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        const buttons = [skip, back, next].filter((button) => !button.disabled);
+        const current = buttons.indexOf(document.activeElement);
+        const offset = event.shiftKey ? -1 : 1;
+        const destination =
+          current < 0 && event.shiftKey
+            ? buttons.length - 1
+            : (current + offset + buttons.length) % buttons.length;
+        buttons[destination].focus();
+      }
+    },
+    true,
+  );
   window.addEventListener('wb:first-run-tour', () => start($('#bHelp')));
   document.addEventListener('DOMContentLoaded', () => {
     // At this point all workspace scripts have initialized. A missing control

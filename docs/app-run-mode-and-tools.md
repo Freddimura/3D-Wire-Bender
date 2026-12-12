@@ -11,6 +11,10 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Find a better plan and the automatic search after planning take about a third less time (24 searched plans of the Design examples: 6.5 s → 4.2 s). Each choice the search tries now reuses the bends before the one it changes, and a move that has already been simulated in the same plan is not simulated again. Plans, collision results and G-code are unchanged (bit for bit on all Design examples, four wire setups and every planning mode).
 - Fixed: a plan that reused the bends of an earlier, longer part starting the same way carried that part's bend count in its bend records.
 
+## Design's 3D view stays smooth on slow graphics (2026-12-12)
+
+- When Design's 3D view draws fewer than about 25 frames a second while it moves, it draws at 1× pixels (then 0.75×) until the view holds still, as Program already did. A still view is always drawn at full sharpness. On a 2× display with software graphics, a 60-point part with step bends went from 12 to 34 frames a second while turning the view.
+
 ## Faster start-up: scripts load in parallel (2026-12-12)
 
 - `index.html` loads its scripts with `defer`. They used to download one at a time, each waiting for the one before it to run and, once Design had started drawing, for a screen update; now they all download at once and still run in the same order before `DOMContentLoaded`. The page is ready about 40 % sooner in the browser version (median 1.09 s → 0.63 s, headless Chromium) and about 10 % sooner in the desktop app (1.08 s → 0.98 s, Electron under Xvfb). `feel.js` and `i18n.js` wait for `DOMContentLoaded` as before.

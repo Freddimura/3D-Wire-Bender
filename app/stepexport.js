@@ -9,7 +9,11 @@
     add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
     mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s],
     dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
-    cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+    cross = (a, b) => [
+      a[1] * b[2] - a[2] * b[1],
+      a[2] * b[0] - a[0] * b[2],
+      a[0] * b[1] - a[1] * b[0],
+    ],
     len = (a) => Math.hypot(a[0], a[1], a[2]),
     norm = (a) => {
       const l = len(a);
@@ -66,7 +70,10 @@
         continue;
       }
       if (th > 179.5 * DEG)
-        return { ok: false, reason: `Point ${i + 1} turns the wire straight back on itself (180°).` };
+        return {
+          ok: false,
+          reason: `Point ${i + 1} turns the wire straight back on itself (180°).`,
+        };
       const r = Rr[i];
       if (!(r > rho * 1.0001))
         return {
@@ -94,7 +101,13 @@
       if (straight > EPS_LEN) {
         const last = out[out.length - 1];
         /* a straight through a point without a bend continues the previous one */
-        if (last && last.kind === 'line' && len(sub(last.b, s)) < EPS_LEN && dot(last.d, dirs[i]) > 1 - 1e-9) last.b = e;
+        if (
+          last &&
+          last.kind === 'line' &&
+          len(sub(last.b, s)) < EPS_LEN &&
+          dot(last.d, dirs[i]) > 1 - 1e-9
+        )
+          last.b = e;
         else out.push({ kind: 'line', a: s, b: e, d: dirs[i] });
       }
       if (bend[i + 1]) out.push({ kind: 'arc', ...bend[i + 1] });
@@ -109,7 +122,13 @@
     const s = (+v.toPrecision(15)).toString().toUpperCase();
     return /[.E]/.test(s) ? s.replace(/^(-?\d+)E/, '$1.E') : s + '.';
   };
-  const str = (s) => "'" + String(s).replace(/[^\x20-\x7e]/g, '_').replace(/'/g, "''").replace(/\\/g, '\\\\') + "'";
+  const str = (s) =>
+    "'" +
+    String(s)
+      .replace(/[^\x20-\x7e]/g, '_')
+      .replace(/'/g, "''")
+      .replace(/\\/g, '\\\\') +
+    "'";
 
   function toStep(part, opt = {}) {
     const g = sections(part);
@@ -128,7 +147,9 @@
 
     /* product, units and context */
     const appCtx = e("APPLICATION_CONTEXT('core data for automotive mechanical design processes')");
-    e(`APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,${appCtx})`);
+    e(
+      `APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,${appCtx})`,
+    );
     const prodCtx = e(`PRODUCT_CONTEXT('',${appCtx},'mechanical')`);
     const prod = e(`PRODUCT(${str(name)},${str(name)},'',(${prodCtx}))`);
     e(`PRODUCT_RELATED_PRODUCT_CATEGORY('part',$,(${prod}))`);
@@ -139,7 +160,9 @@
     const mm = e('(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))');
     const rad = e('(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.))');
     const sr = e('(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT())');
-    const unc = e(`UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-06),${mm},'distance_accuracy_value','confusion accuracy')`);
+    const unc = e(
+      `UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-06),${mm},'distance_accuracy_value','confusion accuracy')`,
+    );
     const ctx = e(
       `(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((${unc}))GLOBAL_UNIT_ASSIGNED_CONTEXT((${mm},${rad},${sr}))REPRESENTATION_CONTEXT('Context #1','3D Context with UNIT and UNCERTAINTY'))`,
     );
@@ -188,7 +211,12 @@
           srad = len(sr0);
         const seamCurve = e(`CIRCLE('',${ax(sc, s.k, sr0)},${num(srad)})`);
         const seam = e(`EDGE_CURVE('',${cur.v},${next.v},${seamCurve},.T.)`);
-        tube(cur, next, seam, e(`TOROIDAL_SURFACE('',${ax(s.o, s.k, sub(s.a, s.o))},${num(s.R)},${num(rho)})`));
+        tube(
+          cur,
+          next,
+          seam,
+          e(`TOROIDAL_SURFACE('',${ax(s.o, s.k, sub(s.a, s.o))},${num(s.R)},${num(rho)})`),
+        );
         cur = next;
       }
     }

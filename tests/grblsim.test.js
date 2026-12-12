@@ -11,15 +11,41 @@ const { loadExamples, loadSim } = require('./helpers');
 function board(opt = {}) {
   let t = 0;
   let out = '';
-  const g = new SimGrbl((s) => { out += s; }, { manual: true, now: () => t, ...opt });
+  const g = new SimGrbl(
+    (s) => {
+      out += s;
+    },
+    { manual: true, now: () => t, ...opt },
+  );
   const api = {
     g,
-    send(s) { g.input(Buffer.from(s)); return api; },
-    run(ms) { for (let k = 0; k < ms; k += 20) { t += 20; g.tick(); } return api; },
-    take() { const o = out; out = ''; return o.split(/\r?\n/).filter(Boolean); },
-    status() { out = ''; g.report(); return api.take()[0]; },
-    mpos() { return /MPos:([^|]+)/.exec(api.status())[1].split(',').map(Number); },
-    state() { return /^<([A-Za-z]+)/.exec(api.status())[1]; },
+    send(s) {
+      g.input(Buffer.from(s));
+      return api;
+    },
+    run(ms) {
+      for (let k = 0; k < ms; k += 20) {
+        t += 20;
+        g.tick();
+      }
+      return api;
+    },
+    take() {
+      const o = out;
+      out = '';
+      return o.split(/\r?\n/).filter(Boolean);
+    },
+    status() {
+      out = '';
+      g.report();
+      return api.take()[0];
+    },
+    mpos() {
+      return /MPos:([^|]+)/.exec(api.status())[1].split(',').map(Number);
+    },
+    state() {
+      return /^<([A-Za-z]+)/.exec(api.status())[1];
+    },
   };
   api.banner = api.take(); // the boot banner, kept apart so tests see only the replies to what they send
   /* with homing on ($22=1) the board boots locked in Alarm, as the real one does; most tests start unlocked */
@@ -33,7 +59,11 @@ function board(opt = {}) {
 test('boots with the GRBL 1.1 banner and answers $I', () => {
   const b = board();
   assert.match(b.banner[0], /^Grbl 1\.1h \['\$' for help\]$/);
-  assert.deepEqual(b.send('$I\n').take(), ['[VER:1.1h.20190825:Wire bender simulator]', '[OPT:V,15,128]', 'ok']);
+  assert.deepEqual(b.send('$I\n').take(), [
+    '[VER:1.1h.20190825:Wire bender simulator]',
+    '[OPT:V,15,128]',
+    'ok',
+  ]);
 });
 
 test('status report has the fields the app parses', () => {
@@ -248,7 +278,8 @@ test('$H, $C, $$, $I and $# are refused (error:8) while the machine moves', () =
   const b = board();
   b.send('G1 X50 F100\n').run(100).take();
   assert.equal(b.state(), 'Run');
-  for (const c of ['$H', '$C', '$$', '$I', '$#']) assert.deepEqual(b.send(c + '\n').take(), ['error:8'], c);
+  for (const c of ['$H', '$C', '$$', '$I', '$#'])
+    assert.deepEqual(b.send(c + '\n').take(), ['error:8'], c);
   assert.deepEqual(b.send('$G\n').take().slice(-1), ['ok'], '$G still answers');
 });
 
@@ -264,7 +295,9 @@ test('G38.5 with no wire at the inlet sensor ends in ALARM:4 instead of a probe 
 
 test('with homing on, the board is in Alarm from the first status query, before its banner', () => {
   let out = '';
-  const g = new SimGrbl((s) => { out += s; });
+  const g = new SimGrbl((s) => {
+    out += s;
+  });
   try {
     g.report();
     assert.match(out, /^<Alarm\|/);
@@ -285,17 +318,28 @@ test('comments may hold letters and numbers', () => {
   assert.deepEqual(b.send('G4 P10 ; wait 10 ms\n').take(), ['ok']);
 });
 
-test('every Design example\'s G-code is accepted by the simulator in check mode ($C)', () => {
+test("every Design example's G-code is accepted by the simulator in check mode ($C)", () => {
   const S = loadSim();
   const P = S.cleanProfile(null);
   for (const ex of loadExamples()) {
-    const part = { name: ex.n, material: 'Mild steel', wireD: 2, pts: ex.p.map(([x, y, z]) => ({ x, y, z, r: P.defR })) };
+    const part = {
+      name: ex.n,
+      material: 'Mild steel',
+      wireD: 2,
+      pts: ex.p.map(([x, y, z]) => ({ x, y, z, r: P.defR })),
+    };
     const gcode = S.gcode(S.plan(part, P, { optimize: false }));
     const b = board();
     assert.deepEqual(b.send('$C\n').take(), ['[MSG:Enabled]', 'ok']);
-    const sent = gcode.split(/\r?\n/).map((l) => l.replace(/;.*$/, '').trim()).filter(Boolean);
+    const sent = gcode
+      .split(/\r?\n/)
+      .map((l) => l.replace(/;.*$/, '').trim())
+      .filter(Boolean);
     const replies = [];
-    for (const l of sent) { b.send(l + '\n'); replies.push(...b.take()); }
+    for (const l of sent) {
+      b.send(l + '\n');
+      replies.push(...b.take());
+    }
     const bad = replies.filter((r) => r !== 'ok');
     assert.deepEqual(bad, [], `${ex.n}: the simulator refused lines of the generated G-code`);
     assert.equal(replies.length, sent.length, `${ex.n}: one ok per line`);
@@ -313,7 +357,11 @@ test('the E-stop contact on LIM X shows as Pn:X, and $5=1 inverts it like every 
   b.g.estop = false;
   assert.doesNotMatch(pins(b), /X/);
   b.send('$5=1\n').take();
-  assert.match(pins(b), /X/, 'inverted: a released E-stop reads active (the app keeps E-stop on LIM X off by default)');
+  assert.match(
+    pins(b),
+    /X/,
+    'inverted: a released E-stop reads active (the app keeps E-stop on LIM X off by default)',
+  );
 });
 
 test('the E-stop pin alone does not stop GRBL ($21=0): only the soft reset the app sends does', () => {

@@ -16,7 +16,7 @@ developed against built-in GRBL and Pico simulators.
 npm install                 # Node 22+
 npm start                   # run the desktop app (Electron)
 npm run web                 # serve the app for a browser tab at http://localhost:8137 (design + simulators only)
-npm run check               # lint + type check + headless tests: run this before you call a change done
+npm run check               # lint + format check + type check + headless tests: run this before you call a change done
 npm test                    # node --test "tests/*.test.js" (~25 s, no browser, no Electron)
 npm run test:coverage       # the same tests with the coverage floor for the engine files
 npm run test:e2e             # launch Electron and run an example on the built-in simulator
@@ -24,7 +24,7 @@ npm run test:web             # the same run in Chromium against the browser vers
 npm run lint                # ESLint: mistakes plus size limits; old findings are in eslint-suppressions.json
 npm run lint:prune          # after fixing old findings: drop their entries from the baseline
 npm run typecheck           # tsc on the files in tsconfig.json (JSDoc types, nothing is compiled)
-npm run format              # Prettier (.prettierrc.json); use it on new files
+npm run format              # Prettier (.prettierrc.json); CI checks it, so run it before you commit
 npm run test:golden:update  # regenerate tests/golden/ after an INTENDED planner change
 npm run dist:win            # build the installer (dist:mac on a Mac)
 ```
@@ -43,7 +43,8 @@ If `npm install` leaves Electron without its binary (npm 11 can skip install scr
 - **Safety first.** This software moves a machine that bends steel. Do **not** change any of the following
   without the user's explicit go-ahead, and say how you tested it (simulator first):
   - homing (`control.js`, section "homing for CAD v3", and `homing.js`),
-  - streaming and the character-counting protocol, feed hold, cycle start, soft reset and E-stop handling,
+  - streaming and the character-counting protocol, feed hold, cycle start, soft reset and E-stop handling
+    (`grbl-sender.js`, and the job and run code in `control.js` that calls it),
   - GRBL `$` settings written by the first setup (`setup.js`) or their expected values,
   - alarms and interlocks (`feed.js`: driver alarm, lid, E-stop gate, `WBFeedGate` / `WBFeedBlock`),
   - `firmware/pico/main.py` and its serial protocol (documented at the top of the file and in `docs/feed-control.md`).
@@ -121,9 +122,10 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `i18n.js` | `WBI18N` | German interface: rewrites the shown text from a table, keeps the English in `data-en` | no |
 | `grblsim.js` | `WBGrblSim` | Virtual GRBL 1.1, 4 axes (Control › *Try the simulator*) | **yes** |
 | `homing.js` | `WBHoming` | Bounded search for the screw-head home targets before `$H` | **yes** |
+| `grbl-sender.js` | `WBGrblSender` | GRBL sender: character-counting stream, ok/error matching, realtime bytes, status reports, alarms, resets, Pause and Stop of the job (protected) | **yes** |
 | `control-reference.js` | `WBControlReference` | GRBL error, alarm and settings descriptions | no |
 | `control-charts.js` | `WBControlCharts` | Run history charts | no |
-| `control.js` | `WBControl`, `WBHome`, `WBRun` | **Control** workspace: GRBL sender, homing, run screen, queue, run log | no |
+| `control.js` | `WBControl`, `WBHome`, `WBRun` | **Control** workspace: connection, homing, run screen, queue, run log (streams through `grbl-sender.js`) | no |
 | `feed.js` | `WBFeed*` | Pico feed monitor, Pico simulator (`SimFeed`), rod changes, closed-loop length, interlocks | no |
 | `mtest.js` | `WBTests` | Machine tests (steps/mm, backlash, homing repeatability, speed) | no |
 | `setup.js` | `WBSetup` | Automatic first setup of a new board (`$` settings) | no |
@@ -140,7 +142,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `planworker.js` | – | Web worker that runs `sim.js` plans off the page | worker |
 | `machine/wb2.json`, `wb2.mesh.txt` | – | Built-in machine model for the collision check | data |
 
-Pure engine code (`sim.js`, `grblsim.js`, `homing.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
+Pure engine code (`sim.js`, `grblsim.js`, `homing.js`, `grbl-sender.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
 `design-shapes.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`) uses a UMD footer
 (`module.exports` in Node, `window.WB*` in the page) and must not touch the DOM: that is what makes it
 testable. Keep new engine logic there, not in the workspace files.
@@ -183,7 +185,7 @@ function that reads it (`cleanProfile`, `cleanC`, …), because users' existing 
 
 ## Testing a change
 
-1. `npm run check` (lint + type check + tests). If lint reports unused baseline entries because you fixed
+1. `npm run check` (lint + format check + type check + tests). If lint reports unused baseline entries because you fixed
    old findings, run `npm run lint:prune` and commit the smaller `eslint-suppressions.json`.
 2. For UI or Control changes run `npm run test:e2e`. It connects to the built-in simulator, homes it,
    plans the L bracket and runs it through the on-screen prompts. The test uses a temporary Electron profile

@@ -22,7 +22,13 @@ test('workspace scripts load after their dependencies', () => {
   const at = (s) => html.indexOf(`<script defer src="${s}"></script>`);
   const dependencies = {
     'design.js': ['design-examples.js', 'setup-backup.js', 'design-core.js', 'design-shapes.js'],
-    'control.js': ['grblsim.js', 'homing.js', 'control-reference.js', 'control-charts.js'],
+    'control.js': [
+      'grblsim.js',
+      'homing.js',
+      'grbl-sender.js',
+      'control-reference.js',
+      'control-charts.js',
+    ],
     'program.js': ['sim.js', 'program-workers.js', 'program-photo.js'],
   };
   for (const [script, before] of Object.entries(dependencies)) {
@@ -36,7 +42,10 @@ test('every script is deferred, so they download in parallel and still run in pa
   // A script without defer would run before the deferred ones above it; async would run in any order.
   const tags = [...html.matchAll(/<script\b[^>]*>/g)].map((match) => match[0]);
   assert.ok(tags.length > 30, 'script tags found');
-  assert.deepEqual(tags.filter((tag) => !/^<script defer src="[^"]+">$/.test(tag)), []);
+  assert.deepEqual(
+    tags.filter((tag) => !/^<script defer src="[^"]+">$/.test(tag)),
+    [],
+  );
 });
 
 test('index.html uses external scripts and stylesheets', () => {
