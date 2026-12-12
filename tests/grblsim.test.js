@@ -301,3 +301,56 @@ test('every Design example\'s G-code is accepted by the simulator in check mode 
     assert.equal(replies.length, sent.length, `${ex.n}: one ok per line`);
   }
 });
+
+/* ---------- the inputs the app's interlocks read, and how each kind of motion is stopped ---------- */
+const pins = (b) => (/\|Pn:([A-Z]*)/.exec(b.status()) || [])[1] || '';
+
+test('the E-stop contact on LIM X shows as Pn:X, and $5=1 inverts it like every limit input', () => {
+  const b = board();
+  assert.doesNotMatch(pins(b), /X/);
+  b.g.estop = true;
+  assert.match(pins(b), /X/);
+  b.g.estop = false;
+  assert.doesNotMatch(pins(b), /X/);
+  b.send('$5=1\n').take();
+  assert.match(pins(b), /X/, 'inverted: a released E-stop reads active (the app keeps E-stop on LIM X off by default)');
+});
+
+test('the E-stop pin alone does not stop GRBL ($21=0): only the soft reset the app sends does', () => {
+  const b = board();
+  b.send('G1 Z60 F600\n').run(200).take();
+  b.g.estop = true;
+  const z = b.mpos()[2];
+  b.run(500);
+  assert.ok(b.mpos()[2] > z, 'still turning: the app must react to Pn:X');
+  b.send('\x18');
+  assert.ok(b.take().includes('ALARM:3'));
+  const stopped = b.mpos()[2];
+  b.run(1000);
+  assert.equal(b.mpos()[2], stopped);
+  assert.equal(b.state(), 'Alarm');
+});
+
+test('feed hold during a jog cancels the jog: the board is Idle and stays put', () => {
+  const b = board();
+  b.send('$J=G91G21Z90F600\n').run(300).take();
+  assert.equal(b.state(), 'Jog');
+  b.send('!');
+  const z = b.mpos()[2];
+  assert.equal(b.state(), 'Idle');
+  b.run(2000);
+  assert.equal(b.mpos()[2], z);
+  assert.ok(z > 0 && z < 90);
+});
+
+test('feed hold during homing is ignored, so the app has to soft-reset a homing cycle', () => {
+  const b = board();
+  b.send('G1 Y3 F3000\n').run(1000).take();
+  b.send('$H\n').run(200);
+  assert.equal(b.state(), 'Home');
+  b.send('!');
+  assert.equal(b.state(), 'Home');
+  b.send('\x18');
+  assert.equal(b.take()[0], 'ALARM:6');
+  assert.equal(b.state(), 'Alarm');
+});

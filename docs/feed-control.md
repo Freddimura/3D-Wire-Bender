@@ -76,6 +76,7 @@ The app's tool table stores the set per gauge and writes `$100` when the gauge c
 - The card shows a line "Drivers OK · Lid closed · E-stop released" (or what is wrong). The Pico simulator has buttons for Hold, Start, a Z driver alarm and the lid, and shows the LED mode.
 - `control.js` `_int` now also has `pauseJob()` and `stopJob()`.
 - **Tested** in the app page with the GRBL and Pico simulators (headless browser, files served from disk): hold/start during a job, Z alarm (start and screen Resume both refused, resumes after clearing), lid open/close, E-stop via a simulated `Pn:X`, LED modes at each step. Not yet with the real Pico or board.
+- **Automated tests (2026-12-12):** `tests/electron/interlocks.test.js` (and a subset in `tests/web/smoke.test.js`) trips the E-stop, a Z driver alarm and the lid on the simulators during a running program, a jog and the homing search, and checks that motion stops, the feed card and a message show it, and resume, moves, jogs and `$H` are refused until it clears; also that a monitor without a lid switch (`S … -1 …`) shows and blocks nothing. `tests/firmware.test.js` runs `firmware/pico/main.py` under CPython (`tests/firmware/pico_test.py`) for the `A`, `D`, `S` and `B` lines, with `LID_PIN = None` and with a lid fitted.
 
 ## Closed-loop length (done by the app, not GRBL)
 1. Before each X feed, read the counts.
