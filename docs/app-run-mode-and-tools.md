@@ -6,6 +6,11 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Faster whole-part search (2026-12-12)
+
+- Find a better plan and the automatic search after planning take about a third less time (24 searched plans of the Design examples: 6.5 s → 4.2 s). Each choice the search tries now reuses the bends before the one it changes, and a move that has already been simulated in the same plan is not simulated again. Plans, collision results and G-code are unchanged (bit for bit on all Design examples, four wire setups and every planning mode).
+- Fixed: a plan that reused the bends of an earlier, longer part starting the same way carried that part's bend count in its bend records.
+
 ## Toasts keep clear of the closest-moment check (2026-12-12)
 
 - A toast that was showing when Program's closest-moment check opened (for example "Opened … Undo" from Design) could sit over the check's "Looks right — send" button for up to 7 s. The toast now moves off the check when it opens, like it does for the playback bar.
