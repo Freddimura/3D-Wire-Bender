@@ -37,6 +37,7 @@ const APP_GLOBALS = Object.fromEntries(
     'WBDesignFix',
     'WBDesignSketches',
     'WBDesignExplain',
+    'WBNextStep',
     'WBHost',
     'WBI18N',
     'WBImp',

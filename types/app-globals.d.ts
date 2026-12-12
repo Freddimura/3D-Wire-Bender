@@ -10,6 +10,7 @@ interface Window {
   WBDesignFix: unknown;
   WBDesignSketches: unknown;
   WBDesignExplain: unknown;
+  WBNextStep: unknown;
   WBImp: unknown;
   WBSim: unknown;
   WBStep: unknown;
