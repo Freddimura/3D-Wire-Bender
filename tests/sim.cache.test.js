@@ -57,3 +57,14 @@ test('the whole-part search gives the same plan from empty caches and after othe
     assert.ok(warm === cold, `${name}: the searched plan changed after other plans`);
   }
 });
+
+test('moves kept from a plan with other settings are not reused', () => {
+  const P1 = S.cleanProfile(null),
+    P2 = S.cleanProfile({ ...P1, margin: P1.margin + 1.5 });
+  S.setBuiltinModel(MODEL);
+  const cold = fingerprint(S.plan(partOf('Handle', P2), P2, { record: true }));
+  S.setBuiltinModel(MODEL);
+  S.plan(partOf('Handle', P1), P1, { record: true });
+  const warm = fingerprint(S.plan(partOf('Handle', P2), P2, { record: true }));
+  assert.ok(warm === cold, 'the plan changed after a plan with another margin');
+});

@@ -207,6 +207,7 @@
     MODEL_GEN++;
     try {
       PREFIX.clear();
+      MOVES.clear();
     } catch (e) {
       /* nothing cached yet */
     }
@@ -2501,20 +2502,29 @@
     }
     return r;
   }
-  /* Move results within one plan. The whole-part search plans the part again for every choice it tries, so it meets
-   the same moves over and over (feeds and pin moves that start from the same state). A move's result depends only on
-   its kind, its builder's arguments and the state it starts from (the machine model, the settings and quick are fixed
-   for the plan), so each such move is simulated once. A result without a contact is the same whether or not the move
-   would stop at one. */
+  /* Move results, kept across plans (the most recent MOVES_MAX). The whole-part search plans the part again for every
+   choice it tries, Program plans the part again after an edit elsewhere or for Find a better plan, and Design's checks
+   plan nearly the same part over and over: all meet the same moves. A move's result depends only on its kind, its
+   builder's arguments, the state it starts from and the plan's settings, wire, quick and machine (ctx.mkey), so each
+   such move is simulated once. A result without a contact is the same whether or not the move would stop at one. */
+  const MOVES = new Map(),
+    MOVES_MAX = 1500;
   function cachedMove(m, ctx, stopOnHit) {
     const ck = MOVE_KEY.get(m);
-    if (!ck) return simMove0(m, ctx, stopOnHit);
-    const mc = ctx.moves || (ctx.moves = new Map()),
-      key = m.kind + '|' + ck[0] + '|' + moveArgs(ck[1]),
-      done = mc.get(key + '|' + stopOnHit) || mc.get(key + '|*');
-    if (done) return { ...done };
+    if (!ck || !ctx.mkey) return simMove0(m, ctx, stopOnHit);
+    const key = ctx.mkey + '|' + m.kind + '|' + ck[0] + '|' + moveArgs(ck[1]),
+      kh = key + '|' + stopOnHit,
+      ka = key + '|*',
+      k = MOVES.has(kh) ? kh : MOVES.has(ka) ? ka : null;
+    if (k) {
+      const done = MOVES.get(k);
+      MOVES.delete(k); // most recently used last
+      MOVES.set(k, done);
+      return { ...done };
+    }
     const r = simMove0(m, ctx, stopOnHit);
-    mc.set(key + (r.hit ? '|' + stopOnHit : '|*'), r);
+    MOVES.set(r.hit ? kh : ka, r);
+    if (MOVES.size > MOVES_MAX) MOVES.delete(MOVES.keys().next().value);
     return { ...r };
   }
   function simMove0(m, ctx, stopOnHit) {
@@ -2587,6 +2597,10 @@
       ctx.ri = 0;
     }
     if (opt.quick) ctx.quick = true;
+    /* what a move's result depends on besides the move itself: the settings, the wire (tooling), quick and the machine */
+    ctx.mkey = hashStr(
+      JSON.stringify([P, wireD, part.material || '', !!opt.quick]) + '|' + MODEL_GEN,
+    );
     /* prefix cache (see PREFIX below): only for plans that are not recorded or replayed (checks, safe ranges, helper) */
     const pcOn = !opt.record && !opt.replay && opt.cache !== false,
       pcBase = pcOn
