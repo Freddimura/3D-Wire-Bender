@@ -133,6 +133,9 @@ test('a dead A sensor stops the search at the saved angle + margin, before $H', 
   await assert.rejects(H.run(r.io, { last: { Z: 0, A: 120 } }), (e) => {
     assert.ok(e instanceof H.HomeError);
     assert.match(e.message, /A target not found within 135°/);
+    // the sensors switch within 1 mm: the message gives the gap CAD v3 sets
+    assert.match(e.message, /gap \(0\.3–0\.5 mm\)/);
+    assert.doesNotMatch(e.message, /1\.5 mm/);
     return true;
   });
   assert.ok(r.seen.A[0] >= -15 - 1e-6, `A went down to ${r.seen.A[0]}`);

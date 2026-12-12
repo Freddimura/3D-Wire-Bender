@@ -45,7 +45,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - The alarm box no longer repeats Home and Unlock: the main button does the next step, and Actions keeps both.
 - While the app homes, the header pill and the bar say Homing, the main button shows "Homing…" with the current step under it (Y, then each target, backing off, `$H`).
 - Run screen: Start shows only while no program runs, Hold/Resume only while one does, Stop is always in its place and filled red when it can stop. Greyed buttons now look greyed (a CSS rule had kept Start green while running). The side panel shows the axis positions.
-- Bring-up checklist: the home sensor fix now says a 0.3–0.5 mm gap (the sensors switch within 1 mm), not 1.5 mm.
+- Bring-up checklist and the homing error messages: the home sensor gap is now given as 0.3–0.5 mm (the sensors switch within 1 mm), not 1.5 mm.
 - The decisions are in `operator-core.js` (`WBOperator`) with Node tests; no protocol code changed: the bar and the keys call the existing feed hold, cycle start, job pause and job stop handlers.
 
 ## Bring-up checklist for the first power-on (2026-12-12)
