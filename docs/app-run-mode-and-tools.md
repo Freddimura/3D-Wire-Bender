@@ -6,6 +6,11 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The safety bar names what blocks the machine (2026-12-12)
+
+- While the E-stop, a driver alarm, the lid or a silent feed monitor blocks motion, the safety bar over Control and the run screen's header name it in red ("Driver alarm on Z bend"). Before, the bar only said Hold or Alarm, and the reason was in the feed card and a pop-up.
+- Meanwhile the bar's Resume and the run screen's Resume are greyed. Resuming was already refused; now the buttons don't offer it. Hold and Stop still work.
+
 ## Interlocks stop a jog or homing that just started (2026-12-12)
 
 - A driver alarm, the lid or the feed hold button right after a jog or `$H` was sent now stops it. Before, the app chose how to stop from its last status report (up to 200 ms old). If that still said Idle, it sent nothing, and the jog or homing ran on. The choice is now `WBOperator.interlockStop` in `operator-core.js`. A move sent since the last settled status report counts as started: `$H` gets a soft reset, a jog a jog cancel (0x85), any other move a feed hold.

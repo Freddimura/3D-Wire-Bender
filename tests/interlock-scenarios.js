@@ -251,6 +251,11 @@ async function scenario(page, input, context, timing = 'seen') {
       INPUTS[input].message,
       `${label}: message`,
     );
+    /* the always-visible safety bar names it too */
+    await page.waitForFunction((why) => {
+      const el = document.querySelector('#sbWhy');
+      return !el.hidden && el.textContent.toLowerCase() === why.toLowerCase();
+    }, INPUTS[input].why);
 
     if (context === 'search' || context === 'home') {
       await homingEnds(page, label);
@@ -284,6 +289,7 @@ async function scenario(page, input, context, timing = 'seen') {
 
     await setInput(page, input, false);
     await page.waitForFunction(() => window.WBFeed.blockWhy() === '');
+    await page.waitForFunction(() => document.querySelector('#sbWhy').hidden);
     if (context === 'run' && input === 'lid') {
       /* the lid only holds: once it is closed, the program resumes where it stopped */
       await page.evaluate(() => window.WBControl._int.pauseJob());

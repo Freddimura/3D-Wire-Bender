@@ -1063,7 +1063,8 @@
       >
       <div class="runscr" id="run" hidden role="dialog" aria-label="Run screen">
         <header class="rhead"
-          ><div class="rtitle"><span class="pill" id="rState">Ready</span><b id="rName"></b></div
+          ><div class="rtitle"><span class="pill" id="rState">Ready</span><b id="rName"></b
+            ><span class="sbwhy" id="rWhy" role="alert" hidden></span></div
           ><div class="rbend" id="rBend"></div><div class="rtime mono" id="rTime"></div
           ><button
             class="btn"
@@ -1190,6 +1191,7 @@
             data-tip="Holds the motion (feed hold), or resumes it. Key: Space while moving"
             >Hold</button
           ><span class="pill off" id="sbState" role="status">Disconnected</span
+          ><span class="sbwhy" id="sbWhy" role="alert" hidden></span
           ><div class="sbaxes mono" id="sbAxes"></div
           ><span class="hint sbkeys" id="sbKeys" hidden>Keyboard jog on</span></div
         >
