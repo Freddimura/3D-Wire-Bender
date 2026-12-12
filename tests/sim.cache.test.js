@@ -60,11 +60,14 @@ test('the whole-part search gives the same plan from empty caches and after othe
 
 test('moves kept from a plan with other settings are not reused', () => {
   const P1 = S.cleanProfile(null),
-    P2 = S.cleanProfile({ ...P1, margin: P1.margin + 1.5 });
+    P2 = S.cleanProfile({ ...P1, margin: P1.margin + 1.5 }),
+    /* a search bounded by count, not time: a time-bounded search tries fewer orders on a slow or busy
+       machine (under coverage on CI it did), so two plans could differ without any cache at fault */
+    opt = { record: true, optimize: { ms: 600000, max: 12 } };
   S.setBuiltinModel(MODEL);
-  const cold = fingerprint(S.plan(partOf('Handle', P2), P2, { record: true }));
+  const cold = fingerprint(S.plan(partOf('Handle', P2), P2, opt));
   S.setBuiltinModel(MODEL);
-  S.plan(partOf('Handle', P1), P1, { record: true });
-  const warm = fingerprint(S.plan(partOf('Handle', P2), P2, { record: true }));
+  S.plan(partOf('Handle', P1), P1, opt);
+  const warm = fingerprint(S.plan(partOf('Handle', P2), P2, opt));
   assert.ok(warm === cold, 'the plan changed after a plan with another margin');
 });
