@@ -398,8 +398,10 @@ test(
         'the first plan uses shaders compiled ahead',
       );
 
-      // the glow sweeps twice (about 10 s after the target is made, which can come later on a slow
-      // machine), then the view draws nothing until it is used: wait for a 1.5 s stretch with no frame
+      // the glow sweeps twice (about 10 s), then the view draws nothing until it is used. On a slow
+      // machine a late background result can still draw a frame after that, so look for a 1.5 s
+      // stretch with no frame, for up to 25 s more
+      await page.waitForTimeout(11_000);
       const draws = await page.evaluate(async () => {
         const gl = document.querySelector('#pgl canvas').getContext('webgl2');
         let n = 0;
