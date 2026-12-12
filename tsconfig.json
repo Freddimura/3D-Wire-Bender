@@ -23,6 +23,7 @@
     "app/design-explain.js",
     "app/design-library.js",
     "app/next-step.js",
+    "app/program-insights.js",
     "app/importers.js",
     "app/setup-backup.js",
     "app/stepexport.js",
