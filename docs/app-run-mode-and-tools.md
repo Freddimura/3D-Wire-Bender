@@ -6,6 +6,11 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Bring-up checklist as a side panel (2026-12-12)
+
+- The bring-up checklist opens as a panel on the right, below the header (at most 480 px wide), instead of a window over the whole page. Control stays in view and usable beside it, including the safety bar with Stop and Hold.
+- A list of the nine steps runs down the panel's left side with each step's state; click a step to open it. The current step is open and scrolled into view, and the panel moves on to the next step when one is done.
+
 ## Copy and header fixes (2026-12-12)
 
 - The run screen says "The bend is made" for a one-bend part instead of "All 1 bends made".

@@ -1,6 +1,6 @@
 /* The browser version (npm run web): the page served over http in Chromium, with webhost.js standing in
    for the desktop preload. Set WB_CHROMIUM to a Chromium binary to use it instead of Playwright's own. */
-/* global window */
+/* global window, document */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { mkdir } = require('node:fs/promises');
@@ -165,6 +165,27 @@ test('bring-up checklist ticks what it sees on the simulator and puts it in slow
     await page.getByRole('button', { name: 'Bring-up checklist…' }).click();
     const dialog = page.locator('#buOv0');
     await dialog.waitFor();
+    // a panel on the right, below the header, that leaves Stop and Hold in view
+    const spot = await page.evaluate(() => {
+      const panel = document.getElementById('buOv0').getBoundingClientRect();
+      const stop = document.getElementById('cStop').getBoundingClientRect();
+      return {
+        panel: panel.toJSON(),
+        header: document.querySelector('header.top').getBoundingClientRect().bottom,
+        stop: stop.toJSON(),
+        width: window.innerWidth,
+      };
+    });
+    assert.ok(spot.panel.top >= spot.header - 1, 'below the header');
+    assert.ok(spot.panel.width <= 480 && Math.abs(spot.panel.right - spot.width) < 1, 'at most 480 px, on the right');
+    assert.ok(spot.stop.right <= spot.panel.left, 'Stop stays in view beside it');
+    // the step list on its left opens a step; the current step is open to start with
+    assert.equal(await dialog.locator('.burl.on').getAttribute('data-bu-go'), 'power');
+    await dialog.locator('[data-bu-go="slow"]').click();
+    await dialog.locator('[data-bu-step="slow"][open]').waitFor();
+    assert.equal(await dialog.locator('[data-bu-step="power"]').evaluate((d) => d.open), false);
+    await dialog.locator('[data-bu-go="power"]').click();
+    await dialog.locator('[data-bu-step="power"][open]').waitFor();
     // later steps are locked until the first one is ticked
     assert.equal(await dialog.locator('[data-bu-skipstep="board"]').isDisabled(), true);
     for (const id of ['wiring', 'pe', 'dip', 'clear', 'estopIn']) await dialog.locator(`[data-bu-pass="${id}"]`).click();

@@ -7603,9 +7603,111 @@ body.running .btn.busy::after {
 body.running .wbbusy.ind i {
   animation: wbind 1.1s ease-in-out infinite !important;
 }
-/* bring-up checklist (bringup.js) */
-.bubox {
-  width: min(820px, calc(100vw - 24px));
+/* bring-up checklist (bringup.js): a panel on the right below the header, with the step list on its left */
+.budrawer {
+  position: fixed;
+  right: 0;
+  top: 49px;
+  bottom: 0;
+  z-index: 50;
+  width: min(480px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  box-sizing: border-box;
+  background: var(--pop);
+  border-left: 1px solid var(--ink);
+  box-shadow: -8px 0 24px rgb(0 0 0 / 0.12);
+}
+.budrawer .mhead {
+  margin-bottom: 0;
+}
+.budrawer .mhead h3 {
+  margin: 0;
+  font-size: var(--t-l);
+}
+.budrawer > .hint {
+  margin: 0;
+}
+.bubody {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 128px 1fr;
+  gap: 10px;
+}
+.burail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: auto;
+  border-right: 1px solid var(--hair);
+  padding-right: 8px;
+}
+.burl {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 5px 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-s);
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+.burl:hover {
+  border-color: var(--hair);
+}
+.burl.on {
+  border-color: var(--ink);
+  font-weight: 600;
+}
+.burl .bun {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--muted);
+  font-size: 11px;
+}
+.burl.done .bun {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: var(--bg);
+}
+.burl.failed .bun {
+  background: var(--err);
+  border-color: var(--err);
+  color: var(--bg);
+}
+.burl.skipped .bun {
+  border-color: var(--warn);
+  border-style: dashed;
+}
+.bumain {
+  min-height: 0;
+  overflow: auto;
+  padding-right: 2px;
+}
+.bumain > .hint {
+  margin-top: 0;
+}
+.bufoot {
+  padding-top: 8px;
+  border-top: 1px solid var(--hair);
+}
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .bustep {
   border-top: 1px solid var(--hair);
