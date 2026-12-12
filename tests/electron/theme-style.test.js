@@ -455,16 +455,24 @@ test('Design 3D readouts stay within the canvas and clear of the bottom toolbars
           await page.locator('#bTheme').click();
         }
         await page.waitForFunction((name) => document.documentElement.dataset.theme === name, theme);
-        const layout = await page.evaluate(() => {
-          const rect = (el) => el.getBoundingClientRect().toJSON();
-          return {
-            canvas: rect(document.querySelector('#gl canvas')),
-            toolbars: ['#vp .fnav', '#fbb'].map((selector) => rect(document.querySelector(selector))),
-            labels: [...document.querySelectorAll('#labels [data-edit], #labels .lbl.ms')]
-              .filter((el) => el.checkVisibility({ visibilityProperty: true }))
-              .map((el) => ({ id: el.dataset.edit || el.textContent.trim(), rect: rect(el) })),
-          };
-        });
+        // Design rebuilds the labels when the theme changes, and a new label stays hidden until the next frame
+        // places it: read the layout once the four labels are placed again (or give up after 5 s and report).
+        const readLayout = () =>
+          page.evaluate(() => {
+            const rect = (el) => el.getBoundingClientRect().toJSON();
+            return {
+              canvas: rect(document.querySelector('#gl canvas')),
+              toolbars: ['#vp .fnav', '#fbb'].map((selector) => rect(document.querySelector(selector))),
+              labels: [...document.querySelectorAll('#labels [data-edit], #labels .lbl.ms')]
+                .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+                .map((el) => ({ id: el.dataset.edit || el.textContent.trim(), rect: rect(el) })),
+            };
+          });
+        let layout = await readLayout();
+        for (const until = Date.now() + 5000; layout.labels.length < 4 && Date.now() < until; ) {
+          await page.waitForTimeout(50);
+          layout = await readLayout();
+        }
         assert.deepEqual(
           layout.labels.map(({ id }) => id).sort(),
           ['90°', 'A:1', 'L:1', 'L:2'],
