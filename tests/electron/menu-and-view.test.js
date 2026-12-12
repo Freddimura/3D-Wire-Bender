@@ -128,6 +128,47 @@ test('Design labels wait for their spot and fold-out sections show a chevron', {
   }
 });
 
+test('Toasts keep clear of the playback bar; the first setup offer sits in the Connection card', { timeout: 90_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'wire-bender-toast-'));
+  let app;
+  try {
+    app = await launch(profile);
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(30_000);
+    await page.waitForFunction(() => Boolean(window.WB && window.WBProgram));
+    await page.locator('[data-wsbtn="program"]').click();
+    await page.waitForFunction(() => window.WBProgram.plan());
+    await page.evaluate(() => window.WBMsg('Opened “Test part”', { label: 'Undo', fn: () => {} }));
+    const toast = page.locator('#toast');
+    await toast.waitFor({ state: 'visible' });
+    const spot = await page.evaluate(() => ({
+      toast: document.getElementById('toast').getBoundingClientRect().toJSON(),
+      bar: document.querySelector('.ptrans').getBoundingClientRect().toJSON(),
+      line: document.querySelector('#sline .slt').textContent,
+      history: document.querySelector('#sline ol').textContent,
+    }));
+    assert.ok(spot.toast.bottom <= spot.bar.top, `toast ends at ${spot.toast.bottom}, above the playback bar at ${spot.bar.top}`);
+    // the toast is the one copy on screen; the status line keeps it in its history only
+    assert.doesNotMatch(spot.line, /Test part/);
+    assert.match(spot.history, /Test part/);
+
+    // a board with no saved setup: the offer is in the Connection card, not a toast over the page
+    await page.locator('[data-wsbtn="control"]').click();
+    await page.locator('#hSim').click();
+    const note = page.locator('#cNewMachine');
+    await note.waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#cNewMachine').evaluate((n) => Boolean(n.closest('.card'))), true);
+    assert.doesNotMatch((await toast.isVisible()) ? await toast.textContent() : '', /New machine/);
+    await note.getByRole('button', { name: 'Not now' }).click();
+    await note.waitFor({ state: 'hidden' });
+    await page.waitForTimeout(1200);
+    assert.equal(await note.isVisible(), false, 'Not now keeps it closed');
+  } finally {
+    await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
 test('Saving after Undo past the first save updates the same library entry', { timeout: 90_000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'wire-bender-undo-'));
   let app;

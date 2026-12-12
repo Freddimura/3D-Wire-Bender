@@ -791,9 +791,35 @@
   /* on connect: board settings that don't match the saved setup (several of them) → offer to put it back */
   let lastConn = false,
     checked = false;
+  /* a board with no saved setup: offer the first setup in the Connection card (a toast would cover dialogs) */
+  function newMachineNote(G) {
+    let n = $('#cNewMachine');
+    const show = !!G.connected && !LS.get('wirecam.setup') && !LS.get('wirecam.setup.offered');
+    if (!n) {
+      const anchor = $('#cNote');
+      if (!anchor || !show) return;
+      n = document.createElement('div');
+      n.id = 'cNewMachine';
+      n.className = 'warnbox';
+      n.setAttribute('role', 'status');
+      n.innerHTML =
+        '<p>New machine? The automatic first setup writes the GRBL settings and checks the inputs, directions and homing.</p><span class="row"><button class="btn sm pri" data-nm="start">Start setup</button><button class="btn sm" data-nm="later">Not now</button></span>';
+      n.onclick = (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        if (b.dataset.nm === 'later') {
+          LS.set('wirecam.setup.offered', 1);
+          n.hidden = true;
+        } else open();
+      };
+      anchor.parentNode.insertBefore(n, anchor.nextSibling);
+    }
+    n.hidden = !show;
+  }
   setInterval(() => {
     const G = I() && I().G;
     if (!G) return;
+    newMachineNote(G);
     if (G.connected && !lastConn) {
       checked = false;
     }
@@ -803,16 +829,7 @@
     if (Object.keys(S).length < 20) return;
     checked = true;
     const snap = LS.get('wirecam.setup');
-    if (!snap) {
-      if (!LS.get('wirecam.setup.offered')) {
-        LS.set('wirecam.setup.offered', 1);
-        msg(
-          'New machine? The automatic first setup writes every GRBL setting the bender needs and checks the inputs, directions and homing.',
-          { label: 'Start setup', fn: open },
-        );
-      }
-      return;
-    }
+    if (!snap) return;
     const diff = Object.entries(snap.settings).filter(([k, v]) => S[k] != null && !same(S[k], v));
     if (diff.length >= 3)
       msg(

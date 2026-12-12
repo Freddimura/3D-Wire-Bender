@@ -14,6 +14,8 @@
     Program: 'Programm',
     Control: 'Steuerung',
     Next: 'Weiter',
+    'Start setup': 'Einrichtung starten',
+    'Not now': 'Nicht jetzt',
     Back: 'Zurück',
     Done: 'Fertig',
     Close: 'Schließen',

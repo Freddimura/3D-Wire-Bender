@@ -4418,6 +4418,14 @@ textarea.ti {
   padding: 6px 10px;
   background: color-mix(in srgb, var(--warn) 8%, transparent);
 }
+/* the first-setup offer docked in Control's Connection card (setup.js) */
+#cNewMachine {
+  margin: 8px 0 0;
+  font-size: var(--t-m);
+}
+#cNewMachine p {
+  margin: 0 0 6px;
+}
 .logt {
   width: 100%;
   border-collapse: collapse;

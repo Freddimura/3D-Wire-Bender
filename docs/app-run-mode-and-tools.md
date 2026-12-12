@@ -6,6 +6,12 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Messages out of the way (2026-12-12)
+
+- A toast moves up when it would cover Program's playback bar, Design's Bends bar or an open in-page dialog.
+- A message shown as a toast no longer repeats in the status line at the same time; it is still in the status line's history.
+- "New machine?" is no longer a toast: with a board that has no saved setup, the Connection card in Control offers *Start setup* or *Not now*.
+
 ## Clearer Design status and tour (2026-12-12)
 
 - The machine chip says "finding safe ranges 56 %" while the safe ranges are worked out, and its tooltip says what they are: how far each length and angle can change before the part hits the machine.
