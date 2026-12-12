@@ -1,5 +1,5 @@
 /* Wire Bender: homing search for the point targets (CAD v3; no DOM; also runs in Node).
-   Each homed axis has one small steel target read by an inductive sensor with a 1.5 mm gap:
+   Each homed axis has one small steel target read by an inductive sensor with a 0.3–0.5 mm gap (it switches within 1 mm):
      Y (pin lift): M6 screw head on the Igus nut block pointing down at an M8 sensor; it switches about 0.5 mm above
        Y0 and stays on below. The nut block lands on a hard stop at Y0, so the Y search uses short, slow steps.
      Z (bend disc, ±155°): M3 screw head in the disc rim, radial sensor; on about ±3–5° around Z0 (once per turn).
@@ -92,7 +92,7 @@
     io.say && io.say('Homing: lowering the pins onto the Y target…');
     if (!on(pn, 'Y') && !(await seek('Y', -1, AXES.Y.search)))
       stop(
-        `Y target not found within ${AXES.Y.search} mm down: check the Y sensor, its 1.5 mm gap and its wiring`,
+        `Y target not found within ${AXES.Y.search} mm down: check the Y sensor, its gap (0.3–0.5 mm) and its wiring`,
       );
 
     for (const k of ['Z', 'A']) {
@@ -105,8 +105,8 @@
       if (!found)
         stop(
           last[k] != null
-            ? `${k} target not found within ${fx(ls[0].max)}${a.unit} of the saved position (${fx(last[k])}${a.unit}). Check the sensor and its 1.5 mm gap, then home again with the axis brought near its screw by eye.`
-            : `${k} target not found within ±${fx(near + a.margin)}${a.unit}. Check the sensor and its 1.5 mm gap, and that the axis really was near its screw.`,
+            ? `${k} target not found within ${fx(ls[0].max)}${a.unit} of the saved position (${fx(last[k])}${a.unit}). Check the sensor and its gap (0.3–0.5 mm), then home again with the axis brought near its screw by eye.`
+            : `${k} target not found within ±${fx(near + a.margin)}${a.unit}. Check the sensor and its gap (0.3–0.5 mm), and that the axis really was near its screw.`,
         );
     }
 
