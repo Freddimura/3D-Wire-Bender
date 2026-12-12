@@ -121,7 +121,6 @@
   const { ERR, ALM, SETD } = window.WBControlReference(AXK);
 
   /* ---------- transports (native Electron SerialPort + built-in GRBL simulator) ---------- */
-  const enc = new TextEncoder();
   const serialHost = () => window.WBHost && window.WBHost.serial;
   /* false in the browser version (webhost.js has no serial): only the simulator connects there */
   const bridgeOK = () => !!serialHost();
@@ -182,430 +181,107 @@
     }
   }
 
-  /* ---------- GRBL protocol engine ---------- */
-  const G = {
-    link: null,
-    connected: false,
-    connecting: false,
-    st: 'Disconnected',
-    sub: '',
-    mpos: [],
-    wco: [0, 0, 0, 0, 0, 0],
-    fs: [0, 0],
-    ov: [100, 100, 100],
-    bf: null,
-    pins: '',
-    ver: '',
-    opt: '',
-    inflight: [],
-    queue: [],
-    job: null,
-    settings: {},
-    gc: '',
-    rxbuf: '',
-    poll: null,
-    lastStatus: 0,
-    /* the last move sent outside a program and when (see WBOperator.interlockStop) */
-    lastMove: null,
-  };
-  const wpos = () => G.mpos.map((v, i) => v - (G.wco[i] || 0));
-  const jobActive = () =>
-    !!(G.job && (G.job.state === 'run' || G.job.state === 'paused' || G.job.state === 'stopping'));
-  function rawWrite(bytes) {
-    if (G.link) G.link.write(bytes);
-  }
+  /* ---------- GRBL protocol engine: grbl-sender.js (protected, see CLAUDE.md) ---------- */
   /* why nothing may move now: E-stop, driver alarm or open lid from the feed monitor ('' = fine) */
   const interlock = () => (window.WBFeedBlock && window.WBFeedBlock()) || '';
-  /* GRBL 1.1 realtime override bytes: feed 0x90–0x94, rapid 0x95–0x97 */
-  const OVERRIDE_FIRST = 0x90;
-  const OVERRIDE_LAST = 0x97;
-  function realtime(code) {
-    if (!G.connected) return;
-    if (code === 0x7e) {
-      const w = interlock();
-      if (w) {
-        toast('Resume refused: ' + w);
-        log('Resume refused: ' + w + '.', 'err');
-        return false;
-      }
-    }
-    rawWrite(new Uint8Array([code]));
-    return true;
-  }
-  const asciiOnly = (s) =>
-    String(s)
-      .replace(/[−–—]/g, '-')
-      .replace(/°/g, ' deg')
-      .replace(/[^\x20-\x7e]/g, '');
+  const { RT, asciiOnly, isMotion } = WBGrblSender;
+  const dur = WBGrblSender.formatDuration;
+  const sender = WBGrblSender.createSender({
+    cfg: () => cfg,
+    log: (t, k) => log(t, k),
+    toast: (t) => toast(t),
+    interlock,
+    feed: () => ({
+      gate: window.WBFeedGate,
+      ack: window.WBFeedAck,
+      prb: window.WBFeedPrb,
+      status: window.WBFeedStatus,
+    }),
+    errorText: (c) => ERR[c],
+    alarmText: (c) => ALM[c],
+    on: {
+      job: () => renderJob(),
+      state: () => renderDRO(),
+      status: () => runStatus(),
+      conn: () => renderConn(),
+      all: () => renderAll(),
+      setting: () => {
+        renderSettingsSoon();
+        clearTimeout(cwSetT);
+        cwSetT = setTimeout(cwRender, 150);
+      },
+      alarm: (a) => alarmHelp(a),
+      ended: (state) => runEnded(state),
+      finished: (j) => {
+        if (window.WBNotify)
+          WBNotify('Part finished', `${j.name} in ${dur((j.end - j.t0) / 1000)}`);
+      },
+      noResponse: () => {
+        if (window.WBNotify)
+          WBNotify('No response', 'GRBL stopped answering during a part. It is paused.', {
+            bad: true,
+          });
+      },
+      write: (line) => markAMove(line),
+    },
+  });
+  const G = sender.G;
+  const wpos = () => sender.wpos();
+  const jobActive = () => sender.jobActive();
+  const rawWrite = (bytes) => sender.rawWrite(bytes);
+  const realtime = (code) => sender.realtime(code);
+  const pump = () => sender.pump();
+  const pauseJob = () => sender.pauseJob();
+  const stopJob = () => sender.stopJob();
+  /* a $100 (X steps/mm) the user sends is remembered as the feed calibration of the current tooling set */
   function send(line, o = {}) {
-    if (!G.connected) {
-      toast('Not connected');
-      return false;
+    const m = /^\$100=([\d.]+)$/.exec(asciiOnly(line).trim().replace(/\s+/g, ''));
+    if (m && !o.nocal) {
+      const T = curTool(),
+        id = (T && T.set) || G.set100,
+        cb = o.cb;
+      if (id)
+        o = {
+          ...o,
+          cb: (ok, c) => {
+            if (ok) {
+              const cal = LS.get('wirecam.s100cal') || {};
+              cal[id] = +m[1];
+              LS.set('wirecam.s100cal', cal);
+              G.set100 = id;
+            }
+            if (cb) cb(ok, c);
+          },
+        };
     }
-    line = asciiOnly(line).trim();
-    if (!line) return false;
-    /* nothing typed, clicked or jogged may slip in between the lines of a running program: only read-only reports */
-    if (jobActive() && !o.job && !/^\$[$IG#]$/i.test(line.replace(/\s+/g, ''))) {
-      toast('A program is running or paused. Stop it first.');
-      log(`Not sent while a program is running or paused: ${line}`, 'err');
-      return false;
-    }
-    /* a move from any button, test, wizard or the console obeys the E-stop, driver alarms and the lid, like
-       Start, Home and Jog do. Program lines are checked when the program starts and before every resume. */
-    if (!o.job && movesAxis(line)) {
-      const w = interlock();
-      if (w) {
-        toast('Not moving: ' + w);
-        log(`Not sent (${w}): ${line}`, 'err');
-        return false;
-      }
-    }
-    {
-      const m = /^\$100=([\d.]+)$/.exec(line.replace(/\s+/g, ''));
-      if (m && !o.nocal) {
-        const T = curTool(),
-          id = (T && T.set) || G.set100,
-          cb = o.cb;
-        if (id)
-          o = {
-            ...o,
-            cb: (ok, c) => {
-              if (ok) {
-                const cal = LS.get('wirecam.s100cal') || {};
-                cal[id] = +m[1];
-                LS.set('wirecam.s100cal', cal);
-                G.set100 = id;
-              }
-              if (cb) cb(ok, c);
-            },
-          };
-      }
-    }
-    G.queue.push({ line, src: o.src || 'user', cb: o.cb, quiet: o.quiet });
-    pump();
-    return true;
+    return sender.send(line, o);
   }
-  /* would this line move an axis? jogs, homing, and any line with an axis word that is not an offset (G92, G10) */
-  const movesAxis = (t) => {
-    t = String(t).replace(/\s+/g, '').toUpperCase();
-    return /^\$(J=|H)/.test(t) || (/[XYZA][-+.\d]/.test(t) && !/^\$|G(92|10)(?!\d)/.test(t));
-  };
-  const isMotion = (t) =>
-    /^(N\d+)?(G0?[01](?!\d)|[XYZABC][-+.\d])/i.test(t) && !/^(N\d+)?G(92|10|4|28|30|53)/i.test(t);
-  function jobNext() {
-    const j = G.job;
-    if (!j || j.state !== 'run') return null;
-    while (j.idx < j.cmds.length && j.skip && j.skip.has(j.idx)) {
-      const c = j.cmds[j.idx++];
-      j.acked++;
-      j.sent++;
-      j.done[c.ln] = 1;
-    }
-    if (j.idx >= j.cmds.length) {
-      if (j.acked >= j.cmds.length && !G.inflight.some((x) => x.src === 'job')) jobDone();
-      return null;
-    }
-    const c = j.cmds[j.idx];
-    /* feed monitor: may hold the stream (waiting to measure a feed) or put correction lines first */
-    if (window.WBFeedGate && !j.check) {
-      const g = window.WBFeedGate(j, c);
-      if (g) {
-        if (g.hold) return null;
-        if (g.lines && g.lines.length) {
-          for (const l of g.lines) G.queue.push({ line: l, src: 'feed', quiet: !cfg.verbose });
-          return G.queue[0];
-        }
-      }
-    }
-    if (j.stepMode && isMotion(c.t)) {
-      if (!(j.gate > 0)) return null;
-      j.gate--;
-    }
-    j.idx++;
-    return { line: c.t, src: 'job', ln: c.ln };
-  }
-  function pump() {
-    if (!G.connected) return;
-    for (;;) {
-      let it = G.queue[0];
-      if (!it) {
-        it = jobNext();
-        if (!it) break;
-        if (G.queue[0] !== it) G.queue.push(it);
-      }
-      const len = it.line.length + 1,
-        used = G.inflight.reduce((a, b) => a + b.len, 0);
-      if (
-        cfg.proto === 'ping' ? G.inflight.length > 0 : used + len > cfg.rx && G.inflight.length > 0
-      )
-        break;
-      G.queue.shift();
-      G.inflight.push({ ...it, len });
-      markAMove(it.line);
-      rawWrite(enc.encode(it.line + '\n'));
-      /* the status report lags: an interlock tripping before it shows this move still has to stop it */
-      if (it.src !== 'job' && movesAxis(it.line)) G.lastMove = { line: it.line, t: Date.now() };
-      if (!G.connected) break;
-      if (it.src === 'job') {
-        G.job.sent++;
-        if (cfg.verbose) log('> ' + it.line, 'tx');
-      } else if (!it.quiet) log('> ' + it.line, 'tx');
-    }
-    renderJob();
-  }
-  function ack(ok, code) {
-    const it = G.inflight.shift();
-    if (window.WBFeedAck && it)
-      try {
-        window.WBFeedAck(it, ok);
-      } catch (e) {
-        console.warn(e);
-      }
-    if (!ok)
-      log(`error:${code}  ${ERR[code] || 'Unknown error'}${it ? '  ← ' + it.line : ''}`, 'err');
-    else if (it && (cfg.verbose || (it.src !== 'job' && !it.quiet))) log('ok', 'rx');
-    if (it && it.cb)
-      try {
-        it.cb(ok, code);
-      } catch (e) {}
-    if (it && it.src === 'job' && G.job) {
-      const j = G.job;
-      j.acked++;
-      j.done[it.ln] = ok ? 1 : 2;
-      if (!ok) {
-        j.errors++;
-        if (j.state === 'run') {
-          j.state = 'paused';
-          /* GRBL skipped that line but keeps running what is already in its buffer: hold the machine too */
-          if (!j.check) realtime(0x21);
-          log(
-            `Program paused at line ${it.ln + 1} because of the error${j.check ? '' : ' (feed hold)'}. GRBL skipped that line: Resume runs on without it, Stop ends the part.`,
-            'err',
-          );
-        }
-      }
-      /* a paused part is not finished (GRBL is held with moves still in its buffer; Resume completes it),
-         and a stopping one ends as stopped */
-      if (j.acked >= j.cmds.length && (j.state === 'run' || (j.state === 'paused' && j.check)))
-        jobDone();
-    } else if (it && it.src === 'feed' && !ok && G.job && G.job.state === 'run' && !G.job.check) {
-      G.job.state = 'paused';
-      G.job.errors++;
-      realtime(0x21);
-      log('Program paused (feed hold): GRBL refused a feed-monitor line. Resume or Stop.', 'err');
-    }
-    pump();
-    renderJob();
-  }
-  function jobDone() {
-    const j = G.job;
-    if (!j || j.state === 'done') return;
-    /* GRBL answers ok when a move is planned, not when it has been made. A program that does not end in
-       M30 or M2 can still be moving here, so it stays a running job (Stop, Pause and the hold on closing
-       keep working) until a status report shows the machine idle: see the status handler */
-    if (!j.check && G.connected && !j.settled) {
-      if (!j.finishing) j.finishing = Date.now();
-      return;
-    }
-    j.state = 'done';
-    j.end = Date.now();
-    if (!j.check && window.WBNotify)
-      WBNotify('Part finished', `${j.name} in ${dur((j.end - j.t0) / 1000)}`);
-    log(
-      `Program finished: ${j.cmds.length} lines in ${dur((j.end - j.t0) / 1000)}${j.errors ? `, ${j.errors} error${j.errors > 1 ? 's' : ''}` : ''}.`,
-      'info',
-    );
-    if (j.check) {
-      send('$C', { quiet: true });
-      return;
-    }
-    runEnded('done');
-  }
-  /* a command dropped by a reset or a lost link never gets its ok or error: tell whoever waits for it (homing,
-     a wizard step, a machine test) that it failed, so nothing stays busy forever */
-  const DROPPED = 'dropped';
-  function failDropped(items) {
-    for (const it of items)
-      if (it && it.cb)
-        try {
-          it.cb(false, DROPPED);
-        } catch (e) {
-          console.warn(e);
-        }
-  }
-  function flushBuffers() {
-    const dropped = G.inflight.concat(G.queue);
-    G.inflight = [];
-    G.queue = [];
-    if (
-      G.job &&
-      (G.job.state === 'run' || G.job.state === 'paused' || G.job.state === 'stopping')
-    ) {
-      G.job.state = 'stopped';
-      G.job.end = Date.now();
-      log('Program stopped.', 'info');
-      if (!G.job.check) runEnded('stopped');
-    }
-    renderJob();
-    failDropped(dropped);
-  }
-  function onData(chunk) {
-    G.rxbuf += chunk;
-    let i;
-    while ((i = G.rxbuf.indexOf('\n')) >= 0) {
-      const line = G.rxbuf.slice(0, i).replace(/\r$/, '');
-      G.rxbuf = G.rxbuf.slice(i + 1);
-      if (line.trim()) onLine(line.trim());
-    }
-    if (G.rxbuf.length > 4096) G.rxbuf = '';
-  }
-  function onLine(l) {
-    if (l[0] === '<') {
-      parseStatus(l);
-      if (cfg.verbose && G.showStatus) log(l, 'rx');
-      return;
-    }
-    if (l === 'ok') return ack(true);
-    let m = /^error:(\d+)/.exec(l);
-    if (m) return ack(false, +m[1]);
-    m = /^ALARM:(\d+)/.exec(l);
-    if (m) {
-      log(`ALARM:${m[1]}  ${ALM[m[1]] || ''}`, 'err');
-      G.st = 'Alarm';
-      G.homed = false;
-      if (G.job && G.job.state === 'run') {
-        G.job.state = 'paused';
-      }
-      renderDRO();
-      const a = +m[1],
-        W = window.WBToast;
-      if (W) {
-        if (a === 1 || a === 2)
-          W(
-            `Alarm ${a}: ${a === 1 ? 'a limit switch was hit' : 'a move would pass the soft limits'}. Check the axis is free, then home.`,
-            { label: 'Home', fn: () => smartHome() },
-          );
-        else if (a === 8 || a === 9)
-          W(
-            `Alarm ${a}: homing did not find a switch. Check the switch wiring and $23, then home again.`,
-            { label: 'Home again', fn: () => smartHome() },
-          );
-        else if (a === 3)
-          W('Alarm 3: reset while moving, so positions may be lost. Home before running.', {
-            label: 'Home',
-            fn: () => smartHome(),
-          });
-        else
-          W(`Alarm ${a}: ${ALM[a] || 'see the console'}.`, {
-            label: 'Unlock ($X)',
-            fn: () => send('$X'),
-          });
-      }
-      if (window.WBNotify) WBNotify('Machine alarm', `ALARM:${a} ${ALM[a] || ''}`, { bad: true });
-      return;
-    }
-    if (/^Grbl\s/i.test(l)) {
-      const had = G.inflight.length || G.queue.length;
-      log(l, 'info');
-      flushBuffers();
-      if (had) log('GRBL reset: buffered commands were dropped.', 'info');
-      G.ver = G.ver || l;
-      setTimeout(() => {
-        send('$I', { quiet: true });
-        send('$G', { quiet: true });
-      }, 200);
-      renderConn();
-      return;
-    }
-    m = /^\$(\d+)=(.*)$/.exec(l);
-    if (m) {
-      G.settings[+m[1]] = m[2].trim();
-      renderSettingsSoon();
-      clearTimeout(cwSetT);
-      cwSetT = setTimeout(cwRender, 150);
-      if (cfg.verbose) log(l, 'rx');
-      return;
-    }
-    m = /^\[VER:(.*)\]$/.exec(l);
-    if (m) {
-      G.ver = m[1];
-      renderConn();
-    }
-    m = /^\[OPT:(.*)\]$/.exec(l);
-    if (m) {
-      G.opt = m[1];
-      const p = m[1].split(',');
-      if (p[2] && +p[2] > 0 && !G.rxNoted) {
-        G.rxNoted = true;
-        log(
-          `Firmware reports a ${p[2]}-byte receive buffer.` +
-            (+p[2] - 1 !== cfg.rx ? ` Streaming uses ${cfg.rx} bytes (Setup).` : ''),
-          'info',
+  /* what the operator can do about an alarm: a toast with the next step, and a desktop notification */
+  function alarmHelp(a) {
+    const W = window.WBToast;
+    if (W) {
+      if (a === 1 || a === 2)
+        W(
+          `Alarm ${a}: ${a === 1 ? 'a limit switch was hit' : 'a move would pass the soft limits'}. Check the axis is free, then home.`,
+          { label: 'Home', fn: () => smartHome() },
         );
-      }
-      renderConn();
+      else if (a === 8 || a === 9)
+        W(
+          `Alarm ${a}: homing did not find a switch. Check the switch wiring and $23, then home again.`,
+          { label: 'Home again', fn: () => smartHome() },
+        );
+      else if (a === 3)
+        W('Alarm 3: reset while moving, so positions may be lost. Home before running.', {
+          label: 'Home',
+          fn: () => smartHome(),
+        });
+      else
+        W(`Alarm ${a}: ${ALM[a] || 'see the console'}.`, {
+          label: 'Unlock ($X)',
+          fn: () => send('$X'),
+        });
     }
-    m = /^\[PRB:([-\d.,]+):([01])\]$/.exec(l);
-    if (m && window.WBFeedPrb)
-      try {
-        window.WBFeedPrb(m[1].split(',').map(Number), m[2] === '1');
-      } catch (e) {}
-    m = /^\[GC:(.*)\]$/.exec(l);
-    if (m) {
-      G.gc = m[1];
-      renderDRO();
-    }
-    log(l, /^\[MSG|^\[GC|^\[VER|^\[OPT|^\[HLP|^\[G5|^\[G9|^\[TLO|^\[PRB/.test(l) ? 'info' : 'rx');
-  }
-  function parseStatus(l) {
-    const parts = l.slice(1, -1).split('|');
-    const [st, sub] = parts[0].split(':');
-    if (G.st === 'Home' && st === 'Idle') G.homed = true;
-    if (st === 'Alarm') G.homed = false;
-    G.st = st;
-    G.sub = sub || '';
-    G.lastStatus = Date.now();
-    for (const p of parts.slice(1)) {
-      const [k, v] = p.split(':');
-      if (v == null) continue;
-      const nums = v.split(',').map(Number);
-      if (k === 'MPos') G.mpos = nums;
-      else if (k === 'WPos') {
-        G.mpos = nums.map((x, i) => x + (G.wco[i] || 0));
-      } else if (k === 'WCO') G.wco = nums;
-      else if (k === 'FS' || k === 'F') G.fs = nums;
-      else if (k === 'Ov') G.ov = nums;
-      else if (k === 'Bf') G.bf = nums;
-      else if (k === 'Pn') G.pins = v;
-    }
-    if (!parts.some((p) => p.startsWith('Pn:'))) G.pins = '';
-    if (
-      G.job &&
-      G.job.state === 'stopping' &&
-      (G.st === 'Idle' || (G.st === 'Hold' && G.sub === '0'))
-    ) {
-      realtime(0x18);
-      G.job.state = 'stopped';
-      setTimeout(flushBuffers, 50);
-    }
-    if (
-      G.job &&
-      G.job.finishing &&
-      G.job.state === 'run' &&
-      G.st === 'Idle' &&
-      !G.inflight.length &&
-      G.lastStatus - G.job.finishing > 250
-    ) {
-      G.job.settled = true;
-      jobDone();
-    }
-    renderDRO();
-    runStatus();
-    if (window.WBFeedStatus)
-      try {
-        window.WBFeedStatus();
-      } catch (e) {}
-    if (G.job && G.job.state === 'run' && !G.inflight.length) pump();
+    if (window.WBNotify) WBNotify('Machine alarm', `ALARM:${a} ${ALM[a] || ''}`, { bad: true });
   }
 
   /* ---------- connection ---------- */
@@ -642,140 +318,20 @@
       }
     }
     const link = kind === 'sim' ? new SimTransport() : new BridgeTransport(portSel);
-    G.connecting = true;
-    renderConn();
     log(
       `Connecting: ${link.name}${kind === 'bridge' ? ' ' + portSel : ''} at ${cfg.baud} baud…`,
       'info',
     );
-    link.onData = onData;
-    link.onClose = (msg) => {
-      if (G.link === link) disconnected(msg || 'Connection closed.');
-    };
-    try {
-      await link.open(cfg.baud);
-    } catch (e) {
-      G.connecting = false;
-      log('Could not connect: ' + String((e && e.message) || e), 'err');
-      renderConn();
-      try {
-        await link.close();
-      } catch (x) {}
-      return;
-    }
-    G.link = link;
-    G.connected = true;
-    G.connecting = false;
-    G.ver = '';
-    G.opt = '';
-    G.rxNoted = false;
-    G.settings = {};
-    G.rxbuf = '';
-    G.inflight = [];
-    G.queue = [];
-    G.st = 'Connecting';
-    G.homed = false;
-    renderAll();
-    if (!Object.keys(G.settings).length)
-      setTimeout(() => {
-        if (G.connected) send('$$', { quiet: true });
-      }, 1500);
-    log('Connected. Waiting for GRBL…', 'info');
-    clearInterval(G.poll);
-    G.poll = setInterval(() => {
-      realtime(0x3f);
-      if (
-        G.connected &&
-        G.lastStatus &&
-        Date.now() - G.lastStatus > 4000 &&
-        G.st !== 'No response'
-      ) {
-        G.st = 'No response';
-        const j = G.job;
-        if (j && j.state === 'run') {
-          /* the board stopped answering mid-part: stop streaming, try a hold, and tell the operator */
-          j.state = 'paused';
-          rawWrite(new Uint8Array([0x21]));
-          log(
-            'GRBL stopped answering: the part is paused and a feed hold was sent. Check the machine and the USB cable.',
-            'err',
-          );
-          if (window.WBNotify)
-            WBNotify('No response', 'GRBL stopped answering during a part. It is paused.', {
-              bad: true,
-            });
-          renderJob();
-        }
-        renderDRO();
-      }
-    }, 200);
-    setTimeout(() => {
-      if (G.connected && !G.ver) {
-        send('$I', { quiet: true });
-        send('$G', { quiet: true });
-      }
-    }, 1600);
+    await sender.open(link, cfg.baud);
   }
-  async function disconnect() {
-    const l = G.link;
-    G.link = null;
-    clearInterval(G.poll);
-    if (l)
-      try {
-        await l.close();
-      } catch (e) {}
-    disconnected('Disconnected.');
-  }
-  function disconnected(msg) {
-    clearInterval(G.poll);
-    G.connected = false;
-    G.connecting = false;
-    G.link = null;
-    G.st = 'Disconnected';
-    G.sub = '';
-    G.lastStatus = 0;
-    if (G.job && G.job.state !== 'done') {
-      const was = G.job.state;
-      G.job.state = 'stopped';
-      /* close the run log entry of a part that was cut off (not a loaded-but-idle or check run) */
-      if (!G.job.check && (was === 'run' || was === 'paused' || was === 'stopping'))
-        runEnded('stopped');
-    }
-    const dropped = G.inflight.concat(G.queue);
-    G.inflight = [];
-    G.queue = [];
-    log(msg, 'info');
-    renderAll();
-    failDropped(dropped);
+  function disconnect() {
+    return sender.close();
   }
 
   /* ---------- program (G-code file) ---------- */
-  const dur = (s) => {
-    s = Math.max(0, Math.round(s));
-    const h = Math.floor(s / 3600),
-      m = Math.floor((s % 3600) / 60),
-      x = s % 60;
-    return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0');
-  };
   function loadProgram(name, text, meta) {
-    const raw = text.replace(/\r/g, '').split('\n');
+    const { raw, cmds, nonAscii: nonA } = WBGrblSender.parseProgram(text, cfg.strip);
     if (raw.length > 200000) return toast('That file is too long (over 200,000 lines)');
-    const cmds = [];
-    let nonA = 0;
-    raw.forEach((r, ln) => {
-      let t = r
-        .replace(/\(.*?\)/g, '')
-        .replace(/;.*$/, '')
-        .trim();
-      if (/[^\x00-\x7f]/.test(t)) {
-        nonA++;
-        t = asciiOnly(t);
-      }
-      if (/^%/.test(t)) t = '';
-      if (cfg.strip) t = t.replace(/\s+/g, '');
-      t = t.toUpperCase();
-      if (t) cmds.push({ t, ln });
-    });
     if (nonA)
       log(
         `${nonA} line${nonA > 1 ? 's' : ''} had characters GRBL would read as realtime commands; they were removed.`,
@@ -883,7 +439,9 @@
     /* send GRBL feed and rapid override bytes (0x90–0x97) only; anything else is refused */
     applyOverrides(codes) {
       if (!G.connected || !Array.isArray(codes)) return false;
-      if (!codes.every((c) => Number.isInteger(c) && c >= OVERRIDE_FIRST && c <= OVERRIDE_LAST))
+      if (
+        !codes.every((c) => Number.isInteger(c) && c >= RT.OVERRIDE_FIRST && c <= RT.OVERRIDE_LAST)
+      )
         return false;
       for (const c of codes) realtime(c);
       return true;
@@ -952,37 +510,6 @@
     log(check ? `Checking ${j.name} (no motion)…` : `Running ${j.name}…`, 'info');
     pump();
   }
-  function pauseJob() {
-    const j = G.job;
-    if (!j) return;
-    if (j.state === 'run') {
-      realtime(0x21);
-      j.state = 'paused';
-      log('Paused (feed hold).', 'info');
-    } else if (j.state === 'paused') {
-      if (realtime(0x7e) === false) return;
-      j.state = 'run';
-      log('Resumed.', 'info');
-      pump();
-    }
-    renderJob();
-  }
-  function stopJob() {
-    const j = G.job;
-    if (!j || !(j.state === 'run' || j.state === 'paused')) return;
-    j.state = 'stopping';
-    log('Stopping: feed hold, then reset…', 'info');
-    realtime(0x21);
-    G.queue = [];
-    renderJob();
-    setTimeout(() => {
-      if (j.state === 'stopping') {
-        realtime(0x18);
-        flushBuffers();
-      }
-    }, 3000);
-  }
-
   /* internals for the feed monitor and the machine tests (feed.js, mtest.js) */
   window.WBControl._int = {
     G,
@@ -3608,7 +3135,7 @@
     }
   });
   addEventListener('pagehide', () => {
-    if (G.connected && jobActive() && !G.job.check) rawWrite(new Uint8Array([0x21]));
+    if (G.connected && jobActive() && !G.job.check) rawWrite(new Uint8Array([RT.FEED_HOLD]));
     if (G.link) G.link.close();
   });
 

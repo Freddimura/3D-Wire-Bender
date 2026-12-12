@@ -43,7 +43,8 @@ If `npm install` leaves Electron without its binary (npm 11 can skip install scr
 - **Safety first.** This software moves a machine that bends steel. Do **not** change any of the following
   without the user's explicit go-ahead, and say how you tested it (simulator first):
   - homing (`control.js`, section "homing for CAD v3", and `homing.js`),
-  - streaming and the character-counting protocol, feed hold, cycle start, soft reset and E-stop handling,
+  - streaming and the character-counting protocol, feed hold, cycle start, soft reset and E-stop handling
+    (`grbl-sender.js`, and the job and run code in `control.js` that calls it),
   - GRBL `$` settings written by the first setup (`setup.js`) or their expected values,
   - alarms and interlocks (`feed.js`: driver alarm, lid, E-stop gate, `WBFeedGate` / `WBFeedBlock`),
   - `firmware/pico/main.py` and its serial protocol (documented at the top of the file and in `docs/feed-control.md`).
@@ -121,9 +122,10 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `i18n.js` | `WBI18N` | German interface: rewrites the shown text from a table, keeps the English in `data-en` | no |
 | `grblsim.js` | `WBGrblSim` | Virtual GRBL 1.1, 4 axes (Control › *Try the simulator*) | **yes** |
 | `homing.js` | `WBHoming` | Bounded search for the screw-head home targets before `$H` | **yes** |
+| `grbl-sender.js` | `WBGrblSender` | GRBL sender: character-counting stream, ok/error matching, realtime bytes, status reports, alarms, resets, Pause and Stop of the job (protected) | **yes** |
 | `control-reference.js` | `WBControlReference` | GRBL error, alarm and settings descriptions | no |
 | `control-charts.js` | `WBControlCharts` | Run history charts | no |
-| `control.js` | `WBControl`, `WBHome`, `WBRun` | **Control** workspace: GRBL sender, homing, run screen, queue, run log | no |
+| `control.js` | `WBControl`, `WBHome`, `WBRun` | **Control** workspace: connection, homing, run screen, queue, run log (streams through `grbl-sender.js`) | no |
 | `feed.js` | `WBFeed*` | Pico feed monitor, Pico simulator (`SimFeed`), rod changes, closed-loop length, interlocks | no |
 | `mtest.js` | `WBTests` | Machine tests (steps/mm, backlash, homing repeatability, speed) | no |
 | `setup.js` | `WBSetup` | Automatic first setup of a new board (`$` settings) | no |
@@ -140,7 +142,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `planworker.js` | – | Web worker that runs `sim.js` plans off the page | worker |
 | `machine/wb2.json`, `wb2.mesh.txt` | – | Built-in machine model for the collision check | data |
 
-Pure engine code (`sim.js`, `grblsim.js`, `homing.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
+Pure engine code (`sim.js`, `grblsim.js`, `homing.js`, `grbl-sender.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
 `design-shapes.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`) uses a UMD footer
 (`module.exports` in Node, `window.WB*` in the page) and must not touch the DOM: that is what makes it
 testable. Keep new engine logic there, not in the workspace files.

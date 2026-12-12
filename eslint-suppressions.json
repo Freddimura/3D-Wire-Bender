@@ -1,7 +1,7 @@
 {
   "app/control.js": {
     "complexity": {
-      "count": 12
+      "count": 9
     },
     "max-lines": {
       "count": 1
@@ -9,11 +9,8 @@
     "max-lines-per-function": {
       "count": 1
     },
-    "no-control-regex": {
-      "count": 1
-    },
     "no-empty": {
-      "count": 13
+      "count": 8
     },
     "no-shadow": {
       "count": 3

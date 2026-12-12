@@ -32,6 +32,7 @@ const APP_GLOBALS = Object.fromEntries(
     'WBGrblSim',
     'WBHome',
     'WBHoming',
+    'WBGrblSender',
     'WBHost',
     'WBI18N',
     'WBImp',

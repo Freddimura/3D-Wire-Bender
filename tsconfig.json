@@ -16,6 +16,7 @@
     "app/operator-core.js",
     "app/design-examples.js",
     "app/homing.js",
+    "app/grbl-sender.js",
     "app/importers.js",
     "app/setup-backup.js",
     "app/stepexport.js",

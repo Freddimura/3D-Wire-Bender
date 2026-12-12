@@ -5,6 +5,7 @@ interface Window {
   WBExamples: unknown;
   WBGrblSim: unknown;
   WBHoming: unknown;
+  WBGrblSender: unknown;
   WBImp: unknown;
   WBSim: unknown;
   WBStep: unknown;
