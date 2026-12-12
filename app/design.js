@@ -1367,6 +1367,8 @@
       const e = document.createElement('div');
       e.className = d.c;
       e.textContent = d.t;
+      /* hidden until placeLabels puts it next to its point: an unplaced label sits at the view's top-left corner */
+      e.style.visibility = 'hidden';
       if (d.edit) {
         e.dataset.edit = d.edit;
         e.title =
@@ -3583,8 +3585,10 @@
             ? 'Nothing of the machine comes within 30 mm. Simulated on the machine in the background.'
             : `Closest ${fmt(r.minC, 1)} mm${r.minPrim ? ' to the ' + r.minPrim : ''}. Simulated on the machine in the background.`;
       }
-      if (typeof RNG !== 'undefined' && RNG.busy && RNG.sig === mcSig && RNG.total)
-        el.textContent += ` · safe ranges ${Math.round((RNG.done / RNG.total) * 100)} %`;
+      if (typeof RNG !== 'undefined' && RNG.busy && RNG.sig === mcSig && RNG.total) {
+        el.textContent += ` · finding safe ranges ${Math.round((RNG.done / RNG.total) * 100)} %`;
+        el.title += `\nFinding safe ranges: how far each length and angle can change before the part hits the machine (${RNG.done} of ${RNG.total} dimensions done). They show on the dimension labels.`;
+      }
     }
   }
   $('#dMach').onclick = (e) => {
@@ -5421,7 +5425,20 @@
       };
     const sent = j && j.meta && j.meta.plan && R && WBProgram.gcode() === j.meta.sig;
     if (!sent) {
-      if (ws !== 'program')
+      if (ws !== 'program') {
+        /* a current plan that clears: the next step is sending it (Program asks to confirm first) */
+        if (R && !R.coll && !R.errors.length && WBProgram.planCurrent && WBProgram.planCurrent())
+          return {
+            k: 'Next',
+            t: 'Send the plan to Control',
+            fn: () => {
+              location.hash = 'program';
+              setTimeout(() => {
+                const b = $('#pSend');
+                if (b) b.click();
+              }, 150);
+            },
+          };
         return {
           k: 'Next',
           t: 'Check the plan in Program',
@@ -5429,6 +5446,7 @@
             location.hash = 'program';
           },
         };
+      }
       if (!R) return { k: 'Wait', t: 'Simulating…', dis: true };
       if (R.coll)
         return {

@@ -29,6 +29,22 @@ test('Electron first-run tour supports keyboard navigation, Finish and replay', 
       settings: window.WBHost.kv.all(),
     }));
     await page.locator('#firstRunTourRing').waitFor();
+    // The card sits clear of the Design toolbar it describes, with a pointer up to the Shapes button
+    const spot = await page.evaluate(() => {
+      const box = (id) => document.getElementById(id).getBoundingClientRect();
+      const arrow = box('firstRunTourArrow');
+      const ring = box('firstRunTourRing');
+      return {
+        card: box('firstRunTourCard').top,
+        ribbon: box('ribbon').bottom,
+        arrow: { shown: !document.getElementById('firstRunTourArrow').hidden, top: arrow.top, bottom: arrow.bottom },
+        ring: ring.bottom,
+      };
+    });
+    assert.ok(spot.card >= spot.ribbon, `tour card at ${spot.card} is below the toolbar ending at ${spot.ribbon}`);
+    assert.ok(spot.arrow.shown, 'the tour points at its target');
+    assert.ok(Math.abs(spot.arrow.top - spot.ring) <= 1 && Math.abs(spot.arrow.bottom - spot.card) <= 1,
+      'the pointer runs from the ring to the card');
     await page.keyboard.press('Tab');
     assert.equal(await page.locator('#firstRunSkip').evaluate((el) => el === document.activeElement), true);
     await page.keyboard.press('Shift+Tab');
@@ -221,7 +237,7 @@ test(
       for (const checkbox of await preflight.getByRole('checkbox').all()) await checkbox.check();
       await preflight.getByRole('button', { name: 'Start', exact: true }).click();
 
-      for (const prompt of [/Fit tooling set/i, /Cut the part off/i]) {
+      for (const prompt of [/Fit tooling set.*Load Ø2 mm/i, /Cut the part off/i]) {
         await page.locator('#rPText').filter({ hasText: prompt }).waitFor();
         await page.locator('#rResume').click();
       }
@@ -229,7 +245,7 @@ test(
         .locator('#rState')
         .filter({ hasText: /^Done$/ })
         .waitFor();
-      assert.match(await page.locator('#rBend').textContent(), /All 1 bends made/);
+      assert.match(await page.locator('#rBend').textContent(), /^The bend is made$/);
       assert.equal(await page.evaluate(() => window.WBControl._G.job.errors), 0);
       assert.deepEqual(errors, [], 'renderer errors');
     } catch (error) {

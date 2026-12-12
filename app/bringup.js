@@ -16,6 +16,10 @@
   let rec = B.cleanBringup(LS.get(KEY));
   let lastDrawn = '';
   let wasSlow = false;
+  /* the step shown open: the one picked in the step list, else the current one (a new current step clears the pick) */
+  let picked = null;
+  let lastCurrent = null;
+  let lastFocus = null;
   const save = () => LS.set(KEY, rec);
 
   /* ---------- what the machine shows now ---------- */
@@ -100,7 +104,7 @@
       ? `<button class="btn pri" data-bu-tool="${def.tool}"${dis}>${TOOL_LABEL[def.tool]}</button>`
       : '';
     const slow = step.id === 'slow' ? slowControls() : '';
-    return `<details class="bustep"${isCurrent || step.state === 'failed' ? ' open' : ''}><summary><span class="pill ${pill[0]}">${pill[1]}</span> <b>${esc(def.title)}</b></summary>
+    return `<details class="bustep" data-bu-step="${step.id}"${isCurrent || step.state === 'failed' ? ' open' : ''}><summary><span class="pill ${pill[0]}">${pill[1]}</span> <b>${esc(def.title)}</b></summary>
       ${step.locked ? '<p class="hint">Finish or skip the steps above first.</p>' : ''}
       <p class="hint">${esc(def.intro)}</p>${slow}
       ${step.checks.map((c) => checkRow(c, step.locked)).join('')}
@@ -117,18 +121,34 @@
     const slow = B.isSlow(ov, rec.pct);
     return `Feed ${ov[0]} % · Rapid ${ov[1]} %${slow ? ' (slow mode on)' : ''}`;
   }
+  function railItem(step, n, focus) {
+    const def = B.STEPS.find((s) => s.id === step.id);
+    const on = step.id === focus;
+    return `<button class="burl ${step.state}${on ? ' on' : ''}" data-bu-go="${step.id}"${on ? ' aria-current="step"' : ''}><span class="bun">${n}</span><span class="but">${esc(def.title)}</span><span class="vh">, ${PILL[step.state][1]}</span></button>`;
+  }
   function render(snap) {
     const ov = $('#buOv0');
     if (!ov || ov.hidden) return;
     const view = B.stepView(rec);
-    const key = JSON.stringify([rec, snap.connected]);
+    if (view.current !== lastCurrent) {
+      lastCurrent = view.current;
+      picked = null;
+    }
+    const focus = picked || view.current;
+    const key = JSON.stringify([rec, snap.connected, focus]);
     /* don't redraw under a field being typed in; the tick after it loses focus does it */
     const typing = document.activeElement && document.activeElement.matches('#buOv0 input');
     if (key !== lastDrawn && !typing) {
       lastDrawn = key;
+      $('#buRail').innerHTML = view.steps.map((s, i) => railItem(s, i + 1, focus)).join('');
       $('#buSteps').innerHTML = view.steps
-        .map((s) => stepBlock(view, s, s.id === view.current))
+        .map((s) => stepBlock(view, s, s.id === focus))
         .join('');
+      if (focus !== lastFocus) {
+        lastFocus = focus;
+        const shown = $(`#buSteps [data-bu-step="${focus}"]`);
+        if (shown) shown.scrollIntoView({ block: 'start' });
+      }
       $('#buSum').textContent = view.finished
         ? `All ${view.total} steps finished (${view.skipped} skipped, so not verified). Save the report.`
         : `${view.done} of ${view.total} steps done${view.failed ? `, ${view.failed} failed` : ''}${view.skipped ? `, ${view.skipped} skipped` : ''}.`;
@@ -185,6 +205,10 @@
         save();
         return tick();
       }
+    if (t.dataset.buGo) {
+      picked = t.dataset.buGo;
+      return tick();
+    }
     if (t.dataset.buTool) return openTool(t.dataset.buTool);
     if (t.id === 'buX') return close();
     if (t.id === 'buSlow') return applySlow(rec.pct);
@@ -228,33 +252,47 @@
     tick();
   }
 
-  /* ---------- window ---------- */
+  /* ---------- window: a panel on the right, below the header, so Control stays in view beside it ---------- */
+  function fit() {
+    const ov = $('#buOv0');
+    if (!ov || ov.hidden) return;
+    const head = $('header.top');
+    const foot = $('#sbar');
+    ov.style.top = (head ? head.getBoundingClientRect().bottom : 0) + 'px';
+    ov.style.bottom = (foot ? Math.max(0, innerHeight - foot.getBoundingClientRect().top) : 0) + 'px';
+  }
   function open() {
     let ov = $('#buOv0');
     if (!ov) {
       ov = document.createElement('div');
       ov.id = 'buOv0';
-      ov.className = 'srchov';
+      ov.className = 'budrawer';
       ov.setAttribute('role', 'dialog');
-      ov.setAttribute('aria-modal', 'true');
+      ov.setAttribute('aria-modal', 'false');
       ov.setAttribute('aria-labelledby', 'buT');
-      ov.innerHTML = `<div class="srchbox mtbox bubox"><div class="mhead"><h3 id="buT">Machine bring-up</h3><button class="btn" id="buX">Close</button></div>
-        <p class="hint">For the first power-on of a new machine. Work through the steps in order, with a hand near the E-stop. The app ticks what it can see by itself; you tick the rest. A failed step stays open until you do it again or skip it; skipped checks go in the report as not verified.</p>
+      ov.innerHTML = `<div class="mhead"><h3 id="buT">Machine bring-up</h3><button class="btn" id="buX">Close</button></div>
         <p class="hint" id="buSum"></p>
         <div class="alarmbox" id="buWarn" hidden>Slow mode is off. A reset or an alarm puts the overrides back to 100 %. Apply slow mode again (step "Slow mode") before the next move.</div>
-        <div id="buSteps"></div>
-        <div class="row"><button class="btn pri" id="buSave">Save report…</button><button class="btn" id="buNew">Start over</button></div></div>`;
+        <div class="bubody"><nav class="burail" id="buRail" aria-label="Bring-up steps"></nav>
+        <div class="bumain" id="buMain"><p class="hint">For the first power-on of a new machine. Work through the steps in order, with a hand near the E-stop. The app ticks what it can see by itself; you tick the rest. A failed step stays open until you do it again or skip it; skipped checks go in the report as not verified.</p>
+        <div id="buSteps"></div></div></div>
+        <div class="row bufoot"><button class="btn pri" id="buSave">Save report…</button><button class="btn" id="buNew">Start over</button></div>`;
       document.body.appendChild(ov);
       ov.addEventListener('click', click);
       ov.addEventListener('change', change);
+      window.addEventListener('resize', fit);
     }
     if (!rec.started) {
       rec = { ...rec, started: Date.now() };
       save();
     }
     ov.hidden = false;
+    fit();
     lastDrawn = '';
+    lastFocus = null;
     tick();
+    $('#buT').setAttribute('tabindex', '-1');
+    $('#buT').focus();
   }
   function close() {
     const ov = $('#buOv0');

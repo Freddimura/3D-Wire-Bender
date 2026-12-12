@@ -2231,7 +2231,10 @@
     const j = G.job,
       r = (j && j.raw[ln]) || '',
       m = /\(([^)]*)\)/.exec(r) || /;\s*(.*)$/.exec(r);
-    return m && m[1].trim() ? m[1].trim() : 'The program paused (M0). Press Resume to carry on.';
+    /* G-code comments are ASCII, so the wire size is written "D2 mm"; show it as the rest of the app does, "Ø2 mm" */
+    return m && m[1].trim()
+      ? m[1].trim().replace(/\bD(\d+(?:\.\d+)?) mm\b/g, 'Ø$1 mm')
+      : 'The program paused (M0). Press Resume to carry on.';
   };
   const planOK = () => {
     const j = G.job;
@@ -2468,7 +2471,7 @@
       const b = j.state === 'done' ? null : WBProgram.bendOf(Math.min(k, R.moves.length - 1));
       bend =
         j.state === 'done'
-          ? `All ${R.nDesign} bends made`
+          ? `${R.nDesign === 1 ? 'The bend is' : `All ${R.nDesign} bends`} made`
           : b && b.dn
             ? `Bend <b>${b.dn}</b> of ${b.of}`
             : b && b.tail

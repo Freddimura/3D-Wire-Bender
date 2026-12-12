@@ -77,7 +77,7 @@ test('Undo reuses the last machine check and clears only the canceled check from
       return check.sig && !check.job;
     });
     await cleared.waitFor();
-    const outcomeText = () => cleared.evaluate((el) => el.firstChild.textContent.replace(/ · safe ranges.*$/, ''));
+    const outcomeText = () => cleared.evaluate((el) => el.firstChild.textContent.replace(/ · finding safe ranges.*$/, ''));
     const cachedText = await outcomeText();
     await page.evaluate(() => {
       window.WBBusy.set('test-other-job', 0.4);

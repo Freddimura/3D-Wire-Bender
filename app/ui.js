@@ -89,6 +89,42 @@
   const hist = [];
   let slT = 0,
     popT = 0;
+  /* bars and boxes a toast must not cover: Program's playback bar, Design's Bends bar, an open in-page dialog */
+  const TOAST_CLEAR = '.ptrans, #fbb, .srchov:not([hidden]) > .srchbox';
+  const TOAST_BOTTOM = 44;
+  const TOAST_TOP = 56;
+  /**
+   * The lowest spot (distance from the window's bottom) where a toast of this size, centred across the window, covers
+   * none of the obstacles; the usual spot when there is none.
+   * @param {{width: number, height: number}} size
+   * @param {{width: number, height: number}} view
+   * @param {{left: number, top: number, right: number, bottom: number}[]} obstacles
+   */
+  function toastSpot(size, view, obstacles) {
+    const left = (view.width - size.width) / 2,
+      right = left + size.width;
+    const covers = (bottom) =>
+      obstacles.some(
+        (r) =>
+          r.left < right &&
+          r.right > left &&
+          r.top < view.height - bottom &&
+          r.bottom > view.height - bottom - size.height,
+      );
+    const spots = [TOAST_BOTTOM, ...obstacles.map((r) => view.height - r.top + 8)]
+      .filter((b) => b >= TOAST_BOTTOM && view.height - b - size.height >= TOAST_TOP)
+      .sort((a, b) => a - b);
+    return spots.find((b) => !covers(b)) ?? TOAST_BOTTOM;
+  }
+  function placeToast(e) {
+    const obstacles = [...document.querySelectorAll(TOAST_CLEAR)]
+      .filter((el) => el.checkVisibility())
+      .map((el) => el.getBoundingClientRect())
+      .filter((r) => r.width && r.height);
+    const size = { width: e.offsetWidth, height: e.offsetHeight };
+    const bottom = toastSpot(size, { width: innerWidth, height: innerHeight }, obstacles);
+    e.style.bottom = bottom === TOAST_BOTTOM ? '' : bottom + 'px';
+  }
   function pop(t, o) {
     const e = document.getElementById('toast');
     if (!e) return;
@@ -104,16 +140,20 @@
       e.appendChild(b);
     }
     e.hidden = false;
+    placeToast(e);
     clearTimeout(popT);
     popT = setTimeout(() => (e.hidden = true), o && o.label ? 7000 : 4200);
   }
-  function line(t) {
+  /* quiet: the message also shows as a toast, so it only goes into the history (no second copy on screen or read aloud) */
+  function line(t, quiet) {
     hist.unshift({ t, at: new Date() });
     if (hist.length > 15) hist.length = 15;
-    sl.querySelector('.slt').textContent = t;
-    sl.classList.add('on');
-    clearTimeout(slT);
-    slT = setTimeout(() => sl.classList.remove('on'), 6000);
+    if (!quiet) {
+      sl.querySelector('.slt').textContent = t;
+      sl.classList.add('on');
+      clearTimeout(slT);
+      slT = setTimeout(() => sl.classList.remove('on'), 6000);
+    }
     sl.querySelector('ol').innerHTML = hist
       .map(
         (h) =>
@@ -125,7 +165,7 @@
     t = String(t || '');
     if (!t) return;
     if ((o && (o.label || o.pop)) || NEEDS.test(t)) {
-      line(t);
+      line(t, Boolean(document.getElementById('toast')));
       pop(t, o);
     } else line(t);
   };

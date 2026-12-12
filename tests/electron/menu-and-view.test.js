@@ -1,4 +1,4 @@
-/* global document, window, requestAnimationFrame */
+/* global document, window, requestAnimationFrame, getComputedStyle */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { mkdtemp, rm } = require('node:fs/promises');
@@ -81,6 +81,93 @@ test('File menu commands, idle Design drawing and the fitted starter part', { ti
     // New Part goes back to Design with an empty part
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('menu:cmd', 'new'));
     await page.waitForFunction(() => document.querySelector('[data-wsbtn="design"]').classList.contains('on'));
+  } finally {
+    await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+test('Design labels wait for their spot and fold-out sections show a chevron', { timeout: 90_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'wire-bender-labels-'));
+  let app;
+  try {
+    app = await launch(profile);
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(30_000);
+    await page.waitForFunction(() => Boolean(window.WB && window.WB.setPts));
+    // A rebuilt label is hidden until it is placed next to its point, so it never shows at the view's top-left corner
+    const built = await page.evaluate(() => {
+      window.WB.setPts([{ x: 0, y: 0, z: 0 }, { x: 60, y: 0, z: 0 }, { x: 60, y: 40, z: 0 }, { x: 60, y: 40, z: 35 }]);
+      return [...document.querySelectorAll('#labels > div')].map((e) => ({
+        text: e.textContent,
+        placed: Boolean(e.style.transform),
+        hidden: getComputedStyle(e).visibility === 'hidden',
+      }));
+    });
+    assert.ok(built.length > 0, 'the part has labels');
+    for (const label of built) assert.ok(label.placed || label.hidden, `label ${label.text} is placed or hidden`);
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll('#labels .lbl.ix')].some(
+        (e) => e.style.transform && getComputedStyle(e).visibility !== 'hidden',
+      ),
+    );
+
+    for (const name of ['Sketch controls', 'Transform tools']) {
+      const summary = page.locator('summary', { hasText: name });
+      const turn = () => summary.evaluate((e) => getComputedStyle(e, '::before').transform);
+      assert.notEqual(await summary.evaluate((e) => getComputedStyle(e, '::before').content), 'none', `${name} has a chevron`);
+      const closed = await turn();
+      await summary.click();
+      await page.waitForFunction((el) => el.parentElement.open, await summary.elementHandle());
+      await page.waitForTimeout(400);
+      assert.notEqual(await turn(), closed, `${name}'s chevron turns when it opens`);
+    }
+  } finally {
+    await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+test('Toasts keep clear of the playback bar; Next follows the plan; the first setup offer sits in the Connection card', { timeout: 90_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'wire-bender-toast-'));
+  let app;
+  try {
+    app = await launch(profile);
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(30_000);
+    await page.waitForFunction(() => Boolean(window.WB && window.WBProgram));
+    await page.locator('[data-wsbtn="program"]').click();
+    await page.waitForFunction(() => window.WBProgram.plan());
+    await page.evaluate(() => window.WBMsg('Opened “Test part”', { label: 'Undo', fn: () => {} }));
+    const toast = page.locator('#toast');
+    await toast.waitFor({ state: 'visible' });
+    const spot = await page.evaluate(() => ({
+      toast: document.getElementById('toast').getBoundingClientRect().toJSON(),
+      bar: document.querySelector('.ptrans').getBoundingClientRect().toJSON(),
+      line: document.querySelector('#sline .slt').textContent,
+      history: document.querySelector('#sline ol').textContent,
+    }));
+    assert.ok(spot.toast.bottom <= spot.bar.top, `toast ends at ${spot.toast.bottom}, above the playback bar at ${spot.bar.top}`);
+    // the toast is the one copy on screen; the status line keeps it in its history only
+    assert.doesNotMatch(spot.line, /Test part/);
+    assert.match(spot.history, /Test part/);
+
+    // on Control, a current plan that clears makes the next step "send", and the button shows its whole text
+    await page.waitForFunction(() => window.WBProgram.planCurrent());
+    await page.locator('[data-wsbtn="control"]').click();
+    await page.locator('#bNextT').filter({ hasText: /^Send the plan to Control$/ }).waitFor();
+    assert.equal(await page.locator('#bNextT').evaluate((e) => e.scrollWidth <= e.clientWidth), true, 'not cut off');
+
+    // a board with no saved setup: the offer is in the Connection card, not a toast over the page
+    await page.locator('#hSim').click();
+    const note = page.locator('#cNewMachine');
+    await note.waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#cNewMachine').evaluate((n) => Boolean(n.closest('.card'))), true);
+    assert.doesNotMatch((await toast.isVisible()) ? await toast.textContent() : '', /New machine/);
+    await note.getByRole('button', { name: 'Not now' }).click();
+    await note.waitFor({ state: 'hidden' });
+    await page.waitForTimeout(1200);
+    assert.equal(await note.isVisible(), false, 'Not now keeps it closed');
   } finally {
     await app?.close();
     await rm(profile, { recursive: true, force: true, maxRetries: 5 });

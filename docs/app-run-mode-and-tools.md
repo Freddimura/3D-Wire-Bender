@@ -6,6 +6,30 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Bring-up checklist as a side panel (2026-12-12)
+
+- The bring-up checklist opens as a panel on the right, below the header (at most 480 px wide), instead of a window over the whole page. Control stays in view and usable beside it, including the safety bar with Stop and Hold.
+- A list of the nine steps runs down the panel's left side with each step's state; click a step to open it. The current step is open and scrolled into view, and the panel moves on to the next step when one is done.
+
+## Copy and header fixes (2026-12-12)
+
+- The run screen says "The bend is made" for a one-bend part instead of "All 1 bends made".
+- Operator prompts show the wire size as "Ø2 mm", like the rest of the app (the G-code comment keeps the ASCII "D2 mm").
+- The Next button in the header says "Send the plan to Control" once Program has a current plan that clears, instead of "Check the plan in Program"; it grows to fit its text instead of cutting it off. `WBProgram.planCurrent()` tells whether the shown plan is for the part as it is now.
+
+## Messages out of the way (2026-12-12)
+
+- A toast moves up when it would cover Program's playback bar, Design's Bends bar or an open in-page dialog.
+- A message shown as a toast no longer repeats in the status line at the same time; it is still in the status line's history.
+- "New machine?" is no longer a toast: with a board that has no saved setup, the Connection card in Control offers *Start setup* or *Not now*.
+
+## Clearer Design status and tour (2026-12-12)
+
+- The machine chip says "finding safe ranges 56 %" while the safe ranges are worked out, and its tooltip says what they are: how far each length and angle can change before the part hits the machine.
+- Dimension labels stay hidden until they are placed next to their point, so an unplaced label no longer shows at the top-left corner of the 3D view.
+- Fold-out sections (Sketch controls, Transform tools and the plain ones in Settings and Program) have a chevron that turns when they open.
+- The first-run tour card sits below the whole toolbar it describes, not over it, with a pointer from the card to the highlighted button.
+
 ## Safer operator controls in Control (2026-12-12)
 
 - A safety bar sits at the top of Control and stays in view while the columns scroll: Stop (filled red when there is something to stop), Hold/Resume, the machine state and the X, Y, Z and A positions. Stop and Hold are at the left end so a side panel on the right never covers them. The old Stop beside the main button moved into the bar.

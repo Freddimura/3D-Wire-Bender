@@ -41,10 +41,45 @@
     window.dispatchEvent(new CustomEvent('wb:preview-workspace', { detail: workspace }));
   }
 
+  const pointer = $('#firstRunTourArrow');
+  const gap = 12;
+
+  /** Where the card goes: below or above the target and the whole toolbar it sits in, so it never covers the tools it
+   * describes. The pointer runs from the card's edge to the target.
+   * @param {DOMRect | undefined} target
+   * @param {DOMRect | undefined} toolbar
+   * @param {{width: number, height: number}} size
+   * @param {{width: number, height: number}} view
+   */
+  function cardSpot(target, toolbar, size, view) {
+    const fit = (left, top) => ({
+      left: Math.max(gap, Math.min(left, view.width - size.width - gap)),
+      top: Math.max(gap, Math.min(top, view.height - size.height - gap)),
+    });
+    if (!target) return { ...fit((view.width - size.width) / 2, (view.height - size.height) / 2), side: '' };
+    const top = Math.min(target.top, toolbar ? toolbar.top : Infinity);
+    const bottom = Math.max(target.bottom, toolbar ? toolbar.bottom : -Infinity);
+    const below = bottom + gap + size.height + gap <= view.height;
+    const above = !below && top - gap - size.height >= gap;
+    const spot = fit(target.left, below ? bottom + gap : above ? top - gap - size.height : target.bottom + gap);
+    return { ...spot, side: below ? 'below' : above ? 'above' : '' };
+  }
+
+  function point(target, spot, size) {
+    pointer.hidden = !target || !spot.side;
+    if (pointer.hidden) return;
+    const x = Math.max(spot.left + 16, Math.min(target.left + target.width / 2, spot.left + size.width - 16));
+    const from = spot.side === 'below' ? target.bottom + 4 : spot.top + size.height;
+    const to = spot.side === 'below' ? spot.top : target.top - 4;
+    pointer.classList.toggle('up', spot.side === 'below');
+    Object.assign(pointer.style, { left: x + 'px', top: from + 'px', height: Math.max(0, to - from) + 'px' });
+  }
+
   function place() {
     if (!dialog.open) return;
     const step = steps[index];
     let rect;
+    let toolbar;
     let copy = step.text;
     for (const selector of step.targets) {
       const element = $(selector);
@@ -53,6 +88,7 @@
       if (!area.width || !area.height ||
         area.left < 0 || area.top < 0 || area.right > innerWidth || area.bottom > innerHeight) continue;
       rect = area;
+      toolbar = element.closest('[role="toolbar"]')?.getBoundingClientRect();
       if (selector === '#pChip') copy = step.chipText;
       break;
     }
@@ -67,14 +103,11 @@
         bottom: Math.max(0, innerHeight - rect.bottom - 4) + 'px',
       });
     }
-    const width = card.offsetWidth;
-    const height = card.offsetHeight;
-    const left = rect ? rect.left : (innerWidth - width) / 2;
-    const top = rect
-      ? (rect.bottom + height + 24 <= innerHeight ? rect.bottom + 12 : rect.top - height - 12)
-      : (innerHeight - height) / 2;
-    card.style.left = Math.max(12, Math.min(left, innerWidth - width - 12)) + 'px';
-    card.style.top = Math.max(12, Math.min(top, innerHeight - height - 12)) + 'px';
+    const size = { width: card.offsetWidth, height: card.offsetHeight };
+    const spot = cardSpot(rect, toolbar, size, { width: innerWidth, height: innerHeight });
+    card.style.left = spot.left + 'px';
+    card.style.top = spot.top + 'px';
+    point(rect, spot, size);
   }
 
   const observer = new ResizeObserver(place);
