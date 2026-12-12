@@ -3603,6 +3603,14 @@ body:not(.ws-control) .cz {
   font-size: var(--t-s);
   color: var(--muted);
 }
+.sbwhy {
+  font-size: var(--t-h);
+  font-weight: 500;
+  color: var(--err);
+}
+.sbwhy[hidden] {
+  display: none;
+}
 .sbkeys {
   margin-left: auto;
 }
