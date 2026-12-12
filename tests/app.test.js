@@ -29,6 +29,7 @@ test('workspace scripts load after their dependencies', () => {
       'design-fix.js',
       'design-sketches.js',
       'design-explain.js',
+      'next-step.js',
     ],
     'control.js': [
       'grblsim.js',
@@ -84,6 +85,8 @@ test('other workspaces reach the machine through WBControl.machine, with named r
   for (const file of files) {
     const text = fs.readFileSync(path.join(APP, file), 'utf8');
     if (/WBControl\._int\b/.test(text)) offenders.push(`${file}: WBControl._int`);
+    if (file !== 'control.js' && /WBControl\._G\b/.test(text))
+      offenders.push(`${file}: WBControl._G`);
     if (/realtime\(\s*0x/i.test(text)) offenders.push(`${file}: bare realtime byte`);
   }
   assert.deepEqual(offenders, []);

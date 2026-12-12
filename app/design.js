@@ -5191,7 +5191,7 @@
         /* Program redraws its panels itself when it is opened */
       }
   }
-  const G2 = () => (window.WBControl ? WBControl._G : {});
+  const G2 = () => (window.WBControl ? WBControl.machine.state : {});
   function appSetHTML() {
     return `<div class="blk"><div class="pform"><label class="f">Interface<select class="ti" data-app="expert"><option value="">Simple: the everyday tools</option><option value="1">Expert: every tool and panel</option></select></label><label class="f">Theme<select class="ti" data-app="theme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">Follow the system</option></select></label>
   <label class="f">Language<select class="ti" data-app="lang"><option value="en">English</option><option value="de">Deutsch (Dezimalkomma)</option></select></label></div>
@@ -5393,6 +5393,63 @@
     clearTimeout(nxtT);
     nxtT = setTimeout(nextRender, 250);
   }
+  /* what each next step does when pressed (next-step.js decides which step it is) */
+  const NEXT_ACTIONS = {
+    openRun: () => {
+      location.hash = 'control';
+      setTimeout(() => {
+        const b = document.querySelector('#cRun,#jOpenRun');
+        if (window.WBControl && WBControl.openRun) WBControl.openRun();
+        else if (b) b.click();
+      }, 80);
+    },
+    showRun: () => {
+      location.hash = 'control';
+      if (WBControl.openRun) WBControl.openRun();
+    },
+    draw: () => {
+      location.hash = 'design';
+      setMode('draw');
+    },
+    showCheck: () => {
+      location.hash = 'design';
+      showTab('check');
+    },
+    openFix: () => {
+      location.hash = 'design';
+      setTimeout(fxOpen, 100);
+    },
+    sendFromProgram: () => {
+      location.hash = 'program';
+      setTimeout(() => {
+        const b = $('#pSend');
+        if (b) b.click();
+      }, 150);
+    },
+    openProgram: () => {
+      location.hash = 'program';
+    },
+    searchPlan: () => {
+      const b = document.querySelector('[data-adv="search"]');
+      if (b) b.click();
+    },
+    send: () => $('#pSend').click(),
+    connect: () => {
+      location.hash = 'control';
+      setTimeout(() => {
+        const b = $('#cConnect');
+        if (b) b.focus();
+      }, 100);
+    },
+    startPart: () => {
+      location.hash = 'control';
+      if (WBControl.openRun) WBControl.openRun();
+      setTimeout(() => {
+        const b = $('#rStart');
+        if (b) b.click();
+      }, 150);
+    },
+  };
   function nextState() {
     const G = G2(),
       j = G.job,
@@ -5402,124 +5459,23 @@
         : document.body.classList.contains('ws-program')
           ? 'program'
           : 'design';
-    if (j && (j.state === 'run' || j.state === 'paused'))
-      return {
-        k: 'Running',
-        t: j.state === 'paused' ? 'Paused: open the run screen' : 'Open the run screen',
-        cls: '',
-        fn: () => {
-          location.hash = 'control';
-          setTimeout(() => {
-            const b = document.querySelector('#cRun,#jOpenRun');
-            if (window.WBControl && WBControl.openRun) WBControl.openRun();
-            else if (b) b.click();
-          }, 80);
-        },
-      };
-    if (part.pts.length < 2)
-      return {
-        k: 'Next',
-        t: 'Draw the part (or pick a shape)',
-        fn: () => {
-          location.hash = 'design';
-          setMode('draw');
-        },
-      };
-    const derr = C.iss.filter((x) => x.lvl === 'err');
-    if (derr.length)
-      return {
-        k: 'Fix',
-        t: `${derr.length} problem${derr.length > 1 ? 's' : ''} in the drawing`,
-        cls: 'err',
-        fn: () => {
-          location.hash = 'design';
-          showTab('check');
-        },
-      };
-    if (mcJob) return { k: 'Wait', t: 'Checking on the machine…', dis: true };
-    if (mcRes && (mcRes.coll || mcRes.errors.length))
-      return {
-        k: 'Fix',
-        t: mcRes.coll
-          ? `Bend at point ${mcRes.hit && mcRes.hit.pt} hits the ${mcRes.hit ? mcRes.hit.prim : 'machine'}`
-          : "A bend can't be made",
-        cls: 'err',
-        fn: () => {
-          location.hash = 'design';
-          setTimeout(fxOpen, 100);
-        },
-      };
-    const sent = j && j.meta && j.meta.plan && R && WBProgram.gcode() === j.meta.sig;
-    if (!sent) {
-      if (ws !== 'program') {
-        /* a current plan that clears: the next step is sending it (Program asks to confirm first) */
-        if (R && !R.coll && !R.errors.length && WBProgram.planCurrent && WBProgram.planCurrent())
-          return {
-            k: 'Next',
-            t: 'Send the plan to Control',
-            fn: () => {
-              location.hash = 'program';
-              setTimeout(() => {
-                const b = $('#pSend');
-                if (b) b.click();
-              }, 150);
-            },
-          };
-        return {
-          k: 'Next',
-          t: 'Check the plan in Program',
-          fn: () => {
-            location.hash = 'program';
-          },
-        };
-      }
-      if (!R) return { k: 'Wait', t: 'Simulating…', dis: true };
-      if (R.coll)
-        return {
-          k: 'Fix',
-          t: 'Find a better plan or change the part',
-          cls: 'err',
-          fn: () => {
-            const b = document.querySelector('[data-adv="search"]');
-            if (b) b.click();
-          },
-        };
-      return { k: 'Next', t: 'Send to Control', fn: () => $('#pSend').click() };
-    }
-    if (!G.connected)
-      return {
-        k: 'Next',
-        t: 'Connect the machine',
-        fn: () => {
-          location.hash = 'control';
-          setTimeout(() => {
-            const b = $('#cConnect');
-            if (b) b.focus();
-          }, 100);
-        },
-      };
-    if (j && j.state === 'done')
-      return {
-        k: 'Done',
-        t: 'Part finished: measure it or run another',
-        cls: 'ok',
-        fn: () => {
-          location.hash = 'control';
-          if (WBControl.openRun) WBControl.openRun();
-        },
-      };
-    return {
-      k: 'Next',
-      t: 'Start the part (check list first)',
-      fn: () => {
-        location.hash = 'control';
-        if (WBControl.openRun) WBControl.openRun();
-        setTimeout(() => {
-          const b = $('#rStart');
-          if (b) b.click();
-        }, 150);
+    return window.WBNextStep.nextStep({
+      jobState: j ? j.state : null,
+      points: part.pts.length,
+      drawingErrors: C.iss.filter((x) => x.lvl === 'err').length,
+      machineCheckRunning: !!mcJob,
+      machineCheck: mcRes,
+      workspace: ws,
+      plan: R,
+      /* getters: read only when the decision gets this far */
+      get planCurrent() {
+        return !!(WBProgram.planCurrent && WBProgram.planCurrent());
       },
-    };
+      get sent() {
+        return !!(j && j.meta && j.meta.plan && R && WBProgram.gcode() === j.meta.sig);
+      },
+      connected: !!G.connected,
+    });
   }
   function nextRender() {
     const b = $('#bNext');
@@ -5532,12 +5488,12 @@
       return;
     }
     b.hidden = false;
-    b.className = 'nxt' + (s.cls ? ' ' + s.cls : '');
-    b.disabled = !!s.dis;
-    $('#bNextK').textContent = s.k;
-    $('#bNextT').textContent = s.t;
-    b.title = s.t;
-    b.onclick = s.fn || null;
+    b.className = 'nxt' + (s.level ? ' ' + s.level : '');
+    b.disabled = !!s.disabled;
+    $('#bNextK').textContent = s.key;
+    $('#bNextT').textContent = s.text;
+    b.title = s.text;
+    b.onclick = (s.action && NEXT_ACTIONS[s.action]) || null;
   }
   setInterval(nextRender, 1500);
   window.addEventListener('hashchange', nextSoon);

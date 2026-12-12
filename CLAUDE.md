@@ -123,6 +123,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `design-fix.js` | `WBDesignFix` | Design's geometry helper decisions: which dimensions may change to clear a collision (within the part's tolerances), and the changes in words | **yes** |
 | `design-sketches.js` | `WBDesignSketches` | Design's small SVG drawings: machine silhouettes in the head's frame, the facts the collision rules quote from the model, example thumbnails | **yes** |
 | `design-explain.js` | `WBDesignExplain` | What Design's background simulation found, in words: clearance levels, the hover tip, safe ranges | **yes** |
+| `next-step.js` | `WBNextStep` | The next-step button: which step comes next (draw, fix, plan, send, connect, start) and its words | **yes** |
 | `design.js` | `WB`, `WBNotify`, `WBToast` | **Design** workspace (UI) | no |
 | `i18n.js` | `WBI18N` | German interface: rewrites the shown text from a table, keeps the English in `data-en` | no |
 | `grblsim.js` | `WBGrblSim` | Virtual GRBL 1.1, 4 axes (Control › *Try the simulator*) | **yes** |
@@ -149,7 +150,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `machine/wb2.json`, `wb2.mesh.txt` | – | Built-in machine model for the collision check | data |
 
 Pure engine code (`sim.js`, `grblsim.js`, `homing.js`, `grbl-sender.js`, `feed-core.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
-`design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`) uses a UMD footer
+`design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `next-step.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`) uses a UMD footer
 (`module.exports` in Node, `window.WB*` in the page) and must not touch the DOM: that is what makes it
 testable. Keep new engine logic there, not in the workspace files.
 
