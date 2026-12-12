@@ -6,3 +6,6 @@
 
 # Format the JavaScript files with Prettier (36 files, December 2026)
 b8ef34c0bb728298a6acb661152ccebec1bd244f
+
+# Format app/control.js and app/homing.js with Prettier (December 2026)
+a04288271f16a385d0b1b61b74f21b81e2daf25c
