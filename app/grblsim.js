@@ -153,7 +153,9 @@
     reset() {
       const homing = !!this.home,
         moving =
-          !homing && (this.st === 'Run' || this.st === 'Jog' || this.st === 'Hold') && this.plan.length;
+          !homing &&
+          (this.st === 'Run' || this.st === 'Jog' || this.st === 'Hold') &&
+          this.plan.length;
       this.plan = [];
       this.lines = [];
       this.rx = '';
@@ -260,7 +262,8 @@
       if (this.st === 'Alarm' && !alarmOK) return 'error:9';
       if (l === '$')
         return '[HLP:$$ $# $G $I $N $x=val $Nx=line $J=line $SLP $C $X $H ~ ! ? ctrl-x]\r\nok';
-      const busy = this.st === 'Run' || this.st === 'Hold' || this.st === 'Jog' || this.st === 'Home';
+      const busy =
+        this.st === 'Run' || this.st === 'Hold' || this.st === 'Jog' || this.st === 'Home';
       if (l === '$$') {
         if (busy) return 'error:8';
         return (

@@ -141,9 +141,7 @@
     if (key !== lastDrawn && !typing) {
       lastDrawn = key;
       $('#buRail').innerHTML = view.steps.map((s, i) => railItem(s, i + 1, focus)).join('');
-      $('#buSteps').innerHTML = view.steps
-        .map((s) => stepBlock(view, s, s.id === focus))
-        .join('');
+      $('#buSteps').innerHTML = view.steps.map((s) => stepBlock(view, s, s.id === focus)).join('');
       if (focus !== lastFocus) {
         lastFocus = focus;
         const shown = $(`#buSteps [data-bu-step="${focus}"]`);
@@ -259,7 +257,8 @@
     const head = $('header.top');
     const foot = $('#sbar');
     ov.style.top = (head ? head.getBoundingClientRect().bottom : 0) + 'px';
-    ov.style.bottom = (foot ? Math.max(0, innerHeight - foot.getBoundingClientRect().top) : 0) + 'px';
+    ov.style.bottom =
+      (foot ? Math.max(0, innerHeight - foot.getBoundingClientRect().top) : 0) + 'px';
   }
   function open() {
     let ov = $('#buOv0');

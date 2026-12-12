@@ -460,8 +460,7 @@
     'Click to see it.': 'Zum Ansehen klicken.',
   };
   /* short lines in Program › Plan that carry numbers, so they can't be looked up whole */
-  const bend = (n, p, k, of) =>
-    `Biegung ${n} (Punkt ${p})${k ? `, Schritt ${k} von ${of}` : ''}`;
+  const bend = (n, p, k, of) => `Biegung ${n} (Punkt ${p})${k ? `, Schritt ${k} von ${of}` : ''}`;
   const BEND = String.raw`^Bend (\d+) \(point (\d+)\)(?:, step (\d+) of (\d+))?: `;
   const RX = [
     ...[
