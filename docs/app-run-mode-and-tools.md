@@ -6,6 +6,10 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Toasts keep clear of the closest-moment check (2026-12-12)
+
+- A toast that was showing when Program's closest-moment check opened (for example "Opened … Undo" from Design) could sit over the check's "Looks right — send" button for up to 7 s. The toast now moves off the check when it opens, like it does for the playback bar.
+
 ## The safety bar names what blocks the machine (2026-12-12)
 
 - While the E-stop, a driver alarm, the lid or a silent feed monitor blocks motion, the safety bar over Control and the run screen's header name it in red ("Driver alarm on Z bend"). Before, the bar only said Hold or Alarm, and the reason was in the feed card and a pop-up.

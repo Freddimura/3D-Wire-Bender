@@ -89,8 +89,9 @@
   const hist = [];
   let slT = 0,
     popT = 0;
-  /* bars and boxes a toast must not cover: Program's playback bar, Design's Bends bar, an open in-page dialog */
-  const TOAST_CLEAR = '.ptrans, #fbb, .srchov:not([hidden]) > .srchbox';
+  /* bars and boxes a toast must not cover: Program's playback bar and closest-moment check, Design's Bends bar,
+     an open in-page dialog */
+  const TOAST_CLEAR = '.ptrans, .riskbar, #fbb, .srchov:not([hidden]) > .srchbox';
   const TOAST_BOTTOM = 44;
   const TOAST_TOP = 56;
   /**
@@ -125,6 +126,11 @@
     const bottom = toastSpot(size, { width: innerWidth, height: innerHeight }, obstacles);
     e.style.bottom = bottom === TOAST_BOTTOM ? '' : bottom + 'px';
   }
+  /* a bar or dialog that opens while a toast shows: move the toast off it */
+  window.WBU.placeToast = () => {
+    const e = document.getElementById('toast');
+    if (e && !e.hidden) placeToast(e);
+  };
   function pop(t, o) {
     const e = document.getElementById('toast');
     if (!e) return;
