@@ -38,14 +38,26 @@ function render(ex, wire, mode) {
   const R = S.plan(part, P, mode.opt);
   const sum = S.summarize(R);
   const keep = {
-    ok: R.ok, coll: sum.coll, warn: sum.warn, minC: sum.minC, minPrim: sum.minPrim,
-    time: sum.time, rev: sum.rev, rho: sum.rho, errors: sum.errors, bends: sum.bends, hit: sum.hit,
+    ok: R.ok,
+    coll: sum.coll,
+    warn: sum.warn,
+    minC: sum.minC,
+    minPrim: sum.minPrim,
+    time: sum.time,
+    rev: sum.rev,
+    rho: sum.rho,
+    errors: sum.errors,
+    bends: sum.bends,
+    hit: sum.hit,
   };
   const gcode = S.gcode(R).replace(/, generated \d{4}-\d\d-\d\d \d\d:\d\d\)/, ')');
   return `${JSON.stringify(roundDeep(keep), null, 2)}\n--- G-code ---\n${gcode.replace(/\r\n/g, '\n').trimEnd()}\n`;
 }
 
-assert.ok(S.MATERIALS[WIRES[0].material] && S.MATERIALS[WIRES[1].material], 'test materials exist in sim.js');
+assert.ok(
+  S.MATERIALS[WIRES[0].material] && S.MATERIALS[WIRES[1].material],
+  'test materials exist in sim.js',
+);
 if (UPDATE) fs.mkdirSync(DIR, { recursive: true });
 
 for (const ex of EXAMPLES) {
@@ -55,20 +67,31 @@ for (const ex of EXAMPLES) {
       test(`${ex.n} / ${wire.key} / ${mode.key}`, () => {
         const got = render(ex, wire, mode);
         const file = path.join(DIR, `${name}.txt`);
-        if (UPDATE) { fs.writeFileSync(file, got); return; }
-        assert.ok(fs.existsSync(file), `missing golden file ${name}.txt: run npm run test:golden:update`);
-        assert.equal(got, fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'), `${name}: planner output changed`);
+        if (UPDATE) {
+          fs.writeFileSync(file, got);
+          return;
+        }
+        assert.ok(
+          fs.existsSync(file),
+          `missing golden file ${name}.txt: run npm run test:golden:update`,
+        );
+        assert.equal(
+          got,
+          fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'),
+          `${name}: planner output changed`,
+        );
       });
     }
   }
 }
 
 test('every Design example bends with no collision and no error (they are shown as "Examples that bend well")', () => {
-  for (const ex of EXAMPLES) for (const wire of WIRES) {
-    const got = render(ex, wire, MODES[0]);
-    assert.match(got, /"coll": 0,/, `${ex.n} / ${wire.key}: collision`);
-    assert.match(got, /"ok": true,/, `${ex.n} / ${wire.key}: plan not ok`);
-  }
+  for (const ex of EXAMPLES)
+    for (const wire of WIRES) {
+      const got = render(ex, wire, MODES[0]);
+      assert.match(got, /"coll": 0,/, `${ex.n} / ${wire.key}: collision`);
+      assert.match(got, /"ok": true,/, `${ex.n} / ${wire.key}: plan not ok`);
+    }
 });
 
 test('planning the same part twice gives the same result (no hidden state or clock dependence)', () => {
@@ -78,7 +101,8 @@ test('planning the same part twice gives the same result (no hidden state or clo
 
 test('every golden file belongs to a current example', { skip: UPDATE }, () => {
   const want = new Set();
-  for (const ex of EXAMPLES) for (const w of WIRES) for (const m of MODES) want.add(`${slug(ex.n)}__${w.key}__${m.key}.txt`);
+  for (const ex of EXAMPLES)
+    for (const w of WIRES) for (const m of MODES) want.add(`${slug(ex.n)}__${w.key}__${m.key}.txt`);
   const stale = fs.readdirSync(DIR).filter((f) => f.endsWith('.txt') && !want.has(f));
   assert.deepEqual(stale, [], 'stale golden files: delete them or run npm run test:golden:update');
 });

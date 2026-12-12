@@ -3,3 +3,6 @@
 # The first Prettier pass (eadd7e2) was squashed into "Add Electron smoke tests and split app modules (#2)",
 # so it is not a commit on main and cannot be listed here.
 # Add the full hash of the next formatting commit below. Merge it without squashing, or the hash is lost.
+
+# Format the JavaScript files with Prettier (36 files, December 2026)
+b8ef34c0bb728298a6acb661152ccebec1bd244f

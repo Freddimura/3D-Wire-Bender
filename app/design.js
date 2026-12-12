@@ -513,7 +513,11 @@
   function corrFollow(prev) {
     if (!prev || !Array.isArray(prev.pts) || !(part.corr || part.corrLog)) return;
     /* only when the same part was edited: its corrections are untouched and it shares points with before */
-    if (JSON.stringify([prev.corr || null, prev.corrLog || null]) !== JSON.stringify([part.corr || null, part.corrLog || null])) return;
+    if (
+      JSON.stringify([prev.corr || null, prev.corrLog || null]) !==
+      JSON.stringify([part.corr || null, part.corrLog || null])
+    )
+      return;
     const was = prev.pts.map((q) => q.k),
       now = new Map(part.pts.map((q, i) => [q.k, i]));
     if (was.some((k) => !k) || !was.some((k) => now.has(k))) return;
@@ -761,10 +765,78 @@
   const dotGeo = new THREE.CircleGeometry(4, 32);
   const sqFrameGeo = (o, i) => {
     const pos = [
-      -o, o, 0, o, o, 0, o, i, 0, -o, o, 0, o, i, 0, -o, i, 0,
-      -o, -i, 0, o, -i, 0, o, -o, 0, -o, -i, 0, o, -o, 0, -o, -o, 0,
-      -o, i, 0, -i, i, 0, -i, -i, 0, -o, i, 0, -i, -i, 0, -o, -i, 0,
-      i, i, 0, o, i, 0, o, -i, 0, i, i, 0, o, -i, 0, i, -i, 0,
+      -o,
+      o,
+      0,
+      o,
+      o,
+      0,
+      o,
+      i,
+      0,
+      -o,
+      o,
+      0,
+      o,
+      i,
+      0,
+      -o,
+      i,
+      0,
+      -o,
+      -i,
+      0,
+      o,
+      -i,
+      0,
+      o,
+      -o,
+      0,
+      -o,
+      -i,
+      0,
+      o,
+      -o,
+      0,
+      -o,
+      -o,
+      0,
+      -o,
+      i,
+      0,
+      -i,
+      i,
+      0,
+      -i,
+      -i,
+      0,
+      -o,
+      i,
+      0,
+      -i,
+      -i,
+      0,
+      -o,
+      -i,
+      0,
+      i,
+      i,
+      0,
+      o,
+      i,
+      0,
+      o,
+      -i,
+      0,
+      i,
+      i,
+      0,
+      o,
+      -i,
+      0,
+      i,
+      -i,
+      0,
     ];
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -1226,10 +1298,7 @@
         if (many && !near) return;
         const lk = consAt('len', i);
         labelData.push({
-          p: str[i][0]
-            .clone()
-            .add(str[i][1])
-            .multiplyScalar(0.5),
+          p: str[i][0].clone().add(str[i][1]).multiplyScalar(0.5),
           t: (lk && !/^[-+]?[\d.]+$/.test(lk.e) ? lk.e + ' = ' : '') + fmt(s.len, 2),
           c: 'lbl ed' + (act(i) ? ' act' : '') + (lk ? ' lk' : ''),
           edit: 'L:' + (i + 1),
@@ -1493,7 +1562,12 @@
       obstacles = [...vp.querySelectorAll('.fnav, .fixchip, .dwarn-btn, .dwarn-pop')]
         .map((el) => el.getBoundingClientRect())
         .filter((r) => r.width && r.height)
-        .map((r) => [r.left - canvas.left, r.top - canvas.top, r.right - canvas.left, r.bottom - canvas.top]),
+        .map((r) => [
+          r.left - canvas.left,
+          r.top - canvas.top,
+          r.right - canvas.left,
+          r.bottom - canvas.top,
+        ]),
       bends = labelBends.getBoundingClientRect(),
       edge = 4,
       bottom = bends.height ? Math.min(h, bends.top - canvas.top) : h;
@@ -1607,11 +1681,13 @@
         return [x, y];
       };
       const blocked = ([x, y]) =>
-        t.readout && obstacles.some(([left, top, right, bottom]) =>
-          x + W / 2 + edge > left &&
-          x - W / 2 - edge < right &&
-          y + H / 2 + edge > top &&
-          y - H / 2 - edge < bottom,
+        t.readout &&
+        obstacles.some(
+          ([left, top, right, bottom]) =>
+            x + W / 2 + edge > left &&
+            x - W / 2 - edge < right &&
+            y + H / 2 + edge > top &&
+            y - H / 2 - edge < bottom,
         );
       let best = null;
       if (t.d.keep && !t.readout) {
@@ -1915,7 +1991,16 @@
   let loopErr = 0,
     lastFrame = 0;
   const IDLE_MS = 250;
-  ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'keyup', 'input', 'change'].forEach((t) =>
+  [
+    'pointerdown',
+    'pointermove',
+    'pointerup',
+    'wheel',
+    'keydown',
+    'keyup',
+    'input',
+    'change',
+  ].forEach((t) =>
     window.addEventListener(t, () => wakeFrames(), { capture: true, passive: true }),
   );
   orbit.addEventListener('change', () => wakeFrames());
@@ -3271,7 +3356,8 @@
   function openIssuesPopover(opt = {}) {
     if (!C || !C.iss || !C.iss.length) {
       dWarnSet(false, false);
-      const tr = (s) => (window.WBI18N && typeof window.WBI18N.t === 'function' ? window.WBI18N.t(s) : s);
+      const tr = (s) =>
+        window.WBI18N && typeof window.WBI18N.t === 'function' ? window.WBI18N.t(s) : s;
       toast(tr('No issues found for this machine.'));
       return;
     }
@@ -3345,7 +3431,8 @@
       issEl.innerHTML = iss.length
         ? iss
             .map((x, j) => {
-              const sev = x.lvl === 'err' ? tr('Error') : x.lvl === 'warn' ? tr('Warning') : tr('Note');
+              const sev =
+                x.lvl === 'err' ? tr('Error') : x.lvl === 'warn' ? tr('Warning') : tr('Note');
               const ico = x.lvl === 'info' ? '#i-info' : '#i-warn';
               const hasTarget = x.v != null || x.s != null;
               const focusBtn = hasTarget
@@ -4041,7 +4128,12 @@
   }
   function machSVG(view, M, S, P, wires, o) {
     const ax = view === 'top' ? [0, 1] : view === 'end' ? [1, 2] : [0, 2],
-      { w: W, h: H, win: [x0, x1, y0, y1], label } = o,
+      {
+        w: W,
+        h: H,
+        win: [x0, x1, y0, y1],
+        label,
+      } = o,
       sx = W / (x1 - x0),
       X = (v) => ((v - x0) * sx).toFixed(1),
       Y = (v) => ((y1 - v) * sx).toFixed(1),
@@ -4139,8 +4231,17 @@
 
   /* ---------- 6. where the next point can go: while drawing, the plane around the end is shaded by simulating candidate points ---------- */
   const RM = {
-    key: '', tok: 0, res: {}, jobs: new Set(), dirs: [], Ls: [], a: null, P: null,
-    inner: [], started: null, emphasized: null,
+    key: '',
+    tok: 0,
+    res: {},
+    jobs: new Set(),
+    dirs: [],
+    Ls: [],
+    a: null,
+    P: null,
+    inner: [],
+    started: null,
+    emphasized: null,
   };
   const reachReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const reachLeg = document.createElement('div');
@@ -4239,7 +4340,8 @@
         RM.started = null;
         reachAnimate();
         reachDraw(false);
-        reachLeg.innerHTML = "<b>Where next</b> · green: the next point can go there · red: the machine would hit · grey: can't be bent";
+        reachLeg.innerHTML =
+          "<b>Where next</b> · green: the next point can go there · red: the machine would hit · grey: can't be bent";
       } else {
         reachLeg.innerHTML = `<b>Where next</b> · simulating… ${Math.round((done / q.length) * 100)} %`;
       }
@@ -4272,9 +4374,10 @@
     for (let k = 0; k < K; k++) one();
   }
   function reachAnimate() {
-    const step = RM.started === null || reachReducedMotion.matches
-      ? null
-      : (performance.now() - RM.started) / 140;
+    const step =
+      RM.started === null || reachReducedMotion.matches
+        ? null
+        : (performance.now() - RM.started) / 140;
     const current = step === null ? null : RM.inner[Math.floor(step) % RM.inner.length];
     if (RM.emphasized && RM.emphasized !== current) {
       RM.emphasized.scale.setScalar(1);
@@ -4856,7 +4959,11 @@
       ['setx', 'Export the whole setup…', 'Machine, tooling, calibration, library, settings'],
       ['seti', 'Import a setup…', ''],
       ['-'],
-      ['diag', 'Save diagnostics…', 'A report of errors, crashes and settings to send when something goes wrong'],
+      [
+        'diag',
+        'Save diagnostics…',
+        'A report of errors, crashes and settings to send when something goes wrong',
+      ],
     ];
     m.innerHTML = it
       .map(([k, t, d]) =>
@@ -5265,7 +5372,8 @@
     const tb = document.getElementById('bTheme');
     if (tb) {
       const dark = activeTheme === 'dark';
-      const tr = (s) => (window.WBI18N && typeof window.WBI18N.t === 'function' ? window.WBI18N.t(s) : s);
+      const tr = (s) =>
+        window.WBI18N && typeof window.WBI18N.t === 'function' ? window.WBI18N.t(s) : s;
       const tip = tr(dark ? 'Switch to Light mode' : 'Switch to Dark mode');
       tb.setAttribute('aria-pressed', String(dark));
       tb.setAttribute('title', tip);
@@ -7582,7 +7690,13 @@
       if (!FX || FX.tok !== tok || !r) return;
       FX.job = null;
       if (c.pts !== pts) return; // a newer value is on its way
-      Object.assign(c, { chs: [{ d, v }], pts, r, ok: !r.coll && !r.errors.length, pending: false });
+      Object.assign(c, {
+        chs: [{ d, v }],
+        pts,
+        r,
+        ok: !r.coll && !r.errors.length,
+        pending: false,
+      });
       const o2 = $('#fxOwn');
       if (o2) o2.innerHTML = fxOutcome(r);
       const row = $(`#fxBody [data-fxc="${k}"] b`);

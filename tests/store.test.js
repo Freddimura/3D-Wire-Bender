@@ -87,7 +87,11 @@ test('DiskStore parts library supports CRUD, versioning/updates, sorting, and sa
   );
 
   // Update an existing part to a newer version and timestamp
-  const updated = store.savePart('bracket-a', { name: 'Bracket A rev 2', version: 2, updated: 3000 });
+  const updated = store.savePart('bracket-a', {
+    name: 'Bracket A rev 2',
+    version: 2,
+    updated: 3000,
+  });
   assert.equal(updated.version, 2);
 
   parts = store.listParts();
@@ -103,7 +107,11 @@ test('DiskStore parts library supports CRUD, versioning/updates, sorting, and sa
   const sanitized = store.savePart('../escape/part?1', { name: 'Safe', updated: 4000 });
   assert.doesNotMatch(sanitized.id, /[\\/]/);
   assert.ok(fs.existsSync(path.join(store.partsDir, `${sanitized.id}.json`)));
-  assert.equal(store.savePart(sanitized.id, { name: 'Safe', updated: 4000 }).id, sanitized.id, 'a cleaned ID maps to itself');
+  assert.equal(
+    store.savePart(sanitized.id, { name: 'Safe', updated: 4000 }).id,
+    sanitized.id,
+    'a cleaned ID maps to itself',
+  );
 
   // IDs that clean to the same name keep separate files
   const a = store.savePart('hook a', { name: 'A' }),
@@ -130,10 +138,7 @@ test('DiskStore parts library supports CRUD, versioning/updates, sorting, and sa
     store.listParts().map((p) => p.id),
     [sanitized.id, 'bracket-a'],
   );
-  assert.equal(
-    fs.readdirSync(store.partsDir).filter((name) => name.endsWith('.tmp')).length,
-    0,
-  );
+  assert.equal(fs.readdirSync(store.partsDir).filter((name) => name.endsWith('.tmp')).length, 0);
 });
 
 test('DiskStore persists window state and falls back to defaults when missing or corrupt', (t) => {
@@ -169,7 +174,11 @@ test('DiskStore tolerates corrupt settings.json and corrupt or non-JSON part fil
   fs.writeFileSync(path.join(dataDir, 'settings.json'), '{not valid json', 'utf8');
   fs.writeFileSync(path.join(partsDir, 'corrupt.json'), '{{{', 'utf8');
   fs.writeFileSync(path.join(partsDir, 'notes.txt'), 'not a part', 'utf8');
-  fs.writeFileSync(path.join(partsDir, 'no-id.json'), JSON.stringify({ name: 'Recovered', updated: 500 }), 'utf8');
+  fs.writeFileSync(
+    path.join(partsDir, 'no-id.json'),
+    JSON.stringify({ name: 'Recovered', updated: 500 }),
+    'utf8',
+  );
   fs.mkdirSync(path.join(partsDir, 'nested.json'));
 
   const store = new DiskStore(dir);

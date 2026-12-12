@@ -750,7 +750,9 @@
       if (!l) continue;
       if (/^tail\b/i.test(l)) {
         const v = /^tail$/i.test(l)
-          ? fields.length === 2 && fields[1] ? Number(fields[1]) : NaN
+          ? fields.length === 2 && fields[1]
+            ? Number(fields[1])
+            : NaN
           : parseFloat(l.split(/[\s,]+/)[1]);
         if (isFinite(v)) tail = v;
         continue;

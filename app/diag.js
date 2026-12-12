@@ -16,7 +16,10 @@
     s = String(s == null ? '' : s);
     return s.length > n ? s.slice(0, n) + '…' : s;
   };
-  const shortSrc = (s) => String(s || '').replace(/^app:\/\/wire-bender\//, '').replace(/^https?:\/\/[^/]+\//, '');
+  const shortSrc = (s) =>
+    String(s || '')
+      .replace(/^app:\/\/wire-bender\//, '')
+      .replace(/^https?:\/\/[^/]+\//, '');
 
   /* one error record from an 'error' or 'unhandledrejection' event (or anything thrown) */
   function describeError(ev, now = new Date()) {
@@ -34,7 +37,10 @@
     }
     if (e && typeof e === 'object') msg = msg || `${e.name || 'Error'}: ${e.message || ''}`;
     else if (e != null && !msg) msg = String(e);
-    const stack = e && e.stack ? shortSrc(String(e.stack)).replace(/(app:\/\/wire-bender\/|https?:\/\/[^/\s)]+\/)/g, '') : '';
+    const stack =
+      e && e.stack
+        ? shortSrc(String(e.stack)).replace(/(app:\/\/wire-bender\/|https?:\/\/[^/\s)]+\/)/g, '')
+        : '';
     return {
       at: now.toISOString(),
       kind,
@@ -48,7 +54,9 @@
   /* add a record to the list: a repeat of the last different error counts up instead of filling the list */
   function addError(list, rec, max = MAX_ERRORS) {
     const out = Array.isArray(list) ? list.slice() : [];
-    const same = out.find((r) => r && r.msg === rec.msg && r.src === rec.src && r.stack === rec.stack);
+    const same = out.find(
+      (r) => r && r.msg === rec.msg && r.src === rec.src && r.stack === rec.stack,
+    );
     if (same) {
       same.n = (same.n || 1) + 1;
       same.last = rec.at;
@@ -161,16 +169,23 @@
       return;
     }
     told = now;
-    root.WBMsg(`Something went wrong in the app (${clip(rec.msg, 90)}). Save a diagnostics report to send.`, {
-      label: 'Save report',
-      fn: () => api.save(),
-    });
+    root.WBMsg(
+      `Something went wrong in the app (${clip(rec.msg, 90)}). Save a diagnostics report to send.`,
+      {
+        label: 'Save report',
+        fn: () => api.save(),
+      },
+    );
   }
-  root.addEventListener('error', (ev) => {
-    // a missing image or other resource fires 'error' on the element, not a script error: skip it
-    if (ev && ev.target && ev.target !== root && ev.target.tagName) return;
-    record(ev);
-  }, true);
+  root.addEventListener(
+    'error',
+    (ev) => {
+      // a missing image or other resource fires 'error' on the element, not a script error: skip it
+      if (ev && ev.target && ev.target !== root && ev.target.tagName) return;
+      record(ev);
+    },
+    true,
+  );
   root.addEventListener('unhandledrejection', record);
 
   api.source = (name, fn) => {
@@ -198,7 +213,12 @@
       desktop: !!host.isDesktop,
       userAgent: root.navigator ? root.navigator.userAgent : '',
       screen: root.screen
-        ? { w: root.screen.width, h: root.screen.height, dpr: root.devicePixelRatio || 1, lang: document.documentElement.lang || '' }
+        ? {
+            w: root.screen.width,
+            h: root.screen.height,
+            dpr: root.devicePixelRatio || 1,
+            lang: document.documentElement.lang || '',
+          }
         : null,
       errors: load(),
       crashes,

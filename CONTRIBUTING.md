@@ -16,8 +16,8 @@ The app (`app/`) is plain HTML and JavaScript with no build step. It runs inside
 ```sh
 npm install
 npm start          # run the app
-npm run check      # lint + type check + tests (run before every pull request)
-npm run format     # Prettier, for the files you add
+npm run check      # lint + format check + type check + tests (run before every pull request)
+npm run format     # Prettier: fixes what the format check reports
 npm run test:e2e   # Electron smoke test (requires a display or Xvfb on Linux)
 npm run web        # the same app in a browser tab (design and simulators only), http://localhost:8137
 npm run test:web   # browser smoke test (headless Chromium)

@@ -9,13 +9,27 @@ const S = loadSim();
 const EX = loadExamples();
 const partOf = (name, P) => {
   const ex = EX.find((e) => e.n === name);
-  return { name, material: 'Mild steel', wireD: 2, pts: ex.p.map(([x, y, z]) => ({ x, y, z, r: P.defR })) };
+  return {
+    name,
+    material: 'Mild steel',
+    wireD: 2,
+    pts: ex.p.map(([x, y, z]) => ({ x, y, z, r: P.defR })),
+  };
 };
 
 test('feed rates of 0 or below fall back to the defaults, so the G-code never says F0', () => {
   const def = S.cleanProfile(null);
-  const P = S.cleanProfile({ feedF: 0, bendF: -5, discF: 'x', rotF: 0, liftF: -1, bendMax: 0, bendMin: 0 });
-  for (const k of ['feedF', 'bendF', 'discF', 'rotF', 'liftF', 'bendMax', 'bendMin']) assert.equal(P[k], def[k], k);
+  const P = S.cleanProfile({
+    feedF: 0,
+    bendF: -5,
+    discF: 'x',
+    rotF: 0,
+    liftF: -1,
+    bendMax: 0,
+    bendMin: 0,
+  });
+  for (const k of ['feedF', 'bendF', 'discF', 'rotF', 'liftF', 'bendMax', 'bendMin'])
+    assert.equal(P[k], def[k], k);
   assert.equal(S.cleanProfile({ feedF: 2500 }).feedF, 2500, 'a valid rate is kept');
   const g = S.gcode(S.plan(partOf('Stirrup', P), P, { optimize: false }));
   assert.doesNotMatch(g, /\bF0\b|F-/);

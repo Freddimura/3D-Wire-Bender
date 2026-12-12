@@ -17,9 +17,15 @@ async function dispatchFileDrop(page, filename, content, mimeType = 'text/plain'
     ({ name, text, type }) => {
       const dt = new DataTransfer();
       dt.items.add(new File([text], name, { type }));
-      window.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt }));
-      window.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
-      window.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+      window.dispatchEvent(
+        new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt }),
+      );
+      window.dispatchEvent(
+        new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }),
+      );
+      window.dispatchEvent(
+        new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }),
+      );
     },
     { name: filename, text: content, type: mimeType },
   );
@@ -53,8 +59,12 @@ test(
       await page.evaluate(() => {
         const dt = new DataTransfer();
         dt.items.add(new File(['0,0,0\n40,0,0\n'], 'preview.csv', { type: 'text/csv' }));
-        window.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt }));
-        window.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+        window.dispatchEvent(
+          new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt }),
+        );
+        window.dispatchEvent(
+          new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }),
+        );
       });
       await page.locator('#fileDropOverlay').waitFor({ state: 'visible' });
       await page.evaluate(() => {
@@ -99,7 +109,10 @@ test(
       // 4. Dropping an unsupported file shows a friendly message without disturbing existing state
       const partBefore = await page.evaluate(() => window.WB.part());
       await dispatchFileDrop(page, 'diagram.png', 'not-a-wire-part', 'image/png');
-      await page.locator('#toast').filter({ hasText: /Unsupported file type.*\.png/ }).waitFor();
+      await page
+        .locator('#toast')
+        .filter({ hasText: /Unsupported file type.*\.png/ })
+        .waitFor();
       assert.ok(page.url().startsWith('app://wire-bender/index.html'));
       assert.deepEqual(await page.evaluate(() => window.WB.part()), partBefore);
       assert.equal(await page.evaluate(() => window.WBControl._G.job?.name), 'dropped-job.nc');
@@ -164,20 +177,24 @@ test(
       });
       // the X server applies the two resizes on its own schedule: wait until the window really is the last size
       for (let i = 0; i < 100; i++) {
-        const b = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds());
+        const b = await app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows()[0].getBounds(),
+        );
         if (b.width === targetBounds.width && b.height === targetBounds.height) break;
         await page.waitForTimeout(50);
       }
-      await page.waitForFunction(([w, h]) => window.innerWidth === w && window.innerHeight <= h, [
-        targetBounds.width,
-        targetBounds.height,
-      ]);
+      await page.waitForFunction(
+        ([w, h]) => window.innerWidth === w && window.innerHeight <= h,
+        [targetBounds.width, targetBounds.height],
+      );
       assert.deepEqual(errors, [], 'renderer errors');
 
       await app.close();
       app = null;
 
-      const winState = JSON.parse(await readFile(join(profile, 'data', 'window-state.json'), 'utf8'));
+      const winState = JSON.parse(
+        await readFile(join(profile, 'data', 'window-state.json'), 'utf8'),
+      );
       assert.equal(winState.width, targetBounds.width);
       assert.equal(winState.height, targetBounds.height);
       assert.equal(winState.width, 1040);

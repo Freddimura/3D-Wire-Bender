@@ -17,7 +17,10 @@ async function open() {
     // CI has no hardware GPU. Select ANGLE's software renderer explicitly.
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    acceptDownloads: true,
+  });
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
   const errors = [];
@@ -42,177 +45,223 @@ async function openExample(page, name) {
   await page.locator('[data-wsbtn="design"]').click();
   await page.getByRole('button', { name: /^SHAPES/ }).click();
   await page.getByRole('button', { name: 'Examples', exact: true }).click();
-  await page.locator('.excard').filter({ hasText: name }).getByRole('button', { name: 'Open' }).click();
+  await page
+    .locator('.excard')
+    .filter({ hasText: name })
+    .getByRole('button', { name: 'Open' })
+    .click();
 }
 
-test('browser version offers the simulator only and keeps its data in the browser', { timeout: 90_000 }, async () => {
-  const { page, errors, url, close } = await open();
-  try {
-    await page.goto(url);
-    await skipTour(page);
-    assert.deepEqual(
-      await page.evaluate(() => ({
-        desktop: window.WBHost.isDesktop,
-        serial: 'serial' in window.WBHost,
-        menu: 'onMenu' in window.WBHost,
-      })),
-      { desktop: false, serial: false, menu: false },
-    );
+test(
+  'browser version offers the simulator only and keeps its data in the browser',
+  { timeout: 90_000 },
+  async () => {
+    const { page, errors, url, close } = await open();
+    try {
+      await page.goto(url);
+      await skipTour(page);
+      assert.deepEqual(
+        await page.evaluate(() => ({
+          desktop: window.WBHost.isDesktop,
+          serial: 'serial' in window.WBHost,
+          menu: 'onMenu' in window.WBHost,
+        })),
+        { desktop: false, serial: false, menu: false },
+      );
 
-    // Control: no USB serial, so the simulator is the one way in
-    await page.locator('[data-wsbtn="control"]').click();
-    await page.locator('#hSim').waitFor();
-    assert.equal(await page.locator('#hConnect').isVisible(), false);
-    assert.equal(await page.locator('#hHelp').isVisible(), false);
-    assert.match(await page.locator('#hHint').textContent(), /browser version/);
-    assert.equal(await page.locator('#cTrans option[value="bridge"]').evaluate((el) => el.disabled), true);
-    assert.equal(await page.locator('#cTrans').inputValue(), 'sim');
-    // the saved choice is left alone: the same settings file works in the desktop app
-    assert.doesNotMatch(
-      await page.evaluate(() => window.localStorage.getItem('wirecam.control') || ''),
-      /"transport":"sim"/,
-    );
+      // Control: no USB serial, so the simulator is the one way in
+      await page.locator('[data-wsbtn="control"]').click();
+      await page.locator('#hSim').waitFor();
+      assert.equal(await page.locator('#hConnect').isVisible(), false);
+      assert.equal(await page.locator('#hHelp').isVisible(), false);
+      assert.match(await page.locator('#hHint').textContent(), /browser version/);
+      assert.equal(
+        await page.locator('#cTrans option[value="bridge"]').evaluate((el) => el.disabled),
+        true,
+      );
+      assert.equal(await page.locator('#cTrans').inputValue(), 'sim');
+      // the saved choice is left alone: the same settings file works in the desktop app
+      assert.doesNotMatch(
+        await page.evaluate(() => window.localStorage.getItem('wirecam.control') || ''),
+        /"transport":"sim"/,
+      );
 
-    // the library lives in IndexedDB and survives a reload
-    await openExample(page, 'L bracket');
-    await page.keyboard.press('Control+s');
-    await page.waitForFunction(async () => (await window.WBHost.parts.list()).length === 1);
-    await page.evaluate(() => window.localStorage.setItem('wirecam.webtest', 'kept'));
-    await page.reload();
-    await page.waitForLoadState('load');
-    const parts = await page.evaluate(() => window.WBHost.parts.list());
-    assert.equal(parts.length, 1);
-    assert.equal(parts[0].name, 'L bracket');
-    assert.equal(await page.evaluate(() => window.localStorage.getItem('wirecam.webtest')), 'kept');
-    assert.equal(await page.evaluate(() => window.WBHost.parts.delete(window.WB.part().id)), true);
-    assert.deepEqual(await page.evaluate(() => window.WBHost.parts.list()), []);
+      // the library lives in IndexedDB and survives a reload
+      await openExample(page, 'L bracket');
+      await page.keyboard.press('Control+s');
+      await page.waitForFunction(async () => (await window.WBHost.parts.list()).length === 1);
+      await page.evaluate(() => window.localStorage.setItem('wirecam.webtest', 'kept'));
+      await page.reload();
+      await page.waitForLoadState('load');
+      const parts = await page.evaluate(() => window.WBHost.parts.list());
+      assert.equal(parts.length, 1);
+      assert.equal(parts[0].name, 'L bracket');
+      assert.equal(
+        await page.evaluate(() => window.localStorage.getItem('wirecam.webtest')),
+        'kept',
+      );
+      assert.equal(
+        await page.evaluate(() => window.WBHost.parts.delete(window.WB.part().id)),
+        true,
+      );
+      assert.deepEqual(await page.evaluate(() => window.WBHost.parts.list()), []);
 
-    // saving a file downloads it
-    await page.locator('[data-wsbtn="program"]').click();
-    await page.waitForFunction(() => window.WBProgram?.plan()?.part.name === 'L bracket');
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      page.evaluate(() => window.WBSaveFile('L_bracket.nc', window.WBProgram.gcode())),
-    ]);
-    assert.equal(download.suggestedFilename(), 'L_bracket.nc');
-    assert.deepEqual(errors, [], 'page errors');
-  } finally {
-    await close();
-  }
-});
-
-test('browser version designs, plans and runs an example on the simulator', { timeout: 120_000 }, async () => {
-  const { context, page, errors, url, close } = await open();
-  let tracing = false;
-  try {
-    await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
-    tracing = true;
-    await page.goto(url);
-    await skipTour(page);
-    await openExample(page, 'L bracket');
-    await page.locator('[data-wsbtn="program"]').click();
-    await page.waitForFunction(() => window.WBProgram?.plan()?.part.name === 'L bracket');
-
-    await page.locator('[data-wsbtn="control"]').click();
-    await page.getByRole('button', { name: 'Try the simulator', exact: true }).click();
-    await page.waitForFunction(() => window.WBControl.connected);
-    await page.locator('#cBig').filter({ hasText: /^Home$/ }).click();
-    await page.getByRole('button', { name: 'Within 30°: home' }).click();
-    // the target search takes a few seconds before $H: wait for the homed state, not just the button
-    await page.waitForFunction(() => window.WBControl._G.homed && window.WBControl._G.st === 'Idle', null, {
-      timeout: 60_000,
-    });
-    await page.locator('#cBig').filter({ hasText: 'Open a program' }).waitFor();
-    await page.locator('[data-wsbtn="program"]').click();
-    await page.locator('#pSend').click();
-    await page.getByRole('button', { name: 'Looks right — send' }).click();
-    await page.locator('#rStart').click();
-
-    const preflight = page.getByRole('dialog', { name: 'Before starting' });
-    await preflight.waitFor();
-    for (const checkbox of await preflight.getByRole('checkbox').all()) await checkbox.check();
-    await preflight.getByRole('button', { name: 'Start', exact: true }).click();
-
-    for (const prompt of [/Fit tooling set.*Load Ø2 mm/i, /Cut the part off/i]) {
-      await page.locator('#rPText').filter({ hasText: prompt }).waitFor();
-      await page.locator('#rResume').click();
+      // saving a file downloads it
+      await page.locator('[data-wsbtn="program"]').click();
+      await page.waitForFunction(() => window.WBProgram?.plan()?.part.name === 'L bracket');
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.evaluate(() => window.WBSaveFile('L_bracket.nc', window.WBProgram.gcode())),
+      ]);
+      assert.equal(download.suggestedFilename(), 'L_bracket.nc');
+      assert.deepEqual(errors, [], 'page errors');
+    } finally {
+      await close();
     }
-    await page.locator('#rState').filter({ hasText: /^Done$/ }).waitFor();
-    assert.match(await page.locator('#rBend').textContent(), /^The bend is made$/);
-    assert.equal(await page.evaluate(() => window.WBControl._G.job.errors), 0);
-    assert.deepEqual(errors, [], 'page errors');
-  } catch (error) {
-    if (tracing) {
-      await mkdir(join(__dirname, '../../test-results'), { recursive: true });
-      await context.tracing.stop({ path: join(__dirname, '../../test-results/web-smoke.zip') }).catch(() => {});
-      tracing = false;
-    }
-    throw error;
-  } finally {
-    if (tracing) await context.tracing.stop().catch(() => {});
-    await close();
-  }
-});
+  },
+);
 
-test('bring-up checklist ticks what it sees on the simulator and puts it in slow mode', { timeout: 90_000 }, async () => {
-  const { page, errors, url, close } = await open();
-  try {
-    await page.goto(url);
-    await skipTour(page);
-    await page.locator('[data-wsbtn="control"]').click();
-    // the browser version shows the connection card once the simulator runs
-    await page.getByRole('button', { name: 'Try the simulator', exact: true }).click();
-    await page.waitForFunction(() => window.WBControl.connected);
-    await page.getByRole('button', { name: 'Bring-up checklist…' }).click();
-    const dialog = page.locator('#buOv0');
-    await dialog.waitFor();
-    // a panel on the right, below the header, that leaves Stop and Hold in view
-    const spot = await page.evaluate(() => {
-      const panel = document.getElementById('buOv0').getBoundingClientRect();
-      const stop = document.getElementById('cStop').getBoundingClientRect();
-      return {
-        panel: panel.toJSON(),
-        header: document.querySelector('header.top').getBoundingClientRect().bottom,
-        stop: stop.toJSON(),
-        width: window.innerWidth,
-      };
-    });
-    assert.ok(spot.panel.top >= spot.header - 1, 'below the header');
-    assert.ok(spot.panel.width <= 480 && Math.abs(spot.panel.right - spot.width) < 1, 'at most 480 px, on the right');
-    assert.ok(spot.stop.right <= spot.panel.left, 'Stop stays in view beside it');
-    // the step list on its left opens a step; the current step is open to start with
-    assert.equal(await dialog.locator('.burl.on').getAttribute('data-bu-go'), 'power');
-    await dialog.locator('[data-bu-go="slow"]').click();
-    await dialog.locator('[data-bu-step="slow"][open]').waitFor();
-    assert.equal(await dialog.locator('[data-bu-step="power"]').evaluate((d) => d.open), false);
-    await dialog.locator('[data-bu-go="power"]').click();
-    await dialog.locator('[data-bu-step="power"][open]').waitFor();
-    // later steps are locked until the first one is ticked
-    assert.equal(await dialog.locator('[data-bu-skipstep="board"]').isDisabled(), true);
-    for (const id of ['wiring', 'pe', 'dip', 'clear', 'estopIn']) await dialog.locator(`[data-bu-pass="${id}"]`).click();
-    assert.equal(await dialog.locator('[data-bu-skipstep="board"]').isDisabled(), false);
-    // the board answers: connected, firmware and buffer pass by themselves
-    await page.waitForFunction(() => {
-      const checks = JSON.parse(window.localStorage.getItem('wirecam.bringup')).checks;
-      return ['connected', 'firmware', 'buffer'].every((id) => checks[id] && checks[id].s === 'pass');
-    });
-    // the Pico is not connected in this test: skip the safety and feed monitor steps
-    await dialog.locator('[data-bu-skipstep="safety"]').click();
-    await dialog.locator('[data-bu-skipstep="pico"]').click();
-    await dialog.locator('#buSlow').click();
-    await page.waitForFunction(() => {
-      const checks = JSON.parse(window.localStorage.getItem('wirecam.bringup')).checks;
-      return checks.slowOn && checks.slowOn.s === 'pass';
-    });
-    assert.deepEqual(await page.evaluate(() => window.WBControl.status().ov.slice(0, 2)), [25, 25]);
-    // a soft reset puts the overrides back to 100 %: the checklist warns
-    await page.evaluate(() => window.WBControl._sim.input([0x18]));
-    await dialog.locator('#buWarn').waitFor({ state: 'visible' });
-    assert.deepEqual(errors, []);
-  } finally {
-    await close();
-  }
-});
+test(
+  'browser version designs, plans and runs an example on the simulator',
+  { timeout: 120_000 },
+  async () => {
+    const { context, page, errors, url, close } = await open();
+    let tracing = false;
+    try {
+      await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
+      tracing = true;
+      await page.goto(url);
+      await skipTour(page);
+      await openExample(page, 'L bracket');
+      await page.locator('[data-wsbtn="program"]').click();
+      await page.waitForFunction(() => window.WBProgram?.plan()?.part.name === 'L bracket');
+
+      await page.locator('[data-wsbtn="control"]').click();
+      await page.getByRole('button', { name: 'Try the simulator', exact: true }).click();
+      await page.waitForFunction(() => window.WBControl.connected);
+      await page
+        .locator('#cBig')
+        .filter({ hasText: /^Home$/ })
+        .click();
+      await page.getByRole('button', { name: 'Within 30°: home' }).click();
+      // the target search takes a few seconds before $H: wait for the homed state, not just the button
+      await page.waitForFunction(
+        () => window.WBControl._G.homed && window.WBControl._G.st === 'Idle',
+        null,
+        {
+          timeout: 60_000,
+        },
+      );
+      await page.locator('#cBig').filter({ hasText: 'Open a program' }).waitFor();
+      await page.locator('[data-wsbtn="program"]').click();
+      await page.locator('#pSend').click();
+      await page.getByRole('button', { name: 'Looks right — send' }).click();
+      await page.locator('#rStart').click();
+
+      const preflight = page.getByRole('dialog', { name: 'Before starting' });
+      await preflight.waitFor();
+      for (const checkbox of await preflight.getByRole('checkbox').all()) await checkbox.check();
+      await preflight.getByRole('button', { name: 'Start', exact: true }).click();
+
+      for (const prompt of [/Fit tooling set.*Load Ø2 mm/i, /Cut the part off/i]) {
+        await page.locator('#rPText').filter({ hasText: prompt }).waitFor();
+        await page.locator('#rResume').click();
+      }
+      await page
+        .locator('#rState')
+        .filter({ hasText: /^Done$/ })
+        .waitFor();
+      assert.match(await page.locator('#rBend').textContent(), /^The bend is made$/);
+      assert.equal(await page.evaluate(() => window.WBControl._G.job.errors), 0);
+      assert.deepEqual(errors, [], 'page errors');
+    } catch (error) {
+      if (tracing) {
+        await mkdir(join(__dirname, '../../test-results'), { recursive: true });
+        await context.tracing
+          .stop({ path: join(__dirname, '../../test-results/web-smoke.zip') })
+          .catch(() => {});
+        tracing = false;
+      }
+      throw error;
+    } finally {
+      if (tracing) await context.tracing.stop().catch(() => {});
+      await close();
+    }
+  },
+);
+
+test(
+  'bring-up checklist ticks what it sees on the simulator and puts it in slow mode',
+  { timeout: 90_000 },
+  async () => {
+    const { page, errors, url, close } = await open();
+    try {
+      await page.goto(url);
+      await skipTour(page);
+      await page.locator('[data-wsbtn="control"]').click();
+      // the browser version shows the connection card once the simulator runs
+      await page.getByRole('button', { name: 'Try the simulator', exact: true }).click();
+      await page.waitForFunction(() => window.WBControl.connected);
+      await page.getByRole('button', { name: 'Bring-up checklist…' }).click();
+      const dialog = page.locator('#buOv0');
+      await dialog.waitFor();
+      // a panel on the right, below the header, that leaves Stop and Hold in view
+      const spot = await page.evaluate(() => {
+        const panel = document.getElementById('buOv0').getBoundingClientRect();
+        const stop = document.getElementById('cStop').getBoundingClientRect();
+        return {
+          panel: panel.toJSON(),
+          header: document.querySelector('header.top').getBoundingClientRect().bottom,
+          stop: stop.toJSON(),
+          width: window.innerWidth,
+        };
+      });
+      assert.ok(spot.panel.top >= spot.header - 1, 'below the header');
+      assert.ok(
+        spot.panel.width <= 480 && Math.abs(spot.panel.right - spot.width) < 1,
+        'at most 480 px, on the right',
+      );
+      assert.ok(spot.stop.right <= spot.panel.left, 'Stop stays in view beside it');
+      // the step list on its left opens a step; the current step is open to start with
+      assert.equal(await dialog.locator('.burl.on').getAttribute('data-bu-go'), 'power');
+      await dialog.locator('[data-bu-go="slow"]').click();
+      await dialog.locator('[data-bu-step="slow"][open]').waitFor();
+      assert.equal(await dialog.locator('[data-bu-step="power"]').evaluate((d) => d.open), false);
+      await dialog.locator('[data-bu-go="power"]').click();
+      await dialog.locator('[data-bu-step="power"][open]').waitFor();
+      // later steps are locked until the first one is ticked
+      assert.equal(await dialog.locator('[data-bu-skipstep="board"]').isDisabled(), true);
+      for (const id of ['wiring', 'pe', 'dip', 'clear', 'estopIn'])
+        await dialog.locator(`[data-bu-pass="${id}"]`).click();
+      assert.equal(await dialog.locator('[data-bu-skipstep="board"]').isDisabled(), false);
+      // the board answers: connected, firmware and buffer pass by themselves
+      await page.waitForFunction(() => {
+        const checks = JSON.parse(window.localStorage.getItem('wirecam.bringup')).checks;
+        return ['connected', 'firmware', 'buffer'].every(
+          (id) => checks[id] && checks[id].s === 'pass',
+        );
+      });
+      // the Pico is not connected in this test: skip the safety and feed monitor steps
+      await dialog.locator('[data-bu-skipstep="safety"]').click();
+      await dialog.locator('[data-bu-skipstep="pico"]').click();
+      await dialog.locator('#buSlow').click();
+      await page.waitForFunction(() => {
+        const checks = JSON.parse(window.localStorage.getItem('wirecam.bringup')).checks;
+        return checks.slowOn && checks.slowOn.s === 'pass';
+      });
+      assert.deepEqual(
+        await page.evaluate(() => window.WBControl.status().ov.slice(0, 2)),
+        [25, 25],
+      );
+      // a soft reset puts the overrides back to 100 %: the checklist warns
+      await page.evaluate(() => window.WBControl._sim.input([0x18]));
+      await dialog.locator('#buWarn').waitFor({ state: 'visible' });
+      assert.deepEqual(errors, []);
+    } finally {
+      await close();
+    }
+  },
+);
 
 test(
   'operator keys: jog is greyed in alarm, arrows jog only when switched on, Escape cancels a jog',
@@ -272,19 +321,23 @@ test(
   },
 );
 
-test('browser version: E-stop, driver alarm and lid stop a program and a jog', { timeout: 120_000 }, async () => {
-  const { page, errors, url, close } = await open();
-  try {
-    await page.goto(url);
-    await skipTour(page);
-    await page.locator('[data-wsbtn="control"]').click();
-    await page.getByRole('button', { name: 'Try the simulator', exact: true }).click();
-    await prepare(page);
-    await lidNotFitted(page);
-    for (const input of Object.keys(INPUTS)) await scenario(page, input, 'run');
-    await scenario(page, 'alarm', 'jog');
-    assert.deepEqual(errors, []);
-  } finally {
-    await close();
-  }
-});
+test(
+  'browser version: E-stop, driver alarm and lid stop a program and a jog',
+  { timeout: 120_000 },
+  async () => {
+    const { page, errors, url, close } = await open();
+    try {
+      await page.goto(url);
+      await skipTour(page);
+      await page.locator('[data-wsbtn="control"]').click();
+      await page.getByRole('button', { name: 'Try the simulator', exact: true }).click();
+      await prepare(page);
+      await lidNotFitted(page);
+      for (const input of Object.keys(INPUTS)) await scenario(page, input, 'run');
+      await scenario(page, 'alarm', 'jog');
+      assert.deepEqual(errors, []);
+    } finally {
+      await close();
+    }
+  },
+);

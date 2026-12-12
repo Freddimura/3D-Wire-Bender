@@ -9,7 +9,7 @@
 
 ## Checklist
 
-- [ ] `npm run check` passes (lint, type check, tests)
+- [ ] `npm run check` passes (lint, format check, type check, tests)
 - [ ] UI or Control change: `npm run test:e2e` passes (and `npm run test:web` if the browser version shares the code)
 - [ ] New logic is in an engine module with tests, and a bug fix has a test that fails without it
 - [ ] `eslint-suppressions.json` did not grow; `tests/golden/` changed only for an intended planner change (explained above)

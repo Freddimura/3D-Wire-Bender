@@ -126,7 +126,11 @@
           for (let m = 0; m + 1 < xs.length; m += 2) {
             let i0 = Math.max(0, Math.ceil((xs[m] - oa) / vox - 0.5)),
               i1 = Math.min(na - 1, Math.floor((xs[m + 1] - oa) / vox - 0.5));
-            if (i0 > i1) i0 = i1 = Math.min(na - 1, Math.max(0, Math.floor(((xs[m] + xs[m + 1]) / 2 - oa) / vox)));
+            if (i0 > i1)
+              i0 = i1 = Math.min(
+                na - 1,
+                Math.max(0, Math.floor(((xs[m] + xs[m + 1]) / 2 - oa) / vox)),
+              );
             for (let i = i0; i <= i1; i++) {
               cell[a] = i;
               occ[at3(cell)] = 1;

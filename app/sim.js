@@ -1590,15 +1590,16 @@
       pinsUp = S.Y > 0.01;
     const pc = vel ? speedCache(vel, F) : null,
       rx = vel && vel.rx,
-      useR = vel && vel.usesR; /* does the wire's speed depend on how far it is from the origin? (bends only) */
+      useR =
+        vel &&
+        vel.usesR; /* does the wire's speed depend on how far it is from the origin? (bends only) */
     scratch(n);
     const q = scrQ,
       rr = scrR,
       rq = scrRq,
       skip = scrSkip,
       near = scrNear;
-    if (useR)
-      for (let i = 0; i < n; i++) rr[i] = Math.hypot(pts[i][0], pts[i][1], pts[i][2]);
+    if (useR) for (let i = 0; i < n; i++) rr[i] = Math.hypot(pts[i][0], pts[i][1], pts[i][2]);
     if (rx) for (let i = 0; i < n; i++) rq[i] = Math.hypot(pts[i][1], pts[i][2]);
     /* skip 1: wire inside the nozzle bore (exempt from everything); skip 2: wire on the axis outside the nozzle, exempt from
      everything except the pins: a pin that rises (or turns) onto the straight wire must still be seen */

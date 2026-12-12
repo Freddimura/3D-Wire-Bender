@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const STEP = require('../app/stepwire.js');
 
-const stepDoc = (body, unitLine = "#1=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));") =>
+const stepDoc = (body, unitLine = '#1=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));') =>
   [
     'ISO-10303-21;',
     'HEADER;',
@@ -60,8 +60,7 @@ test('STEP curve path: two lines joined by a 90° circle arc yield an L bend wit
 });
 
 test('STEP curve path: 3D POLYLINE and inch conversion scale coordinates to mm', () => {
-  const inchUnit =
-    "#1=(CONVERSION_BASED_UNIT('INCH',#2)LENGTH_UNIT()NAMED_UNIT(*));";
+  const inchUnit = "#1=(CONVERSION_BASED_UNIT('INCH',#2)LENGTH_UNIT()NAMED_UNIT(*));";
   const text = stepDoc(
     `
 #10=CARTESIAN_POINT('',(0.,0.,0.));
