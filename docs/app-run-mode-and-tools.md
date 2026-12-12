@@ -6,7 +6,7 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
-## Faster whole-part search (2026-12-12)
+## Faster planning (2026-12-12)
 
 - Planning is faster. Program's plan of the 24 example parts (12 examples, two wires) takes 2.8 s instead of 4.5 s, Find a better plan right after it 2.3 s instead of 7.9 s, and planning the same part again 0.16 s instead of 4.3 s. Each choice the search tries now reuses the bends before the one it changes, and a move that has already been simulated with the same settings is not simulated again (the last 1,500 moves are kept per planning worker). Plans, collision results and G-code are unchanged (bit for bit on all Design examples, four wire setups and every planning mode).
 - Fixed: a plan that reused the bends of an earlier, longer part starting the same way carried that part's bend count in its bend records.
