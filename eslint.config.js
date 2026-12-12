@@ -13,7 +13,7 @@ const globals = require('globals');
 
 /* Globals the app/ scripts publish on window and read from each other (see CLAUDE.md, "Module map"). */
 const APP_GLOBALS = Object.fromEntries([
-  'THREE', 'WB', 'WBAsk', 'WBBusy', 'WBControl', 'WBDraw', 'WBFeed', 'WBFeedAck', 'WBFeedBlock',
+  'THREE', 'WB', 'WBAsk', 'WBBringup', 'WBBringupUI', 'WBBusy', 'WBControl', 'WBDraw', 'WBFeed', 'WBFeedAck', 'WBFeedBlock',
   'WBFeedDebug', 'WBFeedGate', 'WBFeedPrb', 'WBFeedStatus', 'WBGrblSim', 'WBHome', 'WBHoming', 'WBHost', 'WBI18N',
   'WBImp', 'WBMach', 'WBMsg', 'WBNotify', 'WBProgram', 'WBRun', 'WBSaveFile', 'WBSetup', 'WBSim',
   'WBSetupBackup', 'WBShapes', 'WBStatus', 'WBStep', 'WBStepOut', 'WBTests', 'WBToast', 'WBTool', 'WBU', 'occtimportjs',

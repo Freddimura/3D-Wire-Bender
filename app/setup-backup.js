@@ -110,6 +110,8 @@
       clean: (v) => (v === 1 || v === true ? 1 : v === 0 || v === false ? 0 : undefined),
     },
     { field: 'mtest', key: 'wirecam.mtest', clean: cleanPlainObject },
+    /* bring-up progress; bringup.js reads it through WBBringup.cleanBringup */
+    { field: 'bringup', key: 'wirecam.bringup', clean: cleanPlainObject },
     { field: 'drawing', key: 'wirecam.drawing', clean: cleanDrawingOpt },
     {
       field: 'machgroups',

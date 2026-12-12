@@ -152,3 +152,42 @@ test('browser version designs, plans and runs an example on the simulator', { ti
     await close();
   }
 });
+
+test('bring-up checklist ticks what it sees on the simulator and puts it in slow mode', { timeout: 90_000 }, async () => {
+  const { page, errors, url, close } = await open();
+  try {
+    await page.goto(url);
+    await skipTour(page);
+    await page.locator('[data-wsbtn="control"]').click();
+    // the browser version shows the connection card once the simulator runs
+    await page.getByRole('button', { name: 'Try the simulator', exact: true }).click();
+    await page.waitForFunction(() => window.WBControl.connected);
+    await page.getByRole('button', { name: 'Bring-up checklist…' }).click();
+    const dialog = page.locator('#buOv0');
+    await dialog.waitFor();
+    // later steps are locked until the first one is ticked
+    assert.equal(await dialog.locator('[data-bu-skipstep="board"]').isDisabled(), true);
+    for (const id of ['wiring', 'pe', 'dip', 'clear', 'estopIn']) await dialog.locator(`[data-bu-pass="${id}"]`).click();
+    assert.equal(await dialog.locator('[data-bu-skipstep="board"]').isDisabled(), false);
+    // the board answers: connected, firmware and buffer pass by themselves
+    await page.waitForFunction(() => {
+      const checks = JSON.parse(window.localStorage.getItem('wirecam.bringup')).checks;
+      return ['connected', 'firmware', 'buffer'].every((id) => checks[id] && checks[id].s === 'pass');
+    });
+    // the Pico is not connected in this test: skip the safety and feed monitor steps
+    await dialog.locator('[data-bu-skipstep="safety"]').click();
+    await dialog.locator('[data-bu-skipstep="pico"]').click();
+    await dialog.locator('#buSlow').click();
+    await page.waitForFunction(() => {
+      const checks = JSON.parse(window.localStorage.getItem('wirecam.bringup')).checks;
+      return checks.slowOn && checks.slowOn.s === 'pass';
+    });
+    assert.deepEqual(await page.evaluate(() => window.WBControl.status().ov.slice(0, 2)), [25, 25]);
+    // a soft reset puts the overrides back to 100 %: the checklist warns
+    await page.evaluate(() => window.WBControl._sim.input([0x18]));
+    await dialog.locator('#buWarn').waitFor({ state: 'visible' });
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});

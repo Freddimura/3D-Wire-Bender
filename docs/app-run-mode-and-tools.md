@@ -6,6 +6,14 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Bring-up checklist for the first power-on (2026-12-12)
+
+- Control › *Bring-up checklist…* walks a newly built machine from "nothing powered" to the first real part in nine steps: before power-on (wiring, earth, DIP switches, clear bend zone, E-stop pressed), board talks, safety inputs (E-stop, lid, the four driver alarms, Power ON, buttons), feed monitor (encoder counts, LED), slow mode, first setup, wire sensor (`Pn:P`, `G38.5` tail catch), machine tests, and first bends (calibration bends, an air run and the first L bracket).
+- The app ticks what it can see by itself: the connection, firmware and receive buffer; the E-stop, lid and each driver alarm seen both ways; encoder counts; the first setup saved and homing; the wire sensor both ways; steps/mm and homing repeatability from the machine tests; three calibration bends. The rest you tick as Pass, Fail or Skip. Later steps stay locked until the earlier ones are done or skipped; a failed step shows what to check.
+- Slow mode sets GRBL's feed override (default 25 %, 10–100 %) and rapid override (25, 50 or 100 %) for the first moves. GRBL does not slow jogs or homing with the overrides. A reset or an alarm puts them back to 100 %: the checklist shows a warning and a message.
+- Progress is kept in `wirecam.bringup` (included in the setup backup). *Save report…* writes a dated Markdown report with every check, the measured values and which "Not yet verified" items the bring-up answered.
+- New read-only APIs for it: `WBControl.status()`, `WBFeed.inputs()`, `WBSetup.savedAt()`; `WBControl.applyOverrides()` sends override bytes 0x90–0x97 only. Nothing else in homing, streaming, the interlocks or the `$` settings changed.
+
 ## Undo past the first save (2026-12-11)
 
 - Undo back past the first save of a part, then Save, now updates that part in the library. Before, the steps from before the first save had no library id, so saving from there added a second copy. Steps from before opening or starting another part stay separate.
@@ -661,6 +669,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 
 - STEP export was checked with OpenCascade only, not yet opened in Fusion, SolidWorks or FreeCAD.
 - Feed monitor firmware 1.1 has not run on a Pico. Check there: a 0x03 byte no longer stops it, and holding the feed hold button at power-up lets Thonny stop it.
+- Bring-up checklist (2026-12-12) tested on the GRBL simulator only (without the Pico simulator): that the Rabbit board reports `Ov:` and honours the override bytes, and that the checklist sees the real E-stop, lid and driver alarm inputs.
 - Round 21 homing assumes:
   - Rabbit GRBL reports limit pins as letters `Y`, `Z`, `A` in `Pn:`.
   - `$J` jogs are accepted after `$X` before homing.

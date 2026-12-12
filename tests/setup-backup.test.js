@@ -102,6 +102,7 @@ test('setup export and import round-trip all durable keys and exclude ephemeral/
     ]),
     'wirecam.setup.offered': JSON.stringify(1),
     'wirecam.mtest': JSON.stringify({ lashZ: { v: 0.4, t: 1700000002000 }, stepsX: { v: 66.15, t: 1700000003000 } }),
+    'wirecam.bringup': JSON.stringify({ v: 1, started: 1700000004000, pct: 25, checks: { wiring: { s: 'pass', t: 1700000005000 } } }),
     'wirecam.drawing': JSON.stringify({ tolL: 0.25, tolA: 0.5, by: 'Freddi', notes: 'Deburr ends' }),
     'wirecam.machgroups': JSON.stringify({ 'Main Frame': 'fixed', 'Bend Head': 'head', 'Pin Lift': 'lift' }),
     'wirecam.ins': JSON.stringify({ col: true, rng: false, strip: true, reach: false }),

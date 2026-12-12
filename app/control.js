@@ -210,6 +210,9 @@
   }
   /* why nothing may move now: E-stop, driver alarm or open lid from the feed monitor ('' = fine) */
   const interlock = () => (window.WBFeedBlock && window.WBFeedBlock()) || '';
+  /* GRBL 1.1 realtime override bytes: feed 0x90–0x94, rapid 0x95–0x97 */
+  const OVERRIDE_FIRST = 0x90;
+  const OVERRIDE_LAST = 0x97;
   function realtime(code) {
     if (!G.connected) return;
     if (code === 0x7e) {
@@ -829,6 +832,25 @@
     openRun() {
       if (G.job) runOpen();
       else toast('Send a part from Program first');
+    },
+    /* a read-only copy of what the board last reported (the bring-up wizard watches it) */
+    status() {
+      return {
+        connected: !!G.connected,
+        state: G.st,
+        homed: !!G.homed,
+        ver: G.ver,
+        opt: G.opt || '',
+        pins: G.pins || '',
+        ov: G.ov.slice(),
+      };
+    },
+    /* send GRBL feed and rapid override bytes (0x90–0x97) only; anything else is refused */
+    applyOverrides(codes) {
+      if (!G.connected || !Array.isArray(codes)) return false;
+      if (!codes.every((c) => Number.isInteger(c) && c >= OVERRIDE_FIRST && c <= OVERRIDE_LAST)) return false;
+      for (const c of codes) realtime(c);
+      return true;
     },
   };
   function startJob(check, o = {}) {
