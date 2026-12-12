@@ -40,6 +40,7 @@ Where things live (in `app/` unless noted):
 | `index.html`, `styles.css` | Page markup and styles |
 | `design.js`, `design-examples.js` | **Design** workspace and starter parts |
 | `design-sketches.js` | Design's small SVG drawings: machine silhouettes, collision rule facts, example thumbnails (no DOM, also runs in Node) |
+| `design-explain.js` | What Design's background simulation found, in words (no DOM, also runs in Node) |
 | `design-fix.js` | Design's geometry helper decisions: what may change to clear a collision, in words (no DOM, also runs in Node) |
 | `sim.js` | Bend planner and simulator (no DOM, also runs in Node) |
 | `program.js` | **Program** workspace (CAM UI, 3D playback, G-code) |

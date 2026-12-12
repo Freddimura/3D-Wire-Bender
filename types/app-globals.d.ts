@@ -9,6 +9,7 @@ interface Window {
   WBFeedCore: unknown;
   WBDesignFix: unknown;
   WBDesignSketches: unknown;
+  WBDesignExplain: unknown;
   WBImp: unknown;
   WBSim: unknown;
   WBStep: unknown;

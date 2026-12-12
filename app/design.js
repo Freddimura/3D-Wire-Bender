@@ -13,6 +13,8 @@
   const Fix = window.WBDesignFix;
   /* the small SVG drawings: machine silhouettes, collision rules, example thumbnails (design-sketches.js) */
   const Sketch = window.WBDesignSketches;
+  /* what the background simulation found, in words (design-explain.js) */
+  const Explain = window.WBDesignExplain;
   const { fmt, clamp, num, rnd, DEG, EPS } = DCore;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   /* toasts can carry one action, so a problem message always offers the way out */
@@ -3808,45 +3810,15 @@
     return INS.col && !!(mcRes && mcRes.ins) && !mcJob && mcSig === curSig();
   }
   function insCol(k) {
-    const o = mcRes.ins[k];
-    return !o ? TH.wire : o.c < 0 ? TH.err : o.c < 5 ? TH.warn : TH.wire;
+    const level = Explain.clearanceLevel(mcRes.ins[k]);
+    return level === Explain.LEVEL.ERR ? TH.err : level === Explain.LEVEL.WARN ? TH.warn : TH.wire;
   }
-  const primName = (n) => String(n || 'machine').replace(/^[A-Z]{2}-\d+\s+/, '');
-  function insWhen(o) {
-    const b = o.bend != null ? o.bend : '';
-    return o.tail
-      ? 'while the tail feeds out'
-      : o.kind === 'feed'
-        ? `while the wire feeds out for bend ${b}`
-        : o.kind === 'rot'
-          ? `while the head turns for bend ${b}`
-          : o.kind === 'lift'
-            ? `while the pins move for bend ${b}`
-            : o.kind === 'disc'
-              ? `while the disc moves for bend ${b}`
-              : o.kind === 'bend'
-                ? `while bend ${b} is made`
-                : o.kind === 'release'
-                  ? `while bend ${b} springs back`
-                  : `while the machine moves to bend ${b}`;
+  /* function declarations (hoisted): code above this section calls them while the page starts */
+  function primName(n) {
+    return Explain.machinePartName(n);
   }
   function insSay(k, o) {
-    const what =
-      k[0] === 's'
-        ? `This straight (${+k.slice(1)}–${+k.slice(1) + 1})`
-        : `The bend at point ${k.slice(1)}`;
-    if (!o) return `${what} stays more than 30 mm from the machine all the way.`;
-    const where =
-      {
-        below: ' At that moment it hangs below the wire, over the bend tower.',
-        behind: ' At that moment it swings back towards the head.',
-        side: ' At that moment it passes beside the head.',
-      }[o.where] || '';
-    return o.c < 0
-      ? `${what} hits the ${primName(o.prim)} ${insWhen(o)} (${fmt(-o.c, 1)} mm into it).${where}`
-      : o.c < 5
-        ? `${what} comes within ${fmt(o.c, 1)} mm of the ${primName(o.prim)} ${insWhen(o)}.${where}`
-        : `${what} clears the machine. Closest ${fmt(o.c, 0)} mm, to the ${primName(o.prim)}, ${insWhen(o)}.`;
+    return Explain.clearanceText(k, o);
   }
   const insTip = document.createElement('div');
   insTip.className = 'instip';
@@ -3889,7 +3861,7 @@
       return;
     }
     const o = mcRes.ins[best];
-    insTip.className = 'instip ' + (!o ? 'ok' : o.c < 0 ? 'err' : o.c < 5 ? 'warn' : 'ok');
+    insTip.className = 'instip ' + Explain.clearanceLevel(o);
     insTip.textContent = insSay(best, o);
     insTip.hidden = false;
     const w = vp.clientWidth;
@@ -3909,15 +3881,10 @@
   };
   const rngOK = () => INS.rng && RNG.sig === curSig() && !mcJob;
   function rngTxt(g) {
-    const u = g.t === 'len' ? '' : '°',
-      lo = Math.ceil(+(g.lo.v * 100).toFixed(8)) / 100,
-      hi = Math.floor(+(g.hi.v * 100).toFixed(8)) / 100;
-    if (lo > hi) return 'Current value';
-    return lo === hi ? `${fmt(lo)}${u}` : `${fmt(lo)}–${fmt(hi)}${u}`;
+    return Explain.rangeText(g);
   }
   function rngSay(k, g) {
-    const nm = k[0] === 'L' ? 'Length (mm)' : 'Bend angle';
-    return `${nm}: ${rngTxt(g)}. Estimated from sampled simulations with everything after this dimension moving along.`;
+    return Explain.rangeTip(k, g);
   }
   function rngStart() {
     const sig = mcSig;
@@ -4134,7 +4101,9 @@
   };
   insTRender();
   /* ---------- machine silhouettes as small SVG views in the head's frame: top (x,y), end (y,z, along the wire), side (x,z) ---------- */
-  const machSVG = Sketch.machineSVG;
+  function machSVG(view, model, S, P, wires, o) {
+    return Sketch.machineSVG(view, model, S, P, wires, o);
+  }
 
   /* ---------- 5. live check while dragging a point: a quick simulation (first collision only) in a worker ---------- */
   const dragTag = document.createElement('div');
@@ -4548,7 +4517,9 @@
 
   /* ---------- 8. examples that bend well ---------- */
   const EXAMPLES = window.WBExamples;
-  const isoSVG = Sketch.isoSketch;
+  function isoSVG(pts, w, h) {
+    return Sketch.isoSketch(pts, w, h);
+  }
   function examplesOpen() {
     openModal(
       'Examples that bend well',
@@ -6979,8 +6950,13 @@
       isCritical: (t, i) => isCrit(t, i, tl),
     });
   }
-  const segName = (i) => Fix.segmentName(i, C.n);
-  const dimName = (d) => Fix.dimensionName(d, C.n);
+  /* function declarations (hoisted), like the code they replace */
+  function segName(i) {
+    return Fix.segmentName(i, C.n);
+  }
+  function dimName(d) {
+    return Fix.dimensionName(d, C.n);
+  }
   /* a drawing with some dimensions changed; everything after a change moves along, other dimensions stay */
   function fxPts(chs) {
     const sp = part.pts,
@@ -7000,7 +6976,9 @@
     C = sc;
     return { pts, errs };
   }
-  const fxDesc = (c) => Fix.fixText(c, C.n, M);
+  function fxDesc(c) {
+    return Fix.fixText(c, C.n, M);
+  }
   async function fxSearch() {
     if (!FX) return;
     const tok = FX.tok,
@@ -9397,8 +9375,8 @@
       io = typeof insOK === 'function' && insOK(),
       cls = (k) => {
         if (!io) return '';
-        const o = mcRes.ins[k];
-        return !o ? '' : o.c < 0 ? ' err' : o.c < 5 ? ' warn' : '';
+        const level = Explain.clearanceLevel(mcRes.ins[k]);
+        return level === Explain.LEVEL.OK ? '' : ' ' + level;
       };
     const out = [];
     for (let s0 = 0; s0 < n - 1; s0++) {
