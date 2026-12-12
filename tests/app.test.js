@@ -28,6 +28,7 @@ test('workspace scripts load after their dependencies', () => {
       'design-shapes.js',
       'design-fix.js',
       'design-sketches.js',
+      'design-explain.js',
     ],
     'control.js': [
       'grblsim.js',
