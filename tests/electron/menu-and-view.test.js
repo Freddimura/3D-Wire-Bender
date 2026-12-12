@@ -145,6 +145,10 @@ test(
         ),
       );
 
+      /* the chevron turns with a 240 ms transition, and a transition only advances when the window draws a
+         frame, which Xvfb on CI does not always do: with reduced motion there is no transition, so the open
+         section's chevron is checked in its end position */
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       for (const name of ['Sketch controls', 'Transform tools']) {
         const summary = page.locator('summary', { hasText: name });
         const turn = () => summary.evaluate((e) => getComputedStyle(e, '::before').transform);
@@ -156,7 +160,6 @@ test(
         const closed = await turn();
         await summary.click();
         await page.waitForFunction((el) => el.parentElement.open, await summary.elementHandle());
-        await page.waitForTimeout(400);
         assert.notEqual(await turn(), closed, `${name}'s chevron turns when it opens`);
       }
     } finally {
