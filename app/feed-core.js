@@ -1,0 +1,203 @@
+/* Wire Bender: the decisions of the feed monitor (no DOM; also runs in Node). feed.js keeps the state (the wheel,
+   the rod tracking, the pauses) and does what these functions decide; each one is a pure function of the job,
+   the GRBL state and the monitor state it is given.
+
+   PROTECTED CODE (CLAUDE.md, "Safety first"): the feed-length check (slip and jam), the rod joint and rod change
+   rules and the interlock decision (WBFeedBlock: E-stop, lost or silent monitor, driver alarm, lid) live here.
+   Change them only with the owner's go-ahead, and test them first (tests/feed-core.test.js, then the Electron
+   interlock tests). See docs/feed-control.md. */
+(function (root) {
+  'use strict';
+
+  /* the four stepper drivers, in the bit order of the Pico's "A <mask>" line */
+  const AXIS_NAMES = Object.freeze(['X feed', 'Y lift', 'Z bend', 'A rotate']);
+
+  /* what a measured feed means (feedCheck) */
+  const FEED = Object.freeze({
+    OK: 'ok' /* within the tolerance */,
+    TOP_UP: 'top-up' /* short by up to maxFix: feed the rest */,
+    TOO_LONG: 'too-long' /* long by up to maxFix: the wire can't go back, the part is flagged */,
+    SLIP_OR_JAM: 'slip-or-jam' /* further off: stop and ask the operator */,
+  });
+
+  /* why the program waits for the operator (feed.js shows the matching dialog) */
+  const PAUSE = Object.freeze({
+    ROD: 'rod' /* push the next rod in */,
+    ROD_END: 'rodend' /* the rod is used up and rods are not pushed through one another */,
+    SCRAP: 'scrap' /* cut off the scrap fed in front of the rod joint */,
+    JAM: 'jam' /* the wheel disagrees with the command */,
+  });
+
+  /* a feed that would bring the joint closer than this to the front roll pair pauses this far past the rear pair */
+  const ROD_PAUSE_PAST_X2 = 2;
+  /* without pushing rods through, stop this far before the rod's end leaves the front roll pair */
+  const ROD_END_MARGIN = 5;
+  /* scrap fed past the rod joint, so the joint is just outside the nozzle */
+  const SCRAP_PAST_JOINT = 3;
+  /* the part counts as crossing the joint when it ends closer than this to it */
+  const JOINT_MARGIN = 1;
+
+  /**
+   * The wire feed target (program X) of a program line, or null when the line does not feed: no X, an
+   * offset or machine-coordinate line (G92, G10, G53, G28, G30) or a relative move (G91).
+   * @param {string} text
+   * @returns {number | null}
+   */
+  function feedTarget(text) {
+    if (/^(N\d+)?G(92|10|53|28|30)(?!\.)/.test(text) || /G91(?!\.)/.test(text)) return null;
+    const m = /X(-?\d*\.?\d+)/.exec(text);
+    return m ? +m[1] : null;
+  }
+
+  /**
+   * The wire a whole part uses: the furthest feed target in the program plus the cut allowance.
+   * @param {{t: string}[]} cmds program lines
+   * @param {number} [cutAllow]
+   */
+  function partLength(cmds, cutAllow) {
+    let most = 0;
+    for (const cmd of cmds) {
+      const x = feedTarget(cmd.t);
+      if (x != null && x > most) most = x;
+    }
+    return most + (cutAllow || 0);
+  }
+
+  /**
+   * Does the program turn the head (any non-zero A word)? 3D parts are not made from a rod's loose tail.
+   * @param {{t: string}[]} cmds
+   */
+  const turnsHead = (cmds) => cmds.some((cmd) => /A-?\d*\.?\d*[1-9]/.test(cmd.t));
+
+  /**
+   * Where the rod joint is, once the rod's tail has passed the inlet sensor (null before that).
+   * @param {{tailAt: number | null, joint: number | null, newRod: boolean}} rod wire fed when the tail passed the
+   *   sensor, wire fed when the joint reaches the nozzle, whether the next rod is already in
+   * @param {number} fed wire fed so far (mm)
+   * @param {{toX2: number, toX1: number}} cfg sensor to the rear and to the front roll pair (mm)
+   */
+  function rodPosition(rod, fed, cfg) {
+    if (rod.tailAt == null) return null;
+    const past = fed - rod.tailAt;
+    return {
+      past,
+      toExit: /** @type {number} */ (rod.joint) - fed,
+      pastX2: past >= cfg.toX2,
+      pastX1: past >= cfg.toX1,
+      loose: past >= cfg.toX1,
+      newRod: rod.newRod,
+    };
+  }
+
+  /**
+   * Before a part starts: must scrap be fed first so the part does not cross the joint between two rods, and
+   * 3D parts are not made from the loose end of the old rod? A resume program finishes a half-made part that is
+   * still in the machine, so it never feeds scrap (cutting would cut that part off).
+   * @param {{rod: ReturnType<typeof rodPosition>, partLength: number, turnsHead: boolean, tail3D: boolean,
+   *   resume?: boolean}} input
+   * @returns {{scrap: number, why: string} | null}
+   */
+  function jointCheck(input) {
+    const rod = input.resume ? null : input.rod;
+    if (!rod || !(rod.toExit > 0)) return null;
+    const spans = input.partLength > rod.toExit - JOINT_MARGIN;
+    const loose3D = rod.loose && input.turnsHead && !input.tail3D;
+    if (!spans && !loose3D) return null;
+    return {
+      scrap: rod.toExit + SCRAP_PAST_JOINT,
+      why: spans
+        ? 'the part would cross the joint between two rods'
+        : '3D parts are not made from the loose end of the old rod',
+    };
+  }
+
+  /**
+   * Compare what the wheel measured with what the feed commanded.
+   * @param {number} commanded mm
+   * @param {number} measured mm
+   * @param {{tol: number, maxFix: number}} cfg tolerance and the most that is topped up or accepted (mm)
+   * @returns {{kind: string, error: number}} error = commanded − measured (positive: the wire came up short)
+   */
+  function feedCheck(commanded, measured, cfg) {
+    const error = commanded - measured;
+    /** @type {string} */
+    let kind = FEED.SLIP_OR_JAM;
+    if (Math.abs(error) <= cfg.tol) kind = FEED.OK;
+    else if (error > cfg.tol && error <= cfg.maxFix) kind = FEED.TOP_UP;
+    else if (error < -cfg.tol && error >= -cfg.maxFix) kind = FEED.TOO_LONG;
+    return { kind, error };
+  }
+
+  /**
+   * Before a feed of `len` mm while the rod's tail is past the sensor: pause for a rod change, split the feed so
+   * it stops just past the rear roll pair (and pause there), or go on.
+   * @param {ReturnType<typeof rodPosition>} rod
+   * @param {number} len
+   * @param {{push: boolean, toX2: number, toX1: number}} cfg push rods through one another, roll pair distances
+   * @returns {{pause: string} | {split: number} | null} split = the mm to feed before the pause
+   */
+  function rodChange(rod, len, cfg) {
+    if (!rod) return null;
+    if (cfg.push && !rod.newRod) {
+      if (rod.pastX2) return { pause: PAUSE.ROD };
+      if (rod.past + len > cfg.toX2) return { split: cfg.toX2 + ROD_PAUSE_PAST_X2 - rod.past };
+    }
+    if (!cfg.push && rod.past + len > cfg.toX1 - ROD_END_MARGIN) return { pause: PAUSE.ROD_END };
+    return null;
+  }
+
+  /**
+   * Is the rod's tail due within this feed, so it goes as a probe move (G38.5) that stops exactly at the tail?
+   * Only with the wire sensor on GRBL's probe input, wire present and the tail not seen yet.
+   * @param {{wire: number | null, tailSeen: boolean, sensor: string, rodLen: number, used: number, len: number,
+   *   probeWin: number}} input used = wire fed from this rod so far (mm)
+   */
+  function probeDue(input) {
+    return (
+      input.wire === 1 &&
+      !input.tailSeen &&
+      input.sensor === 'probe' &&
+      input.rodLen > 0 &&
+      input.used + input.len > input.rodLen - input.probeWin
+    );
+  }
+
+  /**
+   * The axes named in a driver alarm mask.
+   * @param {number} mask
+   */
+  const axisList = (mask) => AXIS_NAMES.filter((_, i) => (mask >> i) & 1).join(', ');
+
+  /**
+   * Why the machine must not move or resume now ('' = fine). control.js and the sender ask before every resume.
+   * @param {{estop: boolean, stale: boolean, lost: boolean, connected: boolean, alarm: number, lid: number}} pico
+   *   E-stop on GRBL's X limit input, monitor silent, monitor link dropped, monitor connected, driver alarm mask,
+   *   lid (1 = open, 0 = closed, -1 = not fitted or unknown)
+   */
+  function blockReason(pico) {
+    if (pico.estop) return 'the E-stop is pressed';
+    if (pico.stale) return 'the feed monitor stopped answering';
+    if (pico.lost) return 'the feed monitor disconnected';
+    if (pico.connected && pico.alarm) return `driver alarm on ${axisList(pico.alarm)}`;
+    if (pico.connected && pico.lid === 1) return 'the lid is open';
+    return '';
+  }
+
+  const API = {
+    AXIS_NAMES,
+    FEED,
+    PAUSE,
+    feedTarget,
+    partLength,
+    turnsHead,
+    rodPosition,
+    jointCheck,
+    feedCheck,
+    rodChange,
+    probeDue,
+    axisList,
+    blockReason,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = API;
+  else root.WBFeedCore = API;
+})(typeof window !== 'undefined' ? window : globalThis);

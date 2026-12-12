@@ -46,7 +46,8 @@ If `npm install` leaves Electron without its binary (npm 11 can skip install scr
   - streaming and the character-counting protocol, feed hold, cycle start, soft reset and E-stop handling
     (`grbl-sender.js`, and the job and run code in `control.js` that calls it),
   - GRBL `$` settings written by the first setup (`setup.js`) or their expected values,
-  - alarms and interlocks (`feed.js`: driver alarm, lid, E-stop gate, `WBFeedGate` / `WBFeedBlock`),
+  - alarms and interlocks (`feed.js`: driver alarm, lid, E-stop gate, `WBFeedGate` / `WBFeedBlock`; their decisions
+    in `feed-core.js`: feed-length check, rod joint and rod change, interlock reason),
   - `firmware/pico/main.py` and its serial protocol (documented at the top of the file and in `docs/feed-control.md`).
 - **The app stays offline and build-free.** `app/` runs as-is: classic `<script>` tags, no bundler, no
   npm packages in `app/`, no CDN or network loads (CSP in `index.html` enforces `'self'`). Vendored
@@ -126,6 +127,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `control-reference.js` | `WBControlReference` | GRBL error, alarm and settings descriptions | no |
 | `control-charts.js` | `WBControlCharts` | Run history charts | no |
 | `control.js` | `WBControl`, `WBHome`, `WBRun` | **Control** workspace: connection, homing, run screen, queue, run log (streams through `grbl-sender.js`) | no |
+| `feed-core.js` | `WBFeedCore` | Feed monitor decisions: feed-length check (slip, jam, top-up), rod joint and rod change, probe move at the tail, interlock reason (protected) | **yes** |
 | `feed.js` | `WBFeed*` | Pico feed monitor, Pico simulator (`SimFeed`), rod changes, closed-loop length, interlocks | no |
 | `mtest.js` | `WBTests` | Machine tests (steps/mm, backlash, homing repeatability, speed) | no |
 | `setup.js` | `WBSetup` | Automatic first setup of a new board (`$` settings) | no |
@@ -142,7 +144,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `planworker.js` | – | Web worker that runs `sim.js` plans off the page | worker |
 | `machine/wb2.json`, `wb2.mesh.txt` | – | Built-in machine model for the collision check | data |
 
-Pure engine code (`sim.js`, `grblsim.js`, `homing.js`, `grbl-sender.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
+Pure engine code (`sim.js`, `grblsim.js`, `homing.js`, `grbl-sender.js`, `feed-core.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
 `design-shapes.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`) uses a UMD footer
 (`module.exports` in Node, `window.WB*` in the page) and must not touch the DOM: that is what makes it
 testable. Keep new engine logic there, not in the workspace files.
