@@ -46,6 +46,7 @@ test('workspace scripts load after their dependencies', () => {
       'program-photo.js',
       'program-insights.js',
       'program-calibration.js',
+      'program-measure.js',
     ],
   };
   for (const [script, before] of Object.entries(dependencies)) {
