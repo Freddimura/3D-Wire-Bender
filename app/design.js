@@ -835,6 +835,7 @@
       o.traverse((x) => {
         if (x.geometry && !sharedGeos.has(x.geometry)) x.geometry.dispose();
         if (x.material && x.material !== wireMaterial) x.material.dispose();
+        if (x.isInstancedMesh) x.dispose();
       });
     }
   };
@@ -1069,23 +1070,16 @@
           h = r * Math.tan(si.d / 2);
         const q = v.p.clone().addScaledVector(a, -tR + h),
           dir = a.clone();
-        const mat = new THREE.MeshBasicMaterial({
-            color: TH.acc,
-            transparent: true,
-            opacity: 0.8,
-            toneMapped: false,
-          }),
-          ds = Math.max(part.wireD * 0.32, wpp(v.p) * 1.6);
+        const ds = Math.max(part.wireD * 0.32, wpp(v.p) * 1.6),
+          at = [];
         for (let k = 1; k <= si.N; k++) {
-          const m = new THREE.Mesh(sphere, mat);
-          m.scale.setScalar(ds);
-          m.position.copy(q);
-          g.add(m);
+          at.push(q.clone());
           if (k < si.N) {
             dir.applyAxisAngle(n, si.d).normalize();
             q.addScaledVector(dir, 2 * h);
           }
         }
+        g.add(stepDots(at, ds));
       } else if (r < Rc - 0.05) {
         const m = new THREE.Mesh(
           new THREE.TorusGeometry(
@@ -1108,6 +1102,29 @@
         g.add(m);
       }
     }
+  }
+  /* one bend's step marks: a single instanced draw placed at their centre, so it sorts among the see-through
+     objects where its dots are */
+  function stepDots(at, size) {
+    const mid = at.reduce((a, p) => a.add(p), V3()).divideScalar(at.length),
+      m = new THREE.InstancedMesh(
+        sphere,
+        new THREE.MeshBasicMaterial({
+          color: TH.acc,
+          transparent: true,
+          opacity: 0.8,
+          toneMapped: false,
+        }),
+        at.length,
+      ),
+      mtx = new THREE.Matrix4();
+    m.position.copy(mid);
+    m.frustumCulled = false;
+    at.forEach((p, k) => {
+      mtx.makeScale(size, size, size).setPosition(p.x - mid.x, p.y - mid.y, p.z - mid.z);
+      m.setMatrixAt(k, mtx);
+    });
+    return m;
   }
   /* motion: when a different part is opened, its wire traces itself from start to end once (400 ms).
      Edits, undo and redo of the same part redraw instantly; off under Reduce motion. */
@@ -1237,67 +1254,53 @@
         });
       }
     }
+    /* bend-point dots: every point but the selected one is one instance of two shared meshes (two draw calls in all,
+       not two per point); the selected point keeps its own group with the reticle drawn above the others */
+    const dotMat = (color) =>
+      new THREE.MeshBasicMaterial({
+        color,
+        side: THREE.DoubleSide,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+      });
+    const rest = [];
     C.P.forEach((p, i) => {
-      const mk = new THREE.Group();
-      const baseOrder = i === sel ? 12 : 10;
-      const dotKey = new THREE.Mesh(
-        dotKeyGeo,
-        new THREE.MeshBasicMaterial({
-          color: TH.dotEdge,
-          side: THREE.DoubleSide,
-          depthTest: false,
-          depthWrite: false,
-          toneMapped: false,
-        }),
-      );
-      dotKey.renderOrder = baseOrder;
-      mk.add(dotKey);
-      const dot = new THREE.Mesh(
-        dotGeo,
-        new THREE.MeshBasicMaterial({
-          color: TH.warn,
-          side: THREE.DoubleSide,
-          depthTest: false,
-          depthWrite: false,
-          toneMapped: false,
-        }),
-      );
-      dot.renderOrder = baseOrder + 1;
-      mk.add(dot);
-      /* active bend node: centered 16x16px square reticle with 2px --ink stroke and 1px --viewport-bg outer keyline */
-      if (i === sel) {
-        const retKey = new THREE.Mesh(
-          reticleKeyGeo,
-          new THREE.MeshBasicMaterial({
-            color: TH.vpLin,
-            side: THREE.DoubleSide,
-            depthTest: false,
-            depthWrite: false,
-            toneMapped: false,
-          }),
-        );
-        retKey.renderOrder = baseOrder + 2;
-        mk.add(retKey);
-        const reticle = new THREE.Mesh(
-          reticleGeo,
-          new THREE.MeshBasicMaterial({
-            color: TH.ink,
-            side: THREE.DoubleSide,
-            depthTest: false,
-            depthWrite: false,
-            toneMapped: false,
-          }),
-        );
-        reticle.renderOrder = baseOrder + 3;
-        mk.add(reticle);
-      }
-      mk.position.copy(p);
-      mk.userData.i = i;
-      markScale(mk);
-      G.marks.add(mk);
+      if (i !== sel) rest.push(i);
       if (n <= 24 || Math.abs(i - sel) <= 1)
         labelData.push({ p, t: String(i), c: 'lbl ix', dx: 15, dy: -15 });
     });
+    if (rest.length)
+      [
+        [dotKeyGeo, TH.dotEdge, 10],
+        [dotGeo, TH.warn, 11],
+      ].forEach(([geo, color, order]) => {
+        const im = new THREE.InstancedMesh(geo, dotMat(color), rest.length);
+        im.renderOrder = order;
+        /* three.js r147 culls an instanced mesh by its geometry at the origin, not by its instances */
+        im.frustumCulled = false;
+        im.userData.pts = rest;
+        im.userData.at = rest.map((i) => C.P[i].clone());
+        G.marks.add(im);
+      });
+    if (sel >= 0 && C.P[sel]) {
+      const mk = new THREE.Group();
+      [
+        [dotKeyGeo, TH.dotEdge],
+        [dotGeo, TH.warn],
+        /* active bend node: centered 16x16px square reticle with 2px --ink stroke and 1px --viewport-bg outer keyline */
+        [reticleKeyGeo, TH.vpLin],
+        [reticleGeo, TH.ink],
+      ].forEach(([geo, color], k) => {
+        const m = new THREE.Mesh(geo, dotMat(color));
+        m.renderOrder = 12 + k;
+        mk.add(m);
+      });
+      mk.position.copy(C.P[sel]);
+      mk.userData.i = sel;
+      G.marks.add(mk);
+    }
+    markScale();
     drawMeasures();
     /* issue markers: one per point or segment, coloured by the worst issue there */
     const spots = new Map(),
@@ -1338,15 +1341,24 @@
     syncHandle();
     renderIssPop();
   }
-  function markScale(only) {
-    const f = (m) => {
-      const i = m.userData.i,
-        k = i === hov ? 1.125 : 1;
-      m.scale.setScalar(wpp(m.position) * k);
-      m.quaternion.copy(camera.quaternion);
-    };
-    if (only) f(only);
-    else G.marks.children.forEach(f);
+  const markMtx = new THREE.Matrix4(),
+    markSize = V3();
+  function markScale() {
+    const k = (i) => (i === hov ? 1.125 : 1);
+    for (const m of G.marks.children) {
+      if (m.isInstancedMesh) {
+        const { pts, at } = m.userData;
+        for (let j = 0; j < pts.length; j++) {
+          const p = at[j];
+          markMtx.compose(p, camera.quaternion, markSize.setScalar(wpp(p) * k(pts[j])));
+          m.setMatrixAt(j, markMtx);
+        }
+        m.instanceMatrix.needsUpdate = true;
+      } else {
+        m.scale.setScalar(wpp(m.position) * k(m.userData.i));
+        m.quaternion.copy(camera.quaternion);
+      }
+    }
   }
   function setHover(i) {
     if (i === hov) return;
