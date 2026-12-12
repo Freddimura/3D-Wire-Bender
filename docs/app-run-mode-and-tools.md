@@ -6,6 +6,12 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Copy and header fixes (2026-12-12)
+
+- The run screen says "The bend is made" for a one-bend part instead of "All 1 bends made".
+- Operator prompts show the wire size as "Ø2 mm", like the rest of the app (the G-code comment keeps the ASCII "D2 mm").
+- The Next button in the header says "Send the plan to Control" once Program has a current plan that clears, instead of "Check the plan in Program"; it grows to fit its text instead of cutting it off. `WBProgram.planCurrent()` tells whether the shown plan is for the part as it is now.
+
 ## Messages out of the way (2026-12-12)
 
 - A toast moves up when it would cover Program's playback bar, Design's Bends bar or an open in-page dialog.

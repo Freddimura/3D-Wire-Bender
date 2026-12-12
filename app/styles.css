@@ -4646,7 +4646,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex: 0 1 215px;
+  flex: 0 1 auto;
   min-width: 120px;
   height: 34px;
   padding: 0 9px;
@@ -4657,7 +4657,7 @@ textarea {
   font:
     500 var(--t-s)/1 var(--font-sans);
   cursor: pointer;
-  max-width: 240px;
+  max-width: 320px;
   white-space: nowrap;
   overflow: hidden;
 }

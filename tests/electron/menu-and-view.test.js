@@ -128,7 +128,7 @@ test('Design labels wait for their spot and fold-out sections show a chevron', {
   }
 });
 
-test('Toasts keep clear of the playback bar; the first setup offer sits in the Connection card', { timeout: 90_000 }, async () => {
+test('Toasts keep clear of the playback bar; Next follows the plan; the first setup offer sits in the Connection card', { timeout: 90_000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'wire-bender-toast-'));
   let app;
   try {
@@ -152,8 +152,13 @@ test('Toasts keep clear of the playback bar; the first setup offer sits in the C
     assert.doesNotMatch(spot.line, /Test part/);
     assert.match(spot.history, /Test part/);
 
-    // a board with no saved setup: the offer is in the Connection card, not a toast over the page
+    // on Control, a current plan that clears makes the next step "send", and the button shows its whole text
+    await page.waitForFunction(() => window.WBProgram.planCurrent());
     await page.locator('[data-wsbtn="control"]').click();
+    await page.locator('#bNextT').filter({ hasText: /^Send the plan to Control$/ }).waitFor();
+    assert.equal(await page.locator('#bNextT').evaluate((e) => e.scrollWidth <= e.clientWidth), true, 'not cut off');
+
+    // a board with no saved setup: the offer is in the Connection card, not a toast over the page
     await page.locator('#hSim').click();
     const note = page.locator('#cNewMachine');
     await note.waitFor({ state: 'visible' });

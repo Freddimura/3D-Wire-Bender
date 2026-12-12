@@ -4581,6 +4581,8 @@
   /* ---------- run screen support (Control borrows this 3D view and drives it from the machine position) ---------- */
   window.WBProgram = {
     plan: () => R,
+    /* the shown plan is for the part as it is now (not stale, no newer plan running) */
+    planCurrent: () => Boolean(R) && !stale && !running,
     gcode: () => G,
     profile: () => P,
     rpDbg: () => ({

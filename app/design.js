@@ -5425,7 +5425,20 @@
       };
     const sent = j && j.meta && j.meta.plan && R && WBProgram.gcode() === j.meta.sig;
     if (!sent) {
-      if (ws !== 'program')
+      if (ws !== 'program') {
+        /* a current plan that clears: the next step is sending it (Program asks to confirm first) */
+        if (R && !R.coll && !R.errors.length && WBProgram.planCurrent && WBProgram.planCurrent())
+          return {
+            k: 'Next',
+            t: 'Send the plan to Control',
+            fn: () => {
+              location.hash = 'program';
+              setTimeout(() => {
+                const b = $('#pSend');
+                if (b) b.click();
+              }, 150);
+            },
+          };
         return {
           k: 'Next',
           t: 'Check the plan in Program',
@@ -5433,6 +5446,7 @@
             location.hash = 'program';
           },
         };
+      }
       if (!R) return { k: 'Wait', t: 'Simulating…', dis: true };
       if (R.coll)
         return {

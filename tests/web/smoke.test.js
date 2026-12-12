@@ -132,12 +132,12 @@ test('browser version designs, plans and runs an example on the simulator', { ti
     for (const checkbox of await preflight.getByRole('checkbox').all()) await checkbox.check();
     await preflight.getByRole('button', { name: 'Start', exact: true }).click();
 
-    for (const prompt of [/Fit tooling set/i, /Cut the part off/i]) {
+    for (const prompt of [/Fit tooling set.*Load Ø2 mm/i, /Cut the part off/i]) {
       await page.locator('#rPText').filter({ hasText: prompt }).waitFor();
       await page.locator('#rResume').click();
     }
     await page.locator('#rState').filter({ hasText: /^Done$/ }).waitFor();
-    assert.match(await page.locator('#rBend').textContent(), /All 1 bends made/);
+    assert.match(await page.locator('#rBend').textContent(), /^The bend is made$/);
     assert.equal(await page.evaluate(() => window.WBControl._G.job.errors), 0);
     assert.deepEqual(errors, [], 'page errors');
   } catch (error) {
