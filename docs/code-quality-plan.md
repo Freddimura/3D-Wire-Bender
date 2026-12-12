@@ -94,7 +94,7 @@ No behaviour change. From here on, new code cannot add to F3, F4, F9 or F12.
 
 | Step | Work | Fixes | Notes |
 |---|---|---|---|
-| 10 | `design.js` split | F4 | Started in pull request 43 (`design-core.js`, `design-shapes.js`, `setup-backup.js`): 9,726 lines are left. Continue section by section. Pull request 82: the geometry helper's decisions (`design-fix.js`, 9 Node tests). Pull request PRNUM10B: the small SVG drawings (`design-sketches.js`, 5 Node tests). |
+| 10 | `design.js` split | F4 | Started in pull request 43 (`design-core.js`, `design-shapes.js`, `setup-backup.js`): 9,726 lines are left. Continue section by section. Pull request 82: the geometry helper's decisions (`design-fix.js`, 9 Node tests). Pull request 83: the small SVG drawings (`design-sketches.js`, 5 Node tests). |
 | 11 | `sim.js`: split `planGen` and `runPlan` into named phases (prepare, order search, per-bend move building, checks), then split the file along its existing sections (tooling and materials, accuracy and calibration, nesting, collision model and distance, kinematics, planner, G-code) | F3, F4 | The golden files must not change. `planworker.js` and the Node tests load the parts in order. |
 | 12 | `control.js`: after step 6, move out the run screen, the pre-flight check, the queue and nesting, the run log and the setup wizard. Split `runNow` into "work out what to show" (pure, tested) and "write it to the page" | F3, F4 | Homing stays where it is unless the owner asks. |
 | 13 | `program.js`: move out tooling and the calibration wizard, the hardware insights, the machine import, the 3D view | F4 | Same recipe as the `design.js` split. |
