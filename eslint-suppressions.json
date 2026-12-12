@@ -199,19 +199,16 @@
   },
   "app/sim.js": {
     "complexity": {
-      "count": 12
+      "count": 11
     },
     "max-lines": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 3
-    },
-    "max-params": {
-      "count": 1
+      "count": 2
     },
     "no-shadow": {
-      "count": 3
+      "count": 1
     }
   },
   "app/stepexport.js": {
