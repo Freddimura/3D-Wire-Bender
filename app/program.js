@@ -4,6 +4,8 @@
 (() => {
   'use strict';
   const S = window.WBSim;
+  /* hardware insights: what the wire hits, machine changes to try (program-insights.js) */
+  const Insights = window.WBProgramInsights;
   const $ = (s) => document.querySelector(s),
     $$ = (s) => [...document.querySelectorAll(s)];
   /* shared helpers live in ui.js */
@@ -2236,12 +2238,11 @@
   const HW_KEY = 'wirecam.hwstats';
   function hwLoad() {
     try {
-      const d = JSON.parse(localStorage.getItem(HW_KEY));
-      if (d && d.parts) return d;
+      return Insights.cleanStats(JSON.parse(localStorage.getItem(HW_KEY)));
     } catch (e) {
-      /* missing or damaged statistics: start empty (below) */
+      /* damaged statistics: start empty */
+      return Insights.emptyStats();
     }
-    return { parts: {}, last: null };
   }
   function hwSave(d) {
     try {
@@ -2250,108 +2251,17 @@
       /* storage full or blocked: the statistics are kept for this session only */
     }
   }
-  function hwSig(part) {
-    const s = JSON.stringify([
-      part.wireD,
-      part.material,
-      part.pts.map((q) => [
-        +(+q.x).toFixed(2),
-        +(+q.y).toFixed(2),
-        +(+q.z).toFixed(2),
-        +(+q.r || 0).toFixed(2),
-      ]),
-    ]);
-    let h = 2166136261;
-    for (let i = 0; i < s.length; i++) {
-      h ^= s.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    return (h >>> 0).toString(36);
-  }
   function hwRecord(part, Q) {
-    if (!part || !part.pts || part.pts.length < 3 || !Q || !Q.moves) return;
-    const d = hwLoad(),
-      sig = hwSig(part),
-      hits = {};
-    for (const m of Q.moves) {
-      const pr = m.res && m.res.prim;
-      if (!pr || m.res.min >= P.margin) continue;
-      const n = pr.n;
-      const h = hits[n] || (hits[n] = { c: 0, w: 0, g: pr.g, gen: !!pr.gen });
-      if (m.res.min < 0) h.c++;
-      else h.w++;
-    }
-    d.parts[sig] = {
-      sig,
-      name: part.name || 'Part',
-      t: Date.now(),
-      part: {
-        name: part.name,
-        material: part.material,
-        wireD: part.wireD,
-        pts: part.pts.map((q) => ({ x: +q.x, y: +q.y, z: +q.z, r: +q.r || 0 })),
-        ...(part.corr ? { corr: part.corr } : {}),
-      },
-      coll: Q.coll,
-      warn: Q.warn,
-      err: Q.errors.length,
-      hits,
-    };
-    const keep = Object.values(d.parts)
-      .sort((a, b) => b.t - a.t)
-      .slice(0, 30);
-    d.parts = {};
-    keep.forEach((q) => (d.parts[q.sig] = q));
-    hwSave(d);
+    const stats = Insights.recordPart(hwLoad(), part, Q, P.margin, Date.now());
+    if (!stats) return;
+    hwSave(stats);
     if (visible()) renderHW();
   }
-  /* machine variants: parts entirely behind X −20 move back (longer nozzle nose and carriage), a slimmer holder flange, a smaller pin circle */
-  const HW_VARIANTS = [
-    { id: 'now', label: 'The machine as it is' },
-    { id: 'n10', label: 'Nozzle nose 10 mm longer', nose: 10 },
-    { id: 'n20', label: 'Nozzle nose 20 mm longer', nose: 20 },
-    { id: 'n30', label: 'Nozzle nose 30 mm longer', nose: 30 },
-    { id: 'f40', label: 'Slimmer cone nose: Ø40 at the head plate instead of Ø58', flange: 40 },
-    { id: 'f32', label: 'Cone nose Ø32 at the head plate', flange: 32 },
-    { id: 'p20', label: 'Pin circle R 20 instead of R 25', pinR: 20 },
-    { id: 'n20f40', label: 'Nose 20 mm longer + cone Ø40', nose: 20, flange: 40 },
-    { id: 't10', label: 'Tower decks 10 mm lower', tower: 10 },
-  ];
+  /* the collision model the machine changes start from */
+  const hwBase = () => (P.model && P.model.length ? P.model : planningWorkers.model);
   function hwModel(v) {
-    const base = P.model && P.model.length ? P.model : planningWorkers.model;
-    if (!base) return null;
-    const X0 = -20;
-    const out = base.map((q) => JSON.parse(JSON.stringify(q)));
-    for (const q of out) {
-      if (v.nose) {
-        if (q.t === 'box') {
-          if (q.max[0] <= X0) {
-            q.min[0] -= v.nose;
-            q.max[0] -= v.nose;
-          }
-        } else if (q.t === 'cyl') {
-          if (+q.ax === 0) {
-            if (q.hi <= X0) {
-              q.lo -= v.nose;
-              q.hi -= v.nose;
-            } else if (q.lo < X0) q.lo -= v.nose;
-          } else if (q.c[0] + q.r <= X0) q.c[0] -= v.nose;
-        }
-      }
-      if (
-        v.flange &&
-        q.t === 'cyl' &&
-        +q.ax === 0 &&
-        /BH-02|nozzle holder/i.test(q.n) &&
-        q.r > v.flange / 2
-      )
-        q.r = v.flange / 2;
-      if (v.tower && /BH-21|tower cover/i.test(q.n)) {
-        if (q.t === 'box') q.max[2] -= v.tower;
-        else q.hi -= v.tower;
-      }
-    }
-    return out;
+    const base = hwBase();
+    return base ? Insights.variantModel(base, v) : null;
   }
   let hwRun = null;
   function hwCancel() {
@@ -2366,13 +2276,9 @@
   async function hwSimulate() {
     if (hwRun || (search && !search.done)) return;
     const d = hwLoad(),
-      parts = Object.values(d.parts)
-        .sort((a, b) => b.t - a.t)
-        .slice(0, 20);
+      parts = Insights.recentParts(d, Insights.MAX_PARTS_TRIED);
     if (!parts.length) return;
-    const vars = HW_VARIANTS.filter((v) => !v.pinR || v.pinR < P.pinR - 0.5).filter(
-      (v) => (!v.nose && !v.flange) || hwModel(v),
-    );
+    const vars = Insights.variantsToTry(P.pinR, !!hwBase());
     const me = {
       n: 0,
       cur: 0,
@@ -2402,7 +2308,7 @@
     const one = async (v, q) => {
       const PP = {
         ...P,
-        model: v.nose || v.flange || v.tower ? hwModel(v) : P.model,
+        model: Insights.changesModel(v) ? hwModel(v) : P.model,
         ...(v.pinR ? { pinR: v.pinR } : {}),
       };
       me.now = `${v.label}: ${q.name}`;
@@ -2422,13 +2328,9 @@
       me.run.delete(job);
       if (hwRun !== me) return;
       me.n++;
-      const ok = !!r && !r.coll && !r.errors.length;
-      res[v.id].parts[q.sig] = {
-        ok,
-        hit: r && r.hit ? r.hit.prim : null,
-        err: r && r.errors.length ? r.errors[0] : null,
-      };
-      if (ok) res[v.id].clean++;
+      const result = Insights.partResult(r);
+      res[v.id].parts[q.sig] = result;
+      if (result.ok) res[v.id].clean++;
       upd();
     };
     const tasks = [];
@@ -2454,24 +2356,10 @@
       })),
     };
     hwSave(d);
-    const base = res.now.clean,
-      bestV = Object.values(res)
-        .filter((x) => x.v.id !== 'now')
-        .sort((a, b) => b.clean - a.clean)[0];
+    const change = Insights.bestChange(d.last.res, parts.length);
     me.shown = 1;
-    if (window.WBNotify)
-      WBNotify(
-        'Machine changes simulated',
-        bestV && bestV.clean > base
-          ? `${bestV.v.label}: ${bestV.clean} of ${parts.length} parts clean`
-          : 'No change beats the machine as it is',
-      );
-    await searchUIFinish(
-      me,
-      bestV && bestV.clean > base
-        ? `${bestV.v.label}: ${bestV.clean} of ${parts.length} parts bend without collisions (now ${base}).`
-        : `No change here beats the machine as it is (${base} of ${parts.length} clean).`,
-    ).catch(() => {});
+    if (window.WBNotify) WBNotify('Machine changes simulated', change.notice);
+    await searchUIFinish(me, change.summary).catch(() => {});
     hwRun = null;
     searchUIClose();
     renderHW();
@@ -2480,25 +2368,13 @@
     const el = $('#hwBody');
     if (!el) return;
     const d = hwLoad(),
-      parts = Object.values(d.parts).sort((a, b) => b.t - a.t);
+      parts = Insights.recentParts(d);
     if (!parts.length) {
       el.innerHTML =
         '<p class="hint" style="margin:0">Plan a few parts. The app keeps track of what the wire hits on each one, so you can see which machine part gets in the way most and try changes to it here.</p>';
       return;
     }
-    const n = parts.length,
-      clean = parts.filter((q) => !q.coll && !q.err).length,
-      agg = {};
-    for (const q of parts)
-      for (const k in q.hits) {
-        const h = q.hits[k],
-          a = agg[k] || (agg[k] = { c: 0, w: 0, gen: h.gen });
-        if (h.c) a.c++;
-        else if (h.w) a.w++;
-      }
-    const rows = Object.entries(agg)
-      .sort((a, b) => b[1].c - a[1].c || b[1].w - a[1].w)
-      .slice(0, 8);
+    const { n, clean, rows } = Insights.hitSummary(parts);
     let h = `<p class="hwsum">${n} part${n > 1 ? 's' : ''} planned recently · <b>${clean}</b> bend without collisions</p>`;
     if (rows.length)
       h +=
@@ -2509,27 +2385,24 @@
               `<div class="hwbar"><span>${esc(S.lc(k))}${a.gen ? ' <small class="hint">(tooling)</small>' : ''}</span><span class="tr"><i style="width:${Math.round((a.c / n) * 100)}%"></i></span><span>${a.c} part${a.c === 1 ? '' : 's'}${a.w ? ` <small class="hint">+${a.w} close</small>` : ''}</span></div>`,
           )
           .join('');
-    h += `<div class="row" style="margin-top:10px"><button class="btn sm pri" id="hwGo">Try machine changes on ${Math.min(20, n)} recent part${n > 1 ? 's' : ''}</button><button class="btn sm" id="hwClear">Forget these parts</button></div>`;
+    h += `<div class="row" style="margin-top:10px"><button class="btn sm pri" id="hwGo">Try machine changes on ${Math.min(Insights.MAX_PARTS_TRIED, n)} recent part${n > 1 ? 's' : ''}</button><button class="btn sm" id="hwClear">Forget these parts</button></div>`;
     const L = d.last;
     if (L && L.res) {
-      const base = (L.res.find((x) => x.id === 'now') || {}).clean || 0,
-        best = Math.max(...L.res.map((x) => x.clean));
       h +=
         `<table class="hwt"><thead><tr><th>Change</th><th>Parts that bend clean</th><th>Parts it fixes</th></tr></thead><tbody>` +
-        L.res
+        Insights.changeRows(L)
           .map((x) => {
-            const fixed = Object.entries(x.parts)
-                .filter(
-                  ([s, v]) =>
-                    v.ok &&
-                    !((L.res.find((y) => y.id === 'now') || { parts: {} }).parts[s] || {}).ok,
-                )
-                .map(([s]) => L.names[s] || 'part'),
-              broke = Object.entries(x.parts).filter(
-                ([s, v]) =>
-                  !v.ok && ((L.res.find((y) => y.id === 'now') || { parts: {} }).parts[s] || {}).ok,
-              ).length;
-            return `<tr class="${x.id !== 'now' && x.clean === best && best > base ? 'best' : ''}"><td>${esc(x.label)}</td><td><b>${x.clean}</b> of ${L.n}${x.id !== 'now' && x.clean !== base ? ` <span class="${x.clean > base ? 'up' : 'dn'}">(${x.clean > base ? '+' : ''}${x.clean - base})</span>` : ''}</td><td>${x.id === 'now' ? '' : fixed.length ? esc(fixed.slice(0, 4).join(', ')) + (fixed.length > 4 ? ` +${fixed.length - 4}` : '') : '<span class="hint">none</span>'}${broke ? ` <span class="dn">· breaks ${broke}</span>` : ''}</td></tr>`;
+            const delta =
+                !x.current && x.delta
+                  ? ` <span class="${x.delta > 0 ? 'up' : 'dn'}">(${x.delta > 0 ? '+' : ''}${x.delta})</span>`
+                  : '',
+              fixed = x.current
+                ? ''
+                : x.fixed.length
+                  ? esc(x.fixed.slice(0, 4).join(', ')) +
+                    (x.fixed.length > 4 ? ` +${x.fixed.length - 4}` : '')
+                  : '<span class="hint">none</span>';
+            return `<tr class="${x.best ? 'best' : ''}"><td>${esc(x.label)}</td><td><b>${x.clean}</b> of ${L.n}${delta}</td><td>${fixed}${x.broke ? ` <span class="dn">· breaks ${x.broke}</span>` : ''}</td></tr>`;
           })
           .join('') +
         `</tbody></table><p class="hint" style="margin:6px 0 0">Simulated ${new Date(L.t).toLocaleString()} on ${L.n} parts. "Nozzle nose longer" moves everything behind 20 mm from the nozzle face back (the nose and the carriage get longer); the bend unit stays at the nozzle.</p>`;
@@ -2543,7 +2416,7 @@
         ok: 'Forget',
       }).then((y) => {
         if (y) {
-          hwSave({ parts: {}, last: null });
+          hwSave(Insights.emptyStats());
           renderHW();
         }
       });

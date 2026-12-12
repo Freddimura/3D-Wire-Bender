@@ -40,7 +40,7 @@ test('workspace scripts load after their dependencies', () => {
       'control-charts.js',
     ],
     'feed.js': ['grbl-sender.js', 'feed-core.js', 'operator-core.js', 'control.js'],
-    'program.js': ['sim.js', 'program-workers.js', 'program-photo.js'],
+    'program.js': ['sim.js', 'program-workers.js', 'program-photo.js', 'program-insights.js'],
   };
   for (const [script, before] of Object.entries(dependencies)) {
     for (const dep of before) {

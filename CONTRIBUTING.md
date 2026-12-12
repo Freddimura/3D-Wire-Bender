@@ -48,6 +48,7 @@ Where things live (in `app/` unless noted):
 | `program.js` | **Program** workspace (CAM UI, 3D playback, G-code) |
 | `program-workers.js`, `planworker.js` | Worker pool and off-page planning |
 | `program-photo.js` | Bend-angle measurement from photos |
+| `program-insights.js` | Program's hardware insights: hits across parts, machine changes and what they fix (no DOM, also runs in Node) |
 | `grblsim.js` | Built-in GRBL simulator (no DOM, also runs in Node) |
 | `homing.js` | Search for the screw-head home targets before `$H` (no DOM, also runs in Node) |
 | `grbl-sender.js` | GRBL sender: streaming, ok/error matching, realtime bytes, alarms, Pause and Stop (no DOM, also runs in Node; protected) |
