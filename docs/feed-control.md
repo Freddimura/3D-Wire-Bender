@@ -88,6 +88,8 @@ The app's tool table stores the set per gauge and writes `$100` when the gauge c
    - **|e| > 2 mm:** feed hold and alarm (slip or a jam).
 4. Log e per feed. A steady trend means `$100` needs re-calibrating.
 
+The decisions in this section and the next ones (feed check, rod joint, rod change, probe move at the tail, and the resume guard's reason) are pure functions in `app/feed-core.js`, tested in `tests/feed-core.test.js`; `feed.js` keeps the state and the dialogs (2026-12-12).
+
 ## Forward-only rule
 - X never moves backwards.
 - A pushed tail can't be pulled back: the joint would open.

@@ -16,6 +16,9 @@
   const I = () => window.WBControl && WBControl._int;
   /* the states of the loaded program (grbl-sender.js) */
   const { JOB } = WBGrblSender;
+  /* the feed loop and interlock decisions (feed-core.js) */
+  const core = WBFeedCore;
+  const { FEED, PAUSE } = core;
 
   /* ---------- settings ---------- */
   const FDEF = {
@@ -331,28 +334,13 @@
     }
     renderSoon();
   }
-  function rodState() {
-    if (RT.Fs == null) return null;
-    const F = fed(),
-      past = F - RT.Fs;
-    return {
-      past,
-      toExit: RT.joint - F,
-      pastX2: past >= FC.toX2,
-      pastX1: past >= FC.toX1,
-      loose: past >= FC.toX1,
-      newRod: RT.newRod,
-    };
-  }
+  const rodState = () =>
+    core.rodPosition({ tailAt: RT.Fs, joint: RT.joint, newRod: RT.newRod }, fed(), FC);
 
   /* ---------- closed loop on feed length ---------- */
   const loopOn = () => FC.on && FM.connected,
     active = (j) => j && !j.check && (loopOn() || sensorOK());
-  const feedTarget = (t) => {
-    if (/^(N\d+)?G(92|10|53|28|30)(?!\.)/.test(t) || /G91(?!\.)/.test(t)) return null;
-    const m = /X(-?\d*\.?\d+)/.exec(t);
-    return m ? +m[1] : null;
-  };
+  const feedTarget = core.feedTarget;
   const HOLD = { hold: true };
   /* the wheel has settled: the same count for 120 ms */
   let SC = { c: null, t: 0 };
@@ -381,23 +369,18 @@
       st.pre = { done: true };
       /* a resume program finishes a half-made part that is still in the machine: feeding scrap
          and cutting would cut that part off, so the joint check is for whole parts only */
-      const rs = j.meta && j.meta.resume ? null : rodState();
-      if (rs && rs.toExit > 0) {
-        const U = partLength(j),
-          needsA = j.cmds.some((q) => /A-?\d*\.?\d*[1-9]/.test(q.t)),
-          spans = U > rs.toExit - 1,
-          loose3D = rs.loose && needsA && !FC.tail3D;
-        if (spans || loose3D) {
-          const s = rs.toExit + 3;
-          st.pre = {
-            scrap: s,
-            why: spans
-              ? 'the part would cross the joint between two rods'
-              : '3D parts are not made from the loose end of the old rod',
-          };
-          C.log(`Feed: ${fx(s, 1)} mm of scrap first, because ${st.pre.why}.`, 'info');
-          return { lines: [`G91G1X${fx(s, 3)}F${FC.fixF * 4}`, 'G90'] };
-        }
+      const joint = core.jointCheck({
+        resume: !!(j.meta && j.meta.resume),
+        rod: rodState(),
+        partLength: partLength(j),
+        turnsHead: core.turnsHead(j.cmds),
+        tail3D: FC.tail3D,
+      });
+      if (joint) {
+        const s = joint.scrap;
+        st.pre = joint;
+        C.log(`Feed: ${fx(s, 1)} mm of scrap first, because ${st.pre.why}.`, 'info');
+        return { lines: [`G91G1X${fx(s, 3)}F${FC.fixF * 4}`, 'G90'] };
       }
     }
     if (st.pre && st.pre.scrap && !st.pre.cut) {
@@ -408,7 +391,7 @@
       }
       st.pre.cut = true;
       pauseFor(
-        'scrap',
+        PAUSE.SCRAP,
         j,
         `Cut off the ${fx(st.pre.scrap, 0)} mm scrap piece with the rod joint at the nozzle, then continue. (${st.pre.why}.)`,
       );
@@ -430,15 +413,17 @@
       }
       st.pend = null;
       const meas = fed() - p.f0,
-        e = p.len - meas;
+        check = core.feedCheck(p.len, meas, FC),
+        e = check.error;
       record(e, p, j);
       if (window.WBFeedDebug)
         C.log(
           `feed dbg f0=${p.f0.toFixed(2)} f1=${fed().toFixed(2)} len=${p.len.toFixed(2)} st=${G.st} ls=${G.lastStatus - p.ackT} fmt=${FM.t - G.lastStatus}`,
           'info',
         );
-      if (Math.abs(e) <= FC.tol) {
-      } else if (e > FC.tol && e <= FC.maxFix) {
+      if (check.kind === FEED.OK) {
+        /* within the tolerance: nothing to do */
+      } else if (check.kind === FEED.TOP_UP) {
         st.fix++;
         FM.fixes++;
         C.log(
@@ -446,7 +431,7 @@
           'info',
         );
         return { lines: [`G91G1X${fx(e, 3)}F${FC.fixF}`, 'G90', `G92X${fx(p.x1, 3)}`] };
-      } else if (e < -FC.tol && e >= -FC.maxFix) {
+      } else if (check.kind === FEED.TOO_LONG) {
         st.over++;
         FM.over++;
         C.log(
@@ -464,7 +449,7 @@
           'err',
         );
         pauseFor(
-          'jam',
+          PAUSE.JAM,
           j,
           `The wheel measured ${fx(meas, 1)} mm for a ${fx(p.len, 1)} mm feed. The wire slipped or jammed. Check the rolls, the clamps and the wire path, then continue (or stop the part).`,
         );
@@ -480,7 +465,7 @@
       }
       RT.pauseNext = false;
       RT.pauseT = 0;
-      pauseFor('rod', j);
+      pauseFor(PAUSE.ROD, j);
       return HOLD;
     }
     /* program X: from G92 X… lines and our own feeds (the WCO in a status report can lag behind a G92) */
@@ -505,23 +490,17 @@
       write('?');
       return HOLD;
     }
-    const rs = rodState();
-    if (rs && FC.push && !rs.newRod) {
-      if (rs.pastX2) {
-        pauseFor('rod', j);
-        return HOLD;
-      }
-      if (rs.past + len > FC.toX2) {
-        const d = FC.toX2 + 2 - rs.past;
-        RT.pauseNext = true;
-        RT.pauseT = 0;
-        st.x = wx + d;
-        return { lines: [`G91G1X${fx(d, 3)}F${FC.fixF * 4}`, 'G90'] };
-      }
-    }
-    if (rs && !FC.push && rs.past + len > FC.toX1 - 5) {
-      pauseFor('rodend', j);
+    const change = core.rodChange(rodState(), len, FC);
+    if (change && 'pause' in change) {
+      pauseFor(change.pause, j);
       return HOLD;
+    }
+    if (change) {
+      const d = change.split;
+      RT.pauseNext = true;
+      RT.pauseT = 0;
+      st.x = wx + d;
+      return { lines: [`G91G1X${fx(d, 3)}F${FC.fixF * 4}`, 'G90'] };
     }
     /* v2.8: the feed that should meet the rod's tail goes as G38.5, so GRBL stops exactly at the tail */
     if (st.prb && st.prb.ln === c.ln) {
@@ -531,13 +510,15 @@
       st.x = xt;
       return null;
     }
-    const want =
-      sensorOK() &&
-      wireNow() === 1 &&
-      RT.Fs == null &&
-      FC.sensor === 'probe' &&
-      FC.rodLen > 0 &&
-      fed() - RT.rodStart + len > FC.rodLen - FC.probeWin;
+    const want = core.probeDue({
+      wire: wireNow(),
+      tailSeen: RT.Fs != null,
+      sensor: FC.sensor,
+      rodLen: FC.rodLen,
+      used: fed() - RT.rodStart,
+      len,
+      probeWin: FC.probeWin,
+    });
     if (want) {
       const fm = /F(\d*\.?\d+)/.exec(c.t);
       st.prb = { ln: c.ln, f0: fed(), len };
@@ -575,13 +556,8 @@
     } else if (it.src === 'feed') j.lastAckT = Date.now();
   }
   function partLength(j) {
-    let mx = 0;
-    for (const q of j.cmds) {
-      const x = feedTarget(q.t);
-      if (x != null && x > mx) mx = x;
-    }
     const P = window.WBProgram && WBProgram.plan() ? WBProgram.plan().P : {};
-    return mx + (P.cutAllow || 0);
+    return core.partLength(j.cmds, P.cutAllow);
   }
   function record(e, p, j) {
     FM.hist.push({ t: Date.now(), e: +e.toFixed(3), L: +p.len.toFixed(2), part: j.name });
@@ -598,7 +574,6 @@
   }
 
   /* ---------- Pico inputs (buttons, driver alarms, lid), the status LED, and the E-stop on GRBL's X limit input ---------- */
-  const AXN = ['X feed', 'Y lift', 'Z bend', 'A rotate'];
   const PI = { alarm: 0, lid: -1, led: -1, estop: false, stale: false, lost: false };
   /* the Pico sends an E line 50 times a second: silence means its buttons, alarms and lid are no longer watched */
   const STALE_MS = 1500;
@@ -624,16 +599,17 @@
       msg(t, { pop: 1 });
     } else C.log('The feed monitor is answering again.', 'info');
   }, 250);
-  const axList = (m) => AXN.filter((_, i) => (m >> i) & 1).join(', ');
+  const axList = core.axisList;
   /* why the machine must not resume now ('' = fine); control.js asks before every resume */
-  function blockWhy() {
-    if (PI.estop) return 'the E-stop is pressed';
-    if (stale()) return 'the feed monitor stopped answering';
-    if (PI.lost) return 'the feed monitor disconnected';
-    if (FM.connected && PI.alarm) return `driver alarm on ${axList(PI.alarm)}`;
-    if (FM.connected && PI.lid === 1) return 'the lid is open';
-    return '';
-  }
+  const blockWhy = () =>
+    core.blockReason({
+      estop: PI.estop,
+      stale: stale(),
+      lost: PI.lost,
+      connected: FM.connected,
+      alarm: PI.alarm,
+      lid: PI.lid,
+    });
   const moving = (G) => /^(Run|Jog|Home)/.test(G.st || '');
   /* GRBL realtime bytes used to stop motion */
   const RT_FEED_HOLD = 0x21;
@@ -827,16 +803,16 @@
     C.renderBig && C.renderBig();
     PZ = { kind, j };
     const T = {
-      rod: [
+      [PAUSE.ROD]: [
         'Change the rod',
         'Open the rear clamp, push a new rod in until it touches the old one, close the clamp. The app continues when the sensor sees wire.',
       ],
-      rodend: [
+      [PAUSE.ROD_END]: [
         'The rod is used up',
         'Take out the old rod’s end, load a new rod with its tip flush at the nozzle, then stop this part and start it again.',
       ],
-      scrap: ['Cut off the scrap', text],
-      jam: ['Feed stopped', text],
+      [PAUSE.SCRAP]: ['Cut off the scrap', text],
+      [PAUSE.JAM]: ['Feed stopped', text],
     }[kind];
     let ov = $('#fmOv');
     if (!ov) {
@@ -850,11 +826,11 @@
     }
     ov.hidden = false;
     ov.innerHTML = `<div class="srchbox" style="width:min(480px,calc(100vw - 32px))"><h3 id="fmT">${esc(T[0])}</h3><p>${esc(T[1])}</p><p class="hint" id="fmW"></p>
-    <div class="srchbtn" style="gap:8px">${FM.sim && kind === 'rod' ? '<button class="btn" id="fmSimIns">Insert a rod (simulator)</button>' : ''}<button class="btn" id="fmStop">Stop the part</button><button class="btn pri" id="fmGo">Continue</button></div></div>`;
+    <div class="srchbtn" style="gap:8px">${FM.sim && kind === PAUSE.ROD ? '<button class="btn" id="fmSimIns">Insert a rod (simulator)</button>' : ''}<button class="btn" id="fmStop">Stop the part</button><button class="btn pri" id="fmGo">Continue</button></div></div>`;
     const upd = () => {
-      const need = kind === 'rod';
+      const need = kind === PAUSE.ROD;
       const ok = !need || wireNow() === 1;
-      $('#fmGo').disabled = !ok || kind === 'rodend';
+      $('#fmGo').disabled = !ok || kind === PAUSE.ROD_END;
       $('#fmW').textContent = need
         ? ok
           ? 'The sensor sees the new rod.'
@@ -869,7 +845,7 @@
         msg(`Can't continue: ${w}.`, { pop: 1 });
         return;
       }
-      if (kind === 'rod') RT.newRod = true;
+      if (kind === PAUSE.ROD) RT.newRod = true;
       ov.hidden = true;
       PZ = null;
       /* refused (and logged) if the part ended meanwhile, so a reset part never streams on */
@@ -896,7 +872,7 @@
           FM.sim.emit();
         }
       };
-    if (window.WBNotify) WBNotify(T[0], T[1].slice(0, 140), { bad: kind === 'jam' });
+    if (window.WBNotify) WBNotify(T[0], T[1].slice(0, 140), { bad: kind === PAUSE.JAM });
     msg(T[0] + ': ' + T[1], { pop: 1 });
     ledSync();
   }

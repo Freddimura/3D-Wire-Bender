@@ -48,7 +48,8 @@ Where things live (in `app/` unless noted):
 | `grbl-sender.js` | GRBL sender: streaming, ok/error matching, realtime bytes, alarms, Pause and Stop (no DOM, also runs in Node; protected) |
 | `control.js` | **Control** workspace (connection, jog, homing, run screen; streams through `grbl-sender.js`) |
 | `control-reference.js`, `control-charts.js` | GRBL descriptions and run history charts |
-| `feed.js` | Feed monitor (Pico), rod changes, closed-loop length |
+| `feed-core.js` | Feed monitor decisions: feed-length check, rod joint and rod change, interlock reason (no DOM, also runs in Node; protected) |
+| `feed.js` | Feed monitor (Pico), rod changes, closed-loop length (decides through `feed-core.js`) |
 | `setup.js` | Automatic first setup of a new board |
 | `mtest.js` | Machine tests (steps/mm, backlash, homing repeatability, top speed) |
 | `operator-core.js` | Operator controls: which key presses hold, stop or jog, the safety bar and the run screen buttons per state (no DOM) |
