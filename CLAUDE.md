@@ -52,7 +52,7 @@ If `npm install` leaves Electron without its binary (npm 11 can skip install scr
 - **The app stays offline and build-free.** `app/` runs as-is: classic `<script>` tags, no bundler, no
   npm packages in `app/`, no CDN or network loads (CSP in `index.html` enforces `'self'`). Vendored
   libraries live in `app/vendor/`. Do not add a build step.
-- **Planner changes are behaviour changes.** If you touch `sim.js`, `npm test` will fail on the golden
+- **Planner changes are behaviour changes.** If you touch `sim.js` or a `sim-*.js` part, `npm test` will fail on the golden
   files when the G-code, collisions, closest approach or cycle time move. If the change is intended, run
   `npm run test:golden:update` and summarise the `tests/golden/` diff for the user; never update the
   golden files just to make a failing test pass.
@@ -144,7 +144,13 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `operator-core.js` | `WBOperator` | What Control's keys, safety bar and run screen buttons do in each machine and job state | **yes** |
 | `bringup-core.js` | `WBBringup` | Bring-up checklist: steps, automatic checks from machine snapshots, slow-mode override bytes, report | **yes** |
 | `bringup.js` | `WBBringupUI` | Control › *Bring-up checklist…*: watches the machine, draws the checklist, opens the first setup and machine tests | no |
-| `sim.js` | `WBSim` | **Planner and simulator**: bend sequence, collision check, springback, G-code | **yes** |
+| `sim-vector.js` | `WBSimVector` | Planner part: vector arithmetic and angle helpers | **yes** |
+| `sim-nest.js` | `WBSimNest` | Planner part: nesting parts on feed rods (`rodSim`, `nestRods`) | **yes** |
+| `sim-accuracy.js` | `WBSimAccuracy` | Planner part: predicted accuracy of a part (`tolPredict`, Monte Carlo) | **yes** |
+| `sim-distance.js` | `WBSimDistance` | Planner part: wire-to-machine distance, `clearance()` at every time step, the design insight's per-segment distances | **yes** |
+| `sim-kinematics.js` | `WBSimKinematics` | Planner part: feeding, fork and pins around the wire, the wire bent round the die | **yes** |
+| `sim-part.js` | `WBSimPart` | Planner part: bend list from the bend points, stepped curves, CAM geometry, shape recognition | **yes** |
+| `sim.js` | `WBSim` | **Planner and simulator**: bend sequence, collision check, springback, G-code. Loads the `sim-*.js` parts above and re-exports what callers use | **yes** |
 | `machproc.js` | `WBMach` | Machine STEP import (uses `occt-import-js` in `machworker.js`) | partly |
 | `program-workers.js` | `WBProgramWorkers` | Planning worker pool and local fallback | no |
 | `program-photo.js` | `WBProgramPhoto` | Bend-angle measurement from a photo | no |
@@ -157,7 +163,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `planworker.js` | – | Web worker that runs `sim.js` plans off the page | worker |
 | `machine/wb2.json`, `wb2.mesh.txt` | – | Built-in machine model for the collision check | data |
 
-Pure engine code (`sim.js`, `grblsim.js`, `homing.js`, `grbl-sender.js`, `feed-core.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
+Pure engine code (`sim.js` and its `sim-*.js` parts, `grblsim.js`, `homing.js`, `grbl-sender.js`, `feed-core.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
 `design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `design-library.js`, `next-step.js`, `program-insights.js`, `program-calibration.js`, `program-measure.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`, `preflight-core.js`, `run-log-core.js`, `queue-core.js`, `run-screen-core.js`) uses a UMD footer
 (`module.exports` in Node, `window.WB*` in the page) and must not touch the DOM: that is what makes it
 testable. Keep new engine logic there, not in the workspace files.
@@ -170,7 +176,8 @@ testable. Keep new engine logic there, not in the workspace files.
 `S.planGen` for progress) returns the plan `R`; `S.summarize(R)` gives collisions (`coll`), warnings,
 closest approach (`minC`), cycle time; `S.gcode(R)` writes Rabbit GRBL G-code. The whole-part search
 is time-bounded by default; pass `opt.optimize = {ms, max}` (or `false`) for repeatable results.
-See `tests/sim.golden.test.js` for a working example.
+See `tests/sim.golden.test.js` for a working example. `index.html` and `planworker.js` load the
+`sim-*.js` parts before `sim.js`, in the same order (`tests/app.test.js` checks it); Node `require`s them.
 
 ## Machine conventions (do not guess these)
 

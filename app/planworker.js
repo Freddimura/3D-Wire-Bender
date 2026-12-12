@@ -1,6 +1,14 @@
 /* Wire Bender: runs plans off the page (searches, the geometry helper, the coil check) and returns summaries. */
 'use strict';
-importScripts('sim.js');
+importScripts(
+  'sim-vector.js',
+  'sim-nest.js',
+  'sim-accuracy.js',
+  'sim-distance.js',
+  'sim-kinematics.js',
+  'sim-part.js',
+  'sim.js',
+);
 const jobs = new Map();
 onmessage = (ev) => {
   const m = ev.data;

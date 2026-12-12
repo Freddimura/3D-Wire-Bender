@@ -21,6 +21,12 @@ interface Window {
   WBRunScreen: unknown;
   WBImp: unknown;
   WBSim: unknown;
+  WBSimVector: unknown;
+  WBSimNest: unknown;
+  WBSimAccuracy: unknown;
+  WBSimDistance: unknown;
+  WBSimKinematics: unknown;
+  WBSimPart: unknown;
   WBStep: unknown;
   WBStepOut: unknown;
 }

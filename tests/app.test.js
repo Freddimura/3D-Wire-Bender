@@ -43,6 +43,14 @@ test('workspace scripts load after their dependencies', () => {
       'queue-core.js',
       'run-screen-core.js',
     ],
+    'sim.js': [
+      'sim-vector.js',
+      'sim-nest.js',
+      'sim-accuracy.js',
+      'sim-distance.js',
+      'sim-kinematics.js',
+      'sim-part.js',
+    ],
     'feed.js': ['grbl-sender.js', 'feed-core.js', 'operator-core.js', 'control.js'],
     'program.js': [
       'sim.js',
@@ -58,6 +66,18 @@ test('workspace scripts load after their dependencies', () => {
       assert.ok(at(dep) >= 0 && at(dep) < at(script), `${dep} must load before ${script}`);
     }
   }
+});
+
+test('the planning worker loads the planner parts in the page order', () => {
+  const worker = fs.readFileSync(path.join(APP, 'planworker.js'), 'utf8');
+  const call = worker.match(/importScripts\(([^)]*)\)/);
+  assert.ok(call, 'planworker.js calls importScripts');
+  const loaded = [...call[1].matchAll(/'([^']+)'/g)].map((match) => match[1]);
+  const inPage = [...html.matchAll(/<script defer src="([^"]+)"><\/script>/g)]
+    .map((match) => match[1])
+    .filter((src) => /^sim(-[a-z]+)?\.js$/.test(src));
+  assert.deepEqual(loaded, inPage);
+  assert.equal(loaded[loaded.length - 1], 'sim.js');
 });
 
 test('every script is deferred, so they download in parallel and still run in page order', () => {
