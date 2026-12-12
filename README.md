@@ -33,7 +33,7 @@ Requires Node.js 22+:
 ```sh
 npm install
 npm start
-npm run check   # lint + tests
+npm run check   # lint + format check + type check + tests
 ```
 
 ### In a browser (design and simulation)

@@ -47,6 +47,11 @@ jobs:
           git fetch --no-tags --depth=1 origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
           node tools/lint-baseline.js "origin/${BASE_REF}"
 
+      # Prettier decides the layout, so a review is about the code. Line endings are left to git (endOfLine: auto).
+      - name: Format check
+        if: matrix.os == 'ubuntu-latest'
+        run: npm run format:check
+
       - name: Type check
         run: npm run typecheck
 
