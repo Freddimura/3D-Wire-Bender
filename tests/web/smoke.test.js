@@ -171,7 +171,7 @@ test('bring-up checklist ticks what it sees on the simulator and puts it in slow
     assert.equal(await dialog.locator('[data-bu-skipstep="board"]').isDisabled(), false);
     // the board answers: connected, firmware and buffer pass by themselves
     await page.waitForFunction(() => {
-      const checks = JSON.parse(localStorage.getItem('wirecam.bringup')).checks;
+      const checks = JSON.parse(window.localStorage.getItem('wirecam.bringup')).checks;
       return ['connected', 'firmware', 'buffer'].every((id) => checks[id] && checks[id].s === 'pass');
     });
     // the Pico is not connected in this test: skip the safety and feed monitor steps
@@ -179,7 +179,7 @@ test('bring-up checklist ticks what it sees on the simulator and puts it in slow
     await dialog.locator('[data-bu-skipstep="pico"]').click();
     await dialog.locator('#buSlow').click();
     await page.waitForFunction(() => {
-      const checks = JSON.parse(localStorage.getItem('wirecam.bringup')).checks;
+      const checks = JSON.parse(window.localStorage.getItem('wirecam.bringup')).checks;
       return checks.slowOn && checks.slowOn.s === 'pass';
     });
     assert.deepEqual(await page.evaluate(() => window.WBControl.status().ov.slice(0, 2)), [25, 25]);
