@@ -132,6 +132,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `grbl-sender.js` | `WBGrblSender` | GRBL sender: character-counting stream, ok/error matching, realtime bytes, status reports, alarms, resets, Pause and Stop of the job (protected) | **yes** |
 | `control-reference.js` | `WBControlReference` | GRBL error, alarm and settings descriptions | no |
 | `control-charts.js` | `WBControlCharts` | Run history charts | no |
+| `preflight-core.js` | `WBPreflight` | Control's pre-flight check: the items the "Before starting" dialog shows (machine, plan, soft limits, `$100`, lid), which block Start, what the operator confirms | **yes** |
 | `control.js` | `WBControl`, `WBHome`, `WBRun` | **Control** workspace: connection, homing, run screen, queue, run log (streams through `grbl-sender.js`); `WBControl.machine` is the API for `feed.js`, `mtest.js`, `setup.js` | no |
 | `feed-core.js` | `WBFeedCore` | Feed monitor decisions: feed-length check (slip, jam, top-up), rod joint and rod change, probe move at the tail, interlock reason (protected) | **yes** |
 | `feed.js` | `WBFeed*` | Pico feed monitor, Pico simulator (`SimFeed`), rod changes, closed-loop length, interlocks | no |
@@ -154,7 +155,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `machine/wb2.json`, `wb2.mesh.txt` | – | Built-in machine model for the collision check | data |
 
 Pure engine code (`sim.js`, `grblsim.js`, `homing.js`, `grbl-sender.js`, `feed-core.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
-`design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `design-library.js`, `next-step.js`, `program-insights.js`, `program-calibration.js`, `program-measure.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`) uses a UMD footer
+`design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `design-library.js`, `next-step.js`, `program-insights.js`, `program-calibration.js`, `program-measure.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`, `preflight-core.js`) uses a UMD footer
 (`module.exports` in Node, `window.WB*` in the page) and must not touch the DOM: that is what makes it
 testable. Keep new engine logic there, not in the workspace files.
 

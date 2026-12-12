@@ -186,6 +186,8 @@
   const interlock = () => (window.WBFeedBlock && window.WBFeedBlock()) || '';
   const { RT, JOB, jobBusy, asciiOnly, isMotion } = WBGrblSender;
   const dur = WBGrblSender.formatDuration;
+  /* the pre-flight check's decisions (preflight-core.js) */
+  const Preflight = window.WBPreflight;
   const sender = WBGrblSender.createSender({
     cfg: () => cfg,
     log: (t, k) => log(t, k),
@@ -1378,12 +1380,7 @@
         .join('\n'),
     );
   function hashS(s) {
-    let h = 2166136261;
-    for (let i = 0; i < s.length; i++) {
-      h ^= s.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    return (h >>> 0).toString(36);
+    return Preflight.hashText(s);
   }
   /* tooling set of the planned part, and the $100 to use for it: a feed calibration on that set wins over the CAD value */
   function curTool() {
@@ -1394,124 +1391,39 @@
     }
   }
   function s100For(T) {
-    if (!T || !T.set) return null;
-    const cal = LS.get('wirecam.s100cal') || {};
-    return isFinite(cal[T.set]) && cal[T.set] > 0 ? +cal[T.set] : T.s100;
+    return Preflight.s100For(T, LS.get('wirecam.s100cal') || {});
   }
+  /* the pre-flight list (preflight-core.js decides); the one fix offered writes $100 */
   function pfItems() {
-    const it = [],
-      set = G.settings || {},
-      plan = planOK() ? WBProgram.plan() : null,
-      P = plan ? plan.P : null,
-      haveSet = Object.keys(set).length > 0;
-    it.push({
-      st: G.connected ? 'ok' : 'bad',
-      t: G.connected ? 'Machine connected' : 'The machine is not connected',
+    const items = Preflight.checkItems({
+      connected: !!G.connected,
+      state: G.st,
+      interlock: interlock(),
+      homed: !!G.homed,
+      settings: G.settings || {},
+      plan: planOK() ? WBProgram.plan() : null,
+      feedCalibration: LS.get('wirecam.s100cal') || {},
+      simulator: G.link instanceof SimTransport,
     });
-    it.push({
-      st: G.st === 'Idle' ? 'ok' : 'bad',
-      t:
-        G.st === 'Idle'
-          ? 'GRBL is idle'
-          : `GRBL is ${G.st}${G.st === 'Alarm' ? ': home ($H) or unlock ($X) first' : G.st === 'Door' ? ': close the lid' : ''}`,
-    });
-    {
-      const w = interlock();
-      if (w) it.push({ st: 'bad', t: `Interlock: ${w}` });
-    }
-    if (set[22] === '1')
-      it.push({
-        st: G.homed ? 'ok' : 'bad',
-        t: G.homed
-          ? 'Homed since connecting'
-          : 'Not homed since connecting. Home ($H) first: with soft and hard limits off, nothing else keeps the pins, disc and head inside their travel.',
+    return items.map((item) => ({
+      st: item.status,
+      t: item.text,
+      fix: item.fix ? { l: item.fix.label, fn: writeS100(item.fix.s100, item.fix.set) } : null,
+    }));
+  }
+  function writeS100(want, set) {
+    return (done) =>
+      send(`$100=${want}`, {
+        nocal: true,
+        cb: (okk) => {
+          if (okk) {
+            G.settings[100] = String(want);
+            G.set100 = set;
+            toast(`$100 set to ${want} for set ${set}`);
+          } else toast('$100 was refused: the machine must be Idle');
+          done();
+        },
       });
-    else if (set[22] === '0')
-      it.push({
-        st: 'warn',
-        t: 'Homing is off ($22=0): the pins must be down, the disc at the fork (Z0) and the head at A0 before starting.',
-      });
-    if (!haveSet)
-      it.push({ st: 'warn', t: 'Board settings not read yet, so soft limits are not checked.' });
-    if (plan) {
-      const perr = (plan.errors || []).length;
-      if (perr)
-        it.push({
-          st: 'bad',
-          t: `The plan has ${perr} error${perr > 1 ? 's' : ''} (${String(plan.errors[0].msg || plan.errors[0])}${perr > 1 ? ', …' : ''}). Fix it in Program first.`,
-        });
-      it.push({
-        st: plan.coll ? 'bad' : plan.warn ? 'warn' : 'ok',
-        t: plan.coll
-          ? `The plan still has ${plan.coll} collision${plan.coll > 1 ? 's' : ''}. Fix it in Program first.`
-          : plan.warn
-            ? `Plan clears, with ${plan.warn} close call${plan.warn > 1 ? 's' : ''}.`
-            : 'The plan clears the machine',
-      });
-      if (set[20] === '1') {
-        const rg = { X: [0, 0], Y: [0, 0], Z: [0, 0], A: [0, 0] };
-        for (const m of plan.moves) {
-          const r = WBSim.moveRange(m);
-          for (const a in rg) {
-            rg[a][0] = Math.min(rg[a][0], ...r[a]);
-            rg[a][1] = Math.max(rg[a][1], ...r[a]);
-          }
-        }
-        const nm = { X: 130, Y: 131, Z: 132, A: 133 },
-          bad = [];
-        for (const a in nm) {
-          const tr = parseFloat(set[nm[a]]),
-            need = rg[a][1] - rg[a][0];
-          if (isFinite(tr) && need > tr + 1e-6)
-            bad.push(`${a} needs ${need.toFixed(1)} but $${nm[a]} is ${tr}`);
-        }
-        it.push({
-          st: bad.length ? 'bad' : 'ok',
-          t: bad.length
-            ? `Soft limits ($20=1) would stop the run: ${bad.join('; ')}. Raise the max travel or turn soft limits off for the feed axis.`
-            : 'The plan fits inside the soft limits',
-        });
-      }
-      {
-        const T = plan.T,
-          want = s100For(T),
-          cur = parseFloat(set[100]);
-        if (want && haveSet && isFinite(cur)) {
-          const ok = Math.abs(cur - want) <= 0.005,
-            cal = (LS.get('wirecam.s100cal') || {})[T.set];
-          const sim = G.link instanceof SimTransport;
-          it.push({
-            st: ok ? 'ok' : sim ? 'warn' : 'bad',
-            t: ok
-              ? `Feed steps match tooling set ${T.set} ($100=${cur})`
-              : `$100 is ${cur}, but tooling set ${T.set} for Ø${T.wireD} wire needs ${want}${cal ? ' (your calibration)' : ' (CAD value)'}. Lengths would be ${((cur / want - 1) * 100).toFixed(1)} % off.`,
-            fix: ok
-              ? null
-              : {
-                  l: `Write $100=${want}`,
-                  fn: (done) =>
-                    send(`$100=${want}`, {
-                      nocal: true,
-                      cb: (okk) => {
-                        if (okk) {
-                          G.settings[100] = String(want);
-                          G.set100 = T.set;
-                          toast(`$100 set to ${want} for set ${T.set}`);
-                        } else toast('$100 was refused: the machine must be Idle');
-                        done();
-                      },
-                    }),
-                },
-          });
-        }
-      }
-      if (P && P.lidMode === 1)
-        it.push({
-          st: G.st === 'Door' ? 'bad' : 'ok',
-          t: G.st === 'Door' ? 'The lid is open (door input)' : 'Lid closed (door input)',
-        });
-    }
-    return it;
   }
   function preflight(go, o = {}) {
     const j = G.job;
@@ -1526,22 +1438,10 @@
       ov.setAttribute('aria-labelledby', 'pfT');
       document.body.appendChild(ov);
     }
-    const plan = planOK() ? WBProgram.plan() : null,
-      P = plan ? plan.P : {},
-      T = plan ? plan.T : null;
-    const conf = [
-      T
-        ? `Pin set ${T.set || '?'} and the ${T.bore}×${T.bushOD} mm nozzle bushing are fitted`
-        : 'The tooling for this program is fitted',
-      plan
-        ? `Ø${plan.part.wireD} mm ${plan.part.material || ''} wire is loaded, tip flush with the nozzle`
-        : 'The wire is loaded',
-      'Nothing loose in the bending area; hands clear',
-    ];
-    if (P.lidMode === 2) conf.push('The lid is closed');
+    const conf = Preflight.confirmations(planOK() ? WBProgram.plan() : null);
     const draw = () => {
       const it = pfItems(),
-        blocked = it.some((x) => x.st === 'bad');
+        blocked = it.some((x) => x.st === Preflight.STATUS.BAD);
       ov.innerHTML = `<div class="srchbox" style="width:min(520px,calc(100vw - 32px))"><h3 id="pfT">Before starting</h3><ul class="pfl">${it.map((x, i) => `<li class="${x.st}"><span class="ic">${x.st === 'ok' ? '✓' : x.st === 'bad' ? '✕' : '!'}</span><span>${esc(x.t)}${x.fix ? ` <button class="btn sm pri" data-pffix="${i}">${esc(x.fix.l)}</button>` : ''}</span></li>`).join('')}</ul>
       <ul class="pfl">${conf.map((t, i) => `<li><input type="checkbox" id="pfc${i}" aria-label="${esc(t)}"><label for="pfc${i}">${esc(t)}</label></li>`).join('')}</ul>
       ${blocked ? '<p class="hint" style="color:var(--err);margin:0">Fix the items marked ✕ first.</p>' : ''}
@@ -1570,7 +1470,7 @@
           ov.hidden = true;
           return toast('Another program was loaded. Press Start again.');
         }
-        if (pfItems().some((x) => x.st === 'bad')) {
+        if (pfItems().some((x) => x.st === Preflight.STATUS.BAD)) {
           draw();
           return toast('Something changed since the check. Fix the items marked ✕ first.');
         }
