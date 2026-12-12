@@ -188,6 +188,8 @@
   const dur = WBGrblSender.formatDuration;
   /* the pre-flight check's decisions (preflight-core.js) */
   const Preflight = window.WBPreflight;
+  /* the run log's entries, table text, CSV and batch figures (run-log-core.js) */
+  const RunLog = window.WBRunLog;
   const sender = WBGrblSender.createSender({
     cfg: () => cfg,
     log: (t, k) => log(t, k),
@@ -2339,16 +2341,14 @@
   /* ---------- run log ---------- */
   let RUNLOG = (() => {
     try {
-      return JSON.parse(localStorage.getItem('wirecam.runlog') || '[]')
-        .filter((x) => x && x.id)
-        .slice(-400);
+      return RunLog.cleanRunLog(JSON.parse(localStorage.getItem('wirecam.runlog') || '[]'));
     } catch (e) {
       return [];
     }
   })();
   function saveLog() {
     try {
-      localStorage.setItem('wirecam.runlog', JSON.stringify(RUNLOG.slice(-400)));
+      localStorage.setItem('wirecam.runlog', JSON.stringify(RUNLOG.slice(-RunLog.MAX_ENTRIES)));
     } catch (e) {}
   }
   function runStarted() {
@@ -2386,38 +2386,14 @@
     try {
       const j = G.job,
         m = j.meta || {};
-      LS.set('wirecam.active', {
-        name: j.name,
-        part: m.part || '',
-        plan: !!m.plan,
-        sig: m.plan && window.WBProgram ? planHash() : null,
-        t0: Date.now(),
-        k: m.k0 || 0,
-        dn: m.resume || 1,
-        x: null,
-        resume: m.resume || null,
-      });
+      LS.set(
+        'wirecam.active',
+        RunLog.activeRecord(j, m.plan && window.WBProgram ? planHash() : null, Date.now()),
+      );
     } catch (e) {}
     renderRecov();
     const j = G.job,
-      m = j.meta || {},
-      e = {
-        id: Date.now(),
-        t0: j.t0,
-        t1: 0,
-        file: j.name,
-        part: m.part || '',
-        material: m.material || '',
-        wireD: m.wireD || null,
-        bends: m.bends || null,
-        state: 'running',
-        lines: j.cmds.length,
-        errors: 0,
-        batch: RS.batch.n > 1 ? `${RS.batch.i}/${RS.batch.n}` : '',
-        resume: m.resume || null,
-        step: !!j.stepMode,
-        cal: !!m.calibration,
-      };
+      e = RunLog.newEntry(j, RS.batch, Date.now());
     j.logId = e.id;
     RUNLOG.push(e);
     saveLog();
@@ -2448,13 +2424,15 @@
     } else saveActive(true);
     const e = RUNLOG.find((x) => x.id === j.logId);
     if (e) {
-      e.state = state;
-      e.t1 = Date.now();
-      e.errors = j.errors;
-      e.atBend =
+      RunLog.endEntry(
+        e,
+        state,
+        j.errors,
         j.meta && j.meta.plan && planOK() && state !== JOB.DONE
           ? (WBProgram.bendOf(j.k || 0) || {}).dn || null
-          : null;
+          : null,
+        Date.now(),
+      );
       saveLog();
       renderLog();
     }
@@ -2499,26 +2477,12 @@
     runRender();
   }
   function prodLine(B, U) {
-    const t = B.times,
-      avg = t.length ? t.reduce((a, b) => a + b, 0) / t.length : null,
-      made = Math.min(B.times.length, B.n),
-      left = B.n - made;
-    const bits = [`<b>${made} of ${B.n}</b> made`];
-    if (avg) {
-      bits.push(`${dur(avg)} each`, `${Math.round(3600 / avg)}/h`);
-      if (left > 0)
-        bits.push(
-          `done about ${new Date(Date.now() + avg * left * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
-        );
-    }
-    if (U) bits.push(`${fx0(((U * B.n) / 1000) * 10) / 10} m of wire`);
-    if (B.rod && U)
-      bits.push(`${Math.floor(B.rod / U)} per rod · ${fx0(Math.max(0, B.rod - B.used))} mm left`);
-    if (window.WBFeed && WBFeed.connected)
-      bits.push(
-        `feed top-ups ${WBFeed.FM.fixes}${WBFeed.FM.stops ? ' · stops ' + WBFeed.FM.stops : ''}`,
-      );
-    return bits.join(' · ');
+    return RunLog.productionLine(
+      B,
+      U,
+      Date.now(),
+      window.WBFeed && WBFeed.connected ? WBFeed.FM : null,
+    );
   }
   function batchNext(j) {
     const B = RS.batch;
@@ -2575,67 +2539,18 @@
   function renderLog() {
     const t = $('#logTab');
     if (!t) return;
-    const L = RUNLOG.slice(-80).reverse();
+    const L = RunLog.shown(RUNLOG);
     t.innerHTML = L.length
       ? '<thead><tr><th>When</th><th style="text-align:left">Part</th><th>Result</th><th>Time</th><th>Measured</th></tr></thead><tbody>' +
         L.map(
           (e) =>
-            `<tr><td>${new Date(e.t0).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td><td style="text-align:left">${esc(e.part || e.file)}<small> ${e.wireD ? 'Ø' + e.wireD + ' ' : ''}${esc(e.material || '')}${e.batch ? ' · part ' + e.batch : ''}${e.resume ? ' · from bend ' + e.resume : ''}${e.cal ? ' · calibration' : ''}</small></td><td class="c ${e.state === 'done' ? 'ok' : e.state === 'running' ? '' : 'warn'}">${e.state === 'done' ? 'done' : e.state === 'running' ? 'running' : 'stopped' + (e.atBend ? ' at bend ' + e.atBend : '')}${e.errors ? ` · ${e.errors} err` : ''}</td><td class="mono">${e.t1 ? dur((e.t1 - e.t0) / 1000) : '—'}</td><td class="mono">${
-              e.meas
-                ? Object.entries(e.meas)
-                    .map(([k, v]) => k + ': ' + v + '°')
-                    .join(', ')
-                : '—'
-            }</td></tr>`,
+            `<tr><td>${new Date(e.t0).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td><td style="text-align:left">${esc(e.part || e.file)}<small> ${e.wireD ? 'Ø' + e.wireD + ' ' : ''}${esc(e.material || '')}${e.batch ? ' · part ' + e.batch : ''}${e.resume ? ' · from bend ' + e.resume : ''}${e.cal ? ' · calibration' : ''}</small></td><td class="c ${RunLog.resultOf(e).level}">${RunLog.resultOf(e).text}</td><td class="mono">${e.t1 ? dur((e.t1 - e.t0) / 1000) : '—'}</td><td class="mono">${RunLog.measuredText(e) ?? '—'}</td></tr>`,
         ).join('') +
         '</tbody>'
       : '<tbody><tr><td class="hint" style="text-align:left">Runs show here once a program has been started.</td></tr></tbody>';
   }
   $('#logCsv').onclick = () => {
-    const rows = [
-      [
-        'start',
-        'end',
-        'file',
-        'part',
-        'material',
-        'wireD',
-        'result',
-        'stopped_at_bend',
-        'errors',
-        'batch',
-        'resume_from',
-        'measured',
-      ],
-    ].concat(
-      RUNLOG.map((e) => [
-        new Date(e.t0).toISOString(),
-        e.t1 ? new Date(e.t1).toISOString() : '',
-        e.file,
-        e.part,
-        e.material,
-        e.wireD || '',
-        e.state,
-        e.atBend || '',
-        e.errors,
-        e.batch,
-        e.resume || '',
-        e.meas
-          ? Object.entries(e.meas)
-              .map(([k, v]) => k + '=' + v)
-              .join(' ')
-          : '',
-      ]),
-    );
-    const text =
-      rows
-        .map((r) =>
-          r
-            .map((v) => (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : v))
-            .join(','),
-        )
-        .join('\n') + '\n';
-    saveFile('wire_bender_run_log.csv', text);
+    saveFile('wire_bender_run_log.csv', RunLog.toCsv(RUNLOG));
   };
   $('#logClear').onclick = (e) => {
     if (e.currentTarget.dataset.arm !== '1') {

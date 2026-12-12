@@ -1,7 +1,7 @@
 {
   "app/control.js": {
     "complexity": {
-      "count": 8
+      "count": 7
     },
     "max-lines": {
       "count": 1
