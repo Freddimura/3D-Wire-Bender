@@ -219,3 +219,10 @@ test('the report lists every check, the measured values and what is still not ve
   assert.match(txt, /- Still open: Lid switch/);
   for (const s of B.STEPS) for (const c of s.checks) assert.ok(txt.includes(c.text), c.id);
 });
+
+test('the home sensor fix gives a gap the inductive sensors can switch at (under 1 mm)', () => {
+  const fix = B.STEPS.flatMap((s) => s.fixes).find((f) => /home sensor/i.test(f));
+  assert.ok(fix, 'a fix for an unseen home sensor');
+  assert.doesNotMatch(fix, /1\.5 mm/);
+  assert.match(fix, /0\.3–0\.5 mm/);
+});
