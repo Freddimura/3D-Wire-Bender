@@ -6,6 +6,10 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Stop closes the part's run log entry (2026-12-12)
+
+- When Stop ended the normal way (the board reports the hold, then the app resets it), the part was marked stopped before the buffers were flushed, so the run log entry stayed open and the console never said "Program stopped.". Only the 3 s fallback, a lost link or a board reset closed it. The part now ends as stopped once, on every path (`grbl-sender.js`, `endStopped`), which also keeps it for the restart after a power loss like the other stop paths do.
+
 ## Design's 3D view stays smooth on slow graphics (2026-12-12)
 
 - When Design's 3D view draws fewer than about 25 frames a second while it moves, it draws at 1× pixels (then 0.75×) until the view holds still, as Program already did. A still view is always drawn at full sharpness. On a 2× display with software graphics, a 60-point part with step bends went from 12 to 34 frames a second while turning the view.

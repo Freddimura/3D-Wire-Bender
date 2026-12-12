@@ -415,14 +415,16 @@
       const dropped = G.inflight.concat(G.queue);
       G.inflight = [];
       G.queue = [];
-      if (this.jobActive()) {
-        G.job.state = 'stopped';
-        G.job.end = this.now();
-        this.log('Program stopped.', 'info');
-        if (!G.job.check) this.emit('ended', 'stopped');
-      }
+      if (this.jobActive()) this.endStopped(G.job);
       this.emit('job');
       this.failDropped(dropped);
+    }
+    /** the part ends as stopped: say so and close its run log entry, once @param {any} j */
+    endStopped(j) {
+      j.state = 'stopped';
+      j.end = this.now();
+      this.log('Program stopped.', 'info');
+      if (!j.check) this.emit('ended', 'stopped');
     }
     /** bytes from the board, split into lines @param {string} chunk */
     onData(chunk) {
@@ -577,7 +579,7 @@
       const j = G.job;
       if (j && j.state === 'stopping' && (G.st === 'Idle' || (G.st === 'Hold' && G.sub === '0'))) {
         this.realtime(RT.SOFT_RESET);
-        j.state = 'stopped';
+        this.endStopped(j);
         this.later(() => this.flushBuffers(), 50);
       }
       if (
