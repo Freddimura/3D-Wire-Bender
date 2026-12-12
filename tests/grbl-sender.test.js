@@ -276,6 +276,12 @@ test('Stop holds, resets once the board holds still, and drops what was buffered
   r.until(() => j.state === 'stopped' && r.G.inflight.length === 0);
   assert.ok(r.rt(RT.SOFT_RESET), 'soft reset after the hold');
   assert.equal(dropped, 0, 'the queue was cleared before the reset');
+  /* the part ends once: its run log entry is closed and the console says so */
+  assert.deepEqual(
+    r.events.filter((e) => e.startsWith('ended')),
+    ['ended:stopped'],
+  );
+  assert.equal(r.logs.filter((l) => l.text === 'Program stopped.').length, 1);
   const at = r.sim.pos[0];
   r.step(1000);
   assert.equal(r.sim.pos[0], at, 'the machine does not move after Stop');
@@ -293,6 +299,7 @@ test('Stop resets after 3 s even if the board never reports the hold', async () 
   r.step(200);
   assert.ok(r.rt(RT.SOFT_RESET));
   assert.equal(j.state, 'stopped');
+  assert.deepEqual(r.events, ['ended:stopped']);
 });
 
 test('an alarm pauses a running part and reports the code', async () => {
