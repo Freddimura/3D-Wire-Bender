@@ -25,6 +25,8 @@
     shapeSeeds,
     stepPlan,
   } = root.WBSimPart || load('./sim-part.js');
+  const { bendSpeedNote, explainChanges, fx, partNotes, searchNote } =
+    root.WBSimNotes || load('./sim-notes.js');
 
   /* ---------------- tooling ---------------- */
   /* CAD v2.8 tooling sets: pins (head Ø), nozzle bushing, guides, V-groove feed rolls and the measuring wheel change together.
@@ -1325,6 +1327,12 @@
     return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
   }
   /* Generator: yields {progress} between moves so a page can stay responsive; plan() runs it to the end. */
+  /* the chosen candidate keys of a plan's bends before bend i (the whole-part search keeps them) */
+  function keysBefore(result, i) {
+    const keys = {};
+    for (const q of result.bends) if (q.i < i && q.key) keys[q.i] = q.key;
+    return keys;
+  }
   function* planGen(part, P, opt = {}) {
     const t0 = Date.now(),
       wireD = +part.wireD || 2,
@@ -1381,36 +1389,7 @@
     }
     const shape = shapeOf(base, T);
     res.shape = { kind: shape.kind, label: shape.label, sig: shape.sig };
-    const small = base.rad.slice(1, -1).filter((r) => r < T.Rc - 0.05);
-    if (small.length)
-      res.notes.push({
-        msg: `${small.length} bend${small.length > 1 ? 's are' : ' is'} drawn tighter than the machine can bend; ${small.length > 1 ? 'they come' : 'it comes'} out at R ${fx(T.Rc)} (nozzle exit R ${fx(T.rn)} plus half the wire). The bend points stay where you drew them.`,
-        fix: 'radius',
-      });
-    if (!T.sb.known)
-      res.notes.push({
-        msg: `No springback values for “${part.material || 'this material'}”. Bends will come out short until you calibrate it in Tooling.`,
-      });
-    else if (T.sb.src !== 'calibrated')
-      res.notes.push({
-        msg: `Springback for Ø${fx(wireD)} ${part.material} ${T.sb.src === 'model' ? `comes from the material model fitted on Ø${T.sb.fit.gauges.map((x) => fx(x)).join(', Ø')} (${T.sb.n} bends)` : T.sb.src === 'physics' ? 'is calculated from catalogue material data, not measured' : T.sb.src === 'preset' ? 'is a starting guess' : 'is set for the material, not this wire size'}. Calibrate it for accurate angles.`,
-        cal: true,
-      });
-    if (T.force && T.force.lvl !== 'ok' && base.length > 2)
-      res[T.force.lvl === 'err' ? 'errors' : 'warnings'].push({
-        lvl: T.force.lvl,
-        force: true,
-        msg:
-          T.force.lvl === 'err'
-            ? `Bending Ø${fx(wireD)} ${part.material} needs about ${fx(T.force.T, 0)} N·m at the disc, more than the ${fx(T.force.avail, 0)} N·m available (bend motor through the gearbox). The bend would likely stall.`
-            : `Bending Ø${fx(wireD)} ${part.material} needs about ${fx(T.force.T, 0)} N·m at the disc (${fx(T.force.pct, 0)} % of what's available). That is over the gearbox's nominal ${fx(T.force.nom, 0)} N·m: fine for a few parts, but it wears the gearbox.`,
-      });
-    if (T.crack && base.length > 2)
-      res.warnings.push({
-        lvl: 'warn',
-        crack: true,
-        msg: `The inside bend radius is ${fx(T.crack.rn, 1)} mm (the nozzle exit radius). ${part.material} of Ø${fx(wireD)} usually needs at least ${fx(T.crack.need, 1)} mm inside radius; tight bends may crack. Check the first parts.`,
-      });
+    partNotes(res, part, T, base, wireD);
     const corr = part.corr && typeof part.corr === 'object' ? part.corr : {};
     /* opt.force = {rev, rho, keys:{bend index: candidate key}} replays a chosen sequence exactly (no search) */
     const FORCE0 = opt.force && typeof opt.force === 'object' ? opt.force : null;
@@ -1553,8 +1532,7 @@
         for (const b of bendOrder(cur)) {
           for (const alt of altsOf(b)) {
             if (!left()) break outer;
-            const keys = {};
-            for (const q of cur.bends) if (q.i < b.i && q.key) keys[q.i] = q.key;
+            const keys = keysBefore(cur, b.i);
             keys[b.i] = alt;
             FORCE = { rev: cur.rev, rho: cur.rho, keys };
             let r;
@@ -1578,23 +1556,7 @@
       }
       srch = { n, greedy, from: fs0, to: cs, improved: cur !== greedy, seeded };
       best = cur;
-      if (srch.improved && best.rev === greedy.rev)
-        for (const b of best.bends) {
-          const g = greedy.bends.find((x) => x.i === b.i);
-          if (!g || !b.key || !g.key || b.key === g.key) continue;
-          const [s1, a1, h1, o1] = b.key.split('|'),
-            [s0, a0, h0, o0] = g.key.split('|'),
-            w = [];
-          if (s1 !== s0) w.push('head flipped 180°, bending with the other pin');
-          else if (a1 !== a0)
-            w.push(`head turned the other way round (A ${fx(+a1, 0)}° instead of ${fx(+a0, 0)}°)`);
-          if (h1 !== h0) w.push(h1 === '1' ? 'with a pin shift' : 'without the pin shift');
-          if (o1 !== o0)
-            w.push(
-              o1 === 'up' ? 'pins up before the head turns' : 'head turns before the pins go up',
-            );
-          b.why = w.join(', ') + ': gives the whole part a better result';
-        }
+      if (srch.improved && best.rev === greedy.rev) explainChanges(best, greedy);
     }
     /* the chosen sequence, so a replay (or another device) can rebuild it exactly; a recorded trace is made from one clean run */
     const forceOut =
@@ -1619,33 +1581,7 @@
         FORCE = null;
       }
     }
-    if (srch && srch.improved) {
-      const g = srch.greedy,
-        b = best,
-        parts = [];
-      if (g.coll && !b.coll) parts.push('no collisions instead of ' + g.coll);
-      else if (b.coll < g.coll) parts.push(`${b.coll} instead of ${g.coll} colliding moves`);
-      if (!g.coll && !b.coll && b.warn < g.warn)
-        parts.push(`${b.warn || 'no'} close call${b.warn === 1 ? '' : 's'} instead of ${g.warn}`);
-      if (isFinite(b.minC) && isFinite(g.minC) && b.minC > g.minC + 0.05)
-        parts.push(`closest approach ${fx(Math.max(g.minC, 0), 1)} → ${fx(b.minC, 1)} mm`);
-      if (Math.abs(b.time - g.time) > 0.5)
-        parts.push(`cycle ${fx(g.time, 1)} → ${fx(b.time, 1)} s`);
-      if (b.rev !== g.rev) parts.push('started from the other end');
-      const ch = b.bends.filter((q) => {
-        const o = g.bends.find((x) => x.i === q.i);
-        return o && q.key && o.key && q.key !== o.key;
-      }).length;
-      res.notes.unshift({
-        opt: true,
-        msg: `${srch.seeded ? (srch.seeded.why === 'proven' ? `Recognised ${shape.label}: started from the sequence that worked on this shape before (${srch.seeded.n}×). ` : `Recognised ${shape.label}: started from its usual side pattern. `) : ''}Whole-part planning tried ${srch.n} sequences${ch ? ` and changed ${ch} bend${ch === 1 ? '' : 's'}` : ''}: ${parts.join(', ') || 'a better overall score'}.${ch ? ' The bends list says what changed.' : ''}`,
-      });
-    } else if (srch)
-      res.notes.push({
-        opt: true,
-        quiet: true,
-        msg: `Whole-part planning tried ${srch.n} other sequences; the first plan was already the best.`,
-      });
+    if (srch) searchNote(res, srch, best, shape);
     if (opt.dir !== 'fwd' && opt.dir !== 'rev' && best.rev)
       res.notes.unshift({
         msg: 'Bending starts from the last point of the drawing: that direction planned better than starting from the first point.',
@@ -1654,28 +1590,7 @@
     Object.assign(res, best);
     res.errors = pre.errors.concat(best.errors.filter((e) => !pre.errors.includes(e)));
     res.warnings = best.warnings.concat(pre.warnings);
-    /* bend speed per leg: say what it changed */
-    if (+P.whip > 0 && res.moves.length) {
-      let tf = 0,
-        ta = 0,
-        lo = Infinity,
-        hi = 0;
-      for (const m of res.moves)
-        if (m.kind === 'bend' || m.kind === 'release') {
-          const dz = Math.abs(m.to - m.from);
-          ta += (dz / m.F) * 60;
-          tf += (dz / P.bendF) * 60;
-          if (m.kind === 'bend') {
-            lo = Math.min(lo, m.F);
-            hi = Math.max(hi, m.F);
-          }
-        }
-      if (Math.abs(ta - tf) > 0.3)
-        res.notes.push({
-          speed: true,
-          msg: `Bend speed follows each leg: ${lo === hi ? fx(lo, 0) : fx(lo, 0) + '–' + fx(hi, 0)}°/min (${ta < tf ? 'short legs bend faster' : "long legs bend slower so they don't whip"}). Bending takes ${fx(ta, 1)} s instead of ${fx(tf, 1)} s at one speed.`,
-        });
-    }
+    bendSpeedNote(res, P);
     res.ok = !res.errors.length && !res.coll;
     res.ms = Date.now() - t0;
     if (ctx.rec) res.trace = ctx.rec;
@@ -2447,12 +2362,6 @@
       release: 'release',
     }[m.kind];
     return m.tail ? (m.kind === 'feed' ? 'Tail feed' : `End, ${k}`) : `Bend ${b}, ${k}`;
-  }
-  function fx(v, d = 2) {
-    if (!isFinite(v)) return '—';
-    let s = (+v).toFixed(d);
-    if (s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, '');
-    return s === '-0' ? '0' : s;
   }
 
   /* ---------------- G-code ---------------- */

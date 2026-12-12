@@ -44,7 +44,7 @@ Where things live (in `app/` unless noted):
 | `design-library.js` | The parts library's decisions: search, sort, records, versions, import (no DOM, also runs in Node) |
 | `next-step.js` | The next-step button's decision and words (no DOM, also runs in Node) |
 | `design-fix.js` | Design's geometry helper decisions: what may change to clear a collision, in words (no DOM, also runs in Node) |
-| `sim.js` | Bend planner and simulator (no DOM, also runs in Node). Its sections load before it: `sim-vector.js`, `sim-nest.js`, `sim-accuracy.js`, `sim-distance.js`, `sim-kinematics.js`, `sim-part.js` |
+| `sim.js` | Bend planner and simulator (no DOM, also runs in Node). Its sections load before it: `sim-vector.js`, `sim-nest.js`, `sim-accuracy.js`, `sim-distance.js`, `sim-kinematics.js`, `sim-part.js`, `sim-notes.js` |
 | `program.js` | **Program** workspace (CAM UI, 3D playback, G-code) |
 | `program-workers.js`, `planworker.js` | Worker pool and off-page planning |
 | `program-photo.js` | Bend-angle measurement from photos |

@@ -36,6 +36,7 @@
     "app/sim-accuracy.js",
     "app/sim-distance.js",
     "app/sim-kinematics.js",
+    "app/sim-notes.js",
     "app/importers.js",
     "app/setup-backup.js",
     "app/stepexport.js",

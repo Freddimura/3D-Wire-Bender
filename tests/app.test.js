@@ -51,6 +51,7 @@ test('workspace scripts load after their dependencies', () => {
       'sim-distance.js',
       'sim-kinematics.js',
       'sim-part.js',
+      'sim-notes.js',
     ],
     'feed.js': ['grbl-sender.js', 'feed-core.js', 'operator-core.js', 'control.js'],
     'setup.js': ['machine-settings.js', 'control.js'],
