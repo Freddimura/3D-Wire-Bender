@@ -7,7 +7,13 @@ const { mkdtemp, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { launch } = require('./helpers');
-const { INPUTS, prepare, scenario, lidNotFitted } = require('../interlock-scenarios');
+const {
+  INPUTS,
+  prepare,
+  scenario,
+  lidNotFitted,
+  homingRefusedUnderAlarm,
+} = require('../interlock-scenarios');
 
 /** launch the app on the simulators, connected and prepared, and hand the page to fn */
 async function onSimulators(fn) {
@@ -30,20 +36,23 @@ async function onSimulators(fn) {
   }
 }
 
-/* every input in a running program, a jog and the homing search, as the app sees them in its status; and the
-   E-stop right after a jog starts (it is read from that status, so it cannot come earlier) */
+/* every input in a running program, a jog, the homing search and $H: once the app's status shows the motion
+   ('seen'), and for a jog and $H also right after it started, before the next status report ('early') */
 const CASES = [];
-for (const context of ['run', 'jog', 'search'])
-  for (const input of Object.keys(INPUTS)) CASES.push({ input, context, timing: 'seen' });
-CASES.push({ input: 'estop', context: 'jog', timing: 'early' });
+for (const context of ['run', 'jog', 'search', 'home'])
+  for (const timing of context === 'jog' || context === 'home' ? ['seen', 'early'] : ['seen'])
+    for (const input of Object.keys(INPUTS)) CASES.push({ input, context, timing });
 
 test(
   'E-stop, driver alarm and lid stop every kind of motion on the simulators',
-  { timeout: 300_000 },
+  { timeout: 480_000 },
   (t) =>
     onSimulators(async (page) => {
       await t.test('lid switch not fitted: no lid shown, nothing blocked', () =>
         lidNotFitted(page),
+      );
+      await t.test('homing is not accepted while a driver alarm is active', () =>
+        homingRefusedUnderAlarm(page),
       );
       for (const c of CASES)
         await t.test(`${c.input} during ${c.context} (${c.timing})`, () =>

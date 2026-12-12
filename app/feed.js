@@ -633,28 +633,39 @@
     return '';
   }
   const moving = (G) => /^(Run|Jog|Home)/.test(G.st || '');
-  /* stop motion the right way for what is running: a job pauses, a jog or a move is held, homing can only be reset */
+  /* GRBL realtime bytes used to stop motion */
+  const RT_FEED_HOLD = 0x21;
+  const RT_SOFT_RESET = 0x18;
+  const RT_JOG_CANCEL = 0x85;
+  /* stop motion the right way for what is running (WBOperator.interlockStop decides): a job pauses, homing can
+     only be reset, a jog is cancelled, any other move is held. A move sent since the last status report counts. */
   function holdNow(why) {
     const C = I();
     if (!C || !C.G.connected) return false;
     const G = C.G,
-      j = G.job;
-    if (j && j.state === 'run') {
+      j = G.job,
+      STOP = WBOperator.STOP_ACTIONS;
+    const act = WBOperator.interlockStop({
+      connected: true,
+      state: G.st,
+      jobState: j && j.state,
+      lastMove: G.lastMove,
+      lastStatus: G.lastStatus,
+    });
+    if (act === STOP.PAUSE_JOB) {
       C.pauseJob();
       C.log(`Feed hold: ${why}.`, 'err');
-      return true;
-    }
-    if (G.st === 'Home') {
-      C.realtime(0x18);
+    } else if (act === STOP.RESET) {
+      C.realtime(RT_SOFT_RESET);
       C.log(`Reset: ${why} (homing can't be held).`, 'err');
-      return true;
-    }
-    if (moving(G)) {
-      C.realtime(0x21);
+    } else if (act === STOP.JOG_CANCEL) {
+      C.realtime(RT_JOG_CANCEL);
+      C.log(`Jog cancelled: ${why}.`, 'err');
+    } else if (act === STOP.FEED_HOLD) {
+      C.realtime(RT_FEED_HOLD);
       C.log(`Feed hold: ${why}.`, 'err');
-      return true;
     }
-    return false;
+    return !!act;
   }
   function button(b) {
     const C = I();

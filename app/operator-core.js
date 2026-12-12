@@ -3,7 +3,8 @@
    - keyAction(): which machine action a key press means (Space holds, Escape stops, arrows jog only when
      keyboard jog is switched on), so a stray key never moves the machine;
    - safetyBar(): the always-visible bar with the state, the axis positions and the Hold and Stop buttons;
-   - runButtons(): which of Start, Hold and Stop the run screen shows and enables.
+   - runButtons(): which of Start, Hold and Stop the run screen shows and enables;
+   - interlockStop(): how to stop motion when a driver alarm, the lid or the feed hold button trips.
    Nothing here sends bytes to the machine: it returns named actions, and control.js runs them through the
    handlers that already exist (feed hold, cycle start, job pause and job stop). */
 (function (root) {
@@ -240,12 +241,48 @@
     };
   }
 
+  /* how an interlock (driver alarm, lid, feed hold button) stops what is moving */
+  const STOP_ACTIONS = {
+    PAUSE_JOB: 'pauseJob',
+    RESET: 'reset',
+    JOG_CANCEL: 'jogCancel',
+    FEED_HOLD: 'feedHold',
+  };
+  /* a status report received this long after a move was sent shows that move (the app polls every 200 ms) */
+  const STATUS_SETTLE_MS = 500;
+
+  /**
+   * How to stop motion when an interlock trips. A running program pauses, homing is reset (GRBL can't hold a
+   * homing cycle), a jog or other move is held. The app's status lags by up to one poll, so a move sent since
+   * the last settled status report counts as started: a $H is reset, a jog cancelled, anything else held.
+   * @param {{connected: boolean, state?: string, jobState?: string,
+   *   lastMove?: {line: string, t: number} | null, lastStatus?: number}} s
+   *   lastMove: the last move the app sent outside a program, with the time it went out (ms);
+   *   lastStatus: when the last status report arrived (ms)
+   * @returns {string | null} one of STOP_ACTIONS, or null when nothing moves
+   */
+  function interlockStop(s) {
+    if (!s || !s.connected) return null;
+    if (s.jobState === JOB_STATES.RUN) return STOP_ACTIONS.PAUSE_JOB;
+    const st = baseState(s.state);
+    const move = s.lastMove;
+    const unseen = !!move && !((s.lastStatus || 0) >= move.t + STATUS_SETTLE_MS);
+    const line = unseen ? String(move.line).replace(/\s+/g, '').toUpperCase() : '';
+    if (st === MACHINE_STATES.HOME || line.startsWith('$H')) return STOP_ACTIONS.RESET;
+    if (isMoving(st)) return STOP_ACTIONS.FEED_HOLD;
+    if (line.startsWith('$J=')) return STOP_ACTIONS.JOG_CANCEL;
+    if (unseen) return STOP_ACTIONS.FEED_HOLD;
+    return null;
+  }
+
   const API = {
     MACHINE_STATES,
     STATE_TONE,
     JOB_STATES,
     KEY_ACTIONS,
     HOLD_ACTIONS,
+    STOP_ACTIONS,
+    STATUS_SETTLE_MS,
     JOG_KEYS,
     baseState,
     isMoving,
@@ -255,6 +292,7 @@
     holdAction,
     safetyBar,
     runButtons,
+    interlockStop,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBOperator = API;
