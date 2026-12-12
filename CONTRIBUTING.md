@@ -39,6 +39,7 @@ Where things live (in `app/` unless noted):
 | `host.js` | Mirrors settings to disk through the desktop shell |
 | `index.html`, `styles.css` | Page markup and styles |
 | `design.js`, `design-examples.js` | **Design** workspace and starter parts |
+| `design-fix.js` | Design's geometry helper decisions: what may change to clear a collision, in words (no DOM, also runs in Node) |
 | `sim.js` | Bend planner and simulator (no DOM, also runs in Node) |
 | `program.js` | **Program** workspace (CAM UI, 3D playback, G-code) |
 | `program-workers.js`, `planworker.js` | Worker pool and off-page planning |

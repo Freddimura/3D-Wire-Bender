@@ -9,6 +9,8 @@
   /* shared helpers live in ui.js */
   const { esc, LS, GAUGES } = window.WBU;
   const DCore = window.WBDesignCore;
+  /* the geometry helper's decisions (design-fix.js) */
+  const Fix = window.WBDesignFix;
   const { fmt, clamp, num, rnd, DEG, EPS } = DCore;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   /* toasts can carry one action, so a problem message always offers the way out */
@@ -7037,38 +7039,12 @@
     fxMark(FX.prob);
     fxSearch();
   }
-  /* which straight of the drawing touches the machine (from the contact's distance along the wire) and which ones could change */
-  function fxSegAt(dev, rev) {
-    const n = C.n,
-      ord = [...Array(n - 1).keys()];
-    if (rev) ord.reverse();
-    let pos = 0;
-    for (let j = 0; j < ord.length; j++) {
-      const i = ord[j],
-        L = Math.max(0, C.S[i].straight);
-      if (dev <= pos + L + 1e-6) return i;
-      pos += L;
-      const k = rev ? i : i + 1;
-      if (k > 0 && k < n - 1) {
-        const v = C.V[k],
-          arc = v.theta > EPS ? v.r * v.theta : 0;
-        if (dev <= pos + arc) return dev - pos < arc / 2 || j === ord.length - 1 ? i : ord[j + 1];
-        pos += arc;
-      }
-    }
-    return ord[ord.length - 1];
-  }
-  /* ---- what may change: part.tol = {len:'free'|±mm|0, ang:±°, roll:±°, rad:bool, locks:bool, crit:{key:true}} ---- */
-  const TOLDEF = { len: 'free', ang: 2, roll: 0, rad: false, locks: false };
-  const tolOf = () => ({
-    ...TOLDEF,
-    ...(part.tol || {}),
-    crit: { ...((part.tol || {}).crit || {}) },
-  });
+  /* ---- what may change: part.tol (design-fix.js decides, this file draws) ---- */
+  const TOLDEF = Fix.TOLERANCE_DEFAULTS;
+  const tolOf = () => Fix.toleranceOf(part);
   const dimKey = (t, i) => {
     ensureIds();
-    const P = part.pts;
-    return t === 'len' ? `len:${P[i].k}-${P[i + 1].k}` : `${t}:${P[i].k}`;
+    return Fix.dimensionKey(part.pts, t, i);
   };
   function isCrit(t, i, tl) {
     if (tl.crit[dimKey(t, i)]) return true;
@@ -7093,119 +7069,18 @@
     );
   }
   function fxProblem(r) {
-    const n = C.n,
-      rev = !!r.rev,
-      h = r.hit,
-      o = { rev, res: r, dims: [], skipped: [] },
-      tl = tolOf();
-    if (h) {
-      o.pb = h.pt;
-      o.dn = h.dn;
-      o.prim = h.prim;
-      o.tool = h.tool;
-      o.kind = h.kind;
-      o.seg = h.dev != null ? fxSegAt(h.dev, rev) : null;
-    } else {
-      const e = r.errAt || {};
-      o.pb = e.pt;
-      o.dn = e.dn;
-      o.err = r.errors[0];
-      o.tool = true;
-    }
-    const isB = (k) => k > 0 && k < n - 1 && C.V[k] && C.V[k].theta > EPS;
-    const add = (t, i, why) => {
-      if (i == null || i < 0) return;
-      if (t === 'len' && i > n - 2) return;
-      if (t !== 'len' && !isB(i)) return;
-      if (o.dims.some((d) => d.t === t && d.i === i)) return;
-      if (isCrit(t, i, tl)) {
-        o.skipped.push({ t, i });
-        return;
-      }
-      const rows = lraRows();
-      if (t === 'len') {
-        if (tl.len === 0 || C.S[i].cont) return;
-        const S = C.S[i],
-          end = i === 0 || i === n - 2,
-          Lmin = (end ? M.minEnd : M.minFeed) + C.V[i].t + C.V[i + 1].t + 0.05,
-          L0 = S.len,
-          lim = tl.len === 'free' ? Infinity : +tl.len;
-        o.dims.push({
-          t,
-          i,
-          why,
-          v0: L0,
-          lo: Math.max(Math.min(L0, Lmin), L0 - lim),
-          hi: L0 + Math.min(lim, Math.max(20, L0 * 0.6)),
-          unit: 'mm',
-        });
-      } else if (t === 'ang') {
-        if (!(tl.ang > 0)) return;
-        const a0 = rows[i].A;
-        o.dims.push({ t, i, why, v0: a0, lo: a0 - tl.ang, hi: a0 + tl.ang, unit: '°' });
-      } else if (t === 'roll') {
-        if (!(tl.roll > 0)) return;
-        const r0 = rows[i].R || 0;
-        o.dims.push({ t, i, why, v0: r0, lo: r0 - tl.roll, hi: r0 + tl.roll, unit: '°' });
-      } else if (t === 'rad') {
-        if (!tl.rad) return;
-        const r0 = +part.pts[i].r || M.defR;
-        o.dims.push({
-          t,
-          i,
-          why,
-          v0: r0,
-          lo: M.defR,
-          hi: Math.max(r0 * 3, M.defR * 6),
-          unit: 'mm',
-        });
-      }
-    };
-    if (o.tool && o.pb != null) add('len', rev ? o.pb : o.pb - 1, 'room');
-    if (o.seg != null) {
-      add('len', o.seg, 'hit');
-      if (o.pb != null) {
-        if (!rev)
-          for (let i = o.seg + 1; i < o.pb && o.dims.length < 5; i++) add('len', i, 'between');
-        else for (let i = o.seg - 1; i >= o.pb && o.dims.length < 5; i--) add('len', i, 'between');
-      }
-    }
-    if (o.pb != null && !o.dims.some((d) => d.t === 'len'))
-      add('len', rev ? o.pb : o.pb - 1, 'room');
-    /* bends that set where the swinging part goes: the bend being made and the ones between it and the part that hits */
-    const bends = [];
-    if (o.pb != null) {
-      bends.push(o.pb);
-      if (o.seg != null) {
-        if (!rev) {
-          for (let k = o.seg + 1; k < o.pb; k++) bends.push(k);
-        } else for (let k = o.pb + 1; k <= o.seg; k++) bends.push(k);
-      }
-    }
-    for (const k of bends.slice(0, 4)) {
-      add('ang', k, 'bend');
-      add('roll', k, 'bend');
-      add('rad', k, 'bend');
-    }
-    return o;
+    const tl = tolOf();
+    return Fix.findProblem(r, {
+      C,
+      M,
+      pts: part.pts,
+      tol: tl,
+      rows: lraRows(),
+      isCritical: (t, i) => isCrit(t, i, tl),
+    });
   }
-  function segName(i) {
-    const n = C.n;
-    return i === 0
-      ? 'the lead-in (0–1)'
-      : i === n - 2
-        ? `the tail (${n - 2}–${n - 1})`
-        : `straight ${i}–${i + 1}`;
-  }
-  function dimName(d) {
-    return d.t === 'len'
-      ? segName(d.i)
-      : d.t === 'ang'
-        ? `the angle at point ${d.i}`
-        : d.t === 'roll'
-          ? `the bend plane at point ${d.i}`
-          : `the radius at point ${d.i}`;
-  }
+  const segName = (i) => Fix.segmentName(i, C.n);
+  const dimName = (d) => Fix.dimensionName(d, C.n);
   /* a drawing with some dimensions changed; everything after a change moves along, other dimensions stay */
   function fxPts(chs) {
     const sp = part.pts,
@@ -7225,21 +7100,7 @@
     C = sc;
     return { pts, errs };
   }
-  function chDesc(c) {
-    const d = c.d;
-    if (d.t === 'len')
-      return `${c.v < d.v0 ? 'Shorten' : 'Lengthen'} ${segName(d.i)} from ${fmt(d.v0, 1)} to ${fmt(c.v, 1)} mm`;
-    if (d.t === 'ang')
-      return `Bend at point ${d.i}: ${fmt(Math.abs(d.v0), 1)}° → ${fmt(Math.abs(c.v), 1)}°`;
-    if (d.t === 'roll')
-      return `Roll the bend plane at point ${d.i} by ${c.v - d.v0 > 0 ? '+' : ''}${fmt(c.v - d.v0, 1)}°`;
-    return `Bend at point ${d.i}: radius R ${fmt(d.v0, 1)} → R ${fmt(c.v, 1)}${c.v > M.defR + 0.01 ? ' (step bent)' : ''}`;
-  }
-  function fxDesc(c) {
-    return c.split
-      ? `Split at ${segName(c.split)} into two parts`
-      : c.chs.map(chDesc).join(' and ');
-  }
+  const fxDesc = (c) => Fix.fixText(c, C.n, M);
   async function fxSearch() {
     if (!FX) return;
     const tok = FX.tok,
