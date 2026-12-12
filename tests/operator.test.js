@@ -177,7 +177,8 @@ test('run screen: Start only while no program runs, Hold only while one does, St
 
 test('an interlock pauses a program, resets homing and holds a jog or move as the status shows them', () => {
   const S = O.STOP_ACTIONS;
-  const stop = (state, extra = {}) => O.interlockStop({ connected: true, state, lastStatus: 10_000, ...extra });
+  const stop = (state, extra = {}) =>
+    O.interlockStop({ connected: true, state, lastStatus: 10_000, ...extra });
   assert.equal(O.interlockStop({ connected: false, state: 'Run' }), null);
   assert.equal(stop('Run', { jobState: 'run' }), S.PAUSE_JOB);
   assert.equal(stop('Home'), S.RESET);
@@ -202,11 +203,51 @@ test('an interlock right after a move was sent acts on that move, before the sta
   assert.equal(sent('$H', 1000, 5000), null);
   /* what the status shows wins for a move it already shows */
   assert.equal(
-    O.interlockStop({ connected: true, state: 'Home', lastMove: { line: '$J=G91G21Y-1F150', t: 1000 }, lastStatus: 1100 }),
+    O.interlockStop({
+      connected: true,
+      state: 'Home',
+      lastMove: { line: '$J=G91G21Y-1F150', t: 1000 },
+      lastStatus: 1100,
+    }),
     S.RESET,
   );
   assert.equal(
-    O.interlockStop({ connected: true, state: 'Run', jobState: 'run', lastMove: { line: '$H', t: 1000 }, lastStatus: 0 }),
+    O.interlockStop({
+      connected: true,
+      state: 'Run',
+      jobState: 'run',
+      lastMove: { line: '$H', t: 1000 },
+      lastStatus: 0,
+    }),
     S.PAUSE_JOB,
+  );
+});
+
+test('the safety bar names an active interlock and offers no resume while it lasts', () => {
+  const base = { connected: true, axes: [], interlock: 'driver alarm on Z bend' };
+  const paused = O.safetyBar({ ...base, state: 'Hold:0', jobState: 'paused' });
+  assert.equal(paused.interlock, 'Driver alarm on Z bend');
+  assert.deepEqual(paused.hold, { action: H.RESUME_JOB, label: 'Resume', enabled: false });
+  assert.equal(paused.stop.enabled, true, 'Stop still works');
+  assert.equal(O.safetyBar({ ...base, state: 'Hold:0' }).hold.enabled, false, 'no cycle start');
+  assert.equal(
+    O.safetyBar({ ...base, state: 'Jog' }).hold.enabled,
+    true,
+    'a hold is still offered',
+  );
+  assert.equal(O.safetyBar({ ...base, state: 'Idle' }).interlock, 'Driver alarm on Z bend');
+  assert.equal(O.safetyBar({ ...base, connected: false }).interlock, '');
+  assert.equal(O.safetyBar({ connected: true, state: 'Idle' }).interlock, '');
+});
+
+test('the run screen greys Resume while an interlock is active, but keeps Stop', () => {
+  const s = { connected: true, state: 'Hold:0', hasJob: true, jobState: 'paused' };
+  assert.equal(O.runButtons(s).hold.enabled, true);
+  const held = O.runButtons({ ...s, interlock: 'the lid is open' });
+  assert.equal(held.hold.enabled, false);
+  assert.equal(held.stop.enabled, true);
+  assert.equal(
+    O.runButtons({ ...s, jobState: 'run', interlock: 'the lid is open' }).hold.enabled,
+    true,
   );
 });

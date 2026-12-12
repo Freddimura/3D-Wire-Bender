@@ -1106,6 +1106,7 @@
       state: G.st,
       jobState: G.job ? G.job.state : undefined,
       homing: HM.busy,
+      interlock: interlock(),
       axes: axesOn().map((a) => ({
         k: a.k,
         label: a.label,
@@ -1121,6 +1122,9 @@
     if (!pill) return bar;
     pill.textContent = bar.state;
     pill.className = 'pill ' + bar.tone;
+    const why = $('#sbWhy');
+    why.textContent = bar.interlock;
+    why.hidden = !bar.interlock;
     $('#sbAxes').innerHTML = bar.axes
       .map(
         (a) =>
@@ -2419,6 +2423,7 @@
         hasJob: !!j,
         jobState: j ? j.state : undefined,
         atPrompt: promptAt >= 0,
+        interlock: interlock(),
       });
     const start = $('#rStart'),
       hold = $('#rHold'),
@@ -2433,6 +2438,9 @@
     stop.hidden = !btn.stop.shown;
     stop.disabled = !btn.stop.enabled;
     const bar = safetyBarState();
+    const why = $('#rWhy');
+    why.textContent = bar.interlock;
+    why.hidden = !bar.interlock;
     $('#rPos').innerHTML = bar.axes
       .map(
         (a) =>

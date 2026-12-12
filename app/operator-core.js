@@ -182,11 +182,27 @@
    * @property {string} [unit] "mm" or "°"
    * @property {number} [value] work position
    */
+  /** an interlock reason as a line of its own: "the lid is open" → "The lid is open" ('' stays '') */
+  function interlockText(why) {
+    const t = why ? String(why) : '';
+    return t && t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  /** the safety bar's Hold button: it never offers a resume while an interlock (why) is active */
+  function barHold(action, why) {
+    const resume = action === HOLD_ACTIONS.RESUME_JOB || action === HOLD_ACTIONS.CYCLE_START;
+    return {
+      action,
+      label: (action && HOLD_LABEL[action]) || 'Hold',
+      enabled: !!action && !(why && resume),
+    };
+  }
   /**
-   * What the always-visible safety bar shows.
-   * @param {{connected: boolean, state?: string, jobState?: string, homing?: boolean, axes?: BarAxis[]}} s
+   * What the always-visible safety bar shows. `interlock` is why nothing may move or resume now (E-stop, driver
+   * alarm, lid, feed monitor; '' = fine): the bar names it, and its Hold button doesn't offer a resume meanwhile.
+   * @param {{connected: boolean, state?: string, jobState?: string, homing?: boolean, axes?: BarAxis[],
+   *   interlock?: string}} s
    * @returns {{state: string, tone: string, axes: {k: string, label: string, text: string, unit: string}[],
-   *   hold: {action: string | null, label: string, enabled: boolean}, stop: {enabled: boolean}}}
+   *   hold: {action: string | null, label: string, enabled: boolean}, stop: {enabled: boolean}, interlock: string}}
    */
   function safetyBar(s) {
     const connected = !!(s && s.connected);
@@ -199,21 +215,24 @@
       unit: a.unit || 'mm',
       text: connected && Number.isFinite(a.value) ? (+a.value).toFixed(2) : '—',
     }));
-    const action = holdAction(s);
     const moving = connected && (isMoving(st) || !!s.homing);
+    const why = connected ? interlockText(s.interlock) : '';
     return {
       state,
       tone,
       axes,
-      hold: { action, label: (action && HOLD_LABEL[action]) || 'Hold', enabled: !!action },
+      hold: barHold(holdAction(s), why),
       stop: { enabled: connected && (moving || isJobActive(s.jobState)) },
+      interlock: why,
     };
   }
 
   /**
    * Which run screen buttons show and work. Start is only shown while no program runs; Hold only while one does;
-   * Stop is always there (greyed when there is nothing to stop) so it never moves.
-   * @param {{connected: boolean, state?: string, jobState?: string, hasJob?: boolean, atPrompt?: boolean}} s
+   * Stop is always there (greyed when there is nothing to stop) so it never moves. While an interlock is active
+   * (`interlock` names it) a paused program's Resume is greyed.
+   * @param {{connected: boolean, state?: string, jobState?: string, hasJob?: boolean, atPrompt?: boolean,
+   *   interlock?: string}} s
    * @returns {{start: {shown: boolean, enabled: boolean, label: string},
    *   hold: {shown: boolean, enabled: boolean, label: string, resume: boolean},
    *   stop: {shown: boolean, enabled: boolean}}}
@@ -233,7 +252,8 @@
       },
       hold: {
         shown: active,
-        enabled: connected && isJobActive(jobState) && !(s && s.atPrompt),
+        enabled:
+          connected && isJobActive(jobState) && !(s && s.atPrompt) && !(paused && s.interlock),
         label: paused ? 'Resume' : 'Hold',
         resume: paused,
       },
