@@ -2016,12 +2016,45 @@
     now = now || performance.now();
     const busy = anim || RM.started != null || now < busyUntil;
     if (!busy && now - lastFrame < IDLE_MS) return;
+    motionSharpness(busy, now, lastFrame);
     lastFrame = now;
     try {
       frame3D();
     } catch (e) {
       if (loopErr++ < 3) console.error('Design 3D frame', e);
     }
+  }
+  /* adaptive sharpness, as in Program: when frames come slower than ~25 a second while the view moves, draw at 1×
+     pixels (then 0.75×) until it holds still; a still view is always drawn at full sharpness */
+  const SHARP = {
+    full: Math.min(devicePixelRatio, 2),
+    motion: Math.min(devicePixelRatio, 2),
+    n: 0,
+    slow: 0,
+  };
+  function setSharpness(ratio) {
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+  }
+  function motionSharpness(busy, now, prev) {
+    if (!busy) {
+      SHARP.n = 0;
+      SHARP.slow = 0;
+      setSharpness(SHARP.full);
+      return;
+    }
+    const gap = now - prev;
+    SHARP.n++;
+    if (gap > 40 && gap < 500) SHARP.slow++;
+    if (SHARP.n >= 30) {
+      if (SHARP.slow > 18 && SHARP.motion > 0.75) {
+        SHARP.motion = SHARP.motion > 1 ? 1 : 0.75;
+        console.info('Design 3D view: pixel ratio while moving lowered to', SHARP.motion);
+      }
+      SHARP.n = 0;
+      SHARP.slow = 0;
+    }
+    /* the first frames of a gesture are measured at the sharpness the view had */
+    if (SHARP.motion < SHARP.full) setSharpness(SHARP.motion);
   }
   function frame3D() {
     if (drawIn) drawInStep();
