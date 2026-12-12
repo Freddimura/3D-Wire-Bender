@@ -16,6 +16,10 @@
     toastT = setTimeout(() => (e.hidden = true), 2800);
   };
   const AXK = ['X', 'Y', 'Z', 'A', 'B', 'C'];
+  /* what the operator's keys and safety buttons mean in each state (operator-core.js) */
+  const OP = window.WBOperator;
+  /* the app's own homing run (smartHome): busy, and its last progress line */
+  const HM = { busy: false, say: '' };
 
   /* ---------- workspace switching ---------- */
   function setWS(w, preview = false) {
@@ -52,6 +56,7 @@
     steps: [0.1, 1, 10, 100],
     jogFeed: 1000,
     cont: false,
+    keyJog: false,
     axes: AXK.map((k, i) => ({
       k,
       on: i < 4,
@@ -73,7 +78,8 @@
     if (c.transport !== 'sim') c.transport = 'bridge';
     for (const k of ['baud', 'rx', 'jogFeed', 'stepI'])
       if (isFinite(+o[k]) && +o[k] >= 0) c[k] = +o[k];
-    for (const k of ['strip', 'verbose', 'cont']) if (typeof o[k] === 'boolean') c[k] = o[k];
+    for (const k of ['strip', 'verbose', 'cont', 'keyJog'])
+      if (typeof o[k] === 'boolean') c[k] = o[k];
     if (Array.isArray(o.steps) && o.steps.length)
       c.steps = o.steps
         .slice(0, 6)
@@ -1031,20 +1037,7 @@
   };
 
   /* ---------- rendering ---------- */
-  const STC = {
-    Idle: 'ok',
-    Run: 'run',
-    Jog: 'run',
-    Home: 'run',
-    Hold: 'warn',
-    Door: 'warn',
-    Alarm: 'err',
-    Check: 'mute',
-    Sleep: 'mute',
-    Disconnected: 'off',
-    Connecting: 'mute',
-    'No response': 'err',
-  };
+  const STC = OP.STATE_TONE;
   function renderConn() {
     const c = G.connected,
       k = pickTransport(),
@@ -1078,8 +1071,50 @@
         ? 'The simulator acts like GRBL with 4 axes, so you can try everything without the machine.'
         : '';
     renderHero();
-    $('#hdrConn').textContent = c ? G.st || 'Connected' : 'Offline';
-    $('#hdrConn').className = 'pill ' + (STC[G.st] || 'off');
+    renderHeaderState();
+  }
+  /* the header pill: the machine state, or Homing while the app's homing run is busy */
+  function renderHeaderState() {
+    const bar = safetyBarState();
+    $('#hdrConn').textContent = G.connected ? bar.state : 'Offline';
+    $('#hdrConn').className = 'pill ' + (G.connected ? bar.tone : 'off');
+  }
+  function safetyBarState() {
+    const wp = wpos();
+    return OP.safetyBar({
+      connected: G.connected,
+      state: G.st,
+      jobState: G.job ? G.job.state : undefined,
+      homing: HM.busy,
+      axes: axesOn().map((a) => ({
+        k: a.k,
+        label: a.label,
+        unit: a.unit,
+        value: G.mpos.length > a.i ? wp[a.i] : undefined,
+      })),
+    });
+  }
+  /* the always-visible bar over Control: state, positions, Hold and Stop */
+  function renderSafeBar() {
+    const bar = safetyBarState(),
+      pill = $('#sbState');
+    if (!pill) return bar;
+    pill.textContent = bar.state;
+    pill.className = 'pill ' + bar.tone;
+    $('#sbAxes').innerHTML = bar.axes
+      .map(
+        (a) =>
+          `<span class="sbax" title="${esc(a.label)}"><b>${esc(a.k)}</b>${esc(a.text)}<small>${esc(a.unit)}</small></span>`,
+      )
+      .join('');
+    const hold = $('#sbHold');
+    hold.textContent = bar.hold.label;
+    hold.disabled = !bar.hold.enabled;
+    hold.dataset.action = bar.hold.action || '';
+    hold.classList.toggle('go', bar.hold.label === 'Resume');
+    $('#cStop').disabled = !bar.stop.enabled;
+    $('#sbKeys').hidden = !cfg.keyJog;
+    return bar;
   }
   function renderDRO() {
     renderBig();
@@ -1087,8 +1122,7 @@
       b = $('#dState');
     b.textContent = st + (G.sub && st !== 'Disconnected' ? ':' + G.sub : '');
     b.className = 'stbig ' + (STC[st] || 'mute');
-    $('#hdrConn').textContent = G.connected ? st : 'Offline';
-    $('#hdrConn').className = 'pill ' + (STC[st] || 'off');
+    renderHeaderState();
     const wp = wpos(),
       ax = axesOn();
     $('#dro').innerHTML = ax
@@ -1106,6 +1140,7 @@
     $$('.ctl [data-need]').forEach((e) => {
       e.disabled = !G.connected || (e.dataset.need === 'idle' && !(st === 'Idle' || st === 'Jog'));
     });
+    renderJogLock();
     const j = G.job;
     $('#jRun').disabled =
       !G.connected ||
@@ -1153,7 +1188,8 @@
             w: 'GRBL is in alarm. Unlock only if you are sure where the machine is.',
             fn: () => send('$X'),
           };
-    if (st === 'Home') return { l: 'Homing…', dis: 1 };
+    if (HM.busy || st === 'Home')
+      return { l: 'Homing…', dis: 1, w: HM.say || 'Homing. Stop is in the bar at the top.' };
     if (paused || st.startsWith('Hold') || st === 'Door')
       return {
         l: 'Resume',
@@ -1194,10 +1230,7 @@
     b.disabled = !!n.dis;
     b.classList.toggle('go', !!n.go);
     $('#cBigWhy').textContent = n.w || '';
-    const j = G.job,
-      act = j && (j.state === 'run' || j.state === 'paused'),
-      mv = /^(Run|Jog|Home)/.test(G.st || '');
-    $('#cStop').disabled = !G.connected || !(act || mv);
+    renderSafeBar();
   }
   const ROWH = 24;
   let jobRAF = 0;
@@ -1294,6 +1327,7 @@
       .join('');
     $('#jogFeed').value = cfg.jogFeed;
     $('#jogCont').checked = cfg.cont;
+    $('#jogKeys').checked = cfg.keyJog;
     $('#jogAxes').innerHTML =
       ax
         .map(
@@ -1302,6 +1336,29 @@
         )
         .join('') || '<p class="hint">No axes are switched on. Turn some on in Setup.</p>';
     renderDRO();
+  }
+  const jogState = () => ({
+    connected: G.connected,
+    state: G.st,
+    jobState: G.job ? G.job.state : undefined,
+    homing: HM.busy,
+  });
+  /* jog buttons are greyed when a jog would be refused, with the reason under them */
+  const JOG_WHY = [
+    [(s) => !s.connected, ''],
+    [(s) => s.homing, 'Jog is off while the app homes.'],
+    [(s) => OP.baseState(s.state) === OP.MACHINE_STATES.ALARM, 'Jog is off in alarm: home or unlock first.'],
+    [(s) => OP.isJobActive(s.jobState), 'Jog is off while a program runs or is paused.'],
+  ];
+  function renderJogLock() {
+    const s = jogState(),
+      ok = OP.canJog(s);
+    $$('#jogAxes [data-jog]').forEach((b) => (b.disabled = !ok));
+    const why = ok ? null : JOG_WHY.find(([test]) => test(s));
+    const hint = $('#jogWhy');
+    if (!hint) return;
+    hint.textContent = why ? why[1] : '';
+    hint.hidden = !hint.textContent;
   }
   function renderSetup() {
     $('#sRx').value = cfg.rx;
@@ -1389,19 +1446,27 @@
       log('> !  (feed hold)', 'tx');
     }
   };
+  const HOLD_RUN = {
+    [OP.HOLD_ACTIONS.PAUSE_JOB]: () => pauseJob(),
+    [OP.HOLD_ACTIONS.RESUME_JOB]: () => pauseJob(),
+    [OP.HOLD_ACTIONS.FEED_HOLD]: () => $('#aHold').click(),
+    [OP.HOLD_ACTIONS.CYCLE_START]: () => $('#aStart').click(),
+  };
+  $('#sbHold').onclick = (e) => {
+    const run = HOLD_RUN[e.currentTarget.dataset.action];
+    if (run) run();
+    renderDRO();
+  };
   $('#aHome').onclick = () => smartHome();
   $('#aUnlock').onclick = () => send('$X');
-  $('#aUnlock2').onclick = () => send('$X');
-  $('#aHome2').onclick = () => smartHome();
   $('#aWZero').onclick = () => setWireZero();
   /* ---------- homing for CAD v3: Y, Z and A each have one point target (a screw head) read by an NPN NC inductive
-   sensor with a 1.5 mm gap. Y: active at and below Y0; Z: active over a few degrees at Z0; A: active a few degrees
+   sensor with a 0.3–0.5 mm gap (it switches within 1 mm). Y: active at and below Y0; Z: active over a few degrees at Z0; A: active a few degrees
    once per turn. A point target is only found by moving toward it, so before $H the app finds each target itself
    with short, bounded jogs (WBHoming in homing.js): Y down first, then Z and A toward their target from the saved
    position, then each axis is backed just off the + side so GRBL's $H seek toward − is only a few degrees.
    The last machine Z and A are kept after every move (wirecam.lastZ, wirecam.lastA) and the machine position at
    the end of the last homing in wirecam.homeAt, so the side of each target is known after a power cycle. ---------- */
-  const HM = { busy: false };
   const sendP = (l, o = {}) =>
     new Promise((r) => {
       if (!send(l, { quiet: o.quiet !== false, cb: (ok) => r(!!ok) })) r(false);
@@ -1480,6 +1545,8 @@
     }
     if (!window.WBHoming) return toast('Homing is not available (homing.js did not load)');
     HM.busy = true;
+    HM.say = '';
+    renderDRO();
     const msg = (t, o) => (window.WBMsg ? WBMsg(t, o) : toast(t));
     const name = { Z: 'bend disc (Z)', A: 'head (A)' };
     try {
@@ -1491,7 +1558,11 @@
           jog: async (k, d, F) => (await sendP(`$J=G91G21${k}${d}F${F}`)) && waitIdle(60000),
           pins: freshPins,
           blocked: interlock,
-          say: (t) => msg(t),
+          say: (t) => {
+            HM.say = t;
+            renderBig();
+            msg(t);
+          },
           ask: (axes) =>
             WBAsk({
               title: 'Check by eye',
@@ -1526,6 +1597,8 @@
       if (e) msg(String(e.message || e), { pop: 1 });
     } finally {
       HM.busy = false;
+      HM.say = '';
+      renderDRO();
     }
   }
   async function setWireZero() {
@@ -1593,6 +1666,11 @@
     cfg.cont = e.target.checked;
     saveCfg();
   };
+  $('#jogKeys').onchange = (e) => {
+    cfg.keyJog = e.target.checked;
+    saveCfg();
+    renderSafeBar();
+  };
   let contJog = null;
   /* soft and hard limits are off on this machine ($20=0, $21=0), so the app bounds every jog itself.
      Homed: Y, Z and A stay inside the CAM travel (work coordinates). Not homed, and always for the feed:
@@ -1654,35 +1732,53 @@
       jog(b.dataset.jog, +b.dataset.dir, false);
     }
   });
-  document.addEventListener('keydown', (e) => {
-    if (!document.body.classList.contains('ws-control')) return;
-    const tg = e.target.tagName;
-    if (
-      tg === 'INPUT' ||
-      tg === 'TEXTAREA' ||
-      tg === 'SELECT' ||
-      e.ctrlKey ||
-      e.metaKey ||
-      e.altKey
-    )
-      return;
-    const ax = axesOn(),
-      map = {
-        ArrowRight: [0, 1],
-        ArrowLeft: [0, -1],
-        ArrowUp: [1, 1],
-        ArrowDown: [1, -1],
-        PageUp: [2, 1],
-        PageDown: [2, -1],
-      },
-      m = map[e.key];
-    if (m && ax[m[0]]) {
+  /* the operator's keys, anywhere in the app: Space holds and Escape stops while the machine moves; Escape
+     during a jog cancels it; arrows jog only with Keyboard jog switched on (operator-core.js decides) */
+  const JOG_CANCEL_BYTE = 0x85;
+  const isTypingIn = (el) =>
+    !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable === true);
+  /* a modal dialog on screen (its own [hidden] or a hidden parent leaves it without a box) owns the keys */
+  const isDialogOpen = () =>
+    [...document.querySelectorAll('[aria-modal="true"], dialog[open]')].some(
+      (el) => el.getClientRects().length > 0,
+    );
+  const KEY_RUN = {
+    [OP.KEY_ACTIONS.HOLD]: () => $('#sbHold').click(),
+    [OP.KEY_ACTIONS.STOP]: () => $('#cStop').click(),
+    [OP.KEY_ACTIONS.JOG_CANCEL]: () => realtime(JOG_CANCEL_BYTE),
+    [OP.KEY_ACTIONS.CLOSE_RUN]: () => runClose(),
+  };
+  addEventListener(
+    'keydown',
+    (e) => {
+      const act = OP.keyAction(
+        {
+          key: e.key,
+          repeat: e.repeat,
+          modifier: e.ctrlKey || e.metaKey || e.altKey,
+          typing: isTypingIn(e.target),
+          dialogOpen: isDialogOpen(),
+        },
+        {
+          connected: G.connected,
+          state: G.st,
+          controlShown: document.body.classList.contains('ws-control'),
+          runOpen: !!RS.open,
+          keyboardJog: cfg.keyJog,
+        },
+      );
+      if (!act) return;
       e.preventDefault();
-      if (!e.repeat) jog(ax[m[0]].k, m[1], false);
-    } else if (e.key === 'Escape' && G.connected) {
-      realtime(0x85);
-    }
-  });
+      e.stopPropagation();
+      if (act.action === OP.KEY_ACTIONS.JOG) {
+        const ax = axesOn()[act.axis];
+        if (ax && OP.canJog(jogState())) jog(ax.k, act.dir, false);
+        return;
+      }
+      KEY_RUN[act.action]();
+    },
+    true,
+  );
   $('#jOpen').onchange = async (e) => {
     const f = e.target.files[0];
     e.target.value = '';
@@ -2288,6 +2384,36 @@
       runNow();
     });
   }
+  /* Start only while no program runs, Hold only while one does, Stop always in its place (operator-core.js) */
+  function renderRunButtons(promptAt) {
+    const j = G.job,
+      btn = OP.runButtons({
+        connected: G.connected,
+        state: G.st,
+        hasJob: !!j,
+        jobState: j ? j.state : undefined,
+        atPrompt: promptAt >= 0,
+      });
+    const start = $('#rStart'),
+      hold = $('#rHold'),
+      stop = $('#rStop');
+    start.hidden = !btn.start.shown;
+    start.disabled = !btn.start.enabled;
+    start.textContent = btn.start.label;
+    hold.hidden = !btn.hold.shown;
+    hold.disabled = !btn.hold.enabled;
+    hold.textContent = btn.hold.label;
+    hold.classList.toggle('res', btn.hold.resume);
+    stop.hidden = !btn.stop.shown;
+    stop.disabled = !btn.stop.enabled;
+    const bar = safetyBarState();
+    $('#rPos').innerHTML = bar.axes
+      .map(
+        (a) =>
+          `<span title="${esc(a.label)}"><b>${esc(a.k)}</b> ${esc(a.text)}<small>${esc(a.unit)}</small></span>`,
+      )
+      .join('');
+  }
   function runNow() {
     if (!RS.open) return;
     const j = G.job,
@@ -2437,15 +2563,7 @@
       p.textContent = 'Not ready';
       p.className = 'pill warn';
     }
-    /* buttons */
-    const can = G.connected && j && !act && st === 'Idle';
-    $('#rStart').disabled = !can;
-    $('#rStart').textContent =
-      j && (j.state === 'done' || j.state === 'stopped') ? 'Run again' : 'Start';
-    $('#rHold').disabled = !G.connected || !act || pl >= 0 || j.state === 'stopping';
-    $('#rHold').textContent = j && j.state === 'paused' ? 'Resume' : 'Hold';
-    $('#rHold').classList.toggle('res', !!(j && j.state === 'paused'));
-    $('#rStop').disabled = !G.connected || !act;
+    renderRunButtons(pl);
     $('#rOv').textContent = G.ov[0] + '%';
     /* step mode */
     const nx = $('#rNext'),
@@ -3094,13 +3212,6 @@
   $('#rOvM').onclick = () => realtime(0x92);
   $('#rOvP').onclick = () => realtime(0x91);
   $('#rOv0').onclick = () => realtime(0x90);
-  document.addEventListener('keydown', (e) => {
-    if (!RS.open) return;
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      runClose();
-    }
-  });
   setInterval(() => {
     if (RS.open && G.job && G.job.state === 'run') runRender();
     if (window.WBStatus && !RS.open) {

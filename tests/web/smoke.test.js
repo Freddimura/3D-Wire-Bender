@@ -191,3 +191,61 @@ test('bring-up checklist ticks what it sees on the simulator and puts it in slow
     await close();
   }
 });
+
+test(
+  'operator keys: jog is greyed in alarm, arrows jog only when switched on, Escape cancels a jog',
+  { timeout: 90_000 },
+  async () => {
+    const { page, errors, url, close } = await open();
+    try {
+      await page.goto(url);
+      await skipTour(page);
+      await page.locator('[data-wsbtn="control"]').click();
+      await page.getByRole('button', { name: 'Try the simulator', exact: true }).click();
+      await page.waitForFunction(() => window.WBControl.connected);
+      // in alarm the jog buttons are greyed and say why. Wait for the settings: they come after the board's
+      // reset banner, so an unlock sent before them could be undone by that reset
+      await page.waitForFunction(
+        () =>
+          Object.keys(window.WBControl._G.settings).length > 20 &&
+          window.WBControl._G.st === 'Alarm',
+      );
+      assert.equal(await page.locator('#jogAxes [data-jog="X"][data-dir="1"]').isDisabled(), true);
+      await page.locator('#jogWhy').filter({ hasText: /alarm/ }).waitFor();
+      await page.locator('#aUnlock').click();
+      await page.waitForFunction(() => window.WBControl._G.st === 'Idle');
+      assert.equal(await page.locator('#jogAxes [data-jog="X"][data-dir="1"]').isDisabled(), false);
+
+      // keyboard jog is off by default: an arrow key leaves the machine where it is
+      await page.locator('#sbState').click();
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await page.evaluate(() => window.WBControl._G.inflight.length), 0);
+      assert.equal(await page.evaluate(() => window.WBControl._G.mpos[0]), 0);
+
+      // switched on, it jogs X by the chosen step
+      await page.locator('#jogKeys').check();
+      await page.locator('#sbKeys').waitFor();
+      await page.locator('#sbState').click();
+      await page.keyboard.press('ArrowRight');
+      await page.waitForFunction(
+        () => window.WBControl._G.mpos[0] > 0 && window.WBControl._G.st === 'Idle',
+      );
+
+      // a long, slow jog lights up Stop
+      await page.locator('#jogFeed').fill('100');
+      await page.locator('#jogFeed').dispatchEvent('change');
+      await page.locator('[data-step="3"]').click();
+      await page.locator('#jogAxes [data-jog="X"][data-dir="1"]').click();
+      await page.waitForFunction(() => window.WBControl._G.st === 'Jog');
+      assert.equal(await page.locator('#cStop').isDisabled(), false);
+      await page.locator('#sbState').click();
+      await page.keyboard.press('Escape');
+      // Escape during a jog cancels it
+      await page.waitForFunction(() => window.WBControl._G.st === 'Idle');
+      assert.equal(await page.locator('#cStop').isDisabled(), true);
+      assert.deepEqual(errors, []);
+    } finally {
+      await close();
+    }
+  },
+);

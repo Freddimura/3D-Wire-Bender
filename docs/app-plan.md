@@ -8,7 +8,7 @@ App: `app/` in this repo (`index.html` + `control.js` + `sim.js` + `program.js` 
 
 ## CAD v2.8 status (2026-12-07): what the app has to follow
 The sections further down were written for CAD v1.5 and are kept for history; where they disagree, this section wins. Full details: the v2.8 CAD README (CAD files will be added to `cad/` later), `feed-control.md` and the design doc.
-- **Homing on Y, Z and A** (CAD v3, 2026-12-11; replaces the v2.8 sector sensors): all NPN NC inductive sensors (the Rabbit board takes NC inputs only), each reading one screw head with a 1.5 mm gap.
+- **Homing on Y, Z and A** (CAD v3, 2026-12-11; replaces the v2.8 sector sensors): all NPN NC inductive sensors (the Rabbit board takes NC inputs only), each reading one screw head with a 0.3–0.5 mm gap (the sensors switch within 1 mm).
   - All three sensors: LJ8A3-1-Z/AX (M8, NPN NC, Sn 1 mm).
   - Y: M6 screw head on the Igus nut block, pointing down at the sensor face (0.3 mm gap at Y0, adjustable, Loctite). Switches at about Y +0.5 and stays active below. Hard stop at Y0 (nut block on the BK10 block).
   - Z: M3 screw head radial in the aluminium disc rim, head 1 mm proud of the rim, sensor at 200° from +X on the bend carriage (works at any Y), 0.4 mm gap. Active about ±3–5° around Z0. No hard stop past ±155°: only software limits and the pins or wire.

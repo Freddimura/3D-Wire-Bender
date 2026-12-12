@@ -1,0 +1,176 @@
+/* Operator controls (app/operator-core.js): which key presses move or stop the machine, the safety bar and the
+   run screen buttons in each machine and job state. */
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const O = require('../app/operator-core.js');
+
+const { KEY_ACTIONS: K, HOLD_ACTIONS: H } = O;
+const ctl = (state, extra = {}) => ({ connected: true, state, controlShown: true, ...extra });
+const key = (k, extra = {}) => ({ key: k, ...extra });
+
+test('Space holds and Escape stops only while the machine moves', () => {
+  for (const state of ['Run', 'Home']) {
+    assert.deepEqual(O.keyAction(key(' '), ctl(state)), { action: K.HOLD });
+    assert.deepEqual(O.keyAction(key('Escape'), ctl(state)), { action: K.STOP });
+  }
+  for (const state of ['Idle', 'Alarm', 'Hold:0', 'Door:1']) {
+    assert.equal(O.keyAction(key(' '), ctl(state)), null, state);
+    assert.equal(O.keyAction(key('Escape'), ctl(state)), null, state);
+  }
+  assert.equal(O.keyAction(key(' '), { connected: false, state: 'Run' }), null);
+});
+
+test('Escape during a jog cancels the jog, and Space holds it', () => {
+  assert.deepEqual(O.keyAction(key('Escape'), ctl('Jog')), { action: K.JOG_CANCEL });
+  assert.deepEqual(O.keyAction(key(' '), ctl('Jog')), { action: K.HOLD });
+});
+
+test('Escape stops a moving machine even while typing or with a dialog open', () => {
+  assert.deepEqual(O.keyAction(key('Escape', { typing: true }), ctl('Run')), { action: K.STOP });
+  assert.deepEqual(
+    O.keyAction(key('Escape', { dialogOpen: true }), ctl('Run', { runOpen: true })),
+    {
+      action: K.STOP,
+    },
+  );
+});
+
+test('Space in a text field or a held-down Space does nothing', () => {
+  assert.equal(O.keyAction(key(' ', { typing: true }), ctl('Run')), null);
+  assert.equal(O.keyAction(key(' ', { repeat: true }), ctl('Run')), null);
+  assert.equal(O.keyAction(key(' ', { modifier: true }), ctl('Run')), null);
+});
+
+test('Escape closes the run screen only when nothing moves and no dialog has it', () => {
+  assert.deepEqual(O.keyAction(key('Escape'), ctl('Idle', { runOpen: true })), {
+    action: K.CLOSE_RUN,
+  });
+  assert.deepEqual(O.keyAction(key('Escape'), ctl('Hold:0', { runOpen: true })), {
+    action: K.CLOSE_RUN,
+  });
+  assert.equal(
+    O.keyAction(key('Escape', { dialogOpen: true }), ctl('Idle', { runOpen: true })),
+    null,
+  );
+  assert.deepEqual(O.keyAction(key('Escape'), ctl('Run', { runOpen: true })), { action: K.STOP });
+});
+
+test('arrow keys jog only with keyboard jog switched on, on Control, with the run screen closed', () => {
+  assert.equal(O.keyAction(key('ArrowRight'), ctl('Idle')), null);
+  const on = ctl('Idle', { keyboardJog: true });
+  assert.deepEqual(O.keyAction(key('ArrowRight'), on), { action: K.JOG, axis: 0, dir: 1 });
+  assert.deepEqual(O.keyAction(key('ArrowDown'), on), { action: K.JOG, axis: 1, dir: -1 });
+  assert.deepEqual(O.keyAction(key('PageUp'), on), { action: K.JOG, axis: 2, dir: 1 });
+  assert.equal(O.keyAction(key('ArrowRight'), { ...on, controlShown: false }), null);
+  assert.equal(O.keyAction(key('ArrowRight'), { ...on, runOpen: true }), null);
+  assert.equal(O.keyAction(key('ArrowRight', { typing: true }), on), null);
+  assert.equal(O.keyAction(key('ArrowRight', { dialogOpen: true }), on), null);
+  assert.equal(O.keyAction(key('ArrowRight', { repeat: true }), on), null);
+  assert.equal(O.keyAction(key('ArrowRight', { modifier: true }), on), null);
+  assert.equal(O.keyAction(key('a'), on), null);
+});
+
+test('jog is refused in alarm, while a program owns the machine and while the app homes', () => {
+  assert.equal(O.canJog({ connected: true, state: 'Idle' }), true);
+  assert.equal(O.canJog({ connected: true, state: 'Idle', jobState: 'done' }), true);
+  assert.equal(O.canJog({ connected: true, state: 'Alarm' }), false);
+  assert.equal(O.canJog({ connected: true, state: 'Idle', jobState: 'run' }), false);
+  assert.equal(O.canJog({ connected: true, state: 'Hold:0', jobState: 'paused' }), false);
+  assert.equal(O.canJog({ connected: true, state: 'Idle', homing: true }), false);
+  assert.equal(O.canJog({ connected: false, state: 'Idle' }), false);
+});
+
+test('the safety bar holds, resumes and stops what is going on', () => {
+  const base = { connected: true, axes: [{ k: 'X', label: 'Feed', unit: 'mm', value: 59.934 }] };
+  const idle = O.safetyBar({ ...base, state: 'Idle' });
+  assert.equal(idle.state, 'Idle');
+  assert.equal(idle.tone, 'ok');
+  assert.deepEqual(idle.axes, [{ k: 'X', label: 'Feed', unit: 'mm', text: '59.93' }]);
+  assert.deepEqual(idle.hold, { action: null, label: 'Hold', enabled: false });
+  assert.equal(idle.stop.enabled, false);
+
+  const running = O.safetyBar({ ...base, state: 'Run', jobState: 'run' });
+  assert.deepEqual(running.hold, { action: H.PAUSE_JOB, label: 'Hold', enabled: true });
+  assert.equal(running.stop.enabled, true);
+
+  const paused = O.safetyBar({ ...base, state: 'Hold:0', jobState: 'paused' });
+  assert.deepEqual(paused.hold, { action: H.RESUME_JOB, label: 'Resume', enabled: true });
+  assert.equal(paused.stop.enabled, true);
+
+  assert.equal(O.safetyBar({ ...base, state: 'Jog' }).hold.action, H.FEED_HOLD);
+  assert.equal(O.safetyBar({ ...base, state: 'Jog' }).stop.enabled, true);
+  assert.equal(O.safetyBar({ ...base, state: 'Hold:1' }).hold.action, H.CYCLE_START);
+  assert.equal(O.safetyBar({ ...base, state: 'Hold:1' }).hold.label, 'Resume');
+});
+
+test('the safety bar says Homing while the app homes, and Stop stays live between its jogs', () => {
+  const bar = O.safetyBar({ connected: true, state: 'Idle', homing: true, axes: [] });
+  assert.equal(bar.state, 'Homing');
+  assert.equal(bar.tone, 'run');
+  assert.equal(bar.stop.enabled, true);
+  assert.equal(O.safetyBar({ connected: true, state: 'Alarm', homing: true }).state, 'Alarm');
+});
+
+test('the safety bar shows dashes and nothing to press when not connected', () => {
+  const bar = O.safetyBar({
+    connected: false,
+    state: 'Run',
+    axes: [{ k: 'Z', unit: '°', value: 3 }],
+  });
+  assert.equal(bar.state, 'Disconnected');
+  assert.equal(bar.tone, 'off');
+  assert.equal(bar.axes[0].text, '—');
+  assert.equal(bar.hold.enabled, false);
+  assert.equal(bar.stop.enabled, false);
+});
+
+test('run screen: Start only while no program runs, Hold only while one does, Stop always in place', () => {
+  const ready = O.runButtons({ connected: true, state: 'Idle', hasJob: true, jobState: 'ready' });
+  assert.deepEqual(ready.start, { shown: true, enabled: true, label: 'Start' });
+  assert.equal(ready.hold.shown, false);
+  assert.deepEqual(ready.stop, { shown: true, enabled: false });
+
+  const run = O.runButtons({ connected: true, state: 'Run', hasJob: true, jobState: 'run' });
+  assert.equal(run.start.shown, false);
+  assert.deepEqual(run.hold, { shown: true, enabled: true, label: 'Hold', resume: false });
+  assert.deepEqual(run.stop, { shown: true, enabled: true });
+
+  const prompt = O.runButtons({
+    connected: true,
+    state: 'Hold:0',
+    hasJob: true,
+    jobState: 'run',
+    atPrompt: true,
+  });
+  assert.equal(prompt.hold.enabled, false);
+  assert.equal(prompt.stop.enabled, true);
+
+  const paused = O.runButtons({
+    connected: true,
+    state: 'Hold:0',
+    hasJob: true,
+    jobState: 'paused',
+  });
+  assert.deepEqual(paused.hold, { shown: true, enabled: true, label: 'Resume', resume: true });
+
+  const stopping = O.runButtons({
+    connected: true,
+    state: 'Hold:0',
+    hasJob: true,
+    jobState: 'stopping',
+  });
+  assert.equal(stopping.start.shown, false);
+  assert.equal(stopping.hold.enabled, false);
+  assert.equal(stopping.stop.enabled, true);
+
+  const done = O.runButtons({ connected: true, state: 'Idle', hasJob: true, jobState: 'done' });
+  assert.deepEqual(done.start, { shown: true, enabled: true, label: 'Run again' });
+  assert.equal(done.hold.shown, false);
+  assert.equal(done.stop.enabled, false);
+
+  const none = O.runButtons({ connected: true, state: 'Idle', hasJob: false });
+  assert.equal(none.start.enabled, false);
+  const alarm = O.runButtons({ connected: true, state: 'Alarm', hasJob: true, jobState: 'ready' });
+  assert.equal(alarm.start.enabled, false);
+});
