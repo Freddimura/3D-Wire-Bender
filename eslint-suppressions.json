@@ -199,15 +199,12 @@
   },
   "app/sim.js": {
     "complexity": {
-      "count": 11
+      "count": 9
     },
     "max-lines": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 2
-    },
-    "no-shadow": {
       "count": 1
     }
   },

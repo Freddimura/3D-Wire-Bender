@@ -1769,28 +1769,10 @@
       FORCE = job.force;
     const Pts = expandSteps(P0s, T, P),
       G = camGeometry(Pts, T);
-    /* design bend numbering (step bends count once) */
-    const dn = [],
-      seen = new Map();
-    for (let i = 1; i < Pts.length - 1; i++) {
-      const k = Pts.idx[i];
-      if (!seen.has(k)) seen.set(k, seen.size + 1);
-      dn[i] = seen.get(k);
-    }
-    const ndb = seen.size;
+    const { dn, ndb } = designNumbers(Pts);
     G.Rc = T.Rc;
     const nb = G.n - 2,
-      errs = [];
-    if (G.U > P.maxStock + 1e-6)
-      errs.push({
-        msg: `The part needs ${fx(G.U, 1)} mm of wire, more than the ${fx(P.maxStock)} mm rod length.`,
-      });
-    for (let j = 0; j < G.n - 1; j++)
-      if (G.s[j] < -1e-6)
-        errs.push({
-          bend: j,
-          msg: `Segment ${Pts.idx[j]}–${Pts.idx[j + 1]}: with the machine's bend radius (R ${fx(T.Rc)}) the bends at each end overlap by ${fx(-G.s[j])} mm.`,
-        });
+      errs = geometryErrors(G, Pts, T, P);
     const a1 = nb > 0 ? G.a[1] : 0,
       ov = (opt.overrides || {})[rev ? 'rev' : 'fwd'] || {};
     const geo = { G, Pts, nb, ov, dn, ndb };
@@ -1828,549 +1810,674 @@
     }
     return o;
   }
+  /* design bend numbering (step bends count once): dn[i] for each bend, ndb bends in all */
+  function designNumbers(Pts) {
+    const dn = [],
+      seen = new Map();
+    for (let i = 1; i < Pts.length - 1; i++) {
+      const k = Pts.idx[i];
+      if (!seen.has(k)) seen.set(k, seen.size + 1);
+      dn[i] = seen.get(k);
+    }
+    return { dn, ndb: seen.size };
+  }
+  /* what the part's geometry alone rules out: more wire than a rod, bends that overlap at the machine's radius */
+  function geometryErrors(G, Pts, T, P) {
+    const errs = [];
+    if (G.U > P.maxStock + 1e-6)
+      errs.push({
+        msg: `The part needs ${fx(G.U, 1)} mm of wire, more than the ${fx(P.maxStock)} mm rod length.`,
+      });
+    for (let j = 0; j < G.n - 1; j++)
+      if (G.s[j] < -1e-6)
+        errs.push({
+          bend: j,
+          msg: `Segment ${Pts.idx[j]}–${Pts.idx[j + 1]}: with the machine's bend radius (R ${fx(T.Rc)}) the bends at each end overlap by ${fx(-G.s[j])} mm.`,
+        });
+    return errs;
+  }
   function score2(r) {
     return r.coll * 1e6 + r.warn * 1e3 - Math.min(r.minC, 999) / 1000;
   }
   /* the moves of one greedy pass at one head-angle offset rho: bend by bend, the first candidate that clears; then the
    tail, the warnings and the shape check */
   function* runPlan(job, geo, rho, p0, pw) {
-    const { T, P, opt, ctx, corr, pcOn, pcBase } = job,
-      FORCE = job.force,
-      { G, Pts, nb, ov, dn, ndb } = geo;
-    let out = {
-      bends: [],
-      moves: [],
-      errors: [],
-      warnings: [],
-      minC: Infinity,
-      minAt: null,
-      coll: 0,
-      warn: 0,
-    };
-    let S = {
-      X: 0,
-      Y: 0,
-      Z: 0,
-      A: 0,
-      W: {
-        p: [
-          [-T.rn, 0, 0],
-          [0, 0, 0],
-        ],
-        lam: [0, T.rn],
-      },
-      arcEnd: null,
-      forkLen: 0,
-    };
-    const push = (m, r, bi) => {
-      m.res = r;
-      m.bend = bi;
-      out.moves.push(m);
-      if (r.min < out.minC) {
-        out.minC = r.min;
-        out.minAt = out.moves.length - 1;
-      }
-    };
-    let prevBend = null,
-      carry = [];
-    /* PREFIX: the machine and wire at the start of bend i depend only on the bends before it (the rest of the part is
-     still behind the nozzle). The state there is cached under a key made of the settings and those bends; a later plan
-     of the same part with a change further on (safe ranges, the geometry helper, edits) starts from there. A forced
-     choice (the whole-part search) only shapes its own bend, so each bend's forced side and key go into the key at that
-     bend: the search's candidates then share the bends before the one they change. The part's bend count goes in too,
-     because every bend record carries it. */
-    const pk = [];
-    let i0 = 1;
-    if (pcOn) {
-      const h = hashStr(
-        pcBase +
-          '|' +
-          (+rho).toFixed(6) +
-          '|' +
-          JSON.stringify(ov) +
-          '|' +
-          (FORCE ? (FORCE.rev ? 'r' : 'f') : '-') +
-          '|' +
-          ndb +
-          '|' +
-          MODEL_GEN,
-      );
-      const forcedAt = (j) =>
-        FORCE
-          ? JSON.stringify([
-              (FORCE.sides && FORCE.sides[j]) || null,
-              (FORCE.keys && FORCE.keys[j]) || null,
-            ])
-          : '';
-      pk[1] = hashStr(h + '|' + JSON.stringify(Pts.step[1] || 0));
-      for (let j = 1; j < nb; j++) {
-        const st = Pts.step[j],
-          pt = Pts.idx[j];
-        pk[j + 1] = hashStr(
-          pk[j] +
-            '|' +
-            [G.e[j], G.th[j], G.a[j], pt, dn[j], +corr[pt] || 0, Pts.rad ? Pts.rad[j] : 0]
-              .map((v) => (typeof v === 'number' ? v.toFixed(6) : v))
-              .join(',') +
-            '|' +
-            JSON.stringify(st || 0) +
-            '|' +
-            JSON.stringify(Pts.step[j + 1] || 0) +
-            '|' +
-            (st ? (G.e[j + 1] - G.e[j]).toFixed(6) : '') +
-            '|' +
-            forcedAt(j),
-        );
-      }
-      for (let j = nb; j >= 2; j--) {
-        const c = PREFIX.get(pk[j]);
-        if (c) {
-          S = c.S;
-          prevBend = c.prevBend;
-          carry = c.carry.slice();
-          out = {
-            ...c.out,
-            bends: c.out.bends.slice(),
-            moves: c.out.moves.slice(),
-            errors: c.out.errors.slice(),
-            warnings: c.out.warnings.slice(),
-          };
-          PREFIX.delete(pk[j]);
-          PREFIX.set(pk[j], c);
-          i0 = j;
-          PREFIX.hits = (PREFIX.hits || 0) + 1;
-          break;
-        }
-      }
+    const nb = geo.nb,
+      run = startRun(job, geo, rho);
+    for (let i = run.i0; i <= nb; i++) {
+      savePrefix(job, run, i);
+      const at = p0 + (pw * (i - 1)) / (nb + 1);
+      yield { progress: at };
+      if ((yield* planBend(job, geo, run, { i, rho, at })) === 'stop') break;
     }
-    /* between bends the pins only drop until their tops are 0.8 mm under the wire, not all the way to Y0 */
-    const yLow =
-      P.liftLow !== false ? Math.max(0, Math.min(P.lift, P.lift - P.pinTop - T.wr - 0.8)) : 0;
-    for (let i = i0; i <= nb; i++) {
-      if (pcOn && i > i0 && pk[i] && !PREFIX.has(pk[i])) {
-        PREFIX.set(pk[i], {
-          S,
-          prevBend,
-          carry: carry.slice(),
-          out: {
-            ...out,
-            bends: out.bends.slice(),
-            moves: out.moves.slice(),
-            errors: out.errors.slice(),
-            warnings: out.warnings.slice(),
-          },
-        });
-        if (PREFIX.size > PREFIX_MAX) PREFIX.delete(PREFIX.keys().next().value);
-      }
-      yield { progress: p0 + (pw * (i - 1)) / (nb + 1) };
-      const st = Pts.step[i],
-        pt = Pts.idx[i],
-        cr = (+corr[pt] || 0) / (st ? st.N : 1);
-      const th = G.th[i] / DEG,
-        sbv = (th * T.sb.k) / 100 + T.sb.c,
-        Xi = G.e[i] - T.rn;
-      const zc = Math.max(0.1, th + sbv + T.lost + cr);
-      const bend = {
-        i,
-        pt,
-        dn: dn[i],
-        ndb,
-        step: st,
-        corr: cr,
-        theta: th,
-        sb: sbv,
-        zcmd: zc,
-        X: Xi,
-        shift: false,
-        s: 1,
-        A: 0,
-        psi: 0,
+    flushCarry(run, nb);
+    yield { progress: p0 + (pw * nb) / (nb + 1) };
+    if (!run.out.cut) planTail(job, geo, run);
+    moveWarnings(job.P, run.out);
+    shapeCheck(job, geo, run, rho);
+    const out = run.out;
+    return { rho, out, coll: out.coll, warn: out.warn, minC: out.minC };
+  }
+  /* one pass's running state: the result so far (out), the machine and wire (S), the bend before, the moves after the
+   last release that wait for the next feed (carry), the prefix cache keys and the first bend still to plan */
+  function startRun(job, geo, rho) {
+    const { T, P } = job;
+    const run = {
+      out: {
+        bends: [],
+        moves: [],
         errors: [],
-        min: Infinity,
-      };
-      const nm = st
-        ? `Bend ${dn[i]} (point ${pt}), step ${st.k} of ${st.N}`
-        : `Bend ${dn[i]} (point ${pt})`;
-      if (th > 179) bend.errors.push(`${nm} folds the wire back on itself.`);
-      /* the pins may still be up from the previous step of the same curve: feed between them if that clears, else lower them first */
-      const pre = [];
-      let fm = null,
-        fr = null;
-      if (S.Y > 1e-9) {
-        fm = mvFeed(S, Xi, ctx, true);
-        fr = simMove(fm, ctx);
-        if (fr.hit || fr.min < 0) {
-          const ld = mvLift(S, yLow, ctx);
-          pre.push([ld, simMove(ld, ctx)]);
-          S = { ...ld.end, forkLen: 0 };
-          fm = null;
-        }
-      }
-      if (!fm) {
-        fm = mvFeed(S, Xi, ctx);
-        fr = simMove(fm, ctx);
-      }
-      pre.push([fm, fr]);
-      S = fm.end;
-      /* keep the pins up after this step when the next one carries on the same curve (no lift down and up between steps) */
-      const nxS = Pts.step[i + 1],
-        stayLow =
-          !!st &&
-          i < nb &&
-          !!nxS &&
-          (nxS.k > 1 || (st.k === st.N && nxS.k === 1 && G.e[i + 1] - G.e[i] < T.pinX)),
-        stayUp =
-          P.stepKeepUp !== false &&
-          !!st &&
-          i < nb &&
-          !!nxS &&
-          (nxS.k > 1 || (st.k === st.N && nxS.k === 1 && G.e[i + 1] - G.e[i] < T.pinX));
-      /* reach: the pushing pin must find wire to push on (straight for a normal bend; the arc made so far for later steps) */
-      /* the first step of a curve that follows straight on from another step-bent curve (coils, S-curves) pushes on the
-       curve made so far, like any later step */
-      const cont =
-        st &&
-        st.k === 1 &&
-        prevBend &&
-        prevBend.step &&
-        prevBend.i === i - 1 &&
-        crossAt(S.W, S.A, P.pinR);
-      if (!(st && st.k > 1) && !cont) {
-        const ae = axisEnd(S.W);
-        let need = 0;
-        for (let k = 0; k <= 8; k++) {
-          const al = (((th + sbv) * k) / 8) * DEG;
-          need = Math.max(
-            need,
-            T.pinX + 1 - (T.Rc * Math.sin(al) - T.rn * Math.cos(al)) + T.Rc * al,
-          );
-        }
-        if (ae < need - 1e-6)
-          bend.errors.push(
-            `${nm}: only ${fx(Math.max(0, ae - T.rn), 1)} mm of straight wire sticks out of the nozzle; the pin needs ${fx(need - T.rn, 1)} mm to push on. Lengthen the straight before this bend.`,
-          );
-      } else if (!crossAt(S.W, S.A, P.pinR))
-        bend.errors.push(
-          `${nm}: the wire made so far doesn't reach the pins. Lengthen the straight before this curve.`,
-        );
-      const lim = P.allowShift ? T.shift : T.direct;
-      if (zc > lim + 1e-6)
-        bend.errors.push(
-          `${nm}: ${fx(th, 1)}° needs ${fx(zc, 1)}° at the disc (springback and lost motion included), more than the ${fx(lim, 1)}° the pins can reach.`,
-        );
-      /* candidates: bend side, head angle wrap, pin order, pin shift. Later steps of a curve repeat the first step's choice. */
-      const cands = [];
-      if (st && st.k > 1 && prevBend) {
-        cands.push({ s: prevBend.s, A: prevBend.A, shift: false, order: 'down', cost: 0 });
-      } else {
-        const sides = ov[pt] === '+' ? [1] : ov[pt] === '-' ? [-1] : P.bidir ? [1, -1] : [1];
-        for (const s of sides) {
-          const b0 = wrap180(G.a[i] + rho + (s < 0 ? 180 : 0));
-          for (const w of [0, 360, -360]) {
-            const A = b0 + w;
-            if (Math.abs(A) > P.rotLimit + 1e-9) continue;
-            const sh =
-              !P.allowShift || st
-                ? [false]
-                : zc > T.direct - 0.05
-                  ? [true]
-                  : zc > T.direct - 5
-                    ? [false, true]
-                    : [false];
-            for (const shift of sh)
-              for (const order of st ? ['down'] : ['down', 'up'])
-                cands.push({
-                  s,
-                  A,
-                  shift,
-                  order,
-                  cost:
-                    Math.abs(A - S.A) +
-                    (order === 'up' ? 0.5 : 0) +
-                    (shift ? 20 : 0) +
-                    (s < 0 ? 0.01 : 0),
-                });
-          }
-        }
-      }
-      cands.sort((a, b) => a.cost - b.cost);
-      const ckey = (c) => `${c.s}|${+c.A.toFixed(3)}|${c.shift ? 1 : 0}|${c.order}`,
-        firstStep = !(st && st.k > 1 && prevBend);
-      if (firstStep) {
-        const fsd = FORCE && FORCE.sides && FORCE.sides[i];
-        if (fsd) {
-          const f = cands.filter((c) => c.s === fsd);
-          if (f.length) {
-            cands.length = 0;
-            cands.push(...f);
-          }
-        }
-        bend.alts = cands.map(ckey);
-        const fk = FORCE && FORCE.keys && FORCE.keys[i];
-        if (fk) {
-          const f = cands.find((c) => ckey(c) === fk);
-          if (f) {
-            cands.length = 0;
-            cands.push(f);
-            bend.forced = true;
-          }
-        }
-      }
-      const build = (c, St, up) => {
-        const seq = [];
-        const addMove = (m) => {
-          if (m.V >= 1e-9 || m.kind === 'bend') seq.push(m);
-          St = m.end;
-        };
-        const gs = Math.max(0.3, T.gap);
-        let lostB = T.lost,
-          zcB = zc;
-        const toFork = (A) => {
-          if (st) {
-            const al = pusherAlign(St.W, A, c.s, gs, T, P);
-            lostB = al.lost;
-            zcB = Math.max(0.1, th + sbv + al.lost + cr);
-            return { psi: al.zp + c.s * P.pinAng, zs: al.zs };
-          }
-          const psi = forkAngle(St.W, A, T, P);
-          return { psi, zs: psi + (c.shift ? -c.s * 2 * P.pinAng : 0) };
-        };
-        const dm = (z) => {
-          const m = mvDisc(St, z, ctx);
-          m.shift = c.shift;
-          m.fork = !c.shift;
-          return m;
-        };
-        let f;
-        if (c.order === 'down') {
-          addMove(mvRot(St, c.A, ctx));
-          f = toFork(c.A);
-          if (St.Y > 1e-9) St = { ...St, forkLen: forkReach(St.W, c.A, T, P) };
-          if (Math.abs(f.zs - St.Z) > 0.01) addMove(dm(f.zs));
-          St = { ...St, forkLen: forkReach(St.W, St.A, T, P) };
-          addMove(mvLift(St, P.lift, ctx));
-        } else {
-          f = toFork(St.A);
-          if (Math.abs(f.zs - St.Z) > 0.01) addMove(dm(f.zs));
-          St = { ...St, forkLen: forkReach(St.W, St.A, T, P) };
-          addMove(mvLift(St, P.lift, ctx));
-          addMove(mvRot(St, c.A, ctx));
-        }
-        const [bm, rm] = mvBend(St, { s: c.s, zcmd: zcB, theta: th, sb: sbv, lost: lostB }, ctx);
-        if (P.dwell > 0) bm.dwell = P.dwell;
-        addMove(bm);
-        addMove(rm);
-        if (!up) addMove(mvLift(St, stayLow ? yLow : 0, ctx));
-        return { seq, end: St, psi: f.psi, zc: zcB, lost: lostB };
-      };
-      const choose = function* (S, up) {
-        let pick = null;
-        for (let ci = 0; ci < cands.length && ci < 24; ci++) {
-          const c = cands[ci],
-            { seq, end, psi, zc: zcB, lost: lostB } = build(c, S, up),
-            rs = [];
-          let min = Infinity,
-            hitAt = -1;
-          for (let k = 0; k < seq.length; k++) {
-            const r = simMove(seq[k], ctx, ci < cands.length - 1);
-            rs.push(r);
-            min = Math.min(min, r.min);
-            if (r.hit) {
-              hitAt = k;
-              break;
-            }
-          }
-          const cand = {
-            c,
-            seq,
-            rs,
-            min,
-            end,
-            psi,
-            zc: zcB,
-            lost: lostB,
-            hit: hitAt >= 0,
-            hitAt,
-          };
-          if (
-            !pick ||
-            (!cand.hit && pick.hit) ||
-            (cand.hit &&
-              pick.hit &&
-              (cand.hitAt > pick.hitAt || (cand.hitAt === pick.hitAt && cand.min > pick.min))) ||
-            (!cand.hit && !pick.hit && cand.min > pick.min && pick.min < P.margin)
-          )
-            pick = cand;
-          if (!cand.hit && min >= P.margin) break;
-          if (ci % 2 === 1) yield { progress: p0 + (pw * (i - 1)) / (nb + 1) };
-        }
-        return pick;
-      };
-      let pick = yield* choose(S, stayUp);
-      /* pins kept up didn't work out: lower them after the feed and do this step the plain way */
-      if (pick && pick.hit && (S.Y > 1e-9 || stayUp)) {
-        let S2 = S;
-        const ex = [];
-        if (S.Y > 1e-9) {
-          const ld = mvLift(S, yLow, ctx);
-          ex.push([ld, simMove(ld, ctx)]);
-          S2 = { ...ld.end, forkLen: 0 };
-        }
-        const p2 = yield* choose(S2, false);
-        if (p2 && (!p2.hit || p2.hitAt >= pick.hitAt)) {
-          pick = p2;
-          pre.push(...ex);
-          S = S2;
-        }
-      }
-      if (!pick) {
-        carry.forEach(([m, r]) => push(m, r, i - 1));
-        carry = [];
-        pre.forEach(([m, r]) => push(m, r, i));
-        bend.errors.push(`${nm}: no head angle within ±${P.rotLimit}°.`);
-        out.bends.push(bend);
-        out.errors.push(...bend.errors.map((msg) => ({ bend: i, msg })));
-        continue;
-      }
-      if (pick.rs.length < pick.seq.length || pick.rs.some((r) => r.partial)) {
-        pick.rs = pick.seq.map((m) => simMove(m, ctx));
-        pick.min = Math.min(...pick.rs.map((r) => r.min));
-      }
-      /* moves between bends run as coordinated moves where the simulation shows they clear as well as one after the other:
-       feed + head turn + disc, and pins down/up overlapping the feed and disc. Bending and release stay on their own. */
-      if (P.combine !== false) {
-        const L0 = [...carry, ...pre, ...pick.seq.map((m, k) => [m, pick.rs[k]])],
-          OUT = [];
-        let a = 0;
-        carry = [];
-        const ok = (m) =>
-          m.kind === 'feed' || m.kind === 'rot' || m.kind === 'disc' || m.kind === 'lift';
-        while (a < L0.length) {
-          if (!ok(L0[a][0])) {
-            OUT.push(L0[a]);
-            a++;
-            continue;
-          }
-          let best = null,
-            b = a + 1;
-          while (b < L0.length && ok(L0[b][0]) && b - a < 4) {
-            const grp = L0.slice(a, b + 1),
-              last = grp[grp.length - 1][0].end,
-              tg = { X: last.X, Y: last.Y, Z: last.Z, A: last.A };
-            if (
-              grp.filter(
-                (x) =>
-                  x[0].kind === 'lift' ||
-                  (x[0].also && x[0].also.Y && x[0].also.Y[0] !== x[0].also.Y[1]),
-              ).length > 1
-            )
-              break;
-            const mm = mvMulti(grp[0][0].start, tg, ctx),
-              sep = Math.min(...grp.map((x) => x[1].min)),
-              dSep = grp.reduce((s2, x) => s2 + moveDur(x[0]), 0);
-            if (moveDur(mm) >= dSep - 1e-6) {
-              b++;
-              continue;
-            }
-            const mr = simMove(mm, ctx);
-            if (mr.hit || mr.min < Math.min(sep, P.margin) - 1e-6) break;
-            const ds = grp
-              .map((x) => x[0])
-              .filter((m) => m.kind === 'disc')
-              .pop();
-            if (ds) Object.assign(mm, { shift: ds.shift, fork: ds.fork });
-            mm.end = { ...mm.end, ...last, W: mm.end.W };
-            best = { n: b - a + 1, mm, mr };
-            b++;
-          }
-          if (best) {
-            OUT.push([best.mm, best.mr]);
-            a += best.n;
-          } else {
-            OUT.push(L0[a]);
-            a++;
-          }
-        }
-        /* moves after the release wait for the next bend, so pins down can overlap its feed */
-        let e = OUT.length;
-        while (e > 0 && ok(OUT[e - 1][0])) e--;
-        carry = OUT.slice(e);
-        pre.length = 0;
-        OUT.slice(0, e).forEach((x) => pre.push(x));
-        pick.seq = [];
-        pick.rs = [];
-      } else if (carry.length) {
-        pre.unshift(...carry);
-        carry = [];
-      }
-      pre.forEach(([m, r]) => push(m, r, i));
-      Object.assign(bend, {
-        key: firstStep ? ckey(pick.c) : null,
-        s: pick.c.s,
-        A: pick.c.A,
-        shift: pick.c.shift || !!st,
-        order: pick.c.order,
-        psi: pick.psi,
-        zcmd: pick.zc,
-        lost: pick.lost,
-        min: Math.min(pick.min, ...pre.map((x) => x[1].min)),
-      });
-      pick.seq.forEach((m, k) => push(m, pick.rs[k], i));
-      S = { ...pick.end, forkLen: pick.end.Y > 1e-9 ? pick.end.forkLen : 0, bend: null };
-      prevBend = bend;
-      const zmax = Math.max(
-        0,
-        ...[...pre.map((x) => x[0]), ...pick.seq].map((m) =>
-          Math.max(...moveRange(m).Z.map(Math.abs)),
-        ),
+        warnings: [],
+        minC: Infinity,
+        minAt: null,
+        coll: 0,
+        warn: 0,
+      },
+      S: {
+        X: 0,
+        Y: 0,
+        Z: 0,
+        A: 0,
+        W: {
+          p: [
+            [-T.rn, 0, 0],
+            [0, 0, 0],
+          ],
+          lam: [0, T.rn],
+        },
+        arcEnd: null,
+        forkLen: 0,
+      },
+      prevBend: null,
+      carry: [],
+      pk: [],
+      i0: 1,
+      yLow: 0,
+    };
+    if (job.pcOn) restorePrefix(job, geo, rho, run);
+    /* between bends the pins only drop until their tops are 0.8 mm under the wire, not all the way to Y0 */
+    run.yLow =
+      P.liftLow !== false ? Math.max(0, Math.min(P.lift, P.lift - P.pinTop - T.wr - 0.8)) : 0;
+    return run;
+  }
+  /* a move and its simulation result into the pass, under bend bi */
+  function pushMove(run, m, r, bi) {
+    const out = run.out;
+    m.res = r;
+    m.bend = bi;
+    out.moves.push(m);
+    if (r.min < out.minC) {
+      out.minC = r.min;
+      out.minAt = out.moves.length - 1;
+    }
+  }
+  /* the moves waiting for the next feed go in under bend bi */
+  function flushCarry(run, bi) {
+    run.carry.forEach(([m, r]) => pushMove(run, m, r, bi));
+    run.carry = [];
+  }
+  function copyOut(out) {
+    return {
+      ...out,
+      bends: out.bends.slice(),
+      moves: out.moves.slice(),
+      errors: out.errors.slice(),
+      warnings: out.warnings.slice(),
+    };
+  }
+  /* PREFIX: the machine and wire at the start of bend i depend only on the bends before it (the rest of the part is
+   still behind the nozzle). The state there is cached under a key made of the settings and those bends; a later plan
+   of the same part with a change further on (safe ranges, the geometry helper, edits) starts from there. A forced
+   choice (the whole-part search) only shapes its own bend, so each bend's forced side and key go into the key at that
+   bend: the search's candidates then share the bends before the one they change. The part's bend count goes in too,
+   because every bend record carries it. */
+  function prefixKeys(job, geo, rho) {
+    const { pcBase, corr } = job,
+      FORCE = job.force,
+      { G, Pts, nb, ov, dn, ndb } = geo,
+      pk = [];
+    const h = hashStr(
+      pcBase +
+        '|' +
+        (+rho).toFixed(6) +
+        '|' +
+        JSON.stringify(ov) +
+        '|' +
+        (FORCE ? (FORCE.rev ? 'r' : 'f') : '-') +
+        '|' +
+        ndb +
+        '|' +
+        MODEL_GEN,
+    );
+    const forcedAt = (j) =>
+      FORCE
+        ? JSON.stringify([
+            (FORCE.sides && FORCE.sides[j]) || null,
+            (FORCE.keys && FORCE.keys[j]) || null,
+          ])
+        : '';
+    pk[1] = hashStr(h + '|' + JSON.stringify(Pts.step[1] || 0));
+    for (let j = 1; j < nb; j++) {
+      const st = Pts.step[j],
+        pt = Pts.idx[j];
+      pk[j + 1] = hashStr(
+        pk[j] +
+          '|' +
+          [G.e[j], G.th[j], G.a[j], pt, dn[j], +corr[pt] || 0, Pts.rad ? Pts.rad[j] : 0]
+            .map((v) => (typeof v === 'number' ? v.toFixed(6) : v))
+            .join(',') +
+          '|' +
+          JSON.stringify(st || 0) +
+          '|' +
+          JSON.stringify(Pts.step[j + 1] || 0) +
+          '|' +
+          (st ? (G.e[j + 1] - G.e[j]).toFixed(6) : '') +
+          '|' +
+          forcedAt(j),
       );
-      if (zmax > Math.min(-P.zMin, P.zMax) + 1e-6)
-        bend.errors.push(`${nm}: the disc would go to ${fx(zmax, 1)}°, past its travel.`);
-      out.bends.push(bend);
-      out.errors.push(...bend.errors.map((msg) => ({ bend: i, msg })));
-      if (opt.stopAtHit && pick.hit) {
-        carry.forEach(([m, r]) => push(m, r, i));
-        carry = [];
-        out.cut = true;
+    }
+    return pk;
+  }
+  /* start from the latest cached bend of this part, if any */
+  function restorePrefix(job, geo, rho, run) {
+    const pk = prefixKeys(job, geo, rho);
+    run.pk = pk;
+    for (let j = geo.nb; j >= 2; j--) {
+      const c = PREFIX.get(pk[j]);
+      if (c) {
+        run.S = c.S;
+        run.prevBend = c.prevBend;
+        run.carry = c.carry.slice();
+        run.out = copyOut(c.out);
+        PREFIX.delete(pk[j]);
+        PREFIX.set(pk[j], c);
+        run.i0 = j;
+        PREFIX.hits = (PREFIX.hits || 0) + 1;
         break;
       }
     }
-    carry.forEach(([m, r]) => push(m, r, nb));
-    carry = [];
-    yield { progress: p0 + (pw * nb) / (nb + 1) };
-    /* tail */
-    if (!out.cut) {
-      if (S.Y > 1e-9) {
-        const ld = mvLift(S, 0, ctx);
-        push(ld, simMove(ld, ctx), nb + 1);
-        S = { ...ld.end, forkLen: 0 };
-      }
-      const Xt = G.U + (+P.cutAllow || 0);
-      let done = false;
-      if (Math.abs(S.Z) > 0.01 && P.combine !== false) {
-        const mm = mvMulti(S, { X: Xt, Z: 0 }, ctx);
-        mm.tail = true;
-        const mr = simMove(mm, ctx);
-        if (!mr.hit) {
-          push(mm, mr, nb + 1);
-          S = mm.end;
-          done = true;
-        }
-      }
-      if (!done) {
-        const tm = mvFeed(S, Xt, ctx);
-        tm.tail = true;
-        const tr = simMove(tm, ctx);
-        push(tm, tr, nb + 1);
-        S = tm.end;
-        if (Math.abs(S.Z) > 0.01) {
-          const dz = mvDisc(S, 0, ctx);
-          dz.tail = true;
-          push(dz, simMove(dz, ctx), nb + 1);
-          S = dz.end;
-        }
+  }
+  /* cache the state at the start of bend i (not for the first bend planned in this pass) */
+  function savePrefix(job, run, i) {
+    const pk = run.pk;
+    if (!job.pcOn || i <= run.i0 || !pk[i] || PREFIX.has(pk[i])) return;
+    PREFIX.set(pk[i], {
+      S: run.S,
+      prevBend: run.prevBend,
+      carry: run.carry.slice(),
+      out: copyOut(run.out),
+    });
+    if (PREFIX.size > PREFIX_MAX) PREFIX.delete(PREFIX.keys().next().value);
+  }
+  /* one bend: feed, checks, candidates, the first candidate that clears, the moves run together, the bend record.
+   'stop' ends the pass (opt.stopAtHit). */
+  function* planBend(job, geo, run, step) {
+    const { P, ctx } = job,
+      i = step.i;
+    const b = bendFacts(job, geo, i);
+    const pre = feedToBend(job, run, b.X);
+    const keep = keepPins(job, geo, i, b.step);
+    reachErrors(job, geo, run, b);
+    const cands = candidates(job, geo, run, b, step.rho),
+      firstStep = !(b.step && b.step.k > 1 && run.prevBend);
+    if (firstStep) forceChoice(job, b, cands);
+    const bc = { job, b, cands, stayLow: keep.low, yLow: run.yLow, at: step.at };
+    let pick = yield* choose(bc, run.S, keep.up);
+    /* pins kept up didn't work out: lower them after the feed and do this step the plain way */
+    if (pick && pick.hit && (run.S.Y > 1e-9 || keep.up))
+      pick = yield* pinsDownRetry(bc, run, pre, pick);
+    if (!pick) {
+      flushCarry(run, i - 1);
+      pre.forEach(([m, r]) => pushMove(run, m, r, i));
+      b.errors.push(`${bendName(b)}: no head angle within ±${P.rotLimit}°.`);
+      recordBend(run, b);
+      return 'next';
+    }
+    if (pick.rs.length < pick.seq.length || pick.rs.some((r) => r.partial)) {
+      pick.rs = pick.seq.map((m) => simMove(m, ctx));
+      pick.min = Math.min(...pick.rs.map((r) => r.min));
+    }
+    if (P.combine !== false) combineMoves(job, run, pre, pick);
+    else if (run.carry.length) {
+      pre.unshift(...run.carry);
+      run.carry = [];
+    }
+    takePick(job, run, b, pre, pick, firstStep);
+    if (job.opt.stopAtHit && pick.hit) {
+      flushCarry(run, i);
+      run.out.cut = true;
+      return 'stop';
+    }
+    return 'next';
+  }
+  /* the bend record before its moves are chosen: angle, springback, disc command, feed position */
+  function bendFacts(job, geo, i) {
+    const { T, corr } = job,
+      { G, Pts, dn, ndb } = geo;
+    const st = Pts.step[i],
+      pt = Pts.idx[i],
+      cr = (+corr[pt] || 0) / (st ? st.N : 1);
+    const th = G.th[i] / DEG,
+      sbv = (th * T.sb.k) / 100 + T.sb.c,
+      Xi = G.e[i] - T.rn;
+    const zc = Math.max(0.1, th + sbv + T.lost + cr);
+    const bend = {
+      i,
+      pt,
+      dn: dn[i],
+      ndb,
+      step: st,
+      corr: cr,
+      theta: th,
+      sb: sbv,
+      zcmd: zc,
+      X: Xi,
+      shift: false,
+      s: 1,
+      A: 0,
+      psi: 0,
+      errors: [],
+      min: Infinity,
+    };
+    if (th > 179) bend.errors.push(`${bendName(bend)} folds the wire back on itself.`);
+    return bend;
+  }
+  /* a bend (or one step of a step-bent curve) in messages */
+  function bendName(b) {
+    const st = b.step;
+    return st
+      ? `Bend ${b.dn} (point ${b.pt}), step ${st.k} of ${st.N}`
+      : `Bend ${b.dn} (point ${b.pt})`;
+  }
+  /* the pins may still be up from the previous step of the same curve: feed between them if that clears, else lower them
+   first. Returns the moves before the bend ([move, result] pairs). */
+  function feedToBend(job, run, Xi) {
+    const ctx = job.ctx,
+      pre = [];
+    let fm = null,
+      fr = null;
+    if (run.S.Y > 1e-9) {
+      fm = mvFeed(run.S, Xi, ctx, true);
+      fr = simMove(fm, ctx);
+      if (fr.hit || fr.min < 0) {
+        const ld = mvLift(run.S, run.yLow, ctx);
+        pre.push([ld, simMove(ld, ctx)]);
+        run.S = { ...ld.end, forkLen: 0 };
+        fm = null;
       }
     }
+    if (!fm) {
+      fm = mvFeed(run.S, Xi, ctx);
+      fr = simMove(fm, ctx);
+    }
+    pre.push([fm, fr]);
+    run.S = fm.end;
+    return pre;
+  }
+  /* keep the pins up after this step when the next one carries on the same curve (no lift down and up between steps) */
+  function keepPins(job, geo, i, st) {
+    const { T, P } = job,
+      { G, Pts, nb } = geo;
+    const nxS = Pts.step[i + 1],
+      same =
+        !!st &&
+        i < nb &&
+        !!nxS &&
+        (nxS.k > 1 || (st.k === st.N && nxS.k === 1 && G.e[i + 1] - G.e[i] < T.pinX));
+    return { low: same, up: P.stepKeepUp !== false && same };
+  }
+  /* reach: the pushing pin must find wire to push on (straight for a normal bend; the arc made so far for later steps).
+   The first step of a curve that follows straight on from another step-bent curve (coils, S-curves) pushes on the curve
+   made so far, like any later step. Also: the disc angle the bend needs must be within the pins' reach. */
+  function reachErrors(job, geo, run, b) {
+    const { T, P } = job,
+      { S, prevBend } = run,
+      { step: st, theta: th, sb: sbv, zcmd: zc } = b,
+      nm = bendName(b);
+    const cont =
+      st &&
+      st.k === 1 &&
+      prevBend &&
+      prevBend.step &&
+      prevBend.i === b.i - 1 &&
+      crossAt(S.W, S.A, P.pinR);
+    if (!(st && st.k > 1) && !cont) {
+      const ae = axisEnd(S.W);
+      let need = 0;
+      for (let k = 0; k <= 8; k++) {
+        const al = (((th + sbv) * k) / 8) * DEG;
+        need = Math.max(need, T.pinX + 1 - (T.Rc * Math.sin(al) - T.rn * Math.cos(al)) + T.Rc * al);
+      }
+      if (ae < need - 1e-6)
+        b.errors.push(
+          `${nm}: only ${fx(Math.max(0, ae - T.rn), 1)} mm of straight wire sticks out of the nozzle; the pin needs ${fx(need - T.rn, 1)} mm to push on. Lengthen the straight before this bend.`,
+        );
+    } else if (!crossAt(S.W, S.A, P.pinR))
+      b.errors.push(
+        `${nm}: the wire made so far doesn't reach the pins. Lengthen the straight before this curve.`,
+      );
+    const lim = P.allowShift ? T.shift : T.direct;
+    if (zc > lim + 1e-6)
+      b.errors.push(
+        `${nm}: ${fx(th, 1)}° needs ${fx(zc, 1)}° at the disc (springback and lost motion included), more than the ${fx(lim, 1)}° the pins can reach.`,
+      );
+  }
+  /* candidates: bend side, head angle wrap, pin order, pin shift, cheapest first. Later steps of a curve repeat the
+   first step's choice. */
+  function candidates(job, geo, run, b, rho) {
+    const { T, P } = job,
+      { G, ov } = geo,
+      { prevBend } = run,
+      { step: st, zcmd: zc, pt, i } = b;
+    const cands = [];
+    if (st && st.k > 1 && prevBend) {
+      cands.push({ s: prevBend.s, A: prevBend.A, shift: false, order: 'down', cost: 0 });
+      return cands;
+    }
+    const sides = ov[pt] === '+' ? [1] : ov[pt] === '-' ? [-1] : P.bidir ? [1, -1] : [1];
+    const shifts = !P.allowShift || st ? [false] : shiftOptions(zc, T.direct);
+    for (const s of sides) {
+      const b0 = wrap180(G.a[i] + rho + (s < 0 ? 180 : 0));
+      for (const w of [0, 360, -360]) {
+        const A = b0 + w;
+        if (Math.abs(A) > P.rotLimit + 1e-9) continue;
+        for (const shift of shifts)
+          for (const order of st ? ['down'] : ['down', 'up'])
+            cands.push({
+              s,
+              A,
+              shift,
+              order,
+              cost:
+                Math.abs(A - run.S.A) +
+                (order === 'up' ? 0.5 : 0) +
+                (shift ? 20 : 0) +
+                (s < 0 ? 0.01 : 0),
+            });
+      }
+    }
+    cands.sort((a, c) => a.cost - c.cost);
+    return cands;
+  }
+  /* pin shift: needed near the direct reach, tried as well a little below it */
+  function shiftOptions(zc, direct) {
+    if (zc > direct - 0.05) return [true];
+    if (zc > direct - 5) return [false, true];
+    return [false];
+  }
+  function candKey(c) {
+    return `${c.s}|${+c.A.toFixed(3)}|${c.shift ? 1 : 0}|${c.order}`;
+  }
+  /* the whole-part search's forced side or candidate at this bend; the bend keeps the list of its choices (alts) */
+  function forceChoice(job, b, cands) {
+    const FORCE = job.force,
+      i = b.i;
+    const fsd = FORCE && FORCE.sides && FORCE.sides[i];
+    if (fsd) {
+      const f = cands.filter((c) => c.s === fsd);
+      if (f.length) {
+        cands.length = 0;
+        cands.push(...f);
+      }
+    }
+    b.alts = cands.map(candKey);
+    const fk = FORCE && FORCE.keys && FORCE.keys[i];
+    if (fk) {
+      const f = cands.find((c) => candKey(c) === fk);
+      if (f) {
+        cands.length = 0;
+        cands.push(f);
+        b.forced = true;
+      }
+    }
+  }
+  /* the moves of one candidate from state St: turn the head and set the disc, pins up (or pins up first, then turn),
+   bend and release, pins down unless up stays true */
+  function buildBend(bc, c, St, up) {
+    const { job, b, stayLow, yLow } = bc,
+      { T, P, ctx } = job,
+      { step: st, theta: th, sb: sbv, corr: cr } = b;
+    const seq = [];
+    const addMove = (m) => {
+      if (m.V >= 1e-9 || m.kind === 'bend') seq.push(m);
+      St = m.end;
+    };
+    const gs = Math.max(0.3, T.gap);
+    let lostB = T.lost,
+      zcB = b.zcmd;
+    const toFork = (A) => {
+      if (st) {
+        const al = pusherAlign(St.W, A, c.s, gs, T, P);
+        lostB = al.lost;
+        zcB = Math.max(0.1, th + sbv + al.lost + cr);
+        return { psi: al.zp + c.s * P.pinAng, zs: al.zs };
+      }
+      const psi = forkAngle(St.W, A, T, P);
+      return { psi, zs: psi + (c.shift ? -c.s * 2 * P.pinAng : 0) };
+    };
+    const dm = (z) => {
+      const m = mvDisc(St, z, ctx);
+      m.shift = c.shift;
+      m.fork = !c.shift;
+      return m;
+    };
+    let f;
+    if (c.order === 'down') {
+      addMove(mvRot(St, c.A, ctx));
+      f = toFork(c.A);
+      if (St.Y > 1e-9) St = { ...St, forkLen: forkReach(St.W, c.A, T, P) };
+      if (Math.abs(f.zs - St.Z) > 0.01) addMove(dm(f.zs));
+      St = { ...St, forkLen: forkReach(St.W, St.A, T, P) };
+      addMove(mvLift(St, P.lift, ctx));
+    } else {
+      f = toFork(St.A);
+      if (Math.abs(f.zs - St.Z) > 0.01) addMove(dm(f.zs));
+      St = { ...St, forkLen: forkReach(St.W, St.A, T, P) };
+      addMove(mvLift(St, P.lift, ctx));
+      addMove(mvRot(St, c.A, ctx));
+    }
+    const [bm, rm] = mvBend(St, { s: c.s, zcmd: zcB, theta: th, sb: sbv, lost: lostB }, ctx);
+    if (P.dwell > 0) bm.dwell = P.dwell;
+    addMove(bm);
+    addMove(rm);
+    if (!up) addMove(mvLift(St, stayLow ? yLow : 0, ctx));
+    return { seq, end: St, psi: f.psi, zc: zcB, lost: lostB };
+  }
+  /* try the candidates in order (at most 24) and keep the best: no hit, then a later first hit, then more clearance;
+   stop at the first that clears by the margin */
+  function* choose(bc, St, up) {
+    const { job, cands } = bc,
+      { P, ctx } = job;
+    let pick = null;
+    for (let ci = 0; ci < cands.length && ci < 24; ci++) {
+      const cand = tryCandidate(ctx, bc, ci, St, up);
+      if (better(cand, pick, P.margin)) pick = cand;
+      if (!cand.hit && cand.min >= P.margin) break;
+      if (ci % 2 === 1) yield { progress: bc.at };
+    }
+    return pick;
+  }
+  /* one candidate's moves, simulated until the first hit */
+  function tryCandidate(ctx, bc, ci, St, up) {
+    const cands = bc.cands,
+      c = cands[ci],
+      { seq, end, psi, zc: zcB, lost: lostB } = buildBend(bc, c, St, up),
+      rs = [];
+    let min = Infinity,
+      hitAt = -1;
+    for (let k = 0; k < seq.length; k++) {
+      const r = simMove(seq[k], ctx, ci < cands.length - 1);
+      rs.push(r);
+      min = Math.min(min, r.min);
+      if (r.hit) {
+        hitAt = k;
+        break;
+      }
+    }
+    return { c, seq, rs, min, end, psi, zc: zcB, lost: lostB, hit: hitAt >= 0, hitAt };
+  }
+  function better(cand, pick, margin) {
+    return (
+      !pick ||
+      (!cand.hit && pick.hit) ||
+      (cand.hit &&
+        pick.hit &&
+        (cand.hitAt > pick.hitAt || (cand.hitAt === pick.hitAt && cand.min > pick.min))) ||
+      (!cand.hit && !pick.hit && cand.min > pick.min && pick.min < margin)
+    );
+  }
+  /* the pins down first (if up), then the plain way; kept when it hits no earlier */
+  function* pinsDownRetry(bc, run, pre, pick) {
+    const ctx = bc.job.ctx;
+    let S2 = run.S;
+    const ex = [];
+    if (run.S.Y > 1e-9) {
+      const ld = mvLift(run.S, run.yLow, ctx);
+      ex.push([ld, simMove(ld, ctx)]);
+      S2 = { ...ld.end, forkLen: 0 };
+    }
+    const p2 = yield* choose(bc, S2, false);
+    if (p2 && (!p2.hit || p2.hitAt >= pick.hitAt)) {
+      pre.push(...ex);
+      run.S = S2;
+      return p2;
+    }
+    return pick;
+  }
+  function combinable(m) {
+    return m.kind === 'feed' || m.kind === 'rot' || m.kind === 'disc' || m.kind === 'lift';
+  }
+  /* moves between bends run as coordinated moves where the simulation shows they clear as well as one after the other:
+   feed + head turn + disc, and pins down/up overlapping the feed and disc. Bending and release stay on their own.
+   The bend's moves end up in pre; the moves after the release wait in run.carry for the next bend's feed. */
+  function combineMoves(job, run, pre, pick) {
+    const L0 = [...run.carry, ...pre, ...pick.seq.map((m, k) => [m, pick.rs[k]])],
+      OUT = [];
+    let a = 0;
+    run.carry = [];
+    while (a < L0.length) {
+      const best = combinable(L0[a][0]) ? bestGroup(job, L0, a) : null;
+      if (best) {
+        OUT.push([best.mm, best.mr]);
+        a += best.n;
+      } else {
+        OUT.push(L0[a]);
+        a++;
+      }
+    }
+    /* moves after the release wait for the next bend, so pins down can overlap its feed */
+    let e = OUT.length;
+    while (e > 0 && combinable(OUT[e - 1][0])) e--;
+    run.carry = OUT.slice(e);
+    pre.length = 0;
+    OUT.slice(0, e).forEach((x) => pre.push(x));
+    pick.seq = [];
+    pick.rs = [];
+  }
+  /* the longest run of up to four combinable moves from a that one coordinated move does faster and as safely (at most
+   one lift in it) */
+  function bestGroup(job, L0, a) {
+    const { P, ctx } = job;
+    let best = null,
+      b = a + 1;
+    while (b < L0.length && combinable(L0[b][0]) && b - a < 4) {
+      const grp = L0.slice(a, b + 1),
+        last = grp[grp.length - 1][0].end,
+        tg = { X: last.X, Y: last.Y, Z: last.Z, A: last.A };
+      if (
+        grp.filter(
+          (x) =>
+            x[0].kind === 'lift' || (x[0].also && x[0].also.Y && x[0].also.Y[0] !== x[0].also.Y[1]),
+        ).length > 1
+      )
+        break;
+      const mm = mvMulti(grp[0][0].start, tg, ctx),
+        sep = Math.min(...grp.map((x) => x[1].min)),
+        dSep = grp.reduce((s2, x) => s2 + moveDur(x[0]), 0);
+      if (moveDur(mm) >= dSep - 1e-6) {
+        b++;
+        continue;
+      }
+      const mr = simMove(mm, ctx);
+      if (mr.hit || mr.min < Math.min(sep, P.margin) - 1e-6) break;
+      const ds = grp
+        .map((x) => x[0])
+        .filter((m) => m.kind === 'disc')
+        .pop();
+      if (ds) Object.assign(mm, { shift: ds.shift, fork: ds.fork });
+      mm.end = { ...mm.end, ...last, W: mm.end.W };
+      best = { n: b - a + 1, mm, mr };
+      b++;
+    }
+    return best;
+  }
+  /* the chosen candidate into the pass: its moves, the bend record, the state after it, the disc travel check */
+  function takePick(job, run, b, pre, pick, firstStep) {
+    const P = job.P,
+      i = b.i;
+    pre.forEach(([m, r]) => pushMove(run, m, r, i));
+    Object.assign(b, {
+      key: firstStep ? candKey(pick.c) : null,
+      s: pick.c.s,
+      A: pick.c.A,
+      shift: pick.c.shift || !!b.step,
+      order: pick.c.order,
+      psi: pick.psi,
+      zcmd: pick.zc,
+      lost: pick.lost,
+      min: Math.min(pick.min, ...pre.map((x) => x[1].min)),
+    });
+    pick.seq.forEach((m, k) => pushMove(run, m, pick.rs[k], i));
+    run.S = { ...pick.end, forkLen: pick.end.Y > 1e-9 ? pick.end.forkLen : 0, bend: null };
+    run.prevBend = b;
+    const zmax = Math.max(
+      0,
+      ...[...pre.map((x) => x[0]), ...pick.seq].map((m) =>
+        Math.max(...moveRange(m).Z.map(Math.abs)),
+      ),
+    );
+    if (zmax > Math.min(-P.zMin, P.zMax) + 1e-6)
+      b.errors.push(`${bendName(b)}: the disc would go to ${fx(zmax, 1)}°, past its travel.`);
+    recordBend(run, b);
+  }
+  function recordBend(run, b) {
+    run.out.bends.push(b);
+    run.out.errors.push(...b.errors.map((msg) => ({ bend: b.i, msg })));
+  }
+  /* tail: pins down, then feed the last leg out to the cut (with the disc back to 0 at the same time when that clears) */
+  function planTail(job, geo, run) {
+    const { P, ctx } = job,
+      nb = geo.nb;
+    if (run.S.Y > 1e-9) {
+      const ld = mvLift(run.S, 0, ctx);
+      pushMove(run, ld, simMove(ld, ctx), nb + 1);
+      run.S = { ...ld.end, forkLen: 0 };
+    }
+    const Xt = geo.G.U + (+P.cutAllow || 0);
+    if (Math.abs(run.S.Z) > 0.01 && P.combine !== false) {
+      const mm = mvMulti(run.S, { X: Xt, Z: 0 }, ctx);
+      mm.tail = true;
+      const mr = simMove(mm, ctx);
+      if (!mr.hit) {
+        pushMove(run, mm, mr, nb + 1);
+        run.S = mm.end;
+        return;
+      }
+    }
+    const tm = mvFeed(run.S, Xt, ctx);
+    tm.tail = true;
+    const tr = simMove(tm, ctx);
+    pushMove(run, tm, tr, nb + 1);
+    run.S = tm.end;
+    if (Math.abs(run.S.Z) > 0.01) {
+      const dz = mvDisc(run.S, 0, ctx);
+      dz.tail = true;
+      pushMove(run, dz, simMove(dz, ctx), nb + 1);
+      run.S = dz.end;
+    }
+  }
+  /* each move's collision, close call or capped check in words, counted in coll and warn */
+  function moveWarnings(P, out) {
     out.moves.forEach((m, k) => {
       const r = m.res,
         nm = r.prim ? S_lc(r.prim.n) : 'machine';
@@ -2401,21 +2508,26 @@
         });
       }
     });
-    /* shape check: the simulated wire against the drawing, placed where it should hang */
+  }
+  /* shape check: the simulated wire against the drawing, placed where it should hang; and the cycle time */
+  function shapeCheck(job, geo, run, rho) {
+    const out = run.out,
+      S = run.S;
     if (out.cut) {
       out.shapeDev = 0;
       out.final = S;
       out.map = (q) => q;
       out.time = out.moves.reduce((a, m) => a + moveDur(m), 0);
-      return { rho, out, coll: out.coll, warn: out.warn, minC: out.minC };
+      return;
     }
+    const { G, Pts } = geo;
     const map = designToMachine(G, Pts, rho),
       mp = materialPoints(G, Pts);
     let dev = 0;
     const Xe = S.X,
       off = [Xe - G.U, 0, 0];
     for (const q of mp) {
-      const sim = pointAtLam(S.W, Xe + T.rn - q.u),
+      const sim = pointAtLam(S.W, Xe + job.T.rn - q.u),
         exp = add(map(q.p), off);
       dev = Math.max(dev, len(sub(sim, exp)));
     }
@@ -2423,7 +2535,6 @@
     out.final = S;
     out.map = (q) => add(map(q), off);
     out.time = out.moves.reduce((a, m) => a + moveDur(m), 0);
-    return { rho, out, coll: out.coll, warn: out.warn, minC: out.minC };
   }
   function plan(part, P, opt) {
     const g = planGen(part, P, opt);
