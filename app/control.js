@@ -184,7 +184,7 @@
   /* ---------- GRBL protocol engine: grbl-sender.js (protected, see CLAUDE.md) ---------- */
   /* why nothing may move now: E-stop, driver alarm or open lid from the feed monitor ('' = fine) */
   const interlock = () => (window.WBFeedBlock && window.WBFeedBlock()) || '';
-  const { RT, asciiOnly, isMotion } = WBGrblSender;
+  const { RT, JOB, jobBusy, asciiOnly, isMotion } = WBGrblSender;
   const dur = WBGrblSender.formatDuration;
   const sender = WBGrblSender.createSender({
     cfg: () => cfg,
@@ -346,7 +346,7 @@
       acked: 0,
       errors: 0,
       done: {},
-      state: 'ready',
+      state: JOB.READY,
       t0: 0,
       end: 0,
       check: false,
@@ -403,7 +403,7 @@
     _int: null,
     load(name, text, meta) {
       const j = G.job;
-      if (j && (j.state === 'run' || j.state === 'paused' || j.state === 'stopping')) {
+      if (j && jobBusy(j.state)) {
         toast('A program is running. Stop it before loading another.');
         return false;
       }
@@ -436,6 +436,10 @@
         ov: G.ov.slice(),
       };
     },
+    /* move the loaded program to its next state (grbl-sender.js JOB_EVENTS); refused moves are logged */
+    jobEvent(j, event) {
+      return sender.jobEvent(j, event);
+    },
     /* send GRBL feed and rapid override bytes (0x90–0x97) only; anything else is refused */
     applyOverrides(codes) {
       if (!G.connected || !Array.isArray(codes)) return false;
@@ -461,6 +465,9 @@
         return;
       }
     }
+    /* a part that runs, is paused or is stopping ends before it starts again */
+    if (!WBGrblSender.nextJobState(j.state, 'start'))
+      return toast('A program is running or paused. Stop it first.');
     /* in a batch, parts after the first skip the load prompt (the wire tip is already at the nozzle after the cut) */
     let skip = null;
     if (o.skipLoad) {
@@ -470,13 +477,13 @@
       );
       if (pi >= 0) skip = new Set([pi]);
     }
+    sender.jobEvent(j, 'start');
     Object.assign(j, {
       idx: 0,
       sent: 0,
       acked: 0,
       errors: 0,
       done: {},
-      state: 'run',
       t0: Date.now(),
       end: 0,
       check: !!check,
@@ -501,7 +508,7 @@
         job: true,
         cb: (ok) => {
           if (!ok) {
-            j.state = 'stopped';
+            sender.jobEvent(j, 'end');
             renderJob();
           }
         },
@@ -703,20 +710,14 @@
     });
     renderJogLock();
     const j = G.job;
-    $('#jRun').disabled =
-      !G.connected ||
-      !j ||
-      !(st === 'Idle') ||
-      j.state === 'run' ||
-      j.state === 'paused' ||
-      j.state === 'stopping';
+    $('#jRun').disabled = !G.connected || !j || !(st === 'Idle') || jobBusy(j.state);
     renderJobBtns();
   }
   function renderJobBtns() {
     const j = G.job,
-      act = j && (j.state === 'run' || j.state === 'paused');
+      act = j && (j.state === JOB.RUN || j.state === JOB.PAUSED);
     $('#jPause').disabled = !G.connected || !act;
-    $('#jPause').textContent = j && j.state === 'paused' ? 'Resume' : 'Pause';
+    $('#jPause').textContent = j && j.state === JOB.PAUSED ? 'Resume' : 'Pause';
     $('#jStop').disabled = !G.connected || !act;
     $('#jCheck').disabled = !G.connected || !j || act || G.st !== 'Idle';
     renderBig();
@@ -726,8 +727,8 @@
   function bigNext() {
     const st = G.st || '',
       j = G.job,
-      run = j && j.state === 'run',
-      paused = j && j.state === 'paused',
+      run = j && j.state === JOB.RUN,
+      paused = j && j.state === JOB.PAUSED,
       homing = G.settings && G.settings[22] === '1';
     if (!G.connected)
       return G.connecting
@@ -767,8 +768,9 @@
         l: 'Run…',
         go: 1,
         w:
-          (j.state === 'done' ? 'Done. Run it again? ' : 'Ready: ' + (j.name || 'program') + '. ') +
-          'A short check comes first.',
+          (j.state === JOB.DONE
+            ? 'Done. Run it again? '
+            : 'Ready: ' + (j.name || 'program') + '. ') + 'A short check comes first.',
         fn: () => $('#jRun').click(),
       };
     if (!j)
@@ -818,9 +820,10 @@
       pct = n ? (j.acked / n) * 100 : 0;
     $('#jBar').style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
     $('#jBar').className =
-      'bar ' + (j.state === 'paused' || j.state === 'stopping' ? 'warn' : j.errors ? 'err' : '');
+      'bar ' +
+      (j.state === JOB.PAUSED || j.state === JOB.STOPPING ? 'warn' : j.errors ? 'err' : '');
     const el = j.t0 ? ((j.end || Date.now()) - j.t0) / 1000 : 0,
-      eta = j.acked > 0 && j.state === 'run' ? (el / j.acked) * (n - j.acked) : null;
+      eta = j.acked > 0 && j.state === JOB.RUN ? (el / j.acked) * (n - j.acked) : null;
     const lbl = {
       ready: 'Ready',
       run: j.check ? 'Checking' : 'Running',
@@ -835,7 +838,7 @@
       inner = $('#pin');
     inner.style.height = j.raw.length * ROWH + 'px';
     const cur = j.cmds[Math.max(0, j.acked)] ? j.cmds[Math.max(0, j.acked)].ln : -1;
-    if (j.state === 'run' && cur >= 0 && !G.userScroll) {
+    if (j.state === JOB.RUN && cur >= 0 && !G.userScroll) {
       const want = cur * ROWH - box.clientHeight / 3;
       if (Math.abs(box.scrollTop - want) > ROWH * 2) box.scrollTop = want;
     }
@@ -852,7 +855,7 @@
               ? 'er'
               : sentLn.has(i)
                 ? 'tx'
-                : i === cur && j.state !== 'ready'
+                : i === cur && j.state !== JOB.READY
                   ? 'cur'
                   : '';
       h += `<div class="pl ${c}" style="top:${i * ROWH}px"><span>${i + 1}</span>${esc(j.raw[i]) || '&nbsp;'}</div>`;
@@ -875,7 +878,7 @@
     { passive: true },
   );
   setInterval(() => {
-    if (G.job && G.job.state === 'run') renderJob();
+    if (G.job && G.job.state === JOB.RUN) renderJob();
   }, 1000);
 
   function renderJog() {
@@ -1004,7 +1007,7 @@
   };
   $('#cStop').onclick = () => {
     const j = G.job;
-    if (j && (j.state === 'run' || j.state === 'paused')) $('#jStop').click();
+    if (j && (j.state === JOB.RUN || j.state === JOB.PAUSED)) $('#jStop').click();
     else {
       realtime(0x21);
       log('> !  (feed hold)', 'tx');
@@ -1596,7 +1599,7 @@
     if (!el) return;
     const a = LS.get('wirecam.active'),
       j = G.job;
-    if (!a || (j && (j.state === 'run' || j.state === 'paused'))) {
+    if (!a || (j && (j.state === JOB.RUN || j.state === JOB.PAUSED))) {
       el.hidden = true;
       return;
     }
@@ -1820,7 +1823,7 @@
   /* the line the machine is waiting on: real GRBL answers M0 only after Resume, so it is the oldest line still in flight */
   function promptLine() {
     const j = G.job;
-    if (!j || j.state !== 'run' || G.st !== 'Hold') return -1;
+    if (!j || j.state !== JOB.RUN || G.st !== 'Hold') return -1;
     const f = G.inflight.find((x) => x.src === 'job');
     return f && isM0(f.line) ? f.ln : -1;
   }
@@ -1898,7 +1901,12 @@
   function runStatus() {
     const j = G.job;
     if (!j) return;
-    if (planOK() && (j.state === 'run' || j.state === 'paused') && !j.check && G.mpos.length >= 4) {
+    if (
+      planOK() &&
+      (j.state === JOB.RUN || j.state === JOB.PAUSED) &&
+      !j.check &&
+      G.mpos.length >= 4
+    ) {
       const w = wpos(),
         pos = { X: w[0], Y: w[1], Z: w[2], A: w[3] },
         r = WBProgram.locate(pos, j.k || 0);
@@ -1910,7 +1918,7 @@
         j.lastX = pos.X;
         if (RS.mounted) WBProgram.live(r.k, r.lt);
         saveActive();
-      } else if (j.locOk && G.st === 'Run' && j.state === 'run' && cfg.devHold !== false) {
+      } else if (j.locOk && G.st === 'Run' && j.state === JOB.RUN && cfg.devHold !== false) {
         if (++j.devN >= 3) {
           const R = WBProgram.plan(),
             m = R.moves[j.k],
@@ -1928,8 +1936,8 @@
                 `${ax} is ${pos[ax].toFixed(2)}${u[ax]}, the plan expects ${Math.abs(e - s) > 1e-6 ? `${s.toFixed(2)} to ${e.toFixed(2)}` : s.toFixed(2)}${u[ax]} (±${tol[ax]}${u[ax]})`,
               );
           }
-          realtime(0x21);
-          j.state = 'paused';
+          realtime(RT.FEED_HOLD);
+          sender.jobEvent(j, 'hold');
           j.dev = { move: WBProgram.moveName(j.k), bad };
           log('Feed hold: the machine left the planned path. ' + bad.join('; '), 'err');
           if (!RS.open) runOpen();
@@ -1995,7 +2003,7 @@
       st = G.connected ? G.st : 'Disconnected';
     $('#rName').textContent = j ? j.name : 'No program loaded';
     const pl = promptLine(),
-      act = j && (j.state === 'run' || j.state === 'paused' || j.state === 'stopping');
+      act = j && jobBusy(j.state);
     const lbl = !G.connected
       ? 'Not connected'
       : !j
@@ -2004,19 +2012,19 @@
           ? 'Waiting for you'
           : j.dev
             ? 'Held: off the plan'
-            : j.state === 'paused'
+            : j.state === JOB.PAUSED
               ? 'Held'
-              : j.state === 'run'
+              : j.state === JOB.RUN
                 ? j.check
                   ? 'Checking'
                   : st === 'Hold'
                     ? 'Held'
                     : 'Running'
-                : j.state === 'stopping'
+                : j.state === JOB.STOPPING
                   ? 'Stopping'
-                  : j.state === 'done'
+                  : j.state === JOB.DONE
                     ? 'Done'
-                    : j.state === 'stopped'
+                    : j.state === JOB.STOPPED
                       ? 'Stopped'
                       : st === 'Alarm'
                         ? 'Alarm'
@@ -2039,12 +2047,12 @@
     /* bend counter and progress */
     let frac = j && j.cmds.length ? j.acked / j.cmds.length : 0,
       bend = '';
-    if (R && j && (act || j.state === 'done')) {
-      const k = j.state === 'done' ? R.moves.length : j.k || 0;
+    if (R && j && (act || j.state === JOB.DONE)) {
+      const k = j.state === JOB.DONE ? R.moves.length : j.k || 0;
       frac = Math.min(1, (k + (j.lt || 0)) / R.moves.length);
-      const b = j.state === 'done' ? null : WBProgram.bendOf(Math.min(k, R.moves.length - 1));
+      const b = j.state === JOB.DONE ? null : WBProgram.bendOf(Math.min(k, R.moves.length - 1));
       bend =
-        j.state === 'done'
+        j.state === JOB.DONE
           ? `${R.nDesign === 1 ? 'The bend is' : `All ${R.nDesign} bends`} made`
           : b && b.dn
             ? `Bend <b>${b.dn}</b> of ${b.of}`
@@ -2110,7 +2118,7 @@
     /* bends list */
     if (R) {
       const cur = j && act ? WBProgram.bendOf(j.k || 0) : null,
-        done = j && j.state === 'done',
+        done = j && j.state === JOB.DONE,
         groups = new Map();
       R.bends.forEach((b) => {
         const g = groups.get(b.dn) || { dn: b.dn, theta: 0, step: b.step, A: b.A, n: 0 };
@@ -2140,7 +2148,7 @@
     $('#rOv').textContent = G.ov[0] + '%';
     /* step mode */
     const nx = $('#rNext'),
-      sm = !!(j && j.stepMode && j.state === 'run');
+      sm = !!(j && j.stepMode && j.state === JOB.RUN);
     nx.hidden = !sm;
     if (sm) {
       const nm = nextMoveName();
@@ -2166,7 +2174,7 @@
     $('#rFp').checked = RS.fpOn;
     /* resume after a stop */
     const rc = $('#rResumeC'),
-      canRes = !!(j && j.state === 'stopped' && j.meta && j.meta.plan && planOK());
+      canRes = !!(j && j.state === JOB.STOPPED && j.meta && j.meta.plan && planOK());
     rc.hidden = !canRes;
     if (canRes && !rc.dataset.k) {
       rc.dataset.k = '1';
@@ -2186,7 +2194,7 @@
     if (!canRes) delete rc.dataset.k;
     /* measure a finished part */
     const mc = $('#rMeasC'),
-      canMeas = !!(j && j.state === 'done' && !j.check && R);
+      canMeas = !!(j && j.state === JOB.DONE && !j.check && R);
     mc.hidden = !canMeas;
     const fpq = canMeas && RS.batch.hold;
     mc.classList.toggle('fp', !!fpq);
@@ -2303,7 +2311,7 @@
   $('#rStepMode').onchange = (e) => {
     RS.step = e.target.checked;
     const j = G.job;
-    if (j && (j.state === 'run' || j.state === 'paused')) {
+    if (j && (j.state === JOB.RUN || j.state === JOB.PAUSED)) {
       j.stepMode = RS.step;
       j.gate = 0;
       pump();
@@ -2510,7 +2518,7 @@
     const j = G.job;
     if (!j) return;
     if (
-      state === 'done' &&
+      state === JOB.DONE &&
       !j.errors &&
       !j.check &&
       j.meta &&
@@ -2525,7 +2533,7 @@
         WBProgram.markProven();
       } catch (e) {}
     const lastOfBatch = RS.batch.n <= 1 || RS.batch.i >= RS.batch.n;
-    if (state === 'done') {
+    if (state === JOB.DONE) {
       LS.set('wirecam.active', null);
       renderRecov();
     } else saveActive(true);
@@ -2535,7 +2543,7 @@
       e.t1 = Date.now();
       e.errors = j.errors;
       e.atBend =
-        j.meta && j.meta.plan && planOK() && state !== 'done'
+        j.meta && j.meta.plan && planOK() && state !== JOB.DONE
           ? (WBProgram.bendOf(j.k || 0) || {}).dn || null
           : null;
       saveLog();
@@ -2543,8 +2551,8 @@
     }
     /* batch: next part */
     const B = RS.batch;
-    if (state === 'done' && !j.check && j.t0) B.times.push((j.end - j.t0) / 1000);
-    if (state === 'done' && B.n > 1 && B.i < B.n) {
+    if (state === JOB.DONE && !j.check && j.t0) B.times.push((j.end - j.t0) / 1000);
+    if (state === JOB.DONE && B.n > 1 && B.i < B.n) {
       const U =
         ((j.meta && j.meta.U) || 0) +
         ((window.WBProgram && WBProgram.plan() && WBProgram.plan().P.cutAllow) || 0);
@@ -2561,7 +2569,7 @@
         if (!RS.open) runOpen();
       } else batchNext(j);
     }
-    if (state === 'done' && QS.on && lastOfBatch && !j.check) {
+    if (state === JOB.DONE && QS.on && lastOfBatch && !j.check) {
       QS.done.add(QUEUE[QS.k] && QUEUE[QS.k].id);
       if (QS.k + 1 >= QUEUE.length) {
         QS.on = false;
@@ -2616,7 +2624,7 @@
          must not be started here, with its first prompt skipped and no pre-flight */
       if (G.job !== j)
         log('Batch paused: another program was loaded. Press Start to run it.', 'err');
-      else if ((j.state === 'done' || j.state === 'ready') && G.st === 'Idle')
+      else if ((j.state === JOB.DONE || j.state === JOB.READY) && G.st === 'Idle')
         startJob(false, { skipLoad: !B.newRod });
       else log('Batch paused: the machine is not idle.', 'err');
       runRender();
@@ -2751,7 +2759,7 @@
   $('#rHold').onclick = () => {
     const j = G.job;
     if (!j) return;
-    if (j.state === 'paused' && j.dev) {
+    if (j.state === JOB.PAUSED && j.dev) {
       j.dev = null;
       j.locOk = false;
       j.devN = 0;
@@ -2773,7 +2781,7 @@
     j.dev = null;
     j.locOk = false;
     j.devN = 0;
-    if (j.state === 'paused') pauseJob();
+    if (j.state === JOB.PAUSED) pauseJob();
     runRender();
   };
   $('#rDevStop').onclick = () => {
@@ -2788,7 +2796,7 @@
   $('#rOvP').onclick = () => realtime(0x91);
   $('#rOv0').onclick = () => realtime(0x90);
   setInterval(() => {
-    if (RS.open && G.job && G.job.state === 'run') runRender();
+    if (RS.open && G.job && G.job.state === JOB.RUN) runRender();
     if (window.WBStatus && !RS.open) {
       const j = G.job,
         st = G.connected ? G.st : '';
@@ -2796,7 +2804,7 @@
         'control',
         !G.connected
           ? ''
-          : j && j.state === 'run'
+          : j && j.state === JOB.RUN
             ? `Running · ${Math.round((j.acked / Math.max(1, j.cmds.length)) * 100)}%`
             : st,
         !G.connected ? '' : st === 'Alarm' ? 'err' : st === 'Hold' ? 'warn' : 'ok',
@@ -3422,13 +3430,6 @@
     });
   };
   renderQueue();
-  window.WBControl._end = (st) => {
-    const j = G.job;
-    if (j) {
-      j.state = st;
-      runEnded(st);
-    }
-  };
 
   /* ---------- 11. not connected: one big way in, the simulator, and USB help ---------- */
   function renderHero() {

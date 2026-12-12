@@ -7,6 +7,9 @@ const assert = require('node:assert/strict');
 const { SimGrbl } = require('../app/grblsim.js');
 const {
   RT,
+  JOB,
+  JOB_EVENTS,
+  nextJobState,
   DROPPED,
   asciiOnly,
   movesAxis,
@@ -433,4 +436,55 @@ test('step mode sends one move per press', async () => {
   r.step(500);
   assert.equal(j.sent, 2);
   assert.ok(Math.abs(r.sim.pos[0] - 1) < 1e-6);
+});
+
+test('job states: each event is allowed only in the states the table names', () => {
+  const allowed = {
+    start: ['ready', 'stopped', 'done'],
+    hold: ['run', 'paused'],
+    resume: ['paused'],
+    stop: ['run', 'paused'],
+    end: ['ready', 'run', 'paused', 'stopping', 'stopped'],
+    finish: ['run', 'paused'],
+  };
+  assert.deepEqual(Object.keys(JOB_EVENTS).sort(), Object.keys(allowed).sort());
+  for (const [event, from] of Object.entries(allowed))
+    for (const state of Object.values(JOB)) {
+      const to = nextJobState(state, event);
+      if (from.includes(state)) assert.equal(to, JOB_EVENTS[event].to, `${event} from ${state}`);
+      else assert.equal(to, null, `${event} is refused from ${state}`);
+    }
+  assert.equal(nextJobState(JOB.RUN, 'no such event'), null);
+});
+
+test('a refused job event changes nothing and is logged', async () => {
+  const r = await connected();
+  const j = start(r, moves(3));
+  r.until(() => j.state === JOB.DONE);
+  assert.equal(r.sender.jobEvent(j, 'resume'), false);
+  assert.equal(j.state, JOB.DONE);
+  assert.ok(r.logs.some((l) => l.kind === 'err' && /"resume" is not possible/.test(l.text)));
+});
+
+test('a part that was reset cannot be resumed into streaming the rest', async () => {
+  const r = await connected();
+  const j = start(r, moves(60));
+  r.step(300);
+  r.sender.pauseJob();
+  r.sim.reset();
+  r.deliver();
+  assert.equal(j.state, JOB.STOPPED);
+  const sent = j.sent;
+  assert.equal(r.sender.jobEvent(j, 'resume'), false, 'a late Continue is refused');
+  r.sender.pump();
+  r.step(500);
+  assert.equal(j.sent, sent, 'no program line went out after the reset');
+});
+
+test('Stop with nothing running does nothing and says nothing', async () => {
+  const r = await connected();
+  r.clearWritten();
+  r.sender.stopJob();
+  assert.equal(r.written.length, 0);
+  assert.equal(r.logs.filter((l) => l.kind === 'err').length, 0);
 });

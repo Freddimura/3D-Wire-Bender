@@ -14,6 +14,8 @@
   const { esc, LS, fx } = window.WBU;
   const msg = (t, o) => (window.WBMsg ? WBMsg(t, o) : console.log(t));
   const I = () => window.WBControl && WBControl._int;
+  /* the states of the loaded program (grbl-sender.js) */
+  const { JOB } = WBGrblSender;
 
   /* ---------- settings ---------- */
   const FDEF = {
@@ -193,7 +195,7 @@
     const C = I();
     if (!C || kT) return;
     const j = C.G.job;
-    if (!j || j.state !== 'run' || C.G.inflight.length) return;
+    if (!j || j.state !== JOB.RUN || C.G.inflight.length) return;
     kT = setTimeout(() => {
       kT = 0;
       C.pump();
@@ -705,7 +707,7 @@
       });
       return;
     }
-    if (j && j.state === 'paused') {
+    if (j && j.state === JOB.PAUSED) {
       C.pauseJob();
       C.log('Cycle start button: resumed.', 'info');
       ledSync();
@@ -745,7 +747,7 @@
     if (!C || v === was) return;
     if (v === 1) {
       const j = C.G.job,
-        act = j && (j.state === 'run' || j.state === 'paused');
+        act = j && (j.state === JOB.RUN || j.state === JOB.PAUSED);
       if (holdNow('the lid was opened') || act)
         msg('The lid is open: the machine is held. Close it, then press cycle start.', { pop: 1 });
       else C.log('Lid opened.', 'info');
@@ -767,7 +769,7 @@
     renderSoon();
     if (on) {
       const j = G.job;
-      if (j && (j.state === 'run' || j.state === 'paused')) C.stopJob();
+      if (j && (j.state === JOB.RUN || j.state === JOB.PAUSED)) C.stopJob();
       C.realtime(0x18);
       G.homed = false;
       if (PZ) {
@@ -801,10 +803,10 @@
       /^Hold/.test(st) ||
       st === 'Door' ||
       PZ ||
-      (j && j.state === 'paused')
+      (j && j.state === JOB.PAUSED)
     )
       return 3;
-    if (moving(G) || (j && j.state === 'run')) return 2;
+    if (moving(G) || (j && j.state === JOB.RUN)) return 2;
     return 1;
   }
   function ledSync() {
@@ -820,7 +822,7 @@
   let PZ = null;
   function pauseFor(kind, j, text) {
     const C = I();
-    j.state = 'paused';
+    WBControl.jobEvent(j, 'hold');
     C.renderJob();
     C.renderBig && C.renderBig();
     PZ = { kind, j };
@@ -870,7 +872,8 @@
       if (kind === 'rod') RT.newRod = true;
       ov.hidden = true;
       PZ = null;
-      j.state = 'run';
+      /* refused (and logged) if the part ended meanwhile, so a reset part never streams on */
+      if (!WBControl.jobEvent(j, 'resume')) return;
       C.log('Feed: continuing.', 'info');
       C.pump();
       C.renderJob();
@@ -879,7 +882,7 @@
       ov.hidden = true;
       PZ = null;
       const b = $('#jStop');
-      j.state = 'run';
+      /* Stop takes a paused part as it is; a part that already ended stays ended */
       if (b) {
         b.disabled = false;
         b.click();
