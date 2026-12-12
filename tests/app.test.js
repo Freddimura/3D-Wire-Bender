@@ -69,3 +69,14 @@ test('all HTML id attributes in index.html are unique', () => {
   const duplicates = [...counts.entries()].filter(([, count]) => count > 1).map(([id]) => id);
   assert.deepEqual(duplicates, []);
 });
+
+test('other workspaces reach the machine through WBControl.machine, with named realtime bytes', () => {
+  const files = fs.readdirSync(APP).filter((f) => f.endsWith('.js'));
+  const offenders = [];
+  for (const file of files) {
+    const text = fs.readFileSync(path.join(APP, file), 'utf8');
+    if (/WBControl\._int\b/.test(text)) offenders.push(`${file}: WBControl._int`);
+    if (/realtime\(\s*0x/i.test(text)) offenders.push(`${file}: bare realtime byte`);
+  }
+  assert.deepEqual(offenders, []);
+});

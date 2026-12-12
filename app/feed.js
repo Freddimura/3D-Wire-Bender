@@ -13,9 +13,11 @@
   /* shared helpers live in ui.js */
   const { esc, LS, fx } = window.WBU;
   const msg = (t, o) => (window.WBMsg ? WBMsg(t, o) : console.log(t));
-  const I = () => window.WBControl && WBControl._int;
+  const I = () => window.WBControl && WBControl.machine;
   /* the states of the loaded program (grbl-sender.js) */
   const { JOB } = WBGrblSender;
+  /* GRBL realtime bytes (feed.js's own RT is the rod tracking) */
+  const BYTE = WBGrblSender.RT;
   /* the feed loop and interlock decisions (feed-core.js) */
   const core = WBFeedCore;
   const { FEED, PAUSE } = core;
@@ -74,7 +76,7 @@
   /* wire fed: the wheel when the Pico is connected, otherwise the machine's own X (forward moves only) */
   const MX = { sum: 0, last: null };
   const fed = () => (FM.connected ? (FM.counts / FC.cpm) * (FC.invert ? -1 : 1) : MX.sum);
-  const G0 = () => I() && I().G;
+  const G0 = () => I() && I().state;
   /* is there wire at the sensor? v2.8: the probe input (Pn:P); otherwise the Pico's third field */
   function wireNow() {
     const G = G0();
@@ -101,7 +103,7 @@
     }
     tick() {
       const sim = window.WBControl && WBControl._sim,
-        G = I() && I().G;
+        G = I() && I().state;
       const x = sim ? sim.pos[0] : G && G.mpos && G.mpos.length ? G.mpos[0] : null;
       if (x == null) return;
       if (this.lastX == null) this.lastX = x;
@@ -197,8 +199,8 @@
   function kick() {
     const C = I();
     if (!C || kT) return;
-    const j = C.G.job;
-    if (!j || j.state !== JOB.RUN || C.G.inflight.length) return;
+    const j = C.state.job;
+    if (!j || j.state !== JOB.RUN || C.state.inflight.length) return;
     kT = setTimeout(() => {
       kT = 0;
       C.pump();
@@ -353,13 +355,13 @@
   }
   function ask() {
     const C = I();
-    if (C) C.realtime(0x3f);
+    if (C) C.realtime(BYTE.STATUS);
     write('?');
   }
   function gate(j, c) {
     if (!active(j)) return null;
     const C = I(),
-      G = C.G;
+      G = C.state;
     if (!j.fb || j.fb.t0 !== j.t0)
       j.fb = { t0: j.t0, pend: null, pre: null, over: 0, fix: 0, x: null };
     const st = j.fb;
@@ -545,7 +547,7 @@
     renderSoon();
   }
   function ack(it, ok) {
-    const j = I().G.job;
+    const j = I().state.job;
     if (!j) return;
     if (it.src === 'job') {
       j.lastAckT = Date.now();
@@ -611,16 +613,12 @@
       lid: PI.lid,
     });
   const moving = (G) => /^(Run|Jog|Home)/.test(G.st || '');
-  /* GRBL realtime bytes used to stop motion */
-  const RT_FEED_HOLD = 0x21;
-  const RT_SOFT_RESET = 0x18;
-  const RT_JOG_CANCEL = 0x85;
   /* stop motion the right way for what is running (WBOperator.interlockStop decides): a job pauses, homing can
      only be reset, a jog is cancelled, any other move is held. A move sent since the last status report counts. */
   function holdNow(why) {
     const C = I();
-    if (!C || !C.G.connected) return false;
-    const G = C.G,
+    if (!C || !C.state.connected) return false;
+    const G = C.state,
       j = G.job,
       STOP = WBOperator.STOP_ACTIONS;
     const act = WBOperator.interlockStop({
@@ -634,13 +632,13 @@
       C.pauseJob();
       C.log(`Feed hold: ${why}.`, 'err');
     } else if (act === STOP.RESET) {
-      C.realtime(RT_SOFT_RESET);
+      C.realtime(BYTE.SOFT_RESET);
       C.log(`Reset: ${why} (homing can't be held).`, 'err');
     } else if (act === STOP.JOG_CANCEL) {
-      C.realtime(RT_JOG_CANCEL);
+      C.realtime(BYTE.JOG_CANCEL);
       C.log(`Jog cancelled: ${why}.`, 'err');
     } else if (act === STOP.FEED_HOLD) {
-      C.realtime(RT_FEED_HOLD);
+      C.realtime(BYTE.FEED_HOLD);
       C.log(`Feed hold: ${why}.`, 'err');
     }
     return !!act;
@@ -648,7 +646,7 @@
   function button(b) {
     const C = I();
     if (!C) return;
-    const G = C.G,
+    const G = C.state,
       j = G.job;
     if (!G.connected) {
       C.log(
@@ -690,7 +688,7 @@
       return;
     }
     if (/^Hold/.test(G.st || '') || G.st === 'Door') {
-      C.realtime(0x7e);
+      C.realtime(BYTE.CYCLE_START);
       C.log('> ~  (cycle start button)', 'tx');
       return;
     }
@@ -707,7 +705,7 @@
     if (nu) {
       const n = axList(nu);
       holdNow(`driver alarm on ${n}`);
-      if (C.G.connected) C.G.homed = false;
+      if (C.state.connected) C.forgetHome();
       const t = `Driver alarm on ${n}. That motor stopped following, so the axis has lost its position. Stop the part, clear the alarm (motor power off and on), then home.`;
       C.log(t, 'err');
       msg(t, { pop: 1 });
@@ -722,7 +720,7 @@
     const C = I();
     if (!C || v === was) return;
     if (v === 1) {
-      const j = C.G.job,
+      const j = C.state.job,
         act = j && (j.state === JOB.RUN || j.state === JOB.PAUSED);
       if (holdNow('the lid was opened') || act)
         msg('The lid is open: the machine is held. Close it, then press cycle start.', { pop: 1 });
@@ -746,8 +744,8 @@
     if (on) {
       const j = G.job;
       if (j && (j.state === JOB.RUN || j.state === JOB.PAUSED)) C.stopJob();
-      C.realtime(0x18);
-      G.homed = false;
+      C.realtime(BYTE.SOFT_RESET);
+      C.forgetHome();
       if (PZ) {
         const ov = $('#fmOv');
         if (ov) ov.hidden = true;
@@ -767,7 +765,7 @@
   /* status LED: on = ready, slow blink = moving, fast blink = needs you (hold, pause, alarm, lid, E-stop) */
   function ledMode() {
     const C = I(),
-      G = C && C.G;
+      G = C && C.state;
     if (!G || !G.connected) return 2;
     const st = G.st || '',
       j = G.job;
@@ -798,7 +796,7 @@
   let PZ = null;
   function pauseFor(kind, j, text) {
     const C = I();
-    WBControl.jobEvent(j, 'hold');
+    I().jobEvent(j, 'hold');
     C.renderJob();
     C.renderBig && C.renderBig();
     PZ = { kind, j };
@@ -849,7 +847,7 @@
       ov.hidden = true;
       PZ = null;
       /* refused (and logged) if the part ended meanwhile, so a reset part never streams on */
-      if (!WBControl.jobEvent(j, 'resume')) return;
+      if (!I().jobEvent(j, 'resume')) return;
       C.log('Feed: continuing.', 'info');
       C.pump();
       C.renderJob();
@@ -892,7 +890,7 @@
     if (!el) return;
     const rs = rodState(),
       tr = trend(),
-      G = I() && I().G;
+      G = I() && I().state;
     el.querySelector('.fmst').innerHTML =
       `<span class="pill ${FM.connected ? 'ok' : 'off'}">${FM.connected ? 'Connected' : FM.connecting ? 'Connecting…' : 'Not connected'}</span>${FM.connected ? `<span class="hint">${esc((FM.link && FM.link.name) || '')}</span>` : ''}`;
     $('#fmConn').textContent = FM.connected ? 'Disconnect' : 'Connect';
@@ -1070,7 +1068,7 @@
     c.addEventListener('click', (e) => {
       if (e.target.id === 'fmCal100') {
         const tr = trend(),
-          G = I().G;
+          G = I().state;
         if (!tr || !G.settings[100]) return;
         const v = +G.settings[100] / tr.ratio;
         if (!I().send(`$100=${v.toFixed(3)}`)) return;
@@ -1085,7 +1083,7 @@
   /* counts per mm: feed a known length of free wire and measure it by hand */
   async function calibrate() {
     const C = I(),
-      G = C.G;
+      G = C.state;
     if (!FM.connected || !G.connected)
       return msg('Connect the bender and the feed monitor first.', { pop: 1 });
     if (G.st !== 'Idle') return msg('The machine must be idle.', { pop: 1 });
@@ -1218,7 +1216,7 @@
     },
   };
   const boot = () => {
-    if (window.WBControl && WBControl._int) mount();
+    if (window.WBControl && WBControl.machine) mount();
     else setTimeout(boot, 200);
   };
   boot();

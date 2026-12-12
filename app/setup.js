@@ -16,7 +16,7 @@
   /* shared helpers live in ui.js */
   const { esc, LS, sleep } = window.WBU;
   const fx = (v, d = 3) => window.WBU.fx(v, d);
-  const I = () => window.WBControl && WBControl._int;
+  const I = () => window.WBControl && WBControl.machine;
   /* the states of the loaded program (grbl-sender.js) */
   const { JOB } = WBGrblSender;
   const msg = (t, o) => (window.WBMsg ? WBMsg(t, o) : console.log(t));
@@ -82,8 +82,8 @@
     bad: [],
   };
   const feedCfg = () => window.WBFeed && WBFeed.FC;
-  const settings = () => I().G.settings || {};
-  const pins = () => String(I().G.pins || '');
+  const settings = () => I().state.settings || {};
+  const pins = () => String(I().state.pins || '');
 
   /* ---------- talking to the board ---------- */
   function sendP(l, o = {}) {
@@ -92,7 +92,7 @@
     });
   }
   async function idle(t = 60000) {
-    const G = I().G,
+    const G = I().state,
       t0 = Date.now();
     await sleep(250);
     for (;;) {
@@ -109,7 +109,7 @@
     }
   }
   async function fresh() {
-    const G = I().G,
+    const G = I().state,
       t = Date.now();
     while (Date.now() - t < 1500) {
       if (G.lastStatus > t + 50) break;
@@ -118,8 +118,8 @@
     return pins();
   }
   async function readAll() {
-    const G = I().G;
-    G.settings = {};
+    const G = I().state;
+    I().forgetSettings();
     await sendP('$$');
     let n = -1;
     for (let k = 0; k < 30; k++) {
@@ -131,7 +131,7 @@
     return G.settings;
   }
   async function readInfo() {
-    const G = I().G;
+    const G = I().state;
     G.ver = G.ver || '';
     await sendP('$I');
     for (let k = 0; k < 15 && !G.ver; k++) await sleep(100);
@@ -177,7 +177,7 @@
   }
 
   async function writeList(list) {
-    const G = I().G,
+    const G = I().state,
       S = settings();
     ST.wrote = [];
     ST.skipped = [];
@@ -439,7 +439,7 @@
     return true;
   }
   async function stepDirections() {
-    const G = I().G;
+    const G = I().state;
     if (G.st === 'Alarm') {
       await sendP('$X');
       await idle(5000).catch(() => {});
@@ -518,10 +518,10 @@
       log('Homing skipped.', 'warn');
       return true;
     }
-    const G = I().G;
+    const G = I().state;
     /* directions, homing and steps settings may just have been rewritten: an earlier homing no longer
        counts, and a homing that is refused now (lid, alarm, busy) must not pass as "Homed" */
-    G.homed = false;
+    I().forgetHome();
     await (I().home ? I().home() : window.WBHome && WBHome());
     /* homing has finished or was refused by now; allow a few status reports to settle */
     const t0 = Date.now();
@@ -560,7 +560,7 @@
     const S = settings(),
       snap = {
         date: Date.now(),
-        ver: ST.res.ver || I().G.ver,
+        ver: ST.res.ver || I().state.ver,
         settings: S,
         sens: ST.sens,
         dir: ST.dir,
@@ -584,7 +584,7 @@
   ];
   async function run(from = 0) {
     if (ST.busy) return;
-    const G = I() && I().G;
+    const G = I() && I().state;
     if (!G || !G.connected) {
       msg('Connect the bender first (Control › Connection).', { pop: 1 });
       return;
@@ -659,7 +659,7 @@
   function render() {
     const ov = $('#suOv');
     if (!ov || ov.hidden) return;
-    const G = I() && I().G,
+    const G = I() && I().state,
       snap = LS.get('wirecam.setup');
     const jog =
       ST.step === 5 && ST.ask
@@ -712,7 +712,7 @@
     }
     if (t.id === 'suManual') {
       close();
-      I().cwOpen && I().cwOpen();
+      I().openSetup && I().openSetup();
       return;
     }
     if (t.id === 'suRestore') {
@@ -755,7 +755,7 @@
   async function restore() {
     const snap = LS.get('wirecam.setup');
     if (!snap || !snap.settings) return msg('No saved setup.', { pop: 1 });
-    const G = I() && I().G;
+    const G = I() && I().state;
     if (!G || !G.connected) return msg('Connect the bender first.', { pop: 1 });
     open();
     if (ST.busy) return;
@@ -819,7 +819,7 @@
     n.hidden = !show;
   }
   setInterval(() => {
-    const G = I() && I().G;
+    const G = I() && I().state;
     if (!G) return;
     newMachineNote(G);
     if (G.connected && !lastConn) {

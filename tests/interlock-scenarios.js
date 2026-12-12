@@ -61,7 +61,7 @@ async function prepare(page) {
 async function idle(page) {
   for (let tries = 0; tries < 5; tries++) {
     if ((await page.evaluate(() => window.WBControl._sim.st)) === 'Alarm')
-      await page.evaluate(() => window.WBControl._int.send('$X', { quiet: true }));
+      await page.evaluate(() => window.WBControl.machine.send('$X', { quiet: true }));
     const ok = await page
       .waitForFunction(
         () => window.WBControl._sim.st === 'Idle' && window.WBControl._G.st === 'Idle',
@@ -106,20 +106,23 @@ async function startMoving(page, context, timing) {
   if (context === 'run') {
     await page.evaluate(() => {
       window.WBControl.load('interlock.nc', 'G21 G90\nG1 Z0 F300\nG1 Z60 F300\nG1 Z0 F300\nM30\n');
-      window.WBControl._int.startJob(false);
+      window.WBControl.machine.startJob(false);
     });
     await until(
       () => window.WBControl._sim.st === 'Run' && window.WBControl._G.job.state === 'run',
     );
     if (timing === 'seen') await until(() => window.WBControl._G.st === 'Run');
   } else if (context === 'jog') {
-    assert.equal(await page.evaluate(() => window.WBControl._int.send('$J=G91G21Z60F300')), true);
+    assert.equal(
+      await page.evaluate(() => window.WBControl.machine.send('$J=G91G21Z60F300')),
+      true,
+    );
     await until(() => window.WBControl._sim.st === 'Jog');
     if (timing === 'seen') await until(() => window.WBControl._G.st === 'Jog');
   } else {
     /* homing: the app's own target search (short jogs), then GRBL's $H */
     await page.evaluate(() => {
-      window.homing = window.WBControl._int.home();
+      window.homing = window.WBControl.machine.home();
     });
     /* the app asks when it doesn't know where Z and A were left (always, here: no homing has finished) */
     await page.getByRole('button', { name: 'Within 30°: home' }).click();
@@ -159,7 +162,7 @@ async function assertBlocked(page, input, label) {
   const why = INPUTS[input].why;
   assert.equal(await page.evaluate(() => window.WBFeed.blockWhy()), why, label);
   const tries = await page.evaluate(() => {
-    const C = window.WBControl._int;
+    const C = window.WBControl.machine;
     window.sent.length = 0;
     return {
       resume: C.realtime(0x7e),
@@ -171,7 +174,7 @@ async function assertBlocked(page, input, label) {
   const job = await page.evaluate(() => window.WBControl._G.job && window.WBControl._G.job.state);
   if (job === 'paused') {
     /* a paused program: the screen's Resume (pauseJob) leaves it paused */
-    await page.evaluate(() => window.WBControl._int.pauseJob());
+    await page.evaluate(() => window.WBControl.machine.pauseJob());
     assert.equal(
       await page.evaluate(() => window.WBControl._G.job.state),
       'paused',
@@ -204,7 +207,7 @@ async function homingEnds(page, label, ms = 10_000) {
 async function cleanUp(page) {
   for (const input of Object.keys(INPUTS)) await setInput(page, input, false);
   await page.evaluate(() => {
-    const C = window.WBControl._int;
+    const C = window.WBControl.machine;
     const j = window.WBControl._G.job;
     if (j && (j.state === 'run' || j.state === 'paused')) C.stopJob();
     C.realtime(0x85);
@@ -292,7 +295,7 @@ async function scenario(page, input, context, timing = 'seen') {
     await page.waitForFunction(() => document.querySelector('#sbWhy').hidden);
     if (context === 'run' && input === 'lid') {
       /* the lid only holds: once it is closed, the program resumes where it stopped */
-      await page.evaluate(() => window.WBControl._int.pauseJob());
+      await page.evaluate(() => window.WBControl.machine.pauseJob());
       await page.waitForFunction(() => window.WBControl._sim.st === 'Run');
     }
   } finally {
@@ -340,7 +343,7 @@ async function lidNotFitted(page) {
   });
   await page.evaluate(() => {
     window.WBControl.load('nolid.nc', 'G21 G90\nG1 Z5 F600\nM30\n');
-    window.WBControl._int.startJob(false);
+    window.WBControl.machine.startJob(false);
   });
   await page.waitForFunction(() => window.WBControl._G.job.state === 'done', null, {
     timeout: 15_000,
