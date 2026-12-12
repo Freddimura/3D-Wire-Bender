@@ -162,23 +162,52 @@
       "count": 1
     }
   },
-  "app/sim.js": {
+  "app/sim-accuracy.js": {
     "complexity": {
-      "count": 17
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "app/sim-distance.js": {
+    "complexity": {
+      "count": 2
     },
     "max-depth": {
       "count": 18
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 3
+    }
+  },
+  "app/sim-nest.js": {
+    "complexity": {
+      "count": 1
+    },
+    "no-loop-func": {
+      "count": 1
+    }
+  },
+  "app/sim-part.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "app/sim.js": {
+    "complexity": {
+      "count": 12
     },
     "max-lines": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 5
+      "count": 3
     },
     "max-params": {
-      "count": 4
-    },
-    "no-loop-func": {
       "count": 1
     },
     "no-shadow": {
