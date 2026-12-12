@@ -170,7 +170,7 @@
       ],
       fixes: [
         'An axis moves the wrong way: answer the direction question again; the setup sets $3 from your answers.',
-        'A home sensor is not seen: check its gap to the screw head (1.5 mm) and its LED.',
+        'A home sensor is not seen: set its gap to the screw head to 0.3–0.5 mm (these sensors only switch within 1 mm) and check its LED.',
         'Homing stops with an alarm: the search bounds ($131–$133) are too short for where the axis started; jog it nearer by eye and home again.',
       ],
     },

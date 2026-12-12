@@ -15,7 +15,7 @@ const globals = require('globals');
 const APP_GLOBALS = Object.fromEntries([
   'THREE', 'WB', 'WBAsk', 'WBBringup', 'WBBringupUI', 'WBBusy', 'WBControl', 'WBDraw', 'WBFeed', 'WBFeedAck', 'WBFeedBlock',
   'WBFeedDebug', 'WBFeedGate', 'WBFeedPrb', 'WBFeedStatus', 'WBGrblSim', 'WBHome', 'WBHoming', 'WBHost', 'WBI18N',
-  'WBImp', 'WBMach', 'WBMsg', 'WBNotify', 'WBProgram', 'WBRun', 'WBSaveFile', 'WBSetup', 'WBSim',
+  'WBImp', 'WBMach', 'WBMsg', 'WBNotify', 'WBOperator', 'WBProgram', 'WBRun', 'WBSaveFile', 'WBSetup', 'WBSim',
   'WBSetupBackup', 'WBShapes', 'WBStatus', 'WBStep', 'WBStepOut', 'WBTests', 'WBToast', 'WBTool', 'WBU', 'occtimportjs',
   'WBControlCharts', 'WBControlReference', 'WBDesignCore', 'WBDiag', 'WBExamples', 'WBProgramPhoto', 'WBProgramWorkers',
 ].map((k) => [k, 'writable']));

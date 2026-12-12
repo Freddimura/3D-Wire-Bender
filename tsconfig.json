@@ -13,6 +13,7 @@
   "files": [
     "types/app-globals.d.ts",
     "app/bringup-core.js",
+    "app/operator-core.js",
     "app/design-examples.js",
     "app/homing.js",
     "app/importers.js",
