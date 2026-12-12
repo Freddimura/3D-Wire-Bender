@@ -6,6 +6,8 @@
   const S = window.WBSim;
   /* hardware insights: what the wire hits, machine changes to try (program-insights.js) */
   const Insights = window.WBProgramInsights;
+  /* the springback calibration wizard's angles, test program and bends (program-calibration.js) */
+  const Cal = window.WBProgramCalibration;
   const $ = (s) => document.querySelector(s),
     $$ = (s) => [...document.querySelectorAll(s)];
   /* shared helpers live in ui.js */
@@ -3396,41 +3398,16 @@
 
   /* ---------- calibration wizard ---------- */
   let wz = null;
-  const WSTEPS = ['Choose', 'Bend test pieces', 'Measure', 'Result'];
+  const WSTEPS = Cal.WIZARD_STEPS;
   /* the bend angles this wire is used for: the open part plus library parts of the same wire and material */
   function usedAngles(d, mat) {
-    const out = [],
-      ang = (pts) => {
-        for (let i = 1; i < pts.length - 1; i++) {
-          const a = [pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y, pts[i].z - pts[i - 1].z],
-            b = [pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y, pts[i + 1].z - pts[i].z],
-            la = Math.hypot(...a),
-            lb = Math.hypot(...b);
-          if (la > 1e-6 && lb > 1e-6)
-            out.push(
-              (Math.acos(
-                Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / la / lb)),
-              ) *
-                180) /
-                Math.PI,
-            );
-        }
-      };
-    const p = curPart();
-    if (Math.abs((+p.wireD || 2) - d) < 1e-6 && (p.material || '') === mat) ang(p.pts || []);
+    let library = [];
     try {
-      for (const q of window.WB && WB.libParts ? WB.libParts() : [])
-        if (
-          q &&
-          Array.isArray(q.pts) &&
-          Math.abs((+q.wireD || 0) - d) < 1e-6 &&
-          (q.material || '') === mat
-        )
-          ang(q.pts);
+      library = window.WB && WB.libParts ? WB.libParts() : [];
     } catch (e) {
       /* a library that cannot be read adds no angles */
     }
-    return out.filter((a) => a > 2);
+    return Cal.usedAngles(d, mat, curPart(), library);
   }
   function calSuggest(d, mat) {
     return S.calPlan(P, mat, d, usedAngles(d, mat));
@@ -3445,7 +3422,7 @@
       d,
       mat,
       small: false,
-      angles: cp.disc.length ? cp.disc.join(', ') : '20, 45, 90, 120',
+      angles: cp.disc.length ? cp.disc.join(', ') : Cal.DEFAULT_ANGLES,
       sugg: cp,
       meas: {},
       inside: false,
@@ -3455,49 +3432,10 @@
     renderWizard();
   }
   function wzAngles() {
-    const a = wz.angles
-      .split(/[,;\s]+/)
-      .map(Number)
-      /* never past the disc travel: these angles go into the G-code as they are */
-      .filter((v) => v > 0 && v <= Math.min(P.zMax, -P.zMin));
-    if (wz.small) a.unshift(5, 10);
-    return [...new Set(a)].sort((x, y) => x - y).slice(0, 10);
+    return Cal.testAngles(wz.angles, wz.small, P);
   }
   function wzProgram() {
-    const T = S.tooling(P, wz.d, wz.mat),
-      lead = Math.max(T.minEnd + 8, 40),
-      leg2 = 40,
-      L = [];
-    let x = 0;
-    L.push(
-      `; Springback test: D${fx(wz.d)} mm ${wz.mat}, tooling set ${T.set || '?'}, nozzle ${fx(T.bore)} x ${T.bushOD}. One L-shaped piece per disc angle, no springback correction.`,
-      'G21 G90 G94',
-      'G92 X0',
-      `G1 Y0 F${P.liftF}`,
-      `G1 Z0 F${P.discF}`,
-      `G1 A0 F${P.rotF}`,
-      `M0 (Fit tooling set ${T.set || '?'} and the ${fx(T.bore)} x ${T.bushOD} nozzle bushing. Load D${fx(wz.d)} mm ${S.ascii(wz.mat).replace(/[()]/g, '')} wire, tip flush with the nozzle. Then press Resume.)`,
-    );
-    wzAngles().forEach((z, n) => {
-      x += lead + T.Rc * z * DEG - T.rn;
-      const back = Math.max(0, z - T.lost);
-      L.push(
-        `; --- piece ${n + 1}: disc ${fx(z, 2)} deg`,
-        `G1 X${fx(x, 3)} F${P.feedF}`,
-        `G1 Y${P.lift} F${P.liftF}`,
-        `G1 Z${fx(z, 3)} F${P.bendF}`,
-        `G1 Z${fx(back, 3)} F${P.bendF}`,
-        `G1 Y0 F${P.liftF}`,
-        `G1 Z0 F${P.discF}`,
-      );
-      x += leg2 + T.rn;
-      L.push(
-        `G1 X${fx(x, 3)} F${P.feedF}`,
-        `M0 (Piece ${n + 1} of ${wzAngles().length}: disc ${fx(z, 1)} deg. Cut it off at the nozzle, write ${n + 1} on it, then press Resume.)`,
-      );
-    });
-    L.push('G92.1', 'M30');
-    return L.map(S.ascii).join('\n') + '\n';
+    return Cal.testProgram(P, wz.d, wz.mat, wzAngles());
   }
   const LFIG = (
     inside,
@@ -3555,7 +3493,7 @@
     })()}
     <label class="f" style="margin-top:8px">Disc angles for the test pieces (°)<input id="wzA" class="ti" data-nodecimal value="${esc(wz.angles)}"></label>
     <label class="chk"><input type="checkbox" id="wzS"${wz.small ? ' checked' : ''}> Also 5° and 10° (recommended if you use step bending)</label>
-    <p class="hint">${have ? `Ø${fx(wz.d)} ${esc(wz.mat)}: ${fx(have.k, 2)} % + ${fx(have.c, 2)}° from ${(have.pts || []).length} measured bends (last ${new Date(have.date).toLocaleDateString()}). New pieces are added to them${+P.batch ? '; this wire batch counts most' : ''}.` : `Not calibrated yet; the app uses ${T.sb.src === 'preset' ? 'a starting guess' : T.sb.src === 'material' ? 'a per-material value' : 'no correction'} (${fx(T.sb.k, 2)} % + ${fx(T.sb.c, 2)}°).`} You need about ${fx(wzAngles().length * (Math.max(T.minEnd + 8, 40) + 45), 0)} mm of wire.</p>
+    <p class="hint">${have ? `Ø${fx(wz.d)} ${esc(wz.mat)}: ${fx(have.k, 2)} % + ${fx(have.c, 2)}° from ${(have.pts || []).length} measured bends (last ${new Date(have.date).toLocaleDateString()}). New pieces are added to them${+P.batch ? '; this wire batch counts most' : ''}.` : `Not calibrated yet; the app uses ${T.sb.src === 'preset' ? 'a starting guess' : T.sb.src === 'material' ? 'a per-material value' : 'no correction'} (${fx(T.sb.k, 2)} % + ${fx(T.sb.c, 2)}°).`} You need about ${fx(Cal.wireNeeded(T, wzAngles().length), 0)} mm of wire.</p>
     <div class="wnav"><span></span><button class="btn pri" data-wz="1">Next: bend the pieces</button></div>`;
     else if (wz.step === 1)
       b.innerHTML = `<div class="wgrid"><div><p>The test program bends one L-shaped piece per angle (${wzAngles()
@@ -3579,9 +3517,7 @@
     <div class="wfig">${LFIG(wz.inside)}</div></div>
     <div class="wnav"><button class="btn" data-wz="1">Back</button><button class="btn pri" data-wz="3">Work it out</button></div>`;
     else {
-      const pairs = wzAngles()
-          .filter((z) => wz.meas[z] > 0)
-          .map((z) => [z, wz.inside ? 180 - wz.meas[z] : +wz.meas[z]]),
+      const pairs = Cal.measuredPairs(wzAngles(), wz.meas, wz.inside),
         fit = S.fitSpringback(pairs, T.lost);
       wz.fit = fit;
       b.innerHTML = fit
@@ -3608,15 +3544,14 @@
       const g = wzProgram();
       if (
         window.WBControl &&
-        window.WBControl.load(`springback-${fx(wz.d)}-${wz.mat.replace(/\W+/g, '_')}.nc`, g, {
+        window.WBControl.load(Cal.programName(wz.d, wz.mat), g, {
           calibration: true,
         })
       ) {
         toast('Test program loaded in Control');
       }
     }
-    if (e.target.id === 'wzDl')
-      saveText(`springback-${fx(wz.d)}-${wz.mat.replace(/\W+/g, '_')}.nc`, wzProgram());
+    if (e.target.id === 'wzDl') saveText(Cal.programName(wz.d, wz.mat), wzProgram());
     if (e.target.id === 'wzUseS' && wz.sugg) {
       wz.angles = wz.sugg.disc.join(', ');
       wz.small = false;
@@ -3627,11 +3562,12 @@
       const key = S.calKey(wz.mat, wz.d),
         t = Date.now(),
         T = S.tooling(P, wz.d, wz.mat),
-        nw = wzAngles()
-          .filter((z) => wz.meas[z] > 0)
-          .map((z) => [z, wz.inside ? 180 - wz.meas[z] : +wz.meas[z], t, +P.batch || 0]);
-      const old = P.cal[key],
-        all = [...(old && old.pts ? old.pts : []), ...nw].slice(-120),
+        all = Cal.keptBends(
+          P.cal[key],
+          Cal.measuredPairs(wzAngles(), wz.meas, wz.inside),
+          t,
+          +P.batch || 0,
+        ),
         fit = S.fitSpringback(all, T.lost, P.batch) || wz.fit;
       P.cal[key] = { k: fit.k, c: fit.c, date: t, pts: all };
       saveP();

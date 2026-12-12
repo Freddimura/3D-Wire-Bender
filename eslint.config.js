@@ -40,6 +40,7 @@ const APP_GLOBALS = Object.fromEntries(
     'WBDesignLibrary',
     'WBNextStep',
     'WBProgramInsights',
+    'WBProgramCalibration',
     'WBHost',
     'WBI18N',
     'WBImp',
