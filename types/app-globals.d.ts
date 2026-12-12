@@ -17,6 +17,7 @@ interface Window {
   WBProgramMeasure: unknown;
   WBPreflight: unknown;
   WBRunLog: unknown;
+  WBQueue: unknown;
   WBImp: unknown;
   WBSim: unknown;
   WBStep: unknown;

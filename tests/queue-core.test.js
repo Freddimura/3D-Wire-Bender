@@ -1,0 +1,142 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Q = require('../app/queue-core.js');
+
+const item = (id, U, extra = {}) => ({
+  id,
+  qty: 1,
+  name: id + '.nc',
+  gcode: 'G1 X10\nG1 Z90',
+  meta: { wireD: 2, material: 'Steel', U },
+  ...extra,
+});
+const turnsHead = 'G1 X10\nG1 A90\nG1 Z45';
+
+test('each item names its wire, and a change of wire is found', () => {
+  const a = item('a', 100),
+    b = item('b', 100, { meta: { wireD: 3, material: 'Steel', U: 100 } });
+  assert.equal(Q.wireOf(a), 'Ø2 Steel');
+  assert.equal(Q.wireOf({ ...a, meta: { material: 'Brass' } }), 'Brass');
+  assert.equal(Q.wireOf({ ...a, meta: {} }), '');
+  assert.equal(Q.wireChanges(a, item('c', 50)), false);
+  assert.equal(Q.wireChanges(a, b), true);
+  assert.equal(Q.wireChanges(undefined, a), true);
+  assert.equal(Q.itemName({ ...a, part: 'L bracket' }), 'L bracket');
+  assert.equal(Q.itemName(a), 'a.nc');
+});
+
+test('quantities stay within 1 to 999', () => {
+  assert.deepEqual(['0', '-4', '2.6', 'x', '', '5000', 12].map(Q.cleanQty), [
+    1,
+    1,
+    3,
+    1,
+    1,
+    Q.MAX_QTY,
+    12,
+  ]);
+});
+
+test('a program that turns the head is a 3D part; comments and A0 do not count', () => {
+  assert.equal(Q.is3D(turnsHead), true);
+  assert.equal(Q.is3D('G1 X10\nG1 A0\nG1 A-0.0'), false);
+  assert.equal(Q.is3D('(A90 in a comment)\n; A45\nG1 X5 ; A30'), false);
+  assert.equal(Q.is3D('G1 A-12.5'), true);
+  assert.equal(Q.is3D(null), false);
+});
+
+test('the rods follow the feed settings, with or without rod-to-rod pushing', () => {
+  assert.deepEqual(Q.rodConfig(null), { rodLen: 1000, loose: 419, tail3D: false });
+  assert.deepEqual(Q.rodConfig({ rodLen: 1500, sensorToExit: 600, toX1: 100, tail3D: true }), {
+    rodLen: 1500,
+    loose: 500,
+    tail3D: true,
+  });
+  assert.deepEqual(Q.rodConfig({ rodLen: 1000, sensorToExit: 574, push: false }), {
+    rodLen: 426,
+    loose: 0,
+    tail3D: true,
+  });
+  assert.equal(Q.rodConfig({ rodLen: 'x', toX1: 900 }).loose, 0);
+});
+
+test('totals, row marks, the run button and the first item to run follow the queue state', () => {
+  const queue = [
+    { ...item('a', 100), qty: 3 },
+    { ...item('b', 0), qty: 2 },
+  ];
+  assert.deepEqual(Q.totals(queue), { parts: 5, wire: 300 });
+  const idle = { on: false, k: 0, done: new Set() };
+  assert.equal(Q.runLabel(queue, idle), 'Run the queue');
+  assert.deepEqual(Q.firstToRun(queue, idle.done), { index: 0, restart: false });
+  const running = { on: true, k: 1, done: new Set(['a']) };
+  assert.equal(Q.runLabel(queue, running), 'Running item 2 of 2');
+  assert.deepEqual(
+    queue.map((q, i) => Q.itemStatus(q, i, running)),
+    ['done', 'now'],
+  );
+  assert.equal(Q.runLabel(queue, { ...running, on: false }), 'Run the rest');
+  assert.deepEqual(Q.firstToRun(queue, running.done), { index: 1, restart: false });
+  const all = new Set(['a', 'b']);
+  assert.equal(Q.runLabel(queue, { on: false, k: 0, done: all }), 'Run it again');
+  assert.deepEqual(Q.firstToRun(queue, all), { index: 0, restart: true });
+});
+
+test('rod use of the current order counts each wire on its own rods', () => {
+  const rods = { rodLen: 1000, loose: 0, tail3D: true };
+  const thick = { ...item('t', 600), meta: { wireD: 3, material: 'Steel', U: 600 } };
+  const queue = [{ ...item('a', 400), qty: 3 }, thick];
+  /* 2 mm wire: 400 + 400 on rod 1 (200 left + 3 for the joint), 400 on rod 2 (600 left); 3 mm: 400 left */
+  const use = Q.rodUse(queue, rods);
+  assert.deepEqual(use && [use.rods, use.scrap], [3, 1203]);
+  assert.ok(use && Math.abs(use.scrapPct - 40.1) < 1e-9);
+  assert.equal(Q.rodUse([], rods), null);
+  assert.equal(Q.rodUse([item('x', 0)], rods), null);
+  assert.equal(Q.rodUse([item('x', 1200)], rods), null);
+  assert.equal(Q.canNest([item('x', 0)]), false);
+});
+
+test('nesting puts 3D parts first, fills rods, and the nested queue keeps runs of a part together', () => {
+  const rods = { rodLen: 1000, loose: 400, tail3D: false };
+  const queue = [
+    { ...item('flat', 300), qty: 4 },
+    { ...item('bent', 500, { gcode: turnsHead }), qty: 2 },
+  ];
+  const nested = Q.nest(queue, rods);
+  assert.ok(!('error' in nested));
+  if ('error' in nested) return;
+  /* the two 3D parts fill rod 1; three flat parts on rod 2, the last on rod 3 */
+  assert.deepEqual([nested.rods, nested.scrap], [3, 800]);
+  assert.deepEqual(
+    nested.groups[0].rods.map((r) => r.parts),
+    [['bent', 'bent'], ['flat', 'flat', 'flat'], ['flat']],
+  );
+  /* the current order (4 flat, then 2 bent) also takes 3 rods but leaves 806 mm */
+  const current = Q.rodUse(queue, rods);
+  assert.deepEqual(current && [current.rods, current.scrap], [3, 806]);
+  assert.equal(Q.alreadyAsGood(current, nested), false);
+  assert.equal(Q.alreadyAsGood(null, nested), false);
+  assert.equal(Q.alreadyAsGood({ rods: 3, scrap: 801 }, nested), true);
+  assert.deepEqual(Q.partRuns(['a', 'a', 'b', 'a']), [
+    { id: 'a', count: 2 },
+    { id: 'b', count: 1 },
+    { id: 'a', count: 1 },
+  ]);
+  /* runs that continue across a rod joint stay one item */
+  const reordered = Q.nestedQueue(queue, nested, (k) => 'n' + k);
+  assert.deepEqual(
+    reordered.map((q) => [q.id, q.name, q.qty]),
+    [
+      ['n0', 'bent.nc', 2],
+      ['n1', 'flat.nc', 4],
+    ],
+  );
+  assert.ok(reordered.every((q) => !('source' in q)));
+  reordered[0].meta.U = 1;
+  assert.equal(queue[1].meta.U, 500);
+  const missing = Q.nest([item('x', 0)], rods);
+  assert.ok('error' in missing && missing.noLength && missing.error === Q.NO_LENGTH);
+  const tooLong = Q.nest([item('x', 1200)], rods);
+  assert.ok('error' in tooLong && !tooLong.noLength);
+});

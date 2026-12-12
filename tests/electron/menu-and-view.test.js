@@ -398,7 +398,9 @@ test(
         'the first plan uses shaders compiled ahead',
       );
 
-      // the glow sweeps twice (about 10 s), then the view draws nothing until it is used
+      // the glow sweeps twice (about 10 s), then the view draws nothing until it is used. On a slow
+      // machine a late background result can still draw a frame after that, so look for a 1.5 s
+      // stretch with no frame, for up to 25 s more
       await page.waitForTimeout(11_000);
       const draws = await page.evaluate(async () => {
         const gl = document.querySelector('#pgl canvas').getContext('webgl2');
@@ -408,10 +410,14 @@ test(
           n++;
           return clear(...a);
         };
-        await new Promise((r) => setTimeout(r, 1500));
-        return n;
+        const until = performance.now() + 25_000;
+        for (;;) {
+          const before = n;
+          await new Promise((r) => setTimeout(r, 1500));
+          if (n === before || performance.now() > until) return n - before;
+        }
       });
-      assert.equal(draws, 0, `a still Program view drew ${draws} times in 1.5 s`);
+      assert.equal(draws, 0, `a still Program view still drew ${draws} times in 1.5 s after 25 s`);
 
       // using the view wakes the glow again
       const box = await page.locator('#pgl canvas').boundingBox();

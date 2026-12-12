@@ -190,6 +190,7 @@
   const Preflight = window.WBPreflight;
   /* the run log's entries, table text, CSV and batch figures (run-log-core.js) */
   const RunLog = window.WBRunLog;
+  const Queue = window.WBQueue;
   const sender = WBGrblSender.createSender({
     cfg: () => cfg,
     log: (t, k) => log(t, k),
@@ -2974,8 +2975,7 @@
   /* ---------- 10. job queue: several parts with quantities; the run screen asks for a wire check between items ---------- */
   var QUEUE = LS.get('wirecam.queue') || [];
   const QS = { on: false, k: 0, next: null, done: new Set() };
-  const wireOf = (q) =>
-    (q.meta && q.meta.wireD ? 'Ø' + q.meta.wireD + ' ' : '') + ((q.meta && q.meta.material) || '');
+  const wireOf = Queue.wireOf;
   function qSave() {
     try {
       LS.set('wirecam.queue', QUEUE);
@@ -2984,27 +2984,26 @@
     }
     renderQueue();
   }
+  const rodsText = (n) => `${n} rod${n === 1 ? '' : 's'}`;
   function renderQueue() {
     const el = $('#cQueue');
     if (el) {
       el.hidden = !QUEUE.length;
       if (QUEUE.length) {
-        const tot = QUEUE.reduce((a, q) => a + q.qty, 0),
-          wire = QUEUE.reduce((a, q) => a + (q.meta.U || 0) * q.qty, 0);
+        const { parts: tot, wire } = Queue.totals(QUEUE);
         el.innerHTML = `<h3>Job queue <small class="hint">${tot} part${tot > 1 ? 's' : ''}${wire ? ' · ' + fx0(wire) + ' mm of wire' : ''}</small></h3><ol class="qlist">${QUEUE.map(
           (q, i) => {
-            const chg = i > 0 && wireOf(q) !== wireOf(QUEUE[i - 1]),
-              st = QS.done.has(q.id) ? 'done' : QS.on && i === QS.k ? 'now' : '';
-            return `<li class="${st}"><span class="qn"><b>${esc(q.part || q.name)}</b><small>${esc(wireOf(q))}${q.meta.U ? ' · ' + fx0(q.meta.U) + ' mm each' : ''}${chg ? ' · <em class="c warn">wire change</em>' : ''}${st === 'done' ? ' · done' : st === 'now' ? ' · running' : ''}</small></span>
-    <input class="ti" type="number" min="1" max="999" value="${q.qty}" data-qq="${i}" aria-label="Quantity of ${esc(q.part || q.name)}"><button class="btn sm" data-qu="${i}" aria-label="Move up" data-tip="Move up"${i ? '' : ' disabled'}><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg></button><button class="btn sm" data-qx="${i}" aria-label="Remove ${esc(q.part || q.name)}" data-tip="Remove"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></li>`;
+            const chg = i > 0 && Queue.wireChanges(QUEUE[i - 1], q),
+              st = Queue.itemStatus(q, i, QS),
+              name = esc(Queue.itemName(q));
+            return `<li class="${st}"><span class="qn"><b>${name}</b><small>${esc(wireOf(q))}${q.meta.U ? ' · ' + fx0(q.meta.U) + ' mm each' : ''}${chg ? ' · <em class="c warn">wire change</em>' : ''}${st === 'done' ? ' · done' : st === 'now' ? ' · running' : ''}</small></span>
+    <input class="ti" type="number" min="${Queue.MIN_QTY}" max="${Queue.MAX_QTY}" value="${q.qty}" data-qq="${i}" aria-label="Quantity of ${name}"><button class="btn sm" data-qu="${i}" aria-label="Move up" data-tip="Move up"${i ? '' : ' disabled'}><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg></button><button class="btn sm" data-qx="${i}" aria-label="Remove ${name}" data-tip="Remove"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></li>`;
           },
         ).join('')}</ol>
-  <div class="row"><button class="btn pri" id="qRun"${QS.on ? ' disabled' : ''}>${QS.on ? `Running item ${QS.k + 1} of ${QUEUE.length}` : QUEUE.every((q) => QS.done.has(q.id)) ? 'Run it again' : QS.done.size ? 'Run the rest' : 'Run the queue'}</button><button class="btn" id="qClear">Clear</button></div>
+  <div class="row"><button class="btn pri" id="qRun"${QS.on ? ' disabled' : ''}>${Queue.runLabel(QUEUE, QS)}</button><button class="btn" id="qClear">Clear</button></div>
   <div class="row" style="margin-top:6px"><button class="btn sm" id="qNest"${QS.on ? ' disabled' : ''}>Plan rod use…</button><small class="hint" id="qRodNow">${(() => {
     const r = rodNow();
-    return r
-      ? `This order: ${r.rods} rod${r.rods === 1 ? '' : 's'}, ${Math.round(r.scrapPct)} % scrap`
-      : '';
+    return r ? `This order: ${rodsText(r.rods)}, ${Math.round(r.scrapPct)} % scrap` : '';
   })()}</small></div><div id="qNestR"></div>
   <p class="hint">Each item runs its parts as a batch. Between items the run screen stops and asks you to check the wire; it says when the size or material changes.</p>`;
       }
@@ -3017,131 +3016,49 @@
     const n = QS.next != null ? QUEUE[QS.next] : null;
     c.hidden = !n;
     if (!n) return;
-    const cur = QUEUE[QS.k],
-      chg = !cur || wireOf(cur) !== wireOf(n);
-    c.innerHTML = `<div class="rk">Queue: next item</div><p><b>${esc(n.part || n.name)}</b> × ${n.qty}</p><p class="${chg ? 'c warn' : 'hint'}">${chg ? `Change the wire to <b>${esc(wireOf(n) || 'the right wire')}</b> before loading.` : `Same wire (${esc(wireOf(n))}). Check that enough is left${n.meta.U ? `: ${fx0(n.meta.U * n.qty)} mm needed` : ''}.`}</p>
+    const chg = Queue.wireChanges(QUEUE[QS.k], n);
+    c.innerHTML = `<div class="rk">Queue: next item</div><p><b>${esc(Queue.itemName(n))}</b> × ${n.qty}</p><p class="${chg ? 'c warn' : 'hint'}">${chg ? `Change the wire to <b>${esc(wireOf(n) || 'the right wire')}</b> before loading.` : `Same wire (${esc(wireOf(n))}). Check that enough is left${n.meta.U ? `: ${fx0(n.meta.U * n.qty)} mm needed` : ''}.`}</p>
   <div class="row"><button class="btn pri" id="qNext">${chg ? 'Wire changed — load it' : 'Load it'}</button><button class="btn" id="qStop">Stop the queue</button></div>`;
   }
-  /* ---------- nesting the queue on rods (sim.js nestRods): same wire grouped, parts ordered so each rod is used up ---------- */
-  const is3D = (g) =>
-    String(g || '')
-      .split('\n')
-      .some(
-        (l) =>
-          !/^\s*[;(]/.test(l) &&
-          /A-?\d*\.?\d*[1-9]/.test(l.replace(/\(.*?\)/g, '').replace(/;.*/, '')),
-      );
-  function rodCfg() {
-    const F = (window.WBFeed && WBFeed.FC) || {
-      rodLen: 1000,
-      sensorToExit: 574,
-      toX1: 155,
-      push: true,
-      tail3D: false,
-    };
-    const R = +F.rodLen || 1000;
-    return F.push === false
-      ? { R: Math.max(1, R - (+F.sensorToExit || 574)), loose: 0, tail3D: true }
-      : { R, loose: Math.max(0, (+F.sensorToExit || 574) - (+F.toX1 || 155)), tail3D: !!F.tail3D };
-  }
-  function qGroups() {
-    const g = [];
-    for (const q of QUEUE) {
-      const w = wireOf(q);
-      let e = g.find((x) => x.w === w);
-      if (!e) g.push((e = { w, items: [] }));
-      e.items.push(q);
-    }
-    return g;
-  }
-  function rodNow() {
-    if (!QUEUE.length || !window.WBSim || QUEUE.some((q) => !(q.meta && q.meta.U > 0))) return null;
-    const rc = rodCfg();
-    let rods = 0,
-      scrap = 0;
-    for (const g of qGroups()) {
-      const seq = [];
-      for (const q of QUEUE.filter((x) => wireOf(x) === g.w)) {
-        const t = is3D(q.gcode);
-        for (let k = 0; k < q.qty; k++) seq.push({ U: q.meta.U, threeD: t });
-      }
-      const r = WBSim.rodSim(seq, rc.R, rc.loose, rc.tail3D);
-      if (!isFinite(r.rods)) return null;
-      rods += r.rods;
-      scrap += r.scrap;
-    }
-    return { rods, scrap, scrapPct: (scrap / (rods * rc.R)) * 100 };
-  }
+  /* ---------- nesting the queue on rods (queue-core.js, sim.js nestRods): same wire grouped, parts ordered so each rod is used up ---------- */
+  const rodCfg = () => Queue.rodConfig(window.WBFeed && WBFeed.FC);
+  const rodNow = () => Queue.rodUse(QUEUE, rodCfg());
   let NEST = null;
   function qNest() {
     const rc = rodCfg(),
       el = $('#qNestR');
     if (!el) return;
-    if (QUEUE.some((q) => !(q.meta && q.meta.U > 0))) {
-      el.innerHTML =
-        '<p class="hint">Some items have no wire length (not from Program), so they can\'t be nested.</p>';
+    const nested = Queue.nest(QUEUE, rc);
+    if ('error' in nested) {
+      el.innerHTML = nested.noLength
+        ? `<p class="hint">${esc(nested.error)}</p>`
+        : `<p class="c err">${esc(nested.error)}</p>`;
       return;
     }
-    const out = [];
-    let rods = 0,
-      scrap = 0;
-    for (const g of qGroups()) {
-      const n = WBSim.nestRods(
-        g.items.map((q) => ({ key: q.id, U: q.meta.U, threeD: is3D(q.gcode), qty: q.qty })),
-        { rodLen: rc.R, loose: rc.loose, tail3D: rc.tail3D },
-      );
-      if (n.err) {
-        el.innerHTML = `<p class="c err">${esc(n.err)}</p>`;
-        return;
-      }
-      out.push({ w: g.w, n });
-      rods += n.rods.length;
-      scrap += n.scrap;
-    }
     const now = rodNow(),
-      pct = (scrap / (rods * rc.R)) * 100,
       byId = Object.fromEntries(QUEUE.map((q) => [q.id, q]));
-    NEST = { out };
-    el.innerHTML = `<div class="nest"><p><b>${rods} rod${rods === 1 ? '' : 's'}</b>, ${Math.round(pct)} % scrap${now ? ` (this order: ${now.rods} rod${now.rods === 1 ? '' : 's'}, ${Math.round(now.scrapPct)} %)` : ''}. Rod ${fx0(rc.R)} mm${rc.loose && !rc.tail3D ? `; 3D parts start before the last ${fx0(rc.loose)} mm, where the old rod is only pushed` : ''}.</p>
-    <ol class="rods">${out
+    NEST = nested;
+    el.innerHTML = `<div class="nest"><p><b>${rodsText(nested.rods)}</b>, ${Math.round(nested.scrapPct)} % scrap${now ? ` (this order: ${rodsText(now.rods)}, ${Math.round(now.scrapPct)} %)` : ''}. Rod ${fx0(rc.rodLen)} mm${rc.loose && !rc.tail3D ? `; 3D parts start before the last ${fx0(rc.loose)} mm, where the old rod is only pushed` : ''}.</p>
+    <ol class="rods">${nested.groups
       .map((o) =>
-        o.n.rods
+        o.rods
           .map(
             (r, i) =>
-              `<li><small>${esc(o.w)} rod ${i + 1}:</small> ${r.parts
-                .reduce((a, k) => {
-                  const l = a[a.length - 1];
-                  if (l && l.k === k) l.n++;
-                  else a.push({ k, n: 1 });
-                  return a;
-                }, [])
-                .map((x) => `${esc(byId[x.k].part || byId[x.k].name)}${x.n > 1 ? ' ×' + x.n : ''}`)
+              `<li><small>${esc(o.wire)} rod ${i + 1}:</small> ${Queue.partRuns(r.parts)
+                .map(
+                  (x) => `${esc(Queue.itemName(byId[x.id]))}${x.count > 1 ? ' ×' + x.count : ''}`,
+                )
                 .join(' → ')} <small>· ${fx0(r.scrap)} mm left</small></li>`,
           )
           .join(''),
       )
       .join('')}</ol>
-    <div class="row">${now && now.rods <= rods && now.scrap <= scrap + 1 ? '<span class="hint">The current order is already as good.</span>' : '<button class="btn sm pri" id="qNestUse">Use this order</button>'}<button class="btn sm" id="qNestX">Close</button></div></div>`;
+    <div class="row">${Queue.alreadyAsGood(now, nested) ? '<span class="hint">The current order is already as good.</span>' : '<button class="btn sm pri" id="qNestUse">Use this order</button>'}<button class="btn sm" id="qNestX">Close</button></div></div>`;
   }
   function qNestUse() {
     if (!NEST || QS.on) return;
-    const byId = Object.fromEntries(QUEUE.map((q) => [q.id, q])),
-      nq = [];
-    let k = 0;
-    for (const o of NEST.out)
-      for (const r of o.n.rods)
-        for (const id of r.parts) {
-          const l = nq[nq.length - 1];
-          if (l && l.src === id) l.qty++;
-          else
-            nq.push({
-              ...JSON.parse(JSON.stringify(byId[id])),
-              id: 'q' + Date.now().toString(36) + k++,
-              src: id,
-              qty: 1,
-            });
-        }
-    QUEUE = nq.map(({ src, ...q }) => q);
+    const stamp = Date.now().toString(36);
+    QUEUE = Queue.nestedQueue(QUEUE, NEST, (k) => 'q' + stamp + k);
     QS.done.clear();
     NEST = null;
     qSave();
@@ -3172,11 +3089,9 @@
     const t = e.target;
     if (!t.closest) return;
     if (t.closest('#qRun')) {
-      const k = QUEUE.findIndex((q) => !QS.done.has(q.id));
-      if (k < 0) {
-        QS.done.clear();
-        qStart(0);
-      } else qStart(k);
+      const first = Queue.firstToRun(QUEUE, QS.done);
+      if (first.restart) QS.done.clear();
+      qStart(first.index);
       return;
     }
     if (t.closest('#qNest')) {
@@ -3234,7 +3149,7 @@
     if (q) {
       const it = QUEUE[+q.dataset.qq];
       if (it) {
-        it.qty = Math.max(1, Math.min(999, Math.round(+q.value) || 1));
+        it.qty = Queue.cleanQty(q.value);
         qSave();
       }
     }
