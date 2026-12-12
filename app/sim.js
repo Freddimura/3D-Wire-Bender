@@ -207,6 +207,7 @@
     MODEL_GEN++;
     try {
       PREFIX.clear();
+      MOVES.clear();
     } catch (e) {
       /* nothing cached yet */
     }
@@ -2210,6 +2211,27 @@
   }
 
   /* ---------------- moves ---------------- */
+  /* exact text for a move cache key: numbers in full (JSON keeps every bit except the sign of zero, and NaN and
+   Infinity, so those are spelled out), undefined kept apart from null */
+  const keyVal = (k, v) =>
+    typeof v === 'number'
+      ? v === 0 && 1 / v < 0
+        ? '\u0000-0'
+        : Number.isFinite(v)
+          ? v
+          : '\u0000' + v
+      : v === undefined
+        ? '\u0000u'
+        : v;
+  const moveArgs = (v) => JSON.stringify(v, keyVal);
+  /* what a move was built from besides its kind: the builder's own arguments and the state its at() starts from, so
+   simMove can find an earlier result of the very same move (see cachedMove). Kept beside the move, not on it, so a
+   plan looks the same as before. */
+  const MOVE_KEY = new WeakMap();
+  function keyed(m, args, S) {
+    MOVE_KEY.set(m, [args, S]);
+    return m;
+  }
   function mk(kind, S, props, at, V, vel) {
     const m = { kind, start: S, at, V: Math.max(0, V), vel, ...props };
     m.end = at(1);
@@ -2236,7 +2258,7 @@
       ae = S.arcEnd,
       fl = keepFork ? S.forkLen : 0;
     const ad = Math.abs(d);
-    return mk(
+    const m = mk(
       'feed',
       S,
       { ax: 'X', from: S.X, to: Xt, F: ctx.P.feedF },
@@ -2250,6 +2272,7 @@
       ad,
       { w: () => ad, p: () => 0 },
     );
+    return keyed(m, moveArgs([d, fl]), S);
   }
   /* one coordinated G1 over several axes: GRBL moves them together, so it takes as long as the slowest */
   function mvMulti(S, tg, ctx) {
@@ -2270,7 +2293,7 @@
           Math.abs(d.Z) / P.discF,
           aY / P.liftF,
         ) * 60;
-    return mk(
+    const m = mk(
       'feed',
       S,
       {
@@ -2307,6 +2330,7 @@
         pAx: (pr) => (pr.g === 'disc' ? wZ * primR(pr, 'z') + aY : pr.g === 'lift' ? aY : 0),
       },
     );
+    return keyed(m, 'multi|' + moveArgs([d.X, d.Y, d.Z, d.A]), S);
   }
   /* start and end of every axis in a move (coordinated moves change several) */
   function moveRange(m) {
@@ -2324,7 +2348,7 @@
     const d = At - S.A,
       w = Math.abs(d) * DEG,
       L = ctx.P.lift;
-    return mk(
+    const m = mk(
       'rot',
       S,
       { ax: 'A', from: S.A, to: At, F: ctx.P.rotF },
@@ -2341,11 +2365,12 @@
               : w * (primR(pr, 'x') + (pr.g === 'lift' ? L : 0)),
       },
     );
+    return keyed(m, moveArgs([d]), S);
   }
   function mvLift(S, Yt, ctx) {
     const d = Yt - S.Y,
       ad = Math.abs(d);
-    return mk(
+    const m = mk(
       'lift',
       S,
       { ax: 'Y', from: S.Y, to: Yt, F: ctx.P.liftF },
@@ -2353,11 +2378,12 @@
       ad,
       { w: () => 0, p: (pr) => (pr.g === 'lift' || pr.g === 'disc' ? ad : 0) },
     );
+    return keyed(m, moveArgs([d]), S);
   }
   function mvDisc(S, Zt, ctx) {
     const d = Zt - S.Z,
       w = Math.abs(d) * DEG;
-    return mk(
+    const m = mk(
       'disc',
       S,
       { ax: 'Z', from: S.Z, to: Zt, F: ctx.P.discF },
@@ -2365,6 +2391,7 @@
       w * ctx.M.Rdisc,
       { w: () => 0, p: (pr) => (pr.g === 'disc' ? w * primR(pr, 'z') : 0) },
     );
+    return keyed(m, moveArgs([d]), S);
   }
   /* bend: disc from zs to zs+s*zc; the wire follows the pushing pin after the lost motion */
   function mvBend(S, bd, ctx) {
@@ -2400,7 +2427,12 @@
     let reach = 0;
     for (const q of B.p) reach = Math.max(reach, Math.hypot(q[0], q[1], q[2]));
     const Fb = swingF(ctx.P, T, Math.min(lm - T.rn, reach));
-    const m = mk('bend', S, { ax: 'Z', from: zs, to: zs + s * zc, F: Fb }, at, V, vb(zc * DEG));
+    const bk = moveArgs([s, zc, bd.theta, bd.sb, lost]);
+    const m = keyed(
+      mk('bend', S, { ax: 'Z', from: zs, to: zs + s * zc, F: Fb }, at, V, vb(zc * DEG)),
+      bk,
+      S,
+    );
     const zr =
       bd.theta; /* release to the middle of the free window: both pins clear the sprung-back leg */
     const at2 = (t) => {
@@ -2423,6 +2455,7 @@
       Math.abs(zc - zr) * DEG * (M.Rdisc + 2 * T.Rc + lm),
       vb(Math.abs(zc - zr) * DEG),
     );
+    keyed(r, 'release|' + bk, S);
     return [m, r];
   }
 
@@ -2446,7 +2479,7 @@
         capped: !!z[8],
       };
     }
-    const r = simMove0(m, ctx, stopOnHit);
+    const r = cachedMove(m, ctx, !!stopOnHit);
     if (ctx.rec) {
       const q = (v) => Math.round(v * 1e4) / 1e4,
         sm =
@@ -2468,6 +2501,31 @@
       ]);
     }
     return r;
+  }
+  /* Move results, kept across plans (the most recent MOVES_MAX). The whole-part search plans the part again for every
+   choice it tries, Program plans the part again after an edit elsewhere or for Find a better plan, and Design's checks
+   plan nearly the same part over and over: all meet the same moves. A move's result depends only on its kind, its
+   builder's arguments, the state it starts from and the plan's settings, wire, quick and machine (ctx.mkey), so each
+   such move is simulated once. A result without a contact is the same whether or not the move would stop at one. */
+  const MOVES = new Map(),
+    MOVES_MAX = 1500;
+  function cachedMove(m, ctx, stopOnHit) {
+    const ck = MOVE_KEY.get(m);
+    if (!ck || !ctx.mkey) return simMove0(m, ctx, stopOnHit);
+    const key = ctx.mkey + '|' + m.kind + '|' + ck[0] + '|' + moveArgs(ck[1]),
+      kh = key + '|' + stopOnHit,
+      ka = key + '|*',
+      k = MOVES.has(kh) ? kh : MOVES.has(ka) ? ka : null;
+    if (k) {
+      const done = MOVES.get(k);
+      MOVES.delete(k); // most recently used last
+      MOVES.set(k, done);
+      return { ...done };
+    }
+    const r = simMove0(m, ctx, stopOnHit);
+    MOVES.set(r.hit ? kh : ka, r);
+    if (MOVES.size > MOVES_MAX) MOVES.delete(MOVES.keys().next().value);
+    return { ...r };
   }
   function simMove0(m, ctx, stopOnHit) {
     let t = 0,
@@ -2539,6 +2597,10 @@
       ctx.ri = 0;
     }
     if (opt.quick) ctx.quick = true;
+    /* what a move's result depends on besides the move itself: the settings, the wire (tooling), quick and the machine */
+    ctx.mkey = hashStr(
+      JSON.stringify([P, wireD, part.material || '', !!opt.quick]) + '|' + MODEL_GEN,
+    );
     /* prefix cache (see PREFIX below): only for plans that are not recorded or replayed (checks, safe ranges, helper) */
     const pcOn = !opt.record && !opt.replay && opt.cache !== false,
       pcBase = pcOn
@@ -3060,7 +3122,10 @@
         carry = [];
       /* PREFIX: the machine and wire at the start of bend i depend only on the bends before it (the rest of the part is
        still behind the nozzle). The state there is cached under a key made of the settings and those bends; a later plan
-       of the same part with a change further on (safe ranges, the geometry helper, edits) starts from there. */
+       of the same part with a change further on (safe ranges, the geometry helper, edits) starts from there. A forced
+       choice (the whole-part search) only shapes its own bend, so each bend's forced side and key go into the key at that
+       bend: the search's candidates then share the bends before the one they change. The part's bend count goes in too,
+       because every bend record carries it. */
       const pk = [];
       let i0 = 1;
       if (pcOn) {
@@ -3071,10 +3136,19 @@
             '|' +
             JSON.stringify(ov) +
             '|' +
-            JSON.stringify(FORCE || 0) +
+            (FORCE ? (FORCE.rev ? 'r' : 'f') : '-') +
+            '|' +
+            ndb +
             '|' +
             MODEL_GEN,
         );
+        const forcedAt = (j) =>
+          FORCE
+            ? JSON.stringify([
+                (FORCE.sides && FORCE.sides[j]) || null,
+                (FORCE.keys && FORCE.keys[j]) || null,
+              ])
+            : '';
         pk[1] = hashStr(h + '|' + JSON.stringify(Pts.step[1] || 0));
         for (let j = 1; j < nb; j++) {
           const st = Pts.step[j],
@@ -3090,7 +3164,9 @@
               '|' +
               JSON.stringify(Pts.step[j + 1] || 0) +
               '|' +
-              (st ? (G.e[j + 1] - G.e[j]).toFixed(6) : ''),
+              (st ? (G.e[j + 1] - G.e[j]).toFixed(6) : '') +
+              '|' +
+              forcedAt(j),
           );
         }
         for (let j = nb; j >= 2; j--) {
