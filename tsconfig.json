@@ -19,6 +19,7 @@
     "app/grbl-sender.js",
     "app/feed-core.js",
     "app/design-fix.js",
+    "app/design-sketches.js",
     "app/importers.js",
     "app/setup-backup.js",
     "app/stepexport.js",

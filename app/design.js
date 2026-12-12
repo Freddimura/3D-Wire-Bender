@@ -11,6 +11,8 @@
   const DCore = window.WBDesignCore;
   /* the geometry helper's decisions (design-fix.js) */
   const Fix = window.WBDesignFix;
+  /* the small SVG drawings: machine silhouettes, collision rules, example thumbnails (design-sketches.js) */
+  const Sketch = window.WBDesignSketches;
   const { fmt, clamp, num, rnd, DEG, EPS } = DCore;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   /* toasts can carry one action, so a problem message always offers the way out */
@@ -4132,70 +4134,7 @@
   };
   insTRender();
   /* ---------- machine silhouettes as small SVG views in the head's frame: top (x,y), end (y,z, along the wire), side (x,z) ---------- */
-  function primRect(q, S, P, view) {
-    const ax = view === 'top' ? [0, 1] : view === 'end' ? [1, 2] : [0, 2],
-      along = view === 'top' ? 2 : view === 'end' ? 0 : 1;
-    const cz = Math.cos(S.Z * DEG),
-      sz = Math.sin(S.Z * DEG),
-      dz = S.Y - P.lift,
-      tf = (pt) => {
-        if (q.g === 'fixed') return WBSim.toGroup(pt, 'head', S, P);
-        if (q.g === 'head') return pt;
-        if (q.g === 'lift') return [pt[0], pt[1], pt[2] + dz];
-        return [pt[0] * cz - pt[1] * sz, pt[0] * sz + pt[1] * cz, pt[2] + dz];
-      };
-    if (q.t === 'cyl' && +q.ax === along && q.g !== 'fixed') {
-      const c = [0, 0, 0];
-      c[q.ax] = (q.lo + q.hi) / 2;
-      c[q.i1] = q.c[0];
-      c[q.i2] = q.c[1];
-      const w = tf(c);
-      return { circ: true, cx: w[ax[0]], cy: w[ax[1]], r: q.r };
-    }
-    const lo = q.bmin,
-      hi = q.bmax,
-      pts = [];
-    for (let k = 0; k < 8; k++)
-      pts.push(tf([k & 1 ? hi[0] : lo[0], k & 2 ? hi[1] : lo[1], k & 4 ? hi[2] : lo[2]]));
-    const xs = pts.map((p) => p[ax[0]]),
-      ys = pts.map((p) => p[ax[1]]);
-    return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
-  }
-  function machSVG(view, M, S, P, wires, o) {
-    const ax = view === 'top' ? [0, 1] : view === 'end' ? [1, 2] : [0, 2],
-      {
-        w: W,
-        h: H,
-        win: [x0, x1, y0, y1],
-        label,
-      } = o,
-      sx = W / (x1 - x0),
-      X = (v) => ((v - x0) * sx).toFixed(1),
-      Y = (v) => ((y1 - v) * sx).toFixed(1),
-      out = [];
-    for (const q of M.prims) {
-      if (q.table || /cabinet/i.test(q.n)) continue;
-      const r = primRect(q, S, P, view),
-        cls = q.pin ? 'mp' : q.die ? 'md' : q.g === 'fixed' ? 'mf' : 'mm';
-      if (r.circ) {
-        if (r.cx + r.r < x0 || r.cx - r.r > x1 || r.cy + r.r < y0 || r.cy - r.r > y1) continue;
-        out.push(
-          `<circle class="${cls}" cx="${X(r.cx)}" cy="${Y(r.cy)}" r="${(r.r * sx).toFixed(1)}"/>`,
-        );
-      } else {
-        if (r.x1 < x0 || r.x0 > x1 || r.y1 < y0 || r.y0 > y1) continue;
-        out.push(
-          `<rect class="${cls}" x="${X(Math.max(r.x0, x0 - 5))}" y="${Y(Math.min(r.y1, y1 + 5))}" width="${((Math.min(r.x1, x1 + 5) - Math.max(r.x0, x0 - 5)) * sx).toFixed(1)}" height="${((Math.min(r.y1, y1 + 5) - Math.max(r.y0, y0 - 5)) * sx).toFixed(1)}"/>`,
-        );
-      }
-    }
-    for (const w of wires)
-      out.push(
-        `<polyline class="${w.cls || 'mwire'}" points="${w.pts.map((p) => X(p[ax[0]]) + ',' + Y(p[ax[1]])).join(' ')}"/>`,
-      );
-    out.push(`<circle class="mnoz" cx="${X(0)}" cy="${Y(0)}" r="1.6"/>`);
-    return `<svg class="msil" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${label}">${out.join('')}</svg>`;
-  }
+  const machSVG = Sketch.machineSVG;
 
   /* ---------- 5. live check while dragging a point: a quick simulation (first collision only) in a worker ---------- */
   const dragTag = document.createElement('div');
@@ -4516,32 +4455,7 @@
   function rulesData() {
     const prof = WBProgram.profile ? WBProgram.profile() : null;
     if (!prof) return null;
-    const T = WBSim.tooling(prof, +part.wireD || 2, part.material || ''),
-      M2 = WBSim.buildModel(prof, T);
-    const by = (re) => M2.prims.filter((q) => re.test(q.n)),
-      tw = by(/tower/i),
-      nz = by(/nozzle holder/i).filter((q) => q.t === 'cyl'),
-      pl = by(/head plate/i);
-    const decks = [...new Set(tw.map((q) => (q.t === 'box' ? q.max[2] : q.hi)))].sort(
-        (a, b) => b - a,
-      ),
-      twR = Math.max(0, ...tw.filter((q) => q.t === 'cyl').map((q) => q.r));
-    const noseF = nz.length ? nz.reduce((a, q) => (q.hi > a.hi ? q : a)) : null,
-      noseM = nz.length ? nz.reduce((a, q) => (q.r > a.r ? q : a)) : null,
-      plX = pl.length ? Math.max(...pl.map((q) => (q.t === 'box' ? q.max[0] : q.hi))) : null,
-      boss = pl.find((q) => q.t === 'cyl');
-    return {
-      prof,
-      T,
-      M: M2,
-      pinClear: Math.ceil(T.pinX + T.hr + T.wr + 0.5),
-      decks,
-      twR,
-      noseF,
-      noseM,
-      plX,
-      boss,
-    };
+    return Sketch.collisionRules(prof, +part.wireD || 2, part.material || '');
   }
   function rulesOpen() {
     const d = rulesData();
@@ -4634,21 +4548,7 @@
 
   /* ---------- 8. examples that bend well ---------- */
   const EXAMPLES = window.WBExamples;
-  function isoSVG(pts, w = 150, h = 96) {
-    const P2 = pts.map(([x, y, z]) => [x * 0.866 - y * 0.866, -(x * 0.5 + y * 0.5) - z]);
-    const xs = P2.map((p) => p[0]),
-      ys = P2.map((p) => p[1]),
-      x0 = Math.min(...xs),
-      x1 = Math.max(...xs),
-      y0 = Math.min(...ys),
-      y1 = Math.max(...ys),
-      k = Math.min((w - 16) / Math.max(1, x1 - x0), (h - 16) / Math.max(1, y1 - y0));
-    const pp = P2.map((p) => [
-      (8 + (p[0] - x0) * k + (w - 16 - (x1 - x0) * k) / 2).toFixed(1),
-      (8 + (p[1] - y0) * k + (h - 16 - (y1 - y0) * k) / 2).toFixed(1),
-    ]);
-    return `<svg viewBox="0 0 ${w} ${h}" class="exsvg" aria-hidden="true"><polyline points="${pp.map((p) => p.join(',')).join(' ')}"/><circle cx="${pp[0][0]}" cy="${pp[0][1]}" r="2.6"/></svg>`;
-  }
+  const isoSVG = Sketch.isoSketch;
   function examplesOpen() {
     openModal(
       'Examples that bend well',

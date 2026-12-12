@@ -121,6 +121,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `design-core.js` | `WBDesignCore` | Design's part logic: part/machine records, live check (`compute`), bend arcs, parameter expressions, dimension locks | **yes** |
 | `design-shapes.js` | `WBShapes` | Design › Shapes: the parametric shapes and their bend points | **yes** |
 | `design-fix.js` | `WBDesignFix` | Design's geometry helper decisions: which dimensions may change to clear a collision (within the part's tolerances), and the changes in words | **yes** |
+| `design-sketches.js` | `WBDesignSketches` | Design's small SVG drawings: machine silhouettes in the head's frame, the facts the collision rules quote from the model, example thumbnails | **yes** |
 | `design.js` | `WB`, `WBNotify`, `WBToast` | **Design** workspace (UI) | no |
 | `i18n.js` | `WBI18N` | German interface: rewrites the shown text from a table, keeps the English in `data-en` | no |
 | `grblsim.js` | `WBGrblSim` | Virtual GRBL 1.1, 4 axes (Control › *Try the simulator*) | **yes** |
@@ -147,7 +148,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `machine/wb2.json`, `wb2.mesh.txt` | – | Built-in machine model for the collision check | data |
 
 Pure engine code (`sim.js`, `grblsim.js`, `homing.js`, `grbl-sender.js`, `feed-core.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
-`design-shapes.js`, `design-fix.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`) uses a UMD footer
+`design-shapes.js`, `design-fix.js`, `design-sketches.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`) uses a UMD footer
 (`module.exports` in Node, `window.WB*` in the page) and must not touch the DOM: that is what makes it
 testable. Keep new engine logic there, not in the workspace files.
 
