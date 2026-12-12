@@ -7,6 +7,7 @@ importScripts(
   'sim-distance.js',
   'sim-kinematics.js',
   'sim-part.js',
+  'sim-notes.js',
   'sim.js',
 );
 const jobs = new Map();

@@ -151,6 +151,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `sim-distance.js` | `WBSimDistance` | Planner part: wire-to-machine distance, `clearance()` at every time step, the design insight's per-segment distances | **yes** |
 | `sim-kinematics.js` | `WBSimKinematics` | Planner part: feeding, fork and pins around the wire, the wire bent round the die | **yes** |
 | `sim-part.js` | `WBSimPart` | Planner part: bend list from the bend points, stepped curves, CAM geometry, shape recognition | **yes** |
+| `sim-notes.js` | `WBSimNotes` | Planner part: what `planGen` says in words: the part's notes and warnings, what the whole-part search changed, the bend speed note, the number format `fx` | **yes** |
 | `sim.js` | `WBSim` | **Planner and simulator**: bend sequence, collision check, springback, G-code. Loads the `sim-*.js` parts above and re-exports what callers use | **yes** |
 | `machproc.js` | `WBMach` | Machine STEP import (uses `occt-import-js` in `machworker.js`) | partly |
 | `program-workers.js` | `WBProgramWorkers` | Planning worker pool and local fallback | no |

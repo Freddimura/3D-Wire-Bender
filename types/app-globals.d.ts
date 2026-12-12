@@ -28,6 +28,7 @@ interface Window {
   WBSimDistance: unknown;
   WBSimKinematics: unknown;
   WBSimPart: unknown;
+  WBSimNotes: unknown;
   WBStep: unknown;
   WBStepOut: unknown;
 }
