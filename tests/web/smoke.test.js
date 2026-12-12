@@ -203,8 +203,13 @@ test(
       await page.locator('[data-wsbtn="control"]').click();
       await page.getByRole('button', { name: 'Try the simulator', exact: true }).click();
       await page.waitForFunction(() => window.WBControl.connected);
-      // in alarm the jog buttons are greyed and say why
-      await page.waitForFunction(() => window.WBControl._G.st === 'Alarm');
+      // in alarm the jog buttons are greyed and say why. Wait for the settings: they come after the board's
+      // reset banner, so an unlock sent before them could be undone by that reset
+      await page.waitForFunction(
+        () =>
+          Object.keys(window.WBControl._G.settings).length > 20 &&
+          window.WBControl._G.st === 'Alarm',
+      );
       assert.equal(await page.locator('#jogAxes [data-jog="X"][data-dir="1"]').isDisabled(), true);
       await page.locator('#jogWhy').filter({ hasText: /alarm/ }).waitFor();
       await page.locator('#aUnlock').click();
