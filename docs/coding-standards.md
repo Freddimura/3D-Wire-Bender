@@ -34,8 +34,9 @@ homing, streaming, feed hold, E-stop, interlock, `$` settings or firmware code w
    for new files. Add the `<script>` tag in load order in `app/index.html`, the global in `APP_GLOBALS`
    (`eslint.config.js`), and a row in the module map in `CLAUDE.md` and the table in `CONTRIBUTING.md`.
 3. **One global per module, with a small named API.** Do not read or change another module's internals.
-   `WBControl._int` is a legacy back door for `feed.js`, `mtest.js` and `setup.js`: do not add to it and do
-   not use it from new files. Add a named method to the owning module.
+   `feed.js`, `mtest.js` and `setup.js` reach the machine through `WBControl.machine`: named calls, and a
+   `state` that they read but change only through those calls. Add a named method there (or to the owning
+   module) instead of reaching into another file.
 4. **Shared helpers exist once.** DOM-side helpers are in `WBU` (`ui.js`). Do not paste `$`, `esc`, `LS`,
    `clamp`, `fx`, `sleep`, `toast`, `GAUGES` or `DEG` into a new file.
 5. **Stored data has one reader.** Every `wirecam.*` key is read through one `clean*` function and written

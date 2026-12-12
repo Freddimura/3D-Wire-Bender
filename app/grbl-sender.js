@@ -26,8 +26,12 @@
     CYCLE_START: 0x7e,
     SOFT_RESET: 0x18,
     STATUS: 0x3f,
+    JOG_CANCEL: 0x85,
     /* feed overrides 0x90–0x94, rapid overrides 0x95–0x97 */
     OVERRIDE_FIRST: 0x90,
+    FEED_100: 0x90,
+    FEED_PLUS_10: 0x91,
+    FEED_MINUS_10: 0x92,
     OVERRIDE_LAST: 0x97,
   });
   /* the code a callback gets when its line was dropped by a reset or a lost link */

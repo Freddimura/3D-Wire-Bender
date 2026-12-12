@@ -7,7 +7,7 @@
   /* shared helpers live in ui.js */
   const { esc, LS, sleep } = window.WBU;
   const fx = (v, d = 3) => window.WBU.fx(v, d);
-  const I = () => window.WBControl && WBControl._int;
+  const I = () => window.WBControl && WBControl.machine;
   /* the states of the loaded program (grbl-sender.js) */
   const { JOB } = WBGrblSender;
   const msg = (t, o) => (window.WBMsg ? WBMsg(t, o) : alert(t));
@@ -57,7 +57,7 @@
     }
   }
   async function idle0(t) {
-    const G = I().G,
+    const G = I().state,
       t0 = Date.now();
     await sleep(250);
     for (;;) {
@@ -81,7 +81,7 @@
     for (const l of lines) C.send(l, { quiet: true });
   }
   function ready() {
-    const G = I() && I().G;
+    const G = I() && I().state;
     if (BUSY || SP) {
       msg('A test move is still running.', { pop: 1 });
       return false;
@@ -101,11 +101,11 @@
     return true;
   }
   const setv = (n) => {
-    const G = I().G;
+    const G = I().state;
     return G.settings && G.settings[n] != null ? +G.settings[n] : null;
   };
   async function write(pairs) {
-    const G = I().G;
+    const G = I().state;
     const txt = pairs.map(([n, v]) => `$${n}=${fx(v, 3)} (was ${G.settings[n] ?? '?'})`).join('\n');
     if (
       !(await WBAsk({
@@ -131,7 +131,7 @@
   /* ---------- 1. steps per mm / per degree ---------- */
   async function runSteps(a) {
     if (!ready()) return;
-    const G = I().G,
+    const G = I().state,
       dist = +$('#mtD' + a.k).value || a.dist;
     if (
       a.k === 'X' &&
@@ -177,7 +177,7 @@
   /* the bend disc travels ±155° from its zero: a test move must end inside that */
   const Z_TRAVEL = 155;
   function zFits(d) {
-    const G = I().G,
+    const G = I().state,
       z = (G.mpos[2] || 0) - (G.wco[2] || 0),
       to = z + d;
     if (Math.abs(z) <= Z_TRAVEL + 0.01 && Math.abs(to) <= Z_TRAVEL + 0.01) return true;
@@ -222,7 +222,7 @@
     if (!ready()) return;
     const step = 10,
       F = 1200;
-    const G = I().G,
+    const G = I().state,
       p = (G.mpos[k === 'Z' ? 2 : 3] || 0) - (G.wco[k === 'Z' ? 2 : 3] || 0);
     sendAll(['G90', `G1${k}${fx(p + step)}F${F}`, `G1${k}${fx(p)}F${F}`]);
     try {
@@ -275,7 +275,7 @@
   /* ---------- 3. homing repeatability ---------- */
   async function runHome() {
     if (!ready()) return;
-    const G = I().G;
+    const G = I().state;
     if (G.settings[22] !== '1') return msg('Homing is off on the board ($22=0).', { pop: 1 });
     const n = +$('#mtHN').value || 5,
       ref = $('#mtHRef').value.trim() || 'Y5 Z0 A0';
@@ -284,7 +284,7 @@
     list.innerHTML = '';
     for (let i = 0; i < n; i++) {
       /* the full homing (target search, then $H): a bare $H only finds a point target from just past it */
-      G.homed = false;
+      I().forgetHome();
       await window.WBHome();
       if (!(G.homed && G.st === 'Idle')) return msg('Homing did not finish.', { pop: 1 });
       sendAll(['G90', 'G1 ' + ref + ' F1500']);
@@ -426,7 +426,7 @@
   function putBack() {
     const r = LS.get('wirecam.mtest.rate'),
       C = I(),
-      G = C && C.G;
+      G = C && C.state;
     if (!r || !G || !G.connected || G.st !== 'Idle') return false;
     if (G.job && (G.job.state === JOB.RUN || G.job.state === JOB.PAUSED)) return false;
     return C.send(`$${r.n}=${r.old}`, {

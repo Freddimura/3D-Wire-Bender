@@ -400,7 +400,6 @@
     });
   /* the Program workspace hands generated G-code over here */
   window.WBControl = {
-    _int: null,
     load(name, text, meta) {
       const j = G.job;
       if (j && jobBusy(j.state)) {
@@ -435,10 +434,6 @@
         pins: G.pins || '',
         ov: G.ov.slice(),
       };
-    },
-    /* move the loaded program to its next state (grbl-sender.js JOB_EVENTS); refused moves are logged */
-    jobEvent(j, event) {
-      return sender.jobEvent(j, event);
     },
     /* send GRBL feed and rapid override bytes (0x90–0x97) only; anything else is refused */
     applyOverrides(codes) {
@@ -517,27 +512,42 @@
     log(check ? `Checking ${j.name} (no motion)…` : `Running ${j.name}…`, 'info');
     pump();
   }
-  /* internals for the feed monitor and the machine tests (feed.js, mtest.js) */
-  window.WBControl._int = {
-    G,
+  /* The machine, for the feed monitor, the machine tests and the first setup (feed.js, mtest.js, setup.js).
+     state is the sender's live state (grbl-sender.js G): read it, change it only through the calls below. */
+  window.WBControl.machine = Object.freeze({
+    state: G,
+    /* GRBL: a line (false when it is refused), a realtime byte (WBGrblSender.RT), the next queued lines */
+    send: (line, opt) => send(line, opt),
+    realtime: (code) => realtime(code),
     pump: () => pump(),
-    send: (l, o) => send(l, o),
-    realtime: (c) => realtime(c),
-    log: (t, k) => log(t, k),
+    /* the loaded program: start (check = no motion), pause or resume, stop, and a move along JOB_EVENTS */
+    startJob: (check, opt) => startJob(check, opt),
+    pauseJob: () => pauseJob(),
+    stopJob: () => stopJob(),
+    jobEvent: (job, event) => sender.jobEvent(job, event),
+    /* homing: run it; forget it when an axis may have lost its position (driver alarm, E-stop) */
+    home: () => smartHome(),
+    forgetHome: () => {
+      G.homed = false;
+    },
+    /* the board's $ settings: forget the last read before reading them again with $$ */
+    forgetSettings: () => {
+      G.settings = {};
+    },
+    /* the connection settings, the $ values the first setup expects, and saving them */
+    cfg: () => cfg,
+    expected: () => expected(),
+    saveCfg: () => saveCfg(),
+    /* serial ports (the feed monitor opens its own) */
     listPorts: () => listPorts(),
     bridgeOK: () => bridgeOK(),
     Bridge: BridgeTransport,
-    cfg: () => cfg,
+    /* the screen: console line, program card, big button, first setup wizard */
+    log: (text, kind) => log(text, kind),
     renderJob: () => renderJob(),
     renderBig: () => renderBig(),
-    startJob: (c, o) => startJob(c, o),
-    pauseJob: () => pauseJob(),
-    stopJob: () => stopJob(),
-    expected: () => expected(),
-    saveCfg: () => saveCfg(),
-    home: () => smartHome(),
-    cwOpen: () => cwOpen(),
-  };
+    openSetup: () => cwOpen(),
+  });
   /* ---------- console ---------- */
   const LOGMAX = 1500;
   let logPending = [],
@@ -757,7 +767,7 @@
         l: 'Resume',
         go: 1,
         w: paused ? 'Paused. Resume carries on from here.' : 'Held.',
-        fn: () => (paused ? $('#jPause').click() : realtime(0x7e)),
+        fn: () => (paused ? $('#jPause').click() : realtime(RT.CYCLE_START)),
       };
     if (run)
       return { l: 'Pause', w: 'Running ' + (j.name || '') + '.', fn: () => $('#jPause').click() };
@@ -1009,7 +1019,7 @@
     const j = G.job;
     if (j && (j.state === JOB.RUN || j.state === JOB.PAUSED)) $('#jStop').click();
     else {
-      realtime(0x21);
+      realtime(RT.FEED_HOLD);
       log('> !  (feed hold)', 'tx');
     }
   };
@@ -1190,15 +1200,15 @@
   }
   window.WBHome = smartHome;
   $('#aReset').onclick = () => {
-    realtime(0x18);
+    realtime(RT.SOFT_RESET);
     log('> Ctrl-X  (soft reset)', 'tx');
   };
   $('#aHold').onclick = () => {
-    realtime(0x21);
+    realtime(RT.FEED_HOLD);
     log('> !  (feed hold)', 'tx');
   };
   $('#aStart').onclick = () => {
-    if (realtime(0x7e) === false) return;
+    if (realtime(RT.CYCLE_START) === false) return;
     log('> ~  (cycle start)', 'tx');
   };
   $('#aZeroAll').onclick = () =>
@@ -1292,7 +1302,7 @@
   const endCont = () => {
     if (contJog) {
       contJog = null;
-      realtime(0x85);
+      realtime(RT.JOG_CANCEL);
     }
   };
   $('#jogAxes').addEventListener('pointerup', endCont);
@@ -1307,7 +1317,6 @@
   });
   /* the operator's keys, anywhere in the app: Space holds and Escape stops while the machine moves; Escape
      during a jog cancels it; arrows jog only with Keyboard jog switched on (operator-core.js decides) */
-  const JOG_CANCEL_BYTE = 0x85;
   const isTypingIn = (el) =>
     !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable === true);
   /* a modal dialog on screen (its own [hidden] or a hidden parent leaves it without a box) owns the keys */
@@ -1318,7 +1327,7 @@
   const KEY_RUN = {
     [OP.KEY_ACTIONS.HOLD]: () => $('#sbHold').click(),
     [OP.KEY_ACTIONS.STOP]: () => $('#cStop').click(),
-    [OP.KEY_ACTIONS.JOG_CANCEL]: () => realtime(JOG_CANCEL_BYTE),
+    [OP.KEY_ACTIONS.JOG_CANCEL]: () => realtime(RT.JOG_CANCEL),
     [OP.KEY_ACTIONS.CLOSE_RUN]: () => runClose(),
   };
   addEventListener(
@@ -2772,7 +2781,7 @@
     runRender();
   };
   $('#rResume').onclick = () => {
-    if (realtime(0x7e) !== false) log('Resumed after the prompt.', 'info');
+    if (realtime(RT.CYCLE_START) !== false) log('Resumed after the prompt.', 'info');
     runRender();
   };
   $('#rDevGo').onclick = () => {
@@ -2792,9 +2801,9 @@
   };
   $('#rClose').onclick = runClose;
   $('#jRunScr').onclick = runOpen;
-  $('#rOvM').onclick = () => realtime(0x92);
-  $('#rOvP').onclick = () => realtime(0x91);
-  $('#rOv0').onclick = () => realtime(0x90);
+  $('#rOvM').onclick = () => realtime(RT.FEED_MINUS_10);
+  $('#rOvP').onclick = () => realtime(RT.FEED_PLUS_10);
+  $('#rOv0').onclick = () => realtime(RT.FEED_100);
   setInterval(() => {
     if (RS.open && G.job && G.job.state === JOB.RUN) runRender();
     if (window.WBStatus && !RS.open) {

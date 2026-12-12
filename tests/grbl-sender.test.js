@@ -178,6 +178,12 @@ const moves = (n) =>
   ['G21 G90 G94'].concat(Array.from({ length: n }, (_, i) => `G1 X${i + 1} F6000`)).join('\n');
 
 test('helpers: ASCII only, which lines move, durations and program parsing', () => {
+  /* the named realtime bytes (GRBL 1.1) */
+  assert.equal(RT.JOG_CANCEL, 0x85);
+  assert.deepEqual([RT.FEED_100, RT.FEED_PLUS_10, RT.FEED_MINUS_10], [0x90, 0x91, 0x92]);
+  for (const code of [RT.FEED_100, RT.FEED_PLUS_10, RT.FEED_MINUS_10]) {
+    assert.ok(code >= RT.OVERRIDE_FIRST && code <= RT.OVERRIDE_LAST);
+  }
   assert.equal(asciiOnly('G1 X−5 (90°)'), 'G1 X-5 (90 deg)');
   assert.equal(movesAxis('G1 X5'), true);
   assert.equal(movesAxis('$J=G91 Y1 F100'), true);

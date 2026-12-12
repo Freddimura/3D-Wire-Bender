@@ -60,14 +60,14 @@ test('Run-safety guards hold on the simulator', { timeout: 150_000 }, async () =
 
     /* not homed: a continuous jog is bounded to a short blind move */
     if ((await page.evaluate(() => window.WBControl._G.st)) === 'Alarm')
-      await page.evaluate(() => window.WBControl._int.send('$X'));
+      await page.evaluate(() => window.WBControl.machine.send('$X'));
     await page.waitForFunction(() => window.WBControl._G.st === 'Idle');
     await clear(page);
     await contJog(page, 'Z', 1);
     await page.waitForFunction(() => window.sent.some((l) => l.startsWith('$J=')));
     assert.ok(
       (await sent(page)).includes(
-        '$J=G91G21Z45F' + (await page.evaluate(() => window.WBControl._int.cfg().jogFeed)),
+        '$J=G91G21Z45F' + (await page.evaluate(() => window.WBControl.machine.cfg().jogFeed)),
       ),
     );
     await page.waitForFunction(() => window.WBControl._G.st === 'Idle');
@@ -92,7 +92,7 @@ test('Run-safety guards hold on the simulator', { timeout: 150_000 }, async () =
     const da = -parseFloat(/A(-?[\d.]+)/.exec(ja)[1]);
     const rot = await page.evaluate(() => window.WBProgram.profile().rotLimit);
     assert.ok(da > 0 && da <= rot + 1, `A jog ${da} within ±${rot}`);
-    await page.evaluate(() => window.WBControl._int.realtime(0x85));
+    await page.evaluate(() => window.WBControl.machine.realtime(0x85));
     await page.waitForFunction(() => window.WBControl._G.st === 'Idle');
 
     /* plan the L bracket and send it */
@@ -127,7 +127,7 @@ test('Run-safety guards hold on the simulator', { timeout: 150_000 }, async () =
       true,
     );
     await preflight.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await page.evaluate(() => window.WBControl._int.startJob(false));
+    await page.evaluate(() => window.WBControl.machine.startJob(false));
     assert.equal(await page.evaluate(() => window.WBControl._G.job.state), 'ready');
 
     await page.evaluate(() => {
@@ -147,10 +147,13 @@ test('Run-safety guards hold on the simulator', { timeout: 150_000 }, async () =
       .filter({ hasText: /Fit tooling set/i })
       .waitFor();
     await clear(page);
-    assert.equal(await page.evaluate(() => window.WBControl._int.send('G10 L20 P0 X0')), false);
-    assert.equal(await page.evaluate(() => window.WBControl._int.send('$J=G91G21Z5F600')), false);
+    assert.equal(await page.evaluate(() => window.WBControl.machine.send('G10 L20 P0 X0')), false);
     assert.equal(
-      await page.evaluate(() => window.WBControl._int.send('$G', { quiet: true })),
+      await page.evaluate(() => window.WBControl.machine.send('$J=G91G21Z5F600')),
+      false,
+    );
+    assert.equal(
+      await page.evaluate(() => window.WBControl.machine.send('$G', { quiet: true })),
       true,
     );
     await page.waitForTimeout(300);
@@ -174,11 +177,11 @@ test('Run-safety guards hold on the simulator', { timeout: 150_000 }, async () =
       window.WBControl.load('bad.nc', 'G21 G90\nG1 Y1 F300\nG4\nG1 Y0 F300\n'),
     );
     await clear(page);
-    await page.evaluate(() => window.WBControl._int.startJob(false));
+    await page.evaluate(() => window.WBControl.machine.startJob(false));
     await page.waitForFunction(() => window.WBControl._G.job.errors === 1);
     assert.equal(await page.evaluate(() => window.WBControl._G.job.state), 'paused');
     assert.ok((await sent(page)).includes('rt:33'), 'feed hold sent');
-    await page.evaluate(() => window.WBControl._int.stopJob());
+    await page.evaluate(() => window.WBControl.machine.stopJob());
     await page.waitForFunction(() => window.WBControl._G.job.state === 'stopped', null, {
       timeout: 10_000,
     });
@@ -223,13 +226,13 @@ test(
 
       /* an A jog marks the head as moving the moment it is sent */
       await page.evaluate(() => {
-        window.WBControl._int.send('$J=G91G21A10F1800');
+        window.WBControl.machine.send('$J=G91G21A10F1800');
       });
       assert.equal(
         await page.evaluate(() => JSON.parse(localStorage.getItem('wirecam.lastA')).moving),
         true,
       );
-      await page.evaluate(() => window.WBControl._int.realtime(0x85));
+      await page.evaluate(() => window.WBControl.machine.realtime(0x85));
 
       /* the Pico simulator goes quiet: within two seconds nothing may start or move */
       await page.evaluate(() => window.WBFeed.connect());
@@ -275,13 +278,13 @@ test(
         () => window.WBControl.connected && /^(Idle|Alarm)$/.test(window.WBControl._G.st),
       );
       if ((await page.evaluate(() => window.WBControl._G.st)) === 'Alarm')
-        await page.evaluate(() => window.WBControl._int.send('$X'));
+        await page.evaluate(() => window.WBControl.machine.send('$X'));
       await page.waitForFunction(() => window.WBControl._G.st === 'Idle');
       await tap(page);
 
       /* a program without M30: the last ok arrives while the disc is still turning */
       await page.evaluate(() => window.WBControl.load('slow.nc', 'G21 G90\nG1 Z60 F1200\n'));
-      await page.evaluate(() => window.WBControl._int.startJob(false));
+      await page.evaluate(() => window.WBControl.machine.startJob(false));
       await page.waitForFunction(() => {
         const j = window.WBControl._G.job;
         return j.acked >= j.cmds.length && window.WBControl._G.st === 'Run';
@@ -302,17 +305,20 @@ test(
       await page.evaluate(() => (window.WBFeed.PI.alarm = 4));
       await clear(page);
       assert.equal(
-        await page.evaluate(() => window.WBControl._int.send('G90 G0 X0 Y0 Z0 A0')),
+        await page.evaluate(() => window.WBControl.machine.send('G90 G0 X0 Y0 Z0 A0')),
         false,
       );
-      assert.equal(await page.evaluate(() => window.WBControl._int.send('G53 G1 Z10 F600')), false);
       assert.equal(
-        await page.evaluate(() => window.WBControl._int.send('$G')),
+        await page.evaluate(() => window.WBControl.machine.send('G53 G1 Z10 F600')),
+        false,
+      );
+      assert.equal(
+        await page.evaluate(() => window.WBControl.machine.send('$G')),
         true,
         'reports still go out',
       );
       assert.equal(
-        await page.evaluate(() => window.WBControl._int.send('G92 X0')),
+        await page.evaluate(() => window.WBControl.machine.send('G92 X0')),
         true,
         'offsets are not moves',
       );
@@ -327,7 +333,7 @@ test(
       await page.evaluate(() =>
         window.WBControl.load('long.nc', 'G21 G90\nG1 Z0 F300\nG1 Z60 F300\nG1 Z0 F300\nM30\n'),
       );
-      await page.evaluate(() => window.WBControl._int.startJob(false));
+      await page.evaluate(() => window.WBControl.machine.startJob(false));
       await page.waitForFunction(() => window.WBControl._G.st === 'Run');
       await clear(page);
       await page.evaluate(() => window.WBFeed.FM.link.onClose());
@@ -338,13 +344,13 @@ test(
         'the feed monitor disconnected',
       );
       assert.equal(
-        await page.evaluate(() => window.WBControl._int.realtime(0x7e)),
+        await page.evaluate(() => window.WBControl.machine.realtime(0x7e)),
         false,
         'resume refused',
       );
       await page.locator('#fmNote button').click();
       assert.equal(await page.evaluate(() => window.WBFeed.blockWhy()), '');
-      await page.evaluate(() => window.WBControl._int.stopJob());
+      await page.evaluate(() => window.WBControl.machine.stopJob());
       await page.waitForFunction(() => window.WBControl._G.job.state === 'stopped', null, {
         timeout: 10_000,
       });

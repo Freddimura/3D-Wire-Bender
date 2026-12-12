@@ -74,8 +74,9 @@ step there when you finish one. The rules that matter most:
 - Limits for a function: complexity 20, 150 lines, nesting 5, 6 parameters. A file over 1,500 lines gets no
   new feature: start a new module.
 - One copy of each helper (`WBU` in `ui.js` for the DOM side). One `clean*` reader per stored `wirecam.*` key.
-- No new use of `WBControl._int`, no new comparison of job state strings, no bare protocol bytes: named
-  API, named states, named constants.
+- Other workspaces reach the machine only through `WBControl.machine` (named calls; its `state` is read-only).
+  No comparison of job state strings, no bare protocol bytes: named states (`WBGrblSender.JOB`), named
+  constants (`WBGrblSender.RT`).
 - No silent `catch`. Escape every text that goes into HTML with `WBU.esc`.
 - A bug fix comes with a test that fails without it. New engine, `desktop/`, `web/` and `tools/` files go in
   `tsconfig.json` and get JSDoc types on their public functions.
@@ -126,7 +127,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `grbl-sender.js` | `WBGrblSender` | GRBL sender: character-counting stream, ok/error matching, realtime bytes, status reports, alarms, resets, Pause and Stop of the job (protected) | **yes** |
 | `control-reference.js` | `WBControlReference` | GRBL error, alarm and settings descriptions | no |
 | `control-charts.js` | `WBControlCharts` | Run history charts | no |
-| `control.js` | `WBControl`, `WBHome`, `WBRun` | **Control** workspace: connection, homing, run screen, queue, run log (streams through `grbl-sender.js`) | no |
+| `control.js` | `WBControl`, `WBHome`, `WBRun` | **Control** workspace: connection, homing, run screen, queue, run log (streams through `grbl-sender.js`); `WBControl.machine` is the API for `feed.js`, `mtest.js`, `setup.js` | no |
 | `feed-core.js` | `WBFeedCore` | Feed monitor decisions: feed-length check (slip, jam, top-up), rod joint and rod change, probe move at the tail, interlock reason (protected) | **yes** |
 | `feed.js` | `WBFeed*` | Pico feed monitor, Pico simulator (`SimFeed`), rod changes, closed-loop length, interlocks | no |
 | `mtest.js` | `WBTests` | Machine tests (steps/mm, backlash, homing repeatability, speed) | no |
