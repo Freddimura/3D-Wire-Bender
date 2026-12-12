@@ -58,13 +58,14 @@
     const jog = async (k, d) => {
       const w = io.blocked && io.blocked();
       if (w) stop('Homing stopped: ' + w);
-      if (!(await io.jog(k, +d.toFixed(3), AXES[k].F))) stop(`The ${k} jog was refused or did not finish`);
+      if (!(await io.jog(k, +d.toFixed(3), AXES[k].F)))
+        stop(`The ${k} jog was refused or did not finish`);
       moved[k] += d;
     };
     /* step in dir until the sensor of k reads active; false if max is used up */
     const seek = async (k, dir, max) => {
       const a = AXES[k];
-      for (let go = 0; go < max - 1e-6; ) {
+      for (let go = 0; go < max - 1e-6;) {
         const s = Math.min(a.step, max - go);
         await jog(k, dir * s);
         go += s;
