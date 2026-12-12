@@ -10,7 +10,7 @@ const html = fs.readFileSync(path.join(APP, 'index.html'), 'utf8');
 
 test('scripts and stylesheets referenced by index.html exist on disk', () => {
   const paths = [
-    ...html.matchAll(/<script\s+src="([^"]+)"|<link\s+rel="stylesheet"\s+href="([^"]+)"/g),
+    ...html.matchAll(/<script\s+defer\s+src="([^"]+)"|<link\s+rel="stylesheet"\s+href="([^"]+)"/g),
   ].map((match) => match[1] || match[2]);
   assert.ok(paths.includes('design.js'), 'Design script linked');
   assert.ok(paths.includes('styles.css'), 'stylesheet linked');
@@ -19,7 +19,7 @@ test('scripts and stylesheets referenced by index.html exist on disk', () => {
 });
 
 test('workspace scripts load after their dependencies', () => {
-  const at = (s) => html.indexOf(`<script src="${s}"></script>`);
+  const at = (s) => html.indexOf(`<script defer src="${s}"></script>`);
   const dependencies = {
     'design.js': ['design-examples.js', 'setup-backup.js', 'design-core.js', 'design-shapes.js'],
     'control.js': ['grblsim.js', 'homing.js', 'control-reference.js', 'control-charts.js'],
@@ -30,6 +30,13 @@ test('workspace scripts load after their dependencies', () => {
       assert.ok(at(dep) >= 0 && at(dep) < at(script), `${dep} must load before ${script}`);
     }
   }
+});
+
+test('every script is deferred, so they download in parallel and still run in page order', () => {
+  // A script without defer would run before the deferred ones above it; async would run in any order.
+  const tags = [...html.matchAll(/<script\b[^>]*>/g)].map((match) => match[0]);
+  assert.ok(tags.length > 30, 'script tags found');
+  assert.deepEqual(tags.filter((tag) => !/^<script defer src="[^"]+">$/.test(tag)), []);
 });
 
 test('index.html uses external scripts and stylesheets', () => {
