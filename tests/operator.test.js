@@ -174,3 +174,39 @@ test('run screen: Start only while no program runs, Hold only while one does, St
   const alarm = O.runButtons({ connected: true, state: 'Alarm', hasJob: true, jobState: 'ready' });
   assert.equal(alarm.start.enabled, false);
 });
+
+test('an interlock pauses a program, resets homing and holds a jog or move as the status shows them', () => {
+  const S = O.STOP_ACTIONS;
+  const stop = (state, extra = {}) => O.interlockStop({ connected: true, state, lastStatus: 10_000, ...extra });
+  assert.equal(O.interlockStop({ connected: false, state: 'Run' }), null);
+  assert.equal(stop('Run', { jobState: 'run' }), S.PAUSE_JOB);
+  assert.equal(stop('Home'), S.RESET);
+  assert.equal(stop('Jog'), S.FEED_HOLD);
+  assert.equal(stop('Run'), S.FEED_HOLD);
+  assert.equal(stop('Idle'), null);
+  assert.equal(stop('Hold:0'), null, 'already held');
+  assert.equal(stop('Alarm'), null);
+});
+
+test('an interlock right after a move was sent acts on that move, before the status shows it', () => {
+  const S = O.STOP_ACTIONS;
+  const sent = (line, t, lastStatus) =>
+    O.interlockStop({ connected: true, state: 'Idle', lastMove: { line, t }, lastStatus });
+  /* the last status report came before the move, or too soon after it to show it */
+  assert.equal(sent('$J=G91G21Z60F300', 1000, 900), S.JOG_CANCEL);
+  assert.equal(sent('$H', 1000, 1200), S.RESET);
+  assert.equal(sent('$h', 1000, 0), S.RESET);
+  assert.equal(sent('G91 G1 Z5 F600', 1000, 1000 + O.STATUS_SETTLE_MS - 1), S.FEED_HOLD);
+  /* a status report well after the move says Idle: it has ended */
+  assert.equal(sent('$J=G91G21Z60F300', 1000, 1000 + O.STATUS_SETTLE_MS), null);
+  assert.equal(sent('$H', 1000, 5000), null);
+  /* what the status shows wins for a move it already shows */
+  assert.equal(
+    O.interlockStop({ connected: true, state: 'Home', lastMove: { line: '$J=G91G21Y-1F150', t: 1000 }, lastStatus: 1100 }),
+    S.RESET,
+  );
+  assert.equal(
+    O.interlockStop({ connected: true, state: 'Run', jobState: 'run', lastMove: { line: '$H', t: 1000 }, lastStatus: 0 }),
+    S.PAUSE_JOB,
+  );
+});

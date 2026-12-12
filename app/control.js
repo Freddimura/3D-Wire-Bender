@@ -207,6 +207,8 @@
     rxbuf: '',
     poll: null,
     lastStatus: 0,
+    /* the last move sent outside a program and when (see WBOperator.interlockStop) */
+    lastMove: null,
   };
   const wpos = () => G.mpos.map((v, i) => v - (G.wco[i] || 0));
   const jobActive = () =>
@@ -343,6 +345,8 @@
       G.inflight.push({ ...it, len });
       markAMove(it.line);
       rawWrite(enc.encode(it.line + '\n'));
+      /* the status report lags: an interlock tripping before it shows this move still has to stop it */
+      if (it.src !== 'job' && movesAxis(it.line)) G.lastMove = { line: it.line, t: Date.now() };
       if (!G.connected) break;
       if (it.src === 'job') {
         G.job.sent++;
@@ -419,7 +423,20 @@
     }
     runEnded('done');
   }
+  /* a command dropped by a reset or a lost link never gets its ok or error: tell whoever waits for it (homing,
+     a wizard step, a machine test) that it failed, so nothing stays busy forever */
+  const DROPPED = 'dropped';
+  function failDropped(items) {
+    for (const it of items)
+      if (it && it.cb)
+        try {
+          it.cb(false, DROPPED);
+        } catch (e) {
+          console.warn(e);
+        }
+  }
   function flushBuffers() {
+    const dropped = G.inflight.concat(G.queue);
     G.inflight = [];
     G.queue = [];
     if (
@@ -432,6 +449,7 @@
       if (!G.job.check) runEnded('stopped');
     }
     renderJob();
+    failDropped(dropped);
   }
   function onData(chunk) {
     G.rxbuf += chunk;
@@ -722,10 +740,12 @@
       /* close the run log entry of a part that was cut off (not a loaded-but-idle or check run) */
       if (!G.job.check && (was === 'run' || was === 'paused' || was === 'stopping')) runEnded('stopped');
     }
+    const dropped = G.inflight.concat(G.queue);
     G.inflight = [];
     G.queue = [];
     log(msg, 'info');
     renderAll();
+    failDropped(dropped);
   }
 
   /* ---------- program (G-code file) ---------- */
@@ -1587,6 +1607,12 @@
         { last },
       );
       if (!r.ok) throw 0;
+      /* a driver alarm or the E-stop during $H means the position found is not to be trusted */
+      const w = interlock();
+      if (w) {
+        G.homed = false;
+        throw new Error(`Homing not accepted: ${w}. Clear it, then home again.`);
+      }
       G.homed = true;
       if (Array.isArray(G.mpos))
         LS.set('wirecam.homeAt', { Z: +G.mpos[2].toFixed(2), A: +G.mpos[3].toFixed(2) });
