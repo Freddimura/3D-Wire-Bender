@@ -8,6 +8,8 @@
   const Insights = window.WBProgramInsights;
   /* the springback calibration wizard's angles, test program and bends (program-calibration.js) */
   const Cal = window.WBProgramCalibration;
+  /* Measure: corrections from measured parts, the rod test (program-measure.js) */
+  const Measure = window.WBProgramMeasure;
   const $ = (s) => document.querySelector(s),
     $$ = (s) => [...document.querySelectorAll(s)];
   /* shared helpers live in ui.js */
@@ -3611,9 +3613,8 @@
        followed by Apply does not count the same bends twice */
     measLearned = {},
     measPts = '';
-  /* a typed angle this far from the drawn one is a typo (9 for 90), not springback */
-  const MEAS_MAX_OFF = 30;
-  const measOff = (g, v) => Math.abs(g.theta - v) >= MEAS_MAX_OFF;
+  const MEAS_MAX_OFF = Measure.MAX_OFF;
+  const measOff = (g, v) => Measure.isTypo(g.theta, v);
   function renderMeasure() {
     const t = $('#mTab');
     if (!R || !bendGroups.length) {
@@ -3628,12 +3629,11 @@
       bendGroups
         .map((g) => {
           const m = meas[g.pt],
-            v = m == null ? null : $('#mInside').checked ? 180 - m : m,
-            d = v == null ? null : g.theta - v,
-            c = +corr[g.pt] || 0,
-            L = log[g.pt] || [];
-          const last = L.slice(-3).map((x) => x.d),
-            sp = last.length > 1 ? Math.max(...last) - Math.min(...last) : null;
+            L = log[g.pt] || [],
+            row = Measure.bendRow(g, m, $('#mInside').checked, corr, L),
+            d = row.diff,
+            c = row.correction,
+            sp = row.spread;
           return `<tr><td class="ix">${g.dn}<span class="hint"> pt ${g.pt}</span></td><td>${fx(g.theta, 1)}°</td><td><input type="number" step="0.1" data-mp="${g.pt}" value="${m == null ? '' : m}" inputmode="decimal" aria-label="Measured angle of bend ${g.dn}"></td><td class="${d == null ? '' : Math.abs(d) > 0.5 ? 'c warn' : 'c ok'}">${d == null ? '—' : (d > 0 ? '+' : '') + fx(d, 2) + '°'}</td><td>${c ? (c > 0 ? '+' : '') + fx(c, 2) + '°' : '—'}</td><td title="${
             L.length
               ? 'Last errors: ' +
@@ -3674,43 +3674,14 @@
   }
   function rodProgram() {
     const c = rodCtx(),
-      T = c.T,
-      th = 90,
-      sbv = (th * T.sb.k) / 100 + T.sb.c,
-      zc = th + sbv + T.lost,
-      lead = Math.max(T.minEnd, 30),
-      leg = 40;
-    let x = lead;
-    const L = [];
-    L.push(
-      `; Rod test bend: D${fx(c.d)} mm ${S.ascii(c.mat)}, 90 deg with the calibrated springback (${fx(T.sb.k, 2)} % + ${fx(T.sb.c, 2)} deg), disc ${fx(zc, 2)} deg`,
-      'G21 G90 G94',
-      'G92 X0',
-      `G1 Y0 F${P.liftF}`,
-      `G1 Z0 F${P.discF}`,
-      `G1 A0 F${P.rotF}`,
-      `M0 (New rod: load D${fx(c.d)} mm ${S.ascii(c.mat).replace(/[()]/g, '')} wire, tip flush with the nozzle. Then press Resume.)`,
-      `G1 X${fx(x, 3)} F${P.feedF}`,
-      `G1 Y${P.lift} F${P.liftF}`,
-      `G1 Z${fx(zc, 3)} F${P.bendF}`,
-      `G1 Z${fx(Math.max(0, zc - T.lost), 3)} F${P.bendF}`,
-      `G1 Y0 F${P.liftF}`,
-      `G1 Z0 F${P.discF}`,
-    );
-    x += (T.Rc * th * Math.PI) / 180 + leg;
-    L.push(
-      `G1 X${fx(x, 3)} F${P.feedF}`,
-      'M0 (Cut the test piece off at the nozzle, measure the bend angle and enter it under Program > Measure > New wire rod. Then press Resume.)',
-      'G92.1',
-      'M30',
-    );
-    return { g: L.map(S.ascii).join('\n') + '\n', sbv, zc, c };
+      test = Measure.rodTest(P, c);
+    return { g: test.gcode, sbv: test.springback, zc: test.disc, c };
   }
   $('#rodSend').onclick = () => {
     const { g, c } = rodProgram();
     if (
       window.WBControl &&
-      window.WBControl.load(`rod-test-${fx(c.d)}-${c.mat.replace(/\W+/g, '_')}.nc`, g, {
+      window.WBControl.load(Measure.rodProgramName(c.d, c.mat), g, {
         calibration: true,
       })
     ) {
@@ -3719,17 +3690,14 @@
   };
   $('#rodUse').onclick = () => {
     const m = parseFloat($('#rodMeas').value);
-    if (!(m > 20 && m < 160))
-      return ($('#rodMsg').textContent = 'Enter the measured angle of the test bend (about 90°).');
     const { sbv, c } = rodProgram();
-    const actual =
-      sbv +
-      (90 -
-        m); /* the disc went to 90 + expected springback; the wire kept m, so it sprang back 90 + sbv - m */
-    if (!(sbv > 0.05))
+    const rod = Measure.rodFactor(m, sbv);
+    if ('error' in rod)
       return ($('#rodMsg').textContent =
-        'The calibration expects almost no springback for this wire, so a factor would mean nothing.');
-    const f = Math.max(0.4, Math.min(2.5, actual / sbv));
+        rod.error === 'measure'
+          ? 'Enter the measured angle of the test bend (about 90°).'
+          : 'The calibration expects almost no springback for this wire, so a factor would mean nothing.');
+    const { actual, factor: f } = rod;
     P.rod = { key: c.key, f: +f.toFixed(4), date: Date.now(), n: 1 };
     saveP();
     invalidate();
@@ -3767,15 +3735,9 @@
       mat = R.part.material || '',
       key = S.calKey(mat, T.wireD),
       t = Date.now(),
-      pts = [];
-    for (const g of bendGroups) {
-      const v = +byDn[g.dn];
-      if (!(v > 0) || g.step) continue;
-      pts.push([+g.first.zcmd.toFixed(3), +v.toFixed(2), t, +P.batch || 0]);
-    }
+      pts = Measure.learnedPairs(bendGroups, byDn);
     if (!pts.length) return null;
-    const old = P.cal[key],
-      all = [...(old && old.pts ? old.pts : []), ...pts].slice(-120),
+    const all = Cal.keptBends(P.cal[key], pts, t, +P.batch || 0),
       fit = S.fitSpringback(all, T.lost, P.batch);
     if (!fit) return null;
     const sb0 = T.sb;
@@ -3790,13 +3752,12 @@
     if (!R || !window.WB || !window.WB.setCorr) return;
     const corr = { ...(curPart().corr || {}) },
       log = JSON.parse(JSON.stringify(WB.corrLog ? WB.corrLog() : {}));
-    let n = 0;
     const byDn = {},
       off = [];
     for (const g of bendGroups) {
       const m = meas[g.pt];
       if (m == null) continue;
-      const v = $('#mInside').checked ? 180 - m : m;
+      const v = Measure.bendAngle(m, $('#mInside').checked);
       if (measOff(g, v)) off.push(g.dn);
       else if (measLearned[g.pt] !== m) byDn[g.dn] = v;
     }
@@ -3804,21 +3765,15 @@
       return ($('#mMsg').textContent =
         `Bend ${off.join(', ')}: the measured angle is ${MEAS_MAX_OFF}° or more away from the drawing. Check for a typo (or the inside/bend angle switch); nothing was applied.`);
     const L = learnSb(byDn);
-    for (const g of bendGroups) {
-      const m = meas[g.pt];
-      if (m == null) continue;
-      const v = $('#mInside').checked ? 180 - m : m,
-        d = g.theta - v,
-        prev = log[g.pt] || [],
-        gain = prev.length ? 0.6 : 1;
-      corr[g.pt] = +((+corr[g.pt] || 0) + gain * d - (L && !g.step ? L.dSb(g.theta) : 0)).toFixed(
-        2,
-      );
-      log[g.pt] = [...prev, { m: +v.toFixed(2), d: +d.toFixed(3), t: Date.now() }].slice(-12);
-      n++;
-    }
+    const applied = Measure.applyMeasurements(bendGroups, meas, $('#mInside').checked, {
+      corrections: corr,
+      log,
+      springbackChange: L ? L.dSb : null,
+      now: Date.now(),
+    });
+    const n = applied.count;
     if (!n) return ($('#mMsg').textContent = 'Enter at least one measured angle.');
-    window.WB.setCorr(corr, log);
+    window.WB.setCorr(applied.corrections, applied.log);
     meas = {};
     measLearned = {};
     $('#mMsg').textContent =
@@ -3842,7 +3797,7 @@
     for (const g of bendGroups) {
       const m = meas[g.pt];
       if (m == null || g.step || measLearned[g.pt] === m) continue;
-      const v = $('#mInside').checked ? 180 - m : m;
+      const v = Measure.bendAngle(m, $('#mInside').checked);
       if (measOff(g, v))
         return ($('#mMsg').textContent =
           `Bend ${g.dn}: the measured angle is ${MEAS_MAX_OFF}° or more away from the drawing. Check for a typo; nothing was learned.`);

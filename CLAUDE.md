@@ -146,6 +146,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `program-photo.js` | `WBProgramPhoto` | Bend-angle measurement from a photo | no |
 | `program-insights.js` | `WBProgramInsights` | Program's hardware insights: what the wire hits across parts, the machine changes to try and what they fix | **yes** |
 | `program-calibration.js` | `WBProgramCalibration` | The springback calibration wizard: used angles, test angles, the test program (G-code), measured bends | **yes** |
+| `program-measure.js` | `WBProgramMeasure` | Program › Measure: corrections from measured parts, the bends springback learns from, the rod test and its factor | **yes** |
 | `program.js` | `WBProgram`, `WBTool` | **Program** workspace: CAM UI, 3D playback, G-code export | no |
 | `spotlight.js` | – | First-run tour of the three workspaces | no |
 | `filedrop.js` | – | Window-wide drag-and-drop file opener (part imports and G-code preview) | no |
@@ -153,7 +154,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `machine/wb2.json`, `wb2.mesh.txt` | – | Built-in machine model for the collision check | data |
 
 Pure engine code (`sim.js`, `grblsim.js`, `homing.js`, `grbl-sender.js`, `feed-core.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
-`design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `design-library.js`, `next-step.js`, `program-insights.js`, `program-calibration.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`) uses a UMD footer
+`design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `design-library.js`, `next-step.js`, `program-insights.js`, `program-calibration.js`, `program-measure.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`) uses a UMD footer
 (`module.exports` in Node, `window.WB*` in the page) and must not touch the DOM: that is what makes it
 testable. Keep new engine logic there, not in the workspace files.
 
