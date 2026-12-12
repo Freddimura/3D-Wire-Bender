@@ -191,6 +191,7 @@
   /* the run log's entries, table text, CSV and batch figures (run-log-core.js) */
   const RunLog = window.WBRunLog;
   const Queue = window.WBQueue;
+  const RunScreen = window.WBRunScreen;
   const sender = WBGrblSender.createSender({
     cfg: () => cfg,
     log: (t, k) => log(t, k),
@@ -1916,83 +1917,35 @@
     $('#rName').textContent = j ? j.name : 'No program loaded';
     const pl = promptLine(),
       act = j && jobBusy(j.state);
-    const lbl = !G.connected
-      ? 'Not connected'
-      : !j
-        ? 'No program'
-        : pl >= 0
-          ? 'Waiting for you'
-          : j.dev
-            ? 'Held: off the plan'
-            : j.state === JOB.PAUSED
-              ? 'Held'
-              : j.state === JOB.RUN
-                ? j.check
-                  ? 'Checking'
-                  : st === 'Hold'
-                    ? 'Held'
-                    : 'Running'
-                : j.state === JOB.STOPPING
-                  ? 'Stopping'
-                  : j.state === JOB.DONE
-                    ? 'Done'
-                    : j.state === JOB.STOPPED
-                      ? 'Stopped'
-                      : st === 'Alarm'
-                        ? 'Alarm'
-                        : 'Ready';
-    const cls =
-      pl >= 0
-        ? 'warn'
-        : (j && j.dev) || st === 'Alarm'
-          ? 'err'
-          : lbl === 'Running' || lbl === 'Checking'
-            ? 'run'
-            : lbl === 'Done' || lbl === 'Ready'
-              ? 'ok'
-              : lbl === 'Held' || lbl === 'Stopping'
-                ? 'warn'
-                : 'off';
+    const state = RunScreen.stateOf({
+        connected: G.connected,
+        machineState: st,
+        hasJob: !!j,
+        jobState: j ? j.state : undefined,
+        check: !!(j && j.check),
+        offPlan: !!(j && j.dev),
+        atPrompt: pl >= 0,
+      }),
+      lbl = state.label,
+      cls = state.level;
     const p = $('#rState');
     p.textContent = lbl;
     p.className = 'pill ' + cls;
     /* bend counter and progress */
-    let frac = j && j.cmds.length ? j.acked / j.cmds.length : 0,
-      bend = '';
-    if (R && j && (act || j.state === JOB.DONE)) {
-      const k = j.state === JOB.DONE ? R.moves.length : j.k || 0;
-      frac = Math.min(1, (k + (j.lt || 0)) / R.moves.length);
-      const b = j.state === JOB.DONE ? null : WBProgram.bendOf(Math.min(k, R.moves.length - 1));
-      bend =
-        j.state === JOB.DONE
-          ? `${R.nDesign === 1 ? 'The bend is' : `All ${R.nDesign} bends`} made`
-          : b && b.dn
-            ? `Bend <b>${b.dn}</b> of ${b.of}`
-            : b && b.tail
-              ? 'Tail: feed out'
-              : 'Starting';
-    } else if (R) bend = `${R.nDesign} bend${R.nDesign === 1 ? '' : 's'} · about ${dur(R.time)}`;
-    else if (j) bend = `Line ${Math.min(j.acked + 1, j.cmds.length)} of ${j.cmds.length}`;
-    $('#rBend').innerHTML = bend;
+    const planFacts = R ? { moves: R.moves.length, nDesign: R.nDesign, time: R.time } : null,
+      jobFacts = j
+        ? { state: j.state, k: j.k, lt: j.lt, acked: j.acked, lines: j.cmds.length }
+        : null,
+      shown = RunScreen.progress(planFacts, jobFacts, !!act, (k) => WBProgram.bendOf(k)),
+      frac = shown.fraction;
+    $('#rBend').innerHTML = shown.bend;
     $('#rBar').style.transform = `scaleX(${frac.toFixed(4)})`;
     $('#rBar').className = cls === 'err' ? 'err' : cls === 'warn' ? 'warn' : '';
-    const el = j && j.t0 ? ((j.end || Date.now()) - j.t0) / 1000 : 0;
-    $('#rTime').textContent =
-      j && j.t0
-        ? `${dur(el)}${act && R && frac > 0.02 ? ` · about ${dur(Math.max(0, R.time * (1 - frac)))} left` : ''}`
-        : '';
+    $('#rTime').textContent = RunScreen.timeText(j, Date.now(), !!act, planFacts, frac);
     if (R && $('#rTicks').dataset.k !== j.text.length + '|' + R.moves.length) {
       $('#rTicks').dataset.k = j.text.length + '|' + R.moves.length;
-      const first = new Map();
-      R.moves.forEach((m, k) => {
-        const b = R.bends.find((x) => x.i === m.bend);
-        if (b && !first.has(b.dn)) first.set(b.dn, k);
-      });
-      $('#rTicks').innerHTML = [...first]
-        .map(
-          ([dn, k]) =>
-            `<i style="left:${((k / R.moves.length) * 100).toFixed(2)}%" title="Bend ${dn}"></i>`,
-        )
+      $('#rTicks').innerHTML = RunScreen.bendTicks(R)
+        .map((t) => `<i style="left:${t.left}%" title="Bend ${t.dn}"></i>`)
         .join('');
     } else if (!R) $('#rTicks').innerHTML = '';
     /* prompt, deviation, current move */
@@ -2022,38 +1975,26 @@
     dv.hidden = !(j && j.dev);
     if (j && j.dev)
       $('#rDevT').innerHTML = `During “${esc(j.dev.move)}”: ` + j.dev.bad.map(esc).join('; ') + '.';
-    const i = RS.info;
+    const i = RS.info,
+      near = R && i && act ? RunScreen.clearanceOf(i) : null;
     $('#rNow').innerHTML =
       R && i && act
-        ? `<div class="rk">Now</div><b>${esc(WBProgram.moveName(j.k))}</b><div class="rcl ${i.lvl}">${i.c && i.c.prim ? (i.lvl === 'err' ? 'Touching the ' : 'Clearance ' + i.c.c.toFixed(1) + ' mm to the ') + esc(i.c.prim.n.toLowerCase()) : 'Nothing nearby'}</div>`
+        ? `<div class="rk">Now</div><b>${esc(WBProgram.moveName(j.k))}</b><div class="rcl ${i.lvl}">${near ? near.lead + esc(near.part) : 'Nothing nearby'}</div>`
         : '';
     /* bends list */
     if (R) {
-      const cur = j && act ? WBProgram.bendOf(j.k || 0) : null,
-        done = j && j.state === JOB.DONE,
-        groups = new Map();
-      R.bends.forEach((b) => {
-        const g = groups.get(b.dn) || { dn: b.dn, theta: 0, step: b.step, A: b.A, n: 0 };
-        g.theta += b.theta;
-        g.n++;
-        groups.set(b.dn, g);
-      });
-      $('#rList').innerHTML = [...groups.values()]
-        .map((g) => {
-          const s =
-            done || (cur && (cur.dn > g.dn || cur.tail))
-              ? 'done'
-              : cur && cur.dn === g.dn
-                ? 'cur'
-                : '';
-          return `<li class="${s}"><span class="n">${g.dn}</span><span>${g.step ? `R ${g.step.R.toFixed(1)} curve, ${g.theta.toFixed(1)}° in ${g.n} steps` : `${g.theta.toFixed(1)}°`}<small>plane ${g.A.toFixed(1)}°</small></span></li>`;
-        })
+      const cur = j && act ? WBProgram.bendOf(j.k || 0) : null;
+      $('#rList').innerHTML = RunScreen.bendRows(R.bends, cur, !!(j && j.state === JOB.DONE))
+        .map(
+          (g) =>
+            `<li class="${g.mark}"><span class="n">${g.dn}</span><span>${g.text}<small>plane ${g.plane}°</small></span></li>`,
+        )
         .join('');
       const c = $('#rList .cur');
       if (c) c.scrollIntoView({ block: 'nearest' });
     } else $('#rList').innerHTML = '';
-    if (renderReady(j, act) && lbl === 'Ready') {
-      p.textContent = 'Not ready';
+    if (renderReady(j, act) && state.key === RunScreen.STATE.READY) {
+      p.textContent = RunScreen.LABELS[RunScreen.STATE.NOT_READY];
       p.className = 'pill warn';
     }
     renderRunButtons(pl);
@@ -2093,11 +2034,11 @@
       const R = WBProgram.plan(),
         b = WBProgram.bendOf(Math.min(j.k || 0, R.moves.length - 1)),
         cur = b && b.dn ? b.dn : 1;
-      $('#rResDn').innerHTML = Array.from(
-        { length: R.nDesign },
-        (_, i) =>
-          `<option value="${i + 1}"${i + 1 === cur ? ' selected' : ''}>Bend ${i + 1}${i + 1 === cur ? ' (where it stopped)' : ''}</option>`,
-      ).join('');
+      $('#rResDn').innerHTML = RunScreen.resumeOptions(R.nDesign, cur)
+        .map(
+          (o) => `<option value="${o.value}"${o.selected ? ' selected' : ''}>${o.label}</option>`,
+        )
+        .join('');
       $('#rResHint').textContent =
         j.lastX != null
           ? `The machine last reported X ${j.lastX.toFixed(2)} mm (wire fed).`
@@ -2125,14 +2066,10 @@
         .join('');
       $('#rMeasMsg').textContent = '';
     }
-    if (window.WBStatus)
-      WBStatus.set(
-        'control',
-        lbl === 'Running' || lbl === 'Waiting for you' || lbl.startsWith('Held')
-          ? `${lbl}${R && act ? ' · ' + Math.round(frac * 100) + '%' : ''}`
-          : lbl,
-        cls === 'off' ? '' : cls === 'run' ? 'ok' : cls,
-      );
+    if (window.WBStatus) {
+      const line = RunScreen.statusLine(state, frac, !!(R && act));
+      WBStatus.set('control', line.text, line.level);
+    }
   }
   /* readiness card: before a run, what still blocks Start (the pre-flight's blocking items) and the next step as a button */
   function renderReady(j, act) {
