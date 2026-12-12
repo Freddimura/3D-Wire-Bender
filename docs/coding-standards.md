@@ -20,7 +20,7 @@ homing, streaming, feed hold, E-stop, interlock, `$` settings or firmware code w
 | Tests | `npm test` | Behaviour changes in the engine, the importers and storage. Planner output is compared with `tests/golden/`. |
 | Engine coverage | `npm run test:coverage` | Engine code that no Node test runs. The floor is in `package.json`. |
 | Lint baseline | `npm run lint:baseline` | New lint findings written into the baseline instead of fixed. |
-| Format | `npm run format:check` | Not in CI yet (plan step 1). Use `npm run format` on new files. |
+| Format | `npm run format:check` | JavaScript that is not laid out the way Prettier writes it. `npm run format` fixes it. |
 
 ## 1. Where code goes
 
@@ -117,9 +117,10 @@ Lint limits for first-party code (not the tests). They are ceilings, not targets
 
 ## 7. Formatting
 
-Prettier with `.prettierrc.json` (single quotes, 100 columns). Run `npm run format` on files you add.
-Formatting changes to existing files go in their own commit, with the commit hash added to
-`.git-blame-ignore-revs`.
+Prettier with `.prettierrc.json` (single quotes, 100 columns) decides the layout of every `.js` file, and CI
+checks it. Run `npm run format` before you commit. A commit that only reformats existing code is merged
+without squashing and gets its hash in `.git-blame-ignore-revs`. `app/control.js` and `app/homing.js` are in
+`.prettierignore` because they are protected code: write new code there in the same style by hand.
 
 ## 8. The lint baseline
 

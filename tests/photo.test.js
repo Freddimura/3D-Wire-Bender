@@ -16,12 +16,7 @@ test('sheetHomography and measureAngle recover a true 90° bend under strong per
     const w = 1 + 0.0012 * u + 0.0018 * v;
     return [x / w, y / w];
   };
-  const corners = [
-    project([0, 0]),
-    project([297, 0]),
-    project([297, 210]),
-    project([0, 210]),
-  ];
+  const corners = [project([0, 0]), project([297, 0]), project([297, 210]), project([0, 210])];
   const H = sheetHomography(corners, 297, 210);
   assert.ok(H, 'valid quad should produce a homography matrix');
 
@@ -34,7 +29,9 @@ test('sheetHomography and measureAngle recover a true 90° bend under strong per
     [0, 210],
   ];
   for (let i = 0; i < 4; i++) {
-    assert.ok(Math.hypot(mappedCorners[i][0] - expected[i][0], mappedCorners[i][1] - expected[i][1]) < 1e-6);
+    assert.ok(
+      Math.hypot(mappedCorners[i][0] - expected[i][0], mappedCorners[i][1] - expected[i][1]) < 1e-6,
+    );
   }
 
   // A 90° wire bend on the sheet: leg (60,100)->(150,100)->(150,180)

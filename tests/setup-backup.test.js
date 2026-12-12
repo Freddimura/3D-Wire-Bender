@@ -81,12 +81,23 @@ test('every wirecam.* storage key in app/ is explicitly classified as durable or
 
 test('setup export and import round-trip all durable keys and exclude ephemeral/safety state', () => {
   const source = makeStorage({
-    'wirecam.program': JSON.stringify({ bendF: 3600, material: 'mild', cal: { 'mild|2': [[90, 84, 1, 1]] } }),
+    'wirecam.program': JSON.stringify({
+      bendF: 3600,
+      material: 'mild',
+      cal: { 'mild|2': [[90, 84, 1, 1]] },
+    }),
     'wirecam.control': JSON.stringify({ baud: 115200, rx: 127, axV: 2 }),
     'wirecam.machine': JSON.stringify({ wireD: 2, minR: 3, maxBend: 150 }),
     'wirecam.app': JSON.stringify({ theme: 'dark', lang: 'de', sound: false, expert: true }),
     'wirecam.hwstats': JSON.stringify({ jobs: 12 }),
-    'wirecam.shapes': JSON.stringify({ customClip: { pts: [[0, 0, 0], [40, 0, 0]] } }),
+    'wirecam.shapes': JSON.stringify({
+      customClip: {
+        pts: [
+          [0, 0, 0],
+          [40, 0, 0],
+        ],
+      },
+    }),
     'wirecam.s100cal': JSON.stringify({ T1: 65.4, T2: 66.15, T5: 69.8 }),
     'wirecam.feed': JSON.stringify({ on: true, cpm: 25.4, rodLen: 1000, estopX: true }),
     'wirecam.feed.hist': JSON.stringify([{ t: 1700000001000, e: 0.12, L: 80, part: 'Bracket' }]),
@@ -101,10 +112,27 @@ test('setup export and import round-trip all durable keys and exclude ephemeral/
       { date: 1699999000000, ver: 'Rabbit GRBL 1.1', settings: { 100: 64, 22: 0 } },
     ]),
     'wirecam.setup.offered': JSON.stringify(1),
-    'wirecam.mtest': JSON.stringify({ lashZ: { v: 0.4, t: 1700000002000 }, stepsX: { v: 66.15, t: 1700000003000 } }),
-    'wirecam.bringup': JSON.stringify({ v: 1, started: 1700000004000, pct: 25, checks: { wiring: { s: 'pass', t: 1700000005000 } } }),
-    'wirecam.drawing': JSON.stringify({ tolL: 0.25, tolA: 0.5, by: 'Freddi', notes: 'Deburr ends' }),
-    'wirecam.machgroups': JSON.stringify({ 'Main Frame': 'fixed', 'Bend Head': 'head', 'Pin Lift': 'lift' }),
+    'wirecam.mtest': JSON.stringify({
+      lashZ: { v: 0.4, t: 1700000002000 },
+      stepsX: { v: 66.15, t: 1700000003000 },
+    }),
+    'wirecam.bringup': JSON.stringify({
+      v: 1,
+      started: 1700000004000,
+      pct: 25,
+      checks: { wiring: { s: 'pass', t: 1700000005000 } },
+    }),
+    'wirecam.drawing': JSON.stringify({
+      tolL: 0.25,
+      tolA: 0.5,
+      by: 'Freddi',
+      notes: 'Deburr ends',
+    }),
+    'wirecam.machgroups': JSON.stringify({
+      'Main Frame': 'fixed',
+      'Bend Head': 'head',
+      'Pin Lift': 'lift',
+    }),
     'wirecam.ins': JSON.stringify({ col: true, rng: false, strip: true, reach: false }),
     'wirecam.ui': JSON.stringify({ browser: false, insp: true }),
     'wirecam.program.fc': JSON.stringify('follow'),
@@ -121,7 +149,15 @@ test('setup export and import round-trip all durable keys and exclude ephemeral/
   });
 
   const library = [
-    { id: 'part-1', name: 'L bracket', wireD: 2, pts: [{ x: 0, y: 0, z: 0 }, { x: 40, y: 0, z: 0 }] },
+    {
+      id: 'part-1',
+      name: 'L bracket',
+      wireD: 2,
+      pts: [
+        { x: 0, y: 0, z: 0 },
+        { x: 40, y: 0, z: 0 },
+      ],
+    },
   ];
   const exported = exportSetupBackup(source, library, new Date('2026-12-10T12:00:00.000Z'));
   assert.equal(exported.app, 'Wire Bender setup');
@@ -170,7 +206,14 @@ test('older v1 setup backups lacking newer keys import cleanly without wiping ex
     hwstats: null,
     shapes: null,
     library: [
-      { id: 'legacy-1', name: 'Clip', pts: [{ x: 0, y: 0, z: 0 }, { x: 25, y: 0, z: 0 }] },
+      {
+        id: 'legacy-1',
+        name: 'Clip',
+        pts: [
+          { x: 0, y: 0, z: 0 },
+          { x: 25, y: 0, z: 0 },
+        ],
+      },
     ],
   };
 
@@ -272,7 +315,7 @@ test('setup import validation rejects malformed envelopes and safely filters bad
   const feedStored = JSON.parse(store.getItem('wirecam.feed'));
   assert.equal(feedStored.cpm, 25);
   assert.equal(Object.prototype.hasOwnProperty.call(feedStored, '__proto__'), false);
-  assert.equal(({}).polluted, undefined);
+  assert.equal({}.polluted, undefined);
 
   assert.equal(validated.library.length, 2);
   assert.equal(validated.library[0].id, undefined);
@@ -295,7 +338,11 @@ test('library import error recovery clicks #libImp rather than the single-part #
   assert.match(html, /<input\b[^>]*\bid="libImp"/, 'app/index.html must define #libImp');
 
   const designSrc = fs.readFileSync(path.join(APP, 'design.js'), 'utf8');
-  assert.doesNotMatch(designSrc, /#lImp\b/, 'stale #lImp selector must not remain in app/design.js');
+  assert.doesNotMatch(
+    designSrc,
+    /#lImp\b/,
+    'stale #lImp selector must not remain in app/design.js',
+  );
   assert.match(
     designSrc,
     /That file could not be read as a library\.[\s\S]*?retryLibraryImport\(\$\)/,

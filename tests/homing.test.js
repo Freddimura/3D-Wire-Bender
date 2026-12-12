@@ -38,7 +38,8 @@ function rig(opt = {}) {
     return f();
   };
   send('$X'); // the board boots locked with homing on; the app unlocks before its search (control.js)
-  for (const [k, v] of Object.entries({ 131: 12, 132: 20, 133: 20, ...(opt.set || {}) })) send(`$${k}=${v}`);
+  for (const [k, v] of Object.entries({ 131: 12, 132: 20, 133: 20, ...(opt.set || {}) }))
+    send(`$${k}=${v}`);
   const log = { jogs: 0, asked: null, said: [] };
   const io = {
     async jog(k, d, F) {
@@ -167,8 +168,15 @@ test('an interlock (lid, E-stop, driver alarm) stops the search between jogs', a
 test('legs(): known side goes straight to the target, unknown searches both ways', () => {
   assert.deepEqual(H.legs('A', 90), [{ dir: -1, max: 105 }]);
   assert.deepEqual(H.legs('A', -90), [{ dir: 1, max: 105 }]);
-  assert.deepEqual(H.legs('Z', 0), [{ dir: -1, max: 15 }], 'at the home point the target is just below');
-  assert.deepEqual(H.legs('Z', null), [{ dir: -1, max: 45 }, { dir: 1, max: 90 }]);
+  assert.deepEqual(
+    H.legs('Z', 0),
+    [{ dir: -1, max: 15 }],
+    'at the home point the target is just below',
+  );
+  assert.deepEqual(H.legs('Z', null), [
+    { dir: -1, max: 45 },
+    { dir: 1, max: 90 },
+  ]);
 });
 
 test('every search step is shorter than half the narrowest modelled target', () => {

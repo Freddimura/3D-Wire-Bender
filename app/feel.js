@@ -136,9 +136,9 @@
     clearTimeout(t);
     t = setTimeout(() => scan(document), 60);
   }).observe(document.documentElement, { childList: true, subtree: true });
-  if (document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', () => scan(document));
-  else scan(document);
+  // index.html loads every script with defer, so this runs before DOMContentLoaded (readyState is already
+  // 'interactive' then, so it cannot tell us that)
+  document.addEventListener('DOMContentLoaded', () => scan(document));
   setTimeout(() => scan(document), 800);
 
   /* ---------- WBBusy: thin bar at the top while anything simulates (a % where known, otherwise moving) ---------- */

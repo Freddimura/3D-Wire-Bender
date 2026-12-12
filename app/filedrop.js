@@ -9,7 +9,8 @@
   const GCODE_EXTS = new Set(['nc', 'gcode', 'ngc', 'gc', 'g', 'cnc', 'tap']);
   const MAX_GCODE_BYTES = 20e6;
 
-  const t = (key) => (window.WBI18N && typeof window.WBI18N.t === 'function' ? window.WBI18N.t(key) : key);
+  const t = (key) =>
+    window.WBI18N && typeof window.WBI18N.t === 'function' ? window.WBI18N.t(key) : key;
 
   function notify(message, opts) {
     if (typeof window.WBMsg === 'function') window.WBMsg(message, opts);
@@ -74,7 +75,9 @@
 
   const subtitle = document.createElement('div');
   subtitle.className = 'fdrop-sub';
-  subtitle.textContent = t('Part: STEP, DXF, SVG, LRA, JSON, CSV, XYZ, TXT · G-code: NC, GCODE, GC, TAP');
+  subtitle.textContent = t(
+    'Part: STEP, DXF, SVG, LRA, JSON, CSV, XYZ, TXT · G-code: NC, GCODE, GC, TAP',
+  );
 
   card.append(iconWrap, title, subtitle);
   overlay.appendChild(card);
@@ -143,7 +146,9 @@
     const detail = t(
       'Drop a part file (STEP, DXF, SVG, LRA, JSON, CSV, XYZ, TXT) or G-code (.nc, .gcode, .gc, .tap).',
     );
-    const prefix = ext ? `${t('Unsupported file type')} (.${ext}).` : `${t('Unsupported file type')}.`;
+    const prefix = ext
+      ? `${t('Unsupported file type')} (.${ext}).`
+      : `${t('Unsupported file type')}.`;
     notify(`${prefix} ${detail}`, { pop: true });
   }
 

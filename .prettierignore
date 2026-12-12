@@ -7,3 +7,7 @@ app/machine/
 tests/golden/
 package-lock.json
 eslint-suppressions.json
+# Protected machine code (CLAUDE.md, "Safety first"): reformatted only with the owner's go-ahead.
+# New code in these two files still follows the same style by hand.
+app/control.js
+app/homing.js

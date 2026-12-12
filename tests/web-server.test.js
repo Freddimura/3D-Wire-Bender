@@ -47,15 +47,26 @@ test('serves the page and its files with the right types', async () => {
     assert.deepEqual(script.body, fs.readFileSync(path.join(APP, 'sim.js')));
 
     // the STEP importer compiles its WebAssembly while it downloads, which needs this type
-    assert.equal((await get(port, '/occt-import-js.wasm', 'HEAD')).headers['content-type'], 'application/wasm');
-    assert.equal((await get(port, '/machine/wb2.json')).headers['content-type'], 'application/json; charset=utf-8');
+    assert.equal(
+      (await get(port, '/occt-import-js.wasm', 'HEAD')).headers['content-type'],
+      'application/wasm',
+    );
+    assert.equal(
+      (await get(port, '/machine/wb2.json')).headers['content-type'],
+      'application/json; charset=utf-8',
+    );
     assert.equal((await get(port, '/favicon.ico')).headers['content-type'], 'image/x-icon');
   });
 });
 
 test('refuses anything outside app/', async () => {
   await withServer(async (port) => {
-    for (const p of ['/../package.json', '/..%2Fpackage.json', '/%2e%2e/package.json', '/vendor/../../package.json'])
+    for (const p of [
+      '/../package.json',
+      '/..%2Fpackage.json',
+      '/%2e%2e/package.json',
+      '/vendor/../../package.json',
+    ])
       assert.equal((await get(port, p)).status, 403, p);
     // a backslash climbs out on Windows only; elsewhere it is just a file that does not exist
     assert.ok([403, 404].includes((await get(port, '/..%5Cpackage.json')).status));

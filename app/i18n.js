@@ -460,8 +460,7 @@
     'Click to see it.': 'Zum Ansehen klicken.',
   };
   /* short lines in Program › Plan that carry numbers, so they can't be looked up whole */
-  const bend = (n, p, k, of) =>
-    `Biegung ${n} (Punkt ${p})${k ? `, Schritt ${k} von ${of}` : ''}`;
+  const bend = (n, p, k, of) => `Biegung ${n} (Punkt ${p})${k ? `, Schritt ${k} von ${of}` : ''}`;
   const BEND = String.raw`^Bend (\d+) \(point (\d+)\)(?:, step (\d+) of (\d+))?: `;
   const RX = [
     ...[
@@ -542,8 +541,8 @@
       }
     }).observe(document.body, { subtree: true, childList: true, characterData: true });
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
-  else start();
+  // deferred script (index.html): DOMContentLoaded is still to come, though readyState already says 'interactive'
+  document.addEventListener('DOMContentLoaded', start);
   window.WBI18N = {
     lang: 'de',
     t: (k) => D[k] || k,

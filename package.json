@@ -20,7 +20,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "format": "prettier --write \"**/*.js\"",
     "format:check": "prettier --check \"**/*.js\"",
-    "check": "npm run lint && npm run typecheck && npm test",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm test",
     "pack": "electron-builder --dir",
     "dist": "electron-builder",
     "dist:win": "electron-builder --win nsis --x64",

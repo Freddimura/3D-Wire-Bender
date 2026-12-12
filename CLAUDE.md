@@ -16,7 +16,7 @@ developed against built-in GRBL and Pico simulators.
 npm install                 # Node 22+
 npm start                   # run the desktop app (Electron)
 npm run web                 # serve the app for a browser tab at http://localhost:8137 (design + simulators only)
-npm run check               # lint + type check + headless tests: run this before you call a change done
+npm run check               # lint + format check + type check + headless tests: run this before you call a change done
 npm test                    # node --test "tests/*.test.js" (~25 s, no browser, no Electron)
 npm run test:coverage       # the same tests with the coverage floor for the engine files
 npm run test:e2e             # launch Electron and run an example on the built-in simulator
@@ -24,7 +24,7 @@ npm run test:web             # the same run in Chromium against the browser vers
 npm run lint                # ESLint: mistakes plus size limits; old findings are in eslint-suppressions.json
 npm run lint:prune          # after fixing old findings: drop their entries from the baseline
 npm run typecheck           # tsc on the files in tsconfig.json (JSDoc types, nothing is compiled)
-npm run format              # Prettier (.prettierrc.json); use it on new files
+npm run format              # Prettier (.prettierrc.json); CI checks it, so run it before you commit
 npm run test:golden:update  # regenerate tests/golden/ after an INTENDED planner change
 npm run dist:win            # build the installer (dist:mac on a Mac)
 ```
@@ -183,7 +183,7 @@ function that reads it (`cleanProfile`, `cleanC`, …), because users' existing 
 
 ## Testing a change
 
-1. `npm run check` (lint + type check + tests). If lint reports unused baseline entries because you fixed
+1. `npm run check` (lint + format check + type check + tests). If lint reports unused baseline entries because you fixed
    old findings, run `npm run lint:prune` and commit the smaller `eslint-suppressions.json`.
 2. For UI or Control changes run `npm run test:e2e`. It connects to the built-in simulator, homes it,
    plans the L bracket and runs it through the on-screen prompts. The test uses a temporary Electron profile

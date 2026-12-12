@@ -10,7 +10,8 @@ const M = require(path.join(APP, 'machproc.js'));
 /* a closed box as 12 triangles, added to pos/idx */
 function addBox(pos, idx, mn, mx) {
   const o = pos.length / 3;
-  for (let i = 0; i < 8; i++) pos.push(i & 1 ? mx[0] : mn[0], i & 2 ? mx[1] : mn[1], i & 4 ? mx[2] : mn[2]);
+  for (let i = 0; i < 8; i++)
+    pos.push(i & 1 ? mx[0] : mn[0], i & 2 ? mx[1] : mn[1], i & 4 ? mx[2] : mn[2]);
   for (const [a, b, c, d] of [
     [0, 2, 3, 1],
     [4, 5, 7, 6],
@@ -30,7 +31,8 @@ test('plates thinner than a voxel stay in the collision boxes, whichever axis th
   addBox(pos, idx, [0, 60.2, 0], [60, 60.6, 60]); // thin in Y
   addBox(pos, idx, [0, 0, 70.15], [60, 60, 70.6]); // thin in Z
   const boxes = M.partBoxes(pos, idx, M.bbox(pos), M.volume(pos, idx), 200, { near: 0 });
-  const covered = (p) => boxes.some((b) => [0, 1, 2].every((k) => p[k] >= b.min[k] && p[k] <= b.max[k]));
+  const covered = (p) =>
+    boxes.some((b) => [0, 1, 2].every((k) => p[k] >= b.min[k] && p[k] <= b.max[k]));
   assert.ok(covered([10, 10, 10]), 'the block');
   assert.ok(covered([20.5, 40, 40]), 'the plate thin in X');
   assert.ok(covered([40, 60.4, 30]), 'the plate thin in Y');
