@@ -9,6 +9,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 ## Toasts keep clear of the closest-moment check (2026-12-12)
 
 - A toast that was showing when Program's closest-moment check opened (for example "Opened … Undo" from Design) could sit over the check's "Looks right — send" button for up to 7 s. The toast now moves off the check when it opens, like it does for the playback bar.
+
 ## Interlocks stop a jog or homing that just started (2026-12-12)
 
 - A driver alarm, the lid or the feed hold button right after a jog or `$H` was sent now stops it. Before, the app chose how to stop from its last status report (up to 200 ms old). If that still said Idle, it sent nothing, and the jog or homing ran on. The choice is now `WBOperator.interlockStop` in `operator-core.js`. A move sent since the last settled status report counts as started: `$H` gets a soft reset, a jog a jog cancel (0x85), any other move a feed hold.
