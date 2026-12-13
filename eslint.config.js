@@ -66,6 +66,7 @@ const APP_GLOBALS = Object.fromEntries(
     'WBSimKinematics',
     'WBSimPart',
     'WBSimNotes',
+    'WBSimPlan',
     'WBSetupBackup',
     'WBShapes',
     'WBStatus',
