@@ -8,6 +8,7 @@ importScripts(
   'sim-kinematics.js',
   'sim-part.js',
   'sim-notes.js',
+  'sim-plan.js',
   'sim.js',
 );
 const jobs = new Map();
