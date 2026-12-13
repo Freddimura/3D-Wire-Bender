@@ -8,7 +8,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 
 ## New app logo (2026-12-13)
 
-- The app logo is now a black-bordered, off-white square with a "W" in the ARK-ES typeface (Solid Medium, by Eddie Stuart / Stuedio). It is the window and taskbar icon (`build/icon.png`), the Windows installer and shortcut icon (`build/icon.ico`), the macOS app icon, the browser tab icon (`app/icon.svg`) and the mark in the header. The W is drawn as SVG paths; the font file is not in the repo. Source drawing: `build/icon.svg`.
+- The app logo is now a black-bordered, off-white square with a "W" in the ARK-ES typeface (Solid Bold, by Eddie Stuart / Stuedio). It is the window and taskbar icon (`build/icon.png`), the Windows installer and shortcut icon (`build/icon.ico`), the macOS app icon, the browser tab icon (`app/icon.svg`) and the mark in the header. The W is drawn as SVG paths; the font file is not in the repo. Source drawing: `build/icon.svg`.
 
 ## Faster planning (2026-12-12)
 
