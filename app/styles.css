@@ -499,7 +499,8 @@ body.expert #vp .hud {
   text-transform: uppercase;
   white-space: nowrap;
 }
-.brand svg {
+.brand img {
+  display: block;
   width: 22px;
   height: 22px;
   flex: none;
