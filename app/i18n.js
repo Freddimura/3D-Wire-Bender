@@ -428,7 +428,6 @@
     'Fix the geometry…': 'Geometrie korrigieren…',
     'Machine limits': 'Maschinengrenzen',
     'Shapes ▾': 'Formen ▾',
-    Shapes: 'Formen',
     'Drag point · Orbit · Right-drag pan · L to draw':
       'Punkt ziehen · Drehen · Rechtsklick schieben · L zum Zeichnen',
     'Open from the library…': 'Aus der Bibliothek öffnen…',
