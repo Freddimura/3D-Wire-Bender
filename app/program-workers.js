@@ -113,6 +113,8 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
       w.postMessage({ t: 'plan', id: j.id, part: j.part, P: j.P, opt: j.opt });
     }
   }
+  const cloneVal = (v) =>
+    typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v));
   /* plan in a worker; resolves to the plan summary (null when cancelled); the promise has .cancel(). Runs on the page if workers are blocked. */
   function planJob(part, PP, opt, onp) {
     const bg = !!(opt && opt.bg);
@@ -123,8 +125,8 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
     const j = {
       id: ++POOL.id,
       bg,
-      part: JSON.parse(JSON.stringify(part)),
-      P: JSON.parse(JSON.stringify(PP)),
+      part: cloneVal(part),
+      P: cloneVal(PP),
       opt: opt || {},
       onp,
     };
@@ -171,6 +173,19 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
     setModel(model) {
       builtinModel = model;
       POOL.ws.forEach((w) => w.postMessage({ t: 'model', model }));
+      /* Pre-warm one worker while idle so the first Program visit or Design check skips worker boot & importScripts. */
+      if (POOL.ok && !POOL.ws.length) {
+        const boot = () => {
+          if (!POOL.ok || POOL.ws.length) return;
+          try {
+            POOL.ws.push(poolWorker());
+          } catch (e) {
+            POOL.ok = false;
+          }
+        };
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(boot, { timeout: 600 });
+        else setTimeout(boot, 50);
+      }
     },
     get model() {
       return builtinModel;

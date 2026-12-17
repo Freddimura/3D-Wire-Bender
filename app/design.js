@@ -134,7 +134,6 @@
   };
 
   /* ---------- geometry ---------- */
-  const { perp } = DCore;
   /* the live check under the view (design-core.js); stepTool is defined further down */
   function compute() {
     return DCore.compute(part, M, {
@@ -730,13 +729,20 @@
   orbit.enableDamping = true;
   orbit.dampingFactor = 0.14;
   if (THREE.RoomEnvironment) {
-    try {
-      const pm = new THREE.PMREMGenerator(renderer);
-      envSize(pm);
-      scene.environment = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
-    } catch (e) {
-      /* no environment map: the part is drawn with the plain lights */
-    }
+    /* Bake the studio environment map right after first interactive paint so startup doesn't stall on PMREM. */
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        try {
+          const pm = new THREE.PMREMGenerator(renderer);
+          envSize(pm);
+          scene.environment = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+          pm.dispose();
+          wakeFrames();
+        } catch (e) {
+          /* no environment map: the part is drawn with the plain lights */
+        }
+      }, 0),
+    );
   }
   scene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 0.5));
   const sun = new THREE.DirectionalLight(0xffffff, 0.7);
@@ -902,8 +908,12 @@
   /* three.js deletes a compiled shader when the last material using it is disposed and compiles it again when the next
      rebuild makes the same kind of material. One extra reference per shader keeps the few dozen kinds compiled. */
   const keptPrograms = new WeakSet();
+  let keptProgCount = 0;
   const keepPrograms = () => {
-    for (const p of renderer.info.programs)
+    const ps = renderer.info.programs;
+    if (ps.length === keptProgCount) return;
+    keptProgCount = ps.length;
+    for (const p of ps)
       if (!keptPrograms.has(p)) {
         keptPrograms.add(p);
         p.usedTimes++;
@@ -948,22 +958,149 @@
     l.renderOrder = 8;
     return l;
   }
+  let vpW = 0,
+    vpH = 0;
+  const tanHalfFov2 = 2 * Math.tan((camera.fov * DEG) / 2);
   function wpp(p) {
-    return (
-      (2 * camera.position.distanceTo(p) * Math.tan((camera.fov * DEG) / 2)) /
-      Math.max(1, vp.clientHeight)
-    );
+    const h = vpH || vp.clientHeight;
+    return (camera.position.distanceTo(p) * tanHalfFov2) / Math.max(1, h);
   }
   const pv = V3();
   function scr(p) {
     pv.copy(p).project(camera);
+    const w = vpW || vp.clientWidth,
+      h = vpH || vp.clientHeight;
     return {
-      x: ((pv.x + 1) / 2) * vp.clientWidth,
-      y: ((1 - pv.y) / 2) * vp.clientHeight,
+      x: ((pv.x + 1) / 2) * w,
+      y: ((1 - pv.y) / 2) * h,
       ok: pv.z < 1 && pv.z > -1,
     };
   }
 
+  /* Precomputed cos/sin tables per radial count for tubeGeo */
+  const TUBE_TRIG = new Map();
+  function tubeTrig(radial) {
+    let t = TUBE_TRIG.get(radial);
+    if (!t) {
+      const cs = new Float64Array(radial + 1),
+        sn = new Float64Array(radial + 1);
+      for (let j = 0; j <= radial; j++) {
+        const a = (j / radial) * Math.PI * 2;
+        cs[j] = Math.cos(a);
+        sn[j] = Math.sin(a);
+      }
+      t = { cs, sn };
+      TUBE_TRIG.set(radial, t);
+    }
+    return t;
+  }
+  function tubeTangents(q, n) {
+    const T = new Float64Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const qi = q[i];
+      let a = -1,
+        b = -1;
+      for (let j = i - 1; j >= 0; j--)
+        if (q[j].distanceToSquared(qi) > 1e-12) {
+          a = j;
+          break;
+        }
+      for (let j = i + 1; j < n; j++)
+        if (q[j].distanceToSquared(qi) > 1e-12) {
+          b = j;
+          break;
+        }
+      let tx = 1,
+        ty = 0,
+        tz = 0;
+      if (a < 0 && b >= 0) {
+        tx = q[b].x - qi.x;
+        ty = q[b].y - qi.y;
+        tz = q[b].z - qi.z;
+      } else if (b < 0 && a >= 0) {
+        tx = qi.x - q[a].x;
+        ty = qi.y - q[a].y;
+        tz = qi.z - q[a].z;
+      } else if (a >= 0 && b >= 0) {
+        const bx = q[b].x - qi.x,
+          by = q[b].y - qi.y,
+          bz = q[b].z - qi.z,
+          bl = Math.sqrt(bx * bx + by * by + bz * bz) || 1;
+        const ax = qi.x - q[a].x,
+          ay = qi.y - q[a].y,
+          az = qi.z - q[a].z,
+          al = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
+        tx = bx / bl + ax / al;
+        ty = by / bl + ay / al;
+        tz = bz / bl + az / al;
+      }
+      let l2 = tx * tx + ty * ty + tz * tz;
+      if (l2 < 1e-12) {
+        tx = b >= 0 ? q[b].x - qi.x : 1;
+        ty = b >= 0 ? q[b].y - qi.y : 0;
+        tz = b >= 0 ? q[b].z - qi.z : 0;
+        l2 = tx * tx + ty * ty + tz * tz || 1;
+      }
+      const inv = 1 / Math.sqrt(l2);
+      T[i * 3] = tx * inv;
+      T[i * 3 + 1] = ty * inv;
+      T[i * 3 + 2] = tz * inv;
+    }
+    return T;
+  }
+  function writeTubeCap(buf, cap, rad, radial) {
+    const { pos, nor, col, idx, T, q, qc, cs, sn } = buf,
+      [i, sg, ncx, ncy, ncz] = cap,
+      tx = T[i * 3],
+      ty = T[i * 3 + 1],
+      tz = T[i * 3 + 2],
+      bx = ty * ncz - tz * ncy,
+      by = tz * ncx - tx * ncz,
+      bz = tx * ncy - ty * ncx,
+      qx = q[i].x,
+      qy = q[i].y,
+      qz = q[i].z,
+      cr = qc[i].r,
+      cg = qc[i].g,
+      cb = qc[i].b,
+      c = buf.o / 3;
+    let o = buf.o,
+      ip = buf.ip;
+    pos[o] = qx;
+    pos[o + 1] = qy;
+    pos[o + 2] = qz;
+    nor[o] = tx * sg;
+    nor[o + 1] = ty * sg;
+    nor[o + 2] = tz * sg;
+    col[o] = cr;
+    col[o + 1] = cg;
+    col[o + 2] = cb;
+    o += 3;
+    for (let j = 0; j <= radial; j++) {
+      const cv = cs[j],
+        sv = sn[j],
+        dx = ncx * cv + bx * sv,
+        dy = ncy * cv + by * sv,
+        dz = ncz * cv + bz * sv;
+      pos[o] = qx + dx * rad;
+      pos[o + 1] = qy + dy * rad;
+      pos[o + 2] = qz + dz * rad;
+      nor[o] = tx * sg;
+      nor[o + 1] = ty * sg;
+      nor[o + 2] = tz * sg;
+      col[o] = cr;
+      col[o + 1] = cg;
+      col[o + 2] = cb;
+      o += 3;
+    }
+    for (let j = 0; j < radial; j++) {
+      idx[ip++] = c;
+      idx[ip++] = sg < 0 ? c + 2 + j : c + 1 + j;
+      idx[ip++] = sg < 0 ? c + 1 + j : c + 2 + j;
+    }
+    buf.o = o;
+    buf.ip = ip;
+  }
   /* tube with per-point colours; consecutive equal points are kept when colour changes so sections switch sharply */
   function tubeGeo(pts, cols, rad, radial = 14) {
     if (!cols) {
@@ -973,88 +1110,136 @@
     const q = [pts[0]],
       qc = [cols[0]];
     for (let i = 1; i < pts.length; i++) {
-      if (pts[i].distanceTo(q[q.length - 1]) > 1e-6 || !cols[i].equals(qc[qc.length - 1])) {
+      if (pts[i].distanceToSquared(q[q.length - 1]) > 1e-12 || !cols[i].equals(qc[qc.length - 1])) {
         q.push(pts[i]);
         qc.push(cols[i]);
       }
     }
     const n = q.length;
     if (n < 2) return null;
-    const T = [];
-    const pre = (i) => {
-        for (let j = i - 1; j >= 0; j--) if (q[j].distanceTo(q[i]) > 1e-6) return j;
-        return -1;
-      },
-      nxt = (i) => {
-        for (let j = i + 1; j < n; j++) if (q[j].distanceTo(q[i]) > 1e-6) return j;
-        return -1;
-      };
+    const T = tubeTangents(q, n),
+      { cs, sn } = tubeTrig(radial),
+      ring = radial + 1,
+      nVerts = n * ring + 2 * (ring + 1),
+      nIdx = (n - 1) * radial * 6 + 2 * radial * 3,
+      pos = new Float32Array(nVerts * 3),
+      nor = new Float32Array(nVerts * 3),
+      col = new Float32Array(nVerts * 3),
+      idx = new (nVerts > 65535 ? Uint32Array : Uint16Array)(nIdx);
+    let nx = 0,
+      ny = 0,
+      nz = 0,
+      o = 0,
+      c0x = 0,
+      c0y = 0,
+      c0z = 0,
+      cnX = 0,
+      cnY = 0,
+      cnZ = 0;
     for (let i = 0; i < n; i++) {
-      const a = pre(i),
-        b = nxt(i);
-      let t;
-      if (a < 0 && b < 0) t = V3(1, 0, 0);
-      else if (a < 0) t = q[b].clone().sub(q[i]);
-      else if (b < 0) t = q[i].clone().sub(q[a]);
-      else t = q[b].clone().sub(q[i]).normalize().add(q[i].clone().sub(q[a]).normalize());
-      if (t.lengthSq() < 1e-12) t = b >= 0 ? q[b].clone().sub(q[i]) : V3(1, 0, 0);
-      T.push(t.normalize());
-    }
-    const N = [];
-    const nr = perp(T[0]);
-    N.push(nr.clone());
-    for (let i = 1; i < n; i++) {
-      const ax = T[i - 1].clone().cross(T[i]),
-        s = ax.length();
-      if (s > 1e-9)
-        nr.applyAxisAngle(ax.divideScalar(s), Math.acos(clamp(T[i - 1].dot(T[i]), -1, 1)));
-      nr.addScaledVector(T[i], -nr.dot(T[i])).normalize();
-      N.push(nr.clone());
-    }
-    const pos = [],
-      nor = [],
-      col = [],
-      idx = [];
-    for (let i = 0; i < n; i++) {
-      const B = T[i].clone().cross(N[i]);
+      const tx = T[i * 3],
+        ty = T[i * 3 + 1],
+        tz = T[i * 3 + 2];
+      if (i === 0) {
+        const up = Math.abs(tz) < 0.9;
+        nx = up ? 0 : 1;
+        ny = 0;
+        nz = up ? 1 : 0;
+        const d0 = nx * tx + ny * ty + nz * tz;
+        nx -= tx * d0;
+        ny -= ty * d0;
+        nz -= tz * d0;
+        const nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+        nx /= nl;
+        ny /= nl;
+        nz /= nl;
+        c0x = nx;
+        c0y = ny;
+        c0z = nz;
+      } else {
+        const ptx = T[(i - 1) * 3],
+          pty = T[(i - 1) * 3 + 1],
+          ptz = T[(i - 1) * 3 + 2],
+          ax = pty * tz - ptz * ty,
+          ay = ptz * tx - ptx * tz,
+          az = ptx * ty - pty * tx,
+          s = Math.sqrt(ax * ax + ay * ay + az * az);
+        if (s > 1e-9) {
+          const kx = ax / s,
+            ky = ay / s,
+            kz = az / s,
+            ang = Math.acos(clamp(ptx * tx + pty * ty + ptz * tz, -1, 1)),
+            ca = Math.cos(ang),
+            sa = Math.sin(ang),
+            kd = (kx * nx + ky * ny + kz * nz) * (1 - ca);
+          const rx = nx * ca + (ky * nz - kz * ny) * sa + kx * kd,
+            ry = ny * ca + (kz * nx - kx * nz) * sa + ky * kd,
+            rz = nz * ca + (kx * ny - ky * nx) * sa + kz * kd;
+          nx = rx;
+          ny = ry;
+          nz = rz;
+        }
+        const d1 = nx * tx + ny * ty + nz * tz;
+        nx -= tx * d1;
+        ny -= ty * d1;
+        nz -= tz * d1;
+        const nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+        nx /= nl;
+        ny /= nl;
+        nz /= nl;
+      }
+      if (i === n - 1) {
+        cnX = nx;
+        cnY = ny;
+        cnZ = nz;
+      }
+      const bx = ty * nz - tz * ny,
+        by = tz * nx - tx * nz,
+        bz = tx * ny - ty * nx,
+        qx = q[i].x,
+        qy = q[i].y,
+        qz = q[i].z,
+        cr = qc[i].r,
+        cg = qc[i].g,
+        cb = qc[i].b;
       for (let j = 0; j <= radial; j++) {
-        const a = (j / radial) * Math.PI * 2,
-          d = N[i].clone().multiplyScalar(Math.cos(a)).addScaledVector(B, Math.sin(a));
-        pos.push(q[i].x + d.x * rad, q[i].y + d.y * rad, q[i].z + d.z * rad);
-        nor.push(d.x, d.y, d.z);
-        col.push(qc[i].r, qc[i].g, qc[i].b);
+        const c = cs[j],
+          s = sn[j],
+          dx = nx * c + bx * s,
+          dy = ny * c + by * s,
+          dz = nz * c + bz * s;
+        pos[o] = qx + dx * rad;
+        pos[o + 1] = qy + dy * rad;
+        pos[o + 2] = qz + dz * rad;
+        nor[o] = dx;
+        nor[o + 1] = dy;
+        nor[o + 2] = dz;
+        col[o] = cr;
+        col[o + 1] = cg;
+        col[o + 2] = cb;
+        o += 3;
       }
     }
+    let ip = 0;
     for (let i = 0; i < n - 1; i++)
       for (let j = 0; j < radial; j++) {
-        const a = i * (radial + 1) + j,
-          b = a + radial + 1;
-        idx.push(a, b, a + 1, b, b + 1, a + 1);
+        const a = i * ring + j,
+          b = a + ring;
+        idx[ip++] = a;
+        idx[ip++] = b;
+        idx[ip++] = a + 1;
+        idx[ip++] = b;
+        idx[ip++] = b + 1;
+        idx[ip++] = a + 1;
       }
-    for (const [i, sg] of [
-      [0, -1],
-      [n - 1, 1],
-    ]) {
-      const c = pos.length / 3,
-        B = T[i].clone().cross(N[i]);
-      pos.push(q[i].x, q[i].y, q[i].z);
-      nor.push(T[i].x * sg, T[i].y * sg, T[i].z * sg);
-      col.push(qc[i].r, qc[i].g, qc[i].b);
-      for (let j = 0; j <= radial; j++) {
-        const a = (j / radial) * Math.PI * 2,
-          d = N[i].clone().multiplyScalar(Math.cos(a)).addScaledVector(B, Math.sin(a));
-        pos.push(q[i].x + d.x * rad, q[i].y + d.y * rad, q[i].z + d.z * rad);
-        nor.push(T[i].x * sg, T[i].y * sg, T[i].z * sg);
-        col.push(qc[i].r, qc[i].g, qc[i].b);
-      }
-      for (let j = 0; j < radial; j++)
-        sg < 0 ? idx.push(c, c + 2 + j, c + 1 + j) : idx.push(c, c + 1 + j, c + 2 + j);
-    }
+    const buf = { pos, nor, col, idx, T, q, qc, cs, sn, o, ip };
+    writeTubeCap(buf, [0, -1, c0x, c0y, c0z], rad, radial);
+    writeTubeCap(buf, [n - 1, 1, cnX, cnY, cnZ], rad, radial);
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.setIndex(idx);
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
     return g;
   }
 
@@ -1065,12 +1250,16 @@
   let gridKey = '',
     labelData = [],
     wirePath = [],
-    ms = 2;
+    ms = 2,
+    boundsFor = null;
+  const cachedBounds = new THREE.Box3();
   function bounds() {
-    const b = new THREE.Box3();
-    if (C && C.n) C.P.forEach((p) => b.expandByPoint(p));
-    else b.set(V3(-50, -50, 0), V3(50, 50, 0));
-    return b;
+    if (C && boundsFor === C) return cachedBounds;
+    cachedBounds.makeEmpty();
+    if (C && C.n) C.P.forEach((p) => cachedBounds.expandByPoint(p));
+    else cachedBounds.set(V3(-50, -50, 0), V3(50, 50, 0));
+    boundsFor = C || null;
+    return cachedBounds;
   }
   function rebuildGrid(b) {
     const c = b.getCenter(V3()),
@@ -1377,7 +1566,8 @@
       mk.userData.i = sel;
       G.marks.add(mk);
     }
-    markScale();
+    markVer++;
+    markScale(true);
     drawMeasures();
     /* issue markers: one per point or segment, coloured by the worst issue there */
     const spots = new Map(),
@@ -1420,7 +1610,12 @@
   }
   const markMtx = new THREE.Matrix4(),
     markSize = V3();
-  function markScale() {
+  let markVer = 0,
+    markKey = '';
+  function markScale(force) {
+    const kKey = `${markVer}|${hov}|${vpH}|${camera.matrixWorld.elements.join(',')}`;
+    if (!force && kKey === markKey) return;
+    markKey = kKey;
     const k = (i) => (i === hov ? 1.125 : 1);
     for (const m of G.marks.children) {
       if (m.isInstancedMesh) {
@@ -1440,7 +1635,8 @@
   function setHover(i) {
     if (i === hov) return;
     hov = i;
-    markScale();
+    markVer++;
+    markScale(true);
     el.style.cursor = i >= 0 && mode === 'select' ? 'grab' : '';
   }
 
@@ -1451,6 +1647,8 @@
     wakeFrames();
     labEl.textContent = '';
     labKey = '';
+    labFastKey = '';
+    labVer++;
     const ro = rngOK();
     labDivs = labelData.map((d) => {
       const e = document.createElement('div');
@@ -1560,12 +1758,28 @@
   });
   /* Try nearby positions around each label's anchor, keeping readouts clear of the wire and controls.
    Labels that move away from their anchor get a thin leader line. */
+  /* Precomputed spiral offsets for label collision avoidance (73 candidates) */
+  const LAB_RING = [[0, 0]];
+  for (const r of [14, 24, 36, 50, 66, 84, 104, 128, 160])
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4 + (r === 24 || r === 50 ? Math.PI / 8 : 0);
+      LAB_RING.push([Math.cos(a) * r, Math.sin(a) * r]);
+    }
   let labKey = '',
+    labFastKey = '',
+    labVer = 0,
     labLines = null;
   function placeLabels() {
-    const w = vp.clientWidth,
-      h = vp.clientHeight,
-      items = [];
+    const w = vpW || vp.clientWidth,
+      h = vpH || vp.clientHeight;
+    /* Fast check before any DOM layout read (getBoundingClientRect / offsetWidth) */
+    const warnOpen = !!(dWarnPop && !dWarnPop.hidden),
+      warnShown = !!(dWarnEl && !dWarnEl.hidden),
+      chipShown = !!(fixChip && !fixChip.hidden),
+      fastKey = `${labVer}|${w}|${h}|${showLabels ? 1 : 0}|${warnShown ? 1 : 0}|${warnOpen ? 1 : 0}|${chipShown ? 1 : 0}|${edit ? edit.k + edit.i : ''}|${camera.matrixWorld.elements.join(',')}`;
+    if (fastKey === labFastKey) return;
+    labFastKey = fastKey;
+    const items = [];
     const canvas = labEl.getBoundingClientRect(),
       obstacles = [...vp.querySelectorAll('.fnav, .fixchip, .dwarn-btn, .dwarn-pop')]
         .map((el) => el.getBoundingClientRect())
@@ -1596,7 +1810,7 @@
         e._w = 0;
       }
       const readout = d.edit || e.classList.contains('ms');
-      if (readout || !e._w) {
+      if (!e._w) {
         e._w = e.offsetWidth || 20;
         e._h = e.offsetHeight || 14;
       }
@@ -1663,12 +1877,7 @@
         }
         return readout && crossesWire(x0, y0, x1, y1);
       },
-      ring = [[0, 0]];
-    for (const r of [14, 24, 36, 50, 66, 84, 104, 128, 160])
-      for (let k = 0; k < 8; k++) {
-        const a = (k * Math.PI) / 4 + (r === 24 || r === 50 ? Math.PI / 8 : 0);
-        ring.push([Math.cos(a) * r, Math.sin(a) * r]);
-      }
+      ring = LAB_RING;
     const lines = [];
     for (const t of items) {
       const W = t.e._w,
@@ -1927,18 +2136,19 @@
     const w = vp.clientWidth,
       h = vp.clientHeight;
     if (!w || !h) return;
+    vpW = w;
+    vpH = h;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    try {
-      rebuild3D0();
-    } catch (e) {
-      /* a frame that fails to rebuild is drawn again on the next change */
-    }
+    labVer++;
+    labFastKey = '';
+    markScale(true);
     if (!sized) {
       sized = true;
       goView(HOME, true, true);
     }
+    wakeFrames();
   }).observe(vp);
   /* back in Design after Program/Control: the canvas was hidden, so size it again and draw at once; if the browser dropped
    the WebGL context meanwhile (GPU memory, many 3D views), restore it and rebuild the scene */
@@ -1957,6 +2167,8 @@
     const w = vp.clientWidth,
       h = vp.clientHeight;
     if (!w || !h) return;
+    vpW = w;
+    vpH = h;
     try {
       const gl = renderer.getContext();
       if (gl && gl.isContextLost && gl.isContextLost()) renderer.forceContextRestore();
@@ -1966,11 +2178,9 @@
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    try {
-      rebuild3D0();
-    } catch (e) {
-      /* a frame that fails to rebuild is drawn again on the next change */
-    }
+    labVer++;
+    labFastKey = '';
+    markScale(true);
     try {
       frame3D();
     } catch (e) {
@@ -2064,6 +2274,10 @@
     /* the first frames of a gesture are measured at the sharpness the view had */
     if (SHARP.motion < SHARP.full) setSharpness(SHARP.motion);
   }
+  const fTmpC = V3(),
+    fTmpS = V3(),
+    fTmpD = V3(),
+    fTmpOff = V3();
   function frame3D() {
     if (drawIn) drawInStep();
     if (anim) {
@@ -2074,29 +2288,29 @@
     /* zoom and pan limits: the part always stays in view (at most 2.5× the fit distance, target kept on the part) */
     if (!anim) {
       const b = bounds(),
-        c = b.getCenter(V3()),
-        R = Math.max(30, b.getSize(V3()).length() / 2);
+        c = b.getCenter(fTmpC),
+        R = Math.max(30, b.getSize(fTmpS).length() / 2);
       orbit.maxDistance = fitDist(b) * 2.5;
       orbit.minDistance = Math.max(2, part.wireD * 4);
-      const d = orbit.target.clone().sub(c),
+      const d = fTmpD.copy(orbit.target).sub(c),
         L = d.length();
       if (L > R * 1.1) {
-        const s = d.multiplyScalar((R * 1.1 - L) / L);
-        orbit.target.add(s);
-        camera.position.add(s);
+        d.multiplyScalar((R * 1.1 - L) / L);
+        orbit.target.add(d);
+        camera.position.add(d);
       }
     }
     orbit.update();
     markScale();
     reachAnimate();
-    const w = vp.clientWidth,
-      h = vp.clientHeight;
+    const w = vpW || vp.clientWidth,
+      h = vpH || vp.clientHeight;
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, w, h);
     renderer.autoClear = true;
     renderer.render(scene, camera);
-    const off = camera.position.clone().sub(orbit.target).normalize().multiplyScalar(5.4);
-    cube.cam.position.copy(off);
+    fTmpOff.copy(camera.position).sub(orbit.target).normalize().multiplyScalar(5.4);
+    cube.cam.position.copy(fTmpOff);
     cube.cam.up.copy(camera.up);
     cube.cam.lookAt(0, 0, 0);
     const r = cubeRect();
@@ -4522,7 +4736,18 @@
   function isoSVG(pts, w, h) {
     return Sketch.isoSketch(pts, w, h);
   }
+  let exJobs = [],
+    exRaf = 0;
+  function cancelExampleChecks() {
+    if (exRaf) {
+      cancelAnimationFrame(exRaf);
+      exRaf = 0;
+    }
+    for (const j of exJobs) j.cancel && j.cancel();
+    exJobs = [];
+  }
   function examplesOpen() {
+    cancelExampleChecks();
     openModal(
       'Examples that bend well',
       `<p class="hint" style="margin-top:0">Starter parts with a note on why they clear. Each is checked on this machine with your wire (Ø${fmt(+part.wireD || 2, 2)} ${esc(part.material || '')}); opening one replaces the part (Undo brings yours back). The dot marks the first point.</p><div class="exgrid">${EXAMPLES.map((e, i) => `<div class="excard"><div class="exh"><b>${esc(e.n)}</b><span class="exst run" id="exs${i}">checking…</span></div>${isoSVG(e.p)}<p>${esc(e.t)}</p><button class="btn sm pri" data-ex="${i}">Open</button></div>`).join('')}</div>`,
@@ -4547,27 +4772,33 @@
       toast(`Opened “${e.n}”`, { label: 'Undo', fn: () => undo && undo() });
     };
     if (!window.WBProgram || !WBProgram.check) return;
-    EXAMPLES.forEach((e, i) => {
-      const job = WBProgram.check(
-        {
-          name: e.n,
-          material: part.material,
-          wireD: part.wireD,
-          pts: e.p.map(([x, y, z]) => ({ x, y, z, r: M.defR })),
-        },
-        null,
-        { dir: 'auto' },
-      );
-      job.then((r) => {
-        const el = $('#exs' + i);
-        if (!el || !r) return;
-        const ok = !r.coll && !r.errors.length;
-        el.className = 'exst ' + (ok ? 'ok' : 'err');
-        el.textContent = ok
-          ? `✓ clears · ${Math.floor(r.time / 60)}:${String(Math.round(r.time % 60)).padStart(2, '0')}`
-          : r.errors.length
-            ? '✕ can’t be bent with this wire'
-            : `✕ bend ${(r.hit && r.hit.dn) || '?'} hits the ${primName(r.hit && r.hit.prim)}`;
+    /* Let the modal paint before queueing 12 worker checks; cancel them if the modal closes first. */
+    exRaf = requestAnimationFrame(() => {
+      exRaf = 0;
+      if ($('#modal').hidden) return;
+      EXAMPLES.forEach((e, i) => {
+        const job = WBProgram.check(
+          {
+            name: e.n,
+            material: part.material,
+            wireD: part.wireD,
+            pts: e.p.map(([x, y, z]) => ({ x, y, z, r: M.defR })),
+          },
+          null,
+          { dir: 'auto' },
+        );
+        exJobs.push(job);
+        job.then((r) => {
+          const el = $('#exs' + i);
+          if (!el || !r) return;
+          const ok = !r.coll && !r.errors.length;
+          el.className = 'exst ' + (ok ? 'ok' : 'err');
+          el.textContent = ok
+            ? `✓ clears · ${Math.floor(r.time / 60)}:${String(Math.round(r.time % 60)).padStart(2, '0')}`
+            : r.errors.length
+              ? '✕ can’t be bent with this wire'
+              : `✕ bend ${(r.hit && r.hit.dn) || '?'} hits the ${primName(r.hit && r.hit.prim)}`;
+        });
       });
     });
   }
@@ -4831,6 +5062,7 @@
     if (f) f.focus();
   }
   const closeModal = () => {
+    cancelExampleChecks();
     $('#modal').hidden = true;
   };
   $('#mclose').onclick = closeModal;

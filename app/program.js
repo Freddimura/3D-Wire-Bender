@@ -108,52 +108,66 @@
     setTimeout(r, 8000);
   });
   let machMesh = null,
-    builtin = null;
-  /* the machine from CAD that ships with the app: meshes (Int16 at 0.02 mm) and collision boxes */
+    builtin = null,
+    builtinJson = null,
+    builtinMeshP = null;
+  /* Decode the 814 KB built-in CAD mesh lazily (when idle or when Program first renders), so startup and
+     planning workers only wait on the 10 KB wb2.json collision model. */
+  function ensureBuiltinMesh() {
+    if (builtinMeshP || !builtinJson) return builtinMeshP;
+    const j = builtinJson;
+    builtinMeshP = fetch('machine/wb2.mesh.txt')
+      .then((r) => {
+        if (!r.ok) throw 0;
+        return r.text();
+      })
+      .then((t) => {
+        const s = atob(t.trim()),
+          u = new Uint8Array(s.length);
+        for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+        const b = u.buffer;
+        const parts = j.parts
+          .filter((q) => !q.hide)
+          .map((q) => {
+            const qi = new Int16Array(b, q.pos[0], q.pos[1]),
+              pos = new Float32Array(q.pos[1]);
+            for (let i = 0; i < pos.length; i++) pos[i] = qi[i] * j.q;
+            const idx =
+              q.idx[2] === 16
+                ? new Uint16Array(b, q.idx[0], q.idx[1])
+                : new Uint32Array(b, q.idx[0], q.idx[1]);
+            return {
+              id: q.id,
+              name: q.name,
+              group: q.group,
+              pos,
+              idx,
+              tris: q.tris,
+              detail: q.detail,
+            };
+          });
+        noWireParts(parts);
+        builtin.parts = parts;
+        if (!P.machine && !(P.model && P.model.length) && R) buildMachine(R.M);
+        else prebuildPartGeos(parts);
+      })
+      .catch((e) => {
+        console.warn('built-in machine mesh not loaded', e);
+      });
+    return builtinMeshP;
+  }
+  /* the machine from CAD that ships with the app: load collision boxes first so planning starts immediately */
   (async () => {
     try {
-      const [j, b] = await Promise.all([
-        fetch('machine/wb2.json').then((r) => {
-          if (!r.ok) throw 0;
-          return r.json();
-        }),
-        fetch('machine/wb2.mesh.txt')
-          .then((r) => {
-            if (!r.ok) throw 0;
-            return r.text();
-          })
-          .then((t) => {
-            const s = atob(t.trim()),
-              u = new Uint8Array(s.length);
-            for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
-            return u.buffer;
-          }),
-      ]);
-      const parts = j.parts
-        .filter((q) => !q.hide)
-        .map((q) => {
-          const qi = new Int16Array(b, q.pos[0], q.pos[1]),
-            pos = new Float32Array(q.pos[1]);
-          for (let i = 0; i < pos.length; i++) pos[i] = qi[i] * j.q;
-          const idx =
-            q.idx[2] === 16
-              ? new Uint16Array(b, q.idx[0], q.idx[1])
-              : new Uint32Array(b, q.idx[0], q.idx[1]);
-          return {
-            id: q.id,
-            name: q.name,
-            group: q.group,
-            pos,
-            idx: new Uint32Array(idx),
-            tris: q.tris,
-            detail: q.detail,
-          };
-        });
-      noWireParts(parts);
+      const j = await fetch('machine/wb2.json').then((r) => {
+        if (!r.ok) throw 0;
+        return r.json();
+      });
+      builtinJson = j;
       builtin = {
         name: j.name,
         proxies: j.proxies || [],
-        parts,
+        parts: null,
         liftOffset: j.liftOffset || 0,
         boxes: j.model.length,
       };
@@ -164,6 +178,10 @@
         if (R) buildMachine(R.M);
       }
       renderMachineTab();
+      if (visible()) ensureBuiltinMesh();
+      else if (window.requestIdleCallback)
+        requestIdleCallback(() => ensureBuiltinMesh(), { timeout: 1500 });
+      else setTimeout(ensureBuiltinMesh, 600);
     } catch (e) {
       console.warn('built-in machine not loaded', e);
     }
@@ -172,7 +190,7 @@
   const meshSrc = () =>
     P.machine && machMesh
       ? machMesh
-      : !P.machine && !(P.model && P.model.length) && !P.simpleModel && builtin
+      : !P.machine && !(P.model && P.model.length) && !P.simpleModel && builtin && builtin.parts
         ? builtin
         : null;
   try {
@@ -224,8 +242,12 @@
   let glr = null;
   /* keeps each compiled shader for the life of the view, as in Design (see keepPrograms there) */
   const keptPrograms = new WeakSet();
+  let keptProgCount = 0;
   const keepPrograms = () => {
-    for (const p of glr.info.programs)
+    const ps = glr.info.programs;
+    if (ps.length === keptProgCount) return;
+    keptProgCount = ps.length;
+    for (const p of ps)
       if (!keptPrograms.has(p)) {
         keptPrograms.add(p);
         p.usedTimes++;
@@ -385,10 +407,32 @@
       o.traverse((x) => {
         if (x.geometry && !x.geometry.userData.keep) x.geometry.dispose();
         if (x.material)
-          (Array.isArray(x.material) ? x.material : [x.material]).forEach((m) => m.dispose());
+          (Array.isArray(x.material) ? x.material : [x.material]).forEach((m) => {
+            if (!m.userData || !m.userData.keep) m.dispose();
+          });
       });
     }
   };
+  /* Shared materials for the ~70 static CAD meshes and edge lines: cuts GPU material state switches and avoids
+     re-allocating materials on every plan. Disposed and rebuilt whenever the light/dark theme changes. */
+  const machMats = new Map();
+  let machMatLook = null;
+  function getMachMat(key, make) {
+    if (machMatLook !== LOOK) {
+      for (const m of machMats.values()) m.dispose();
+      machMats.clear();
+      machMatLook = LOOK;
+    }
+    let m = machMats.get(key);
+    if (!m) {
+      m = make();
+      m.userData = m.userData || {};
+      m.userData.keep = true;
+      machMats.set(key, m);
+    }
+    return m;
+  }
+  const builtMach = { M: null, src: null, showBoxes: false, look: null, tableZ: null };
   const GCOL = { fixed: 0xd9d1c2, head: 0xc2b9a8, lift: 0xaca392, disc: 0x8a8172 };
   const lin = (c) => new THREE.Color(c).convertSRGBToLinear();
   const meshById = new Map(),
@@ -427,14 +471,130 @@
     }
     return e;
   }
+  function getPartGeo(p) {
+    let pg = partGeo.get(p);
+    if (!pg) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(p.pos, 3));
+      g.setIndex(new THREE.BufferAttribute(p.idx, 1));
+      g.computeVertexNormals();
+      pg = { geo: kept(g), edges: p.tris < 6000 ? kept(new THREE.EdgesGeometry(g, 35)) : null };
+      partGeo.set(p, pg);
+    }
+    return pg;
+  }
+  /* Build CAD BufferGeometry & EdgesGeometry in short idle slices before the user clicks Program. */
+  function prebuildPartGeos(parts) {
+    let i = 0;
+    const step = (deadline) => {
+      const t0 = performance.now();
+      while (i < parts.length) {
+        const p = parts[i++];
+        if (p.group !== 'ignore' && !partGeo.has(p)) getPartGeo(p);
+        if (deadline ? deadline.timeRemaining() < 4 : performance.now() - t0 > 8) break;
+      }
+      if (i < parts.length) {
+        if (window.requestIdleCallback) requestIdleCallback(step, { timeout: 1000 });
+        else setTimeout(() => step(null), 16);
+      }
+    };
+    if (window.requestIdleCallback) requestIdleCallback(step, { timeout: 1000 });
+    else setTimeout(() => step(null), 16);
+  }
+  function clearHiMesh() {
+    if (!hiMesh) return;
+    if (hiOrigMat) {
+      hiMesh.material.dispose();
+      hiMesh.material = hiOrigMat;
+      hiOrigMat = null;
+    } else if (hiMesh.material.emissive) {
+      hiMesh.material.emissive.setHex(0);
+    }
+    hiMesh = null;
+  }
+  function partMeshMat(group, isF) {
+    return getMachMat(
+      'mesh|' + group,
+      () =>
+        new THREE.MeshStandardMaterial({
+          color: lin(GCOL[group]),
+          metalness: 0.15,
+          roughness: 0.75,
+          envMapIntensity: 0.6,
+          transparent: isF,
+          opacity: isF ? 0.22 : 1,
+          depthWrite: !isF,
+          side: THREE.DoubleSide,
+        }),
+    );
+  }
+  function primMeshMat(wire, col, isFixed, op) {
+    if (wire)
+      return getMachMat(
+        'prim|wire',
+        () =>
+          new THREE.MeshBasicMaterial({
+            color: 0xffb000,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.5,
+          }),
+      );
+    return getMachMat(
+      `prim|${col}|${isFixed ? 1 : 0}|${op}`,
+      () =>
+        new THREE.MeshStandardMaterial({
+          color: lin(col),
+          metalness: 0.15,
+          roughness: 0.75,
+          envMapIntensity: 0.6,
+          transparent: isFixed,
+          opacity: op,
+          depthWrite: !isFixed,
+        }),
+    );
+  }
+  function machEdgeMat(key, scale) {
+    const edgeCol = LOOK.edge,
+      edgeOp = LOOK.edgeOp * scale;
+    return getMachMat(
+      key,
+      () =>
+        new THREE.LineBasicMaterial({
+          color: lin(edgeCol),
+          transparent: true,
+          opacity: edgeOp,
+        }),
+    );
+  }
   function buildMachine(M) {
+    const src = meshSrc(),
+      Pr = R ? R.P : P;
+    if (
+      builtMach.M === M &&
+      builtMach.src === src &&
+      builtMach.showBoxes === showBoxes &&
+      builtMach.look === LOOK &&
+      builtMach.tableZ === Pr.tableZ
+    ) {
+      gFixed.visible = showCab;
+      dirty = true;
+      return;
+    }
+    clearHiMesh();
+    builtMach.M = M;
+    builtMach.src = src;
+    builtMach.showBoxes = showBoxes;
+    builtMach.look = LOOK;
+    builtMach.tableZ = Pr.tableZ;
     for (const g of [gFixed, gDisc]) disposeG(g);
     for (const o of [...gHead.children])
       if (o !== gLift) {
         gHead.remove(o);
         o.traverse((x) => {
           if (x.geometry && !x.geometry.userData.keep) x.geometry.dispose();
-          if (x.material) x.material.dispose();
+          if (x.material && (!x.material.userData || !x.material.userData.keep))
+            x.material.dispose();
         });
       }
     for (const o of [...gLift.children])
@@ -442,54 +602,29 @@
         gLift.remove(o);
         o.traverse((x) => {
           if (x.geometry && !x.geometry.userData.keep) x.geometry.dispose();
-          if (x.material) x.material.dispose();
+          if (x.material && (!x.material.userData || !x.material.userData.keep))
+            x.material.dispose();
         });
       }
     meshById.clear();
     meshByPart.clear();
-    buildFloor(R ? R.P : P);
-    const src = meshSrc(),
-      real = !!src;
+    buildFloor(Pr);
+    const real = !!src;
     const grp = { fixed: gFixed, head: gHead, lift: gLift, disc: gDisc };
     if (real) {
       for (const p of src.parts) {
         if (p.group === 'ignore') continue;
-        let pg = partGeo.get(p);
-        if (!pg) {
-          const g = new THREE.BufferGeometry();
-          g.setAttribute('position', new THREE.BufferAttribute(p.pos, 3));
-          g.setIndex(new THREE.BufferAttribute(p.idx, 1));
-          g.computeVertexNormals();
-          pg = { geo: kept(g), edges: p.tris < 6000 ? kept(new THREE.EdgesGeometry(g, 35)) : null };
-          partGeo.set(p, pg);
-        }
-        const geo = pg.geo,
+        const pg = getPartGeo(p),
           isF = p.group === 'fixed',
-          m = new THREE.Mesh(
-            geo,
-            new THREE.MeshStandardMaterial({
-              color: lin(GCOL[p.group]),
-              metalness: 0.15,
-              roughness: 0.75,
-              envMapIntensity: 0.6,
-              transparent: isF,
-              opacity: isF ? 0.22 : 1,
-              depthWrite: !isF,
-              side: THREE.DoubleSide,
-            }),
-          );
+          m = new THREE.Mesh(pg.geo, partMeshMat(p.group, isF));
         if (p.group === 'lift') m.position.z = src.liftOffset || 0;
-        if (pg.edges) {
-          const e = new THREE.LineSegments(
-            pg.edges,
-            new THREE.LineBasicMaterial({
-              color: lin(LOOK.edge),
-              transparent: true,
-              opacity: LOOK.edgeOp * (isF ? 0.5 : 1),
-            }),
+        if (pg.edges)
+          m.add(
+            new THREE.LineSegments(
+              pg.edges,
+              machEdgeMat('edge|m|' + (isF ? 'f' : 's'), isF ? 0.5 : 1),
+            ),
           );
-          m.add(e);
-        }
         meshByPart.set(p.id, m);
         grp[p.group].add(m);
       }
@@ -510,36 +645,18 @@
       }
       const isFixed = q.g === 'fixed',
         col = q.pin ? LOOK.tool : q.die ? LOOK.die : GCOL[q.g],
-        wire = real && q.part != null;
-      const mat = wire
-        ? new THREE.MeshBasicMaterial({
-            color: 0xffb000,
-            wireframe: true,
-            transparent: true,
-            opacity: 0.5,
-          })
-        : new THREE.MeshStandardMaterial({
-            color: lin(col),
-            metalness: 0.15,
-            roughness: 0.75,
-            envMapIntensity: 0.6,
-            transparent: isFixed,
-            opacity: isFixed ? (q.n === 'Cabinet' ? 0.14 : 0.4) : 1,
-            depthWrite: !isFixed,
-          });
-      const m = new THREE.Mesh(geo, mat);
+        wire = real && q.part != null,
+        op = isFixed ? (q.n === 'Cabinet' ? 0.14 : 0.4) : 1;
+      const m = new THREE.Mesh(geo, primMeshMat(wire, col, isFixed, op));
       m.position.set(...pos);
       m.userData.prim = q;
       if (!wire) {
-        const e = new THREE.LineSegments(
-          pe.edges || (pe.edges = kept(new THREE.EdgesGeometry(geo, 25))),
-          new THREE.LineBasicMaterial({
-            color: lin(LOOK.edge),
-            transparent: true,
-            opacity: LOOK.edgeOp * (isFixed ? 0.6 : 1.2),
-          }),
+        m.add(
+          new THREE.LineSegments(
+            pe.edges || (pe.edges = kept(new THREE.EdgesGeometry(geo, 25))),
+            machEdgeMat('edge|p|' + (isFixed ? 'f' : 's'), isFixed ? 0.6 : 1.2),
+          ),
         );
-        m.add(e);
       }
       meshById.set(q.id, m);
       grp[q.g].add(m);
@@ -547,55 +664,156 @@
     gFixed.visible = showCab;
     dirty = true;
   }
-  function tube(pts, rad, radial = 12) {
-    const q = [pts[0]];
+  /* Precomputed unit-circle ring trig tables by radial segment count (avoids cos/sin inside every vertex loop). */
+  const RING_TRIG = new Map();
+  function ringTrig(radial) {
+    let r = RING_TRIG.get(radial);
+    if (!r) {
+      const cs = new Float64Array(radial + 1),
+        sn = new Float64Array(radial + 1);
+      for (let j = 0; j <= radial; j++) {
+        const a = (j / radial) * Math.PI * 2;
+        cs[j] = Math.cos(a);
+        sn[j] = Math.sin(a);
+      }
+      r = { cs, sn };
+      RING_TRIG.set(radial, r);
+    }
+    return r;
+  }
+  /* Deduplicate consecutive identical points into a reusable scratch array; returns filtered point count. */
+  const tubePts = [];
+  function filterTubePts(pts) {
+    tubePts.length = 0;
+    if (!pts || !pts.length) return 0;
+    tubePts.push(pts[0]);
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i],
-        b = q[q.length - 1];
-      if (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 1e-4) q.push(a);
+        b = tubePts[tubePts.length - 1],
+        dx = a[0] - b[0],
+        dy = a[1] - b[1],
+        dz = a[2] - b[2];
+      if (dx * dx + dy * dy + dz * dz > 1e-8) tubePts.push(a);
     }
-    const n = q.length;
-    if (n < 2) return null;
-    const T = [];
+    return tubePts.length;
+  }
+  /* Fill position & normal typed arrays for a parallel-transport wire tube with zero THREE.Vector3 allocations. */
+  function fillTubeData(q, n, rad, radial, pos, nor) {
+    const { cs, sn } = ringTrig(radial),
+      ring = radial + 1;
+    let ptx = 0,
+      pty = 0,
+      ptz = 0,
+      nx = 0,
+      ny = 0,
+      nz = 0;
     for (let i = 0; i < n; i++) {
-      const a = q[Math.max(0, i - 1)],
-        b = q[Math.min(n - 1, i + 1)];
-      T.push(new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize());
-    }
-    const N = [];
-    const nr = Math.abs(T[0].z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
-    nr.sub(T[0].clone().multiplyScalar(nr.dot(T[0]))).normalize();
-    N.push(nr.clone());
-    for (let i = 1; i < n; i++) {
-      const ax = T[i - 1].clone().cross(T[i]),
-        s = ax.length();
-      if (s > 1e-9)
-        nr.applyAxisAngle(ax.divideScalar(s), Math.acos(clamp(T[i - 1].dot(T[i]), -1, 1)));
-      nr.sub(T[i].clone().multiplyScalar(nr.dot(T[i]))).normalize();
-      N.push(nr.clone());
-    }
-    const pos = [],
-      nor = [],
-      idx = [];
-    for (let i = 0; i < n; i++) {
-      const B = T[i].clone().cross(N[i]);
+      const a = q[i > 0 ? i - 1 : 0],
+        b = q[i + 1 < n ? i + 1 : n - 1];
+      let tx = b[0] - a[0],
+        ty = b[1] - a[1],
+        tz = b[2] - a[2];
+      const tl = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1;
+      tx /= tl;
+      ty /= tl;
+      tz /= tl;
+      if (i === 0) {
+        if (Math.abs(tz) < 0.9) {
+          nx = 0;
+          ny = 0;
+          nz = 1;
+        } else {
+          nx = 1;
+          ny = 0;
+          nz = 0;
+        }
+        const d0 = nx * tx + ny * ty + nz * tz;
+        nx -= tx * d0;
+        ny -= ty * d0;
+        nz -= tz * d0;
+        const nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+        nx /= nl;
+        ny /= nl;
+        nz /= nl;
+      } else {
+        const ax = pty * tz - ptz * ty,
+          ay = ptz * tx - ptx * tz,
+          az = ptx * ty - pty * tx,
+          s = Math.sqrt(ax * ax + ay * ay + az * az);
+        if (s > 1e-9) {
+          const kx = ax / s,
+            ky = ay / s,
+            kz = az / s,
+            ang = Math.acos(clamp(ptx * tx + pty * ty + ptz * tz, -1, 1)),
+            ca = Math.cos(ang),
+            sa = Math.sin(ang),
+            kd = (kx * nx + ky * ny + kz * nz) * (1 - ca),
+            cx = ky * nz - kz * ny,
+            cy = kz * nx - kx * nz,
+            cz = kx * ny - ky * nx;
+          nx = nx * ca + cx * sa + kx * kd;
+          ny = ny * ca + cy * sa + ky * kd;
+          nz = nz * ca + cz * sa + kz * kd;
+        }
+        const d1 = nx * tx + ny * ty + nz * tz;
+        nx -= tx * d1;
+        ny -= ty * d1;
+        nz -= tz * d1;
+        const nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+        nx /= nl;
+        ny /= nl;
+        nz /= nl;
+      }
+      ptx = tx;
+      pty = ty;
+      ptz = tz;
+      const bx = ty * nz - tz * ny,
+        by = tz * nx - tx * nz,
+        bz = tx * ny - ty * nx,
+        qx = q[i][0],
+        qy = q[i][1],
+        qz = q[i][2];
+      let o = i * ring * 3;
       for (let j = 0; j <= radial; j++) {
-        const a = (j / radial) * Math.PI * 2,
-          d = N[i].clone().multiplyScalar(Math.cos(a)).addScaledVector(B, Math.sin(a));
-        pos.push(q[i][0] + d.x * rad, q[i][1] + d.y * rad, q[i][2] + d.z * rad);
-        nor.push(d.x, d.y, d.z);
+        const c = cs[j],
+          s = sn[j],
+          dx = nx * c + bx * s,
+          dy = ny * c + by * s,
+          dz = nz * c + bz * s;
+        pos[o] = qx + dx * rad;
+        pos[o + 1] = qy + dy * rad;
+        pos[o + 2] = qz + dz * rad;
+        nor[o] = dx;
+        nor[o + 1] = dy;
+        nor[o + 2] = dz;
+        o += 3;
       }
     }
+  }
+  function tube(pts, rad, radial = 12) {
+    const n = filterTubePts(pts);
+    if (n < 2) return null;
+    const verts = n * (radial + 1),
+      pos = new Float32Array(verts * 3),
+      nor = new Float32Array(verts * 3),
+      idx = new (verts > 65535 ? Uint32Array : Uint16Array)((n - 1) * radial * 6);
+    fillTubeData(tubePts, n, rad, radial, pos, nor);
+    let p = 0;
     for (let i = 0; i < n - 1; i++)
       for (let j = 0; j < radial; j++) {
         const a = i * (radial + 1) + j,
           b = a + radial + 1;
-        idx.push(a, b, a + 1, b, b + 1, a + 1);
+        idx[p++] = a;
+        idx[p++] = b;
+        idx[p++] = a + 1;
+        idx[p++] = b;
+        idx[p++] = b + 1;
+        idx[p++] = a + 1;
       }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.setIndex(idx);
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
     return g;
   }
   const wireMat = new THREE.MeshStandardMaterial({
@@ -864,6 +1082,8 @@
     speed = 1,
     dirty = true,
     hiMesh = null,
+    hiOrigMat = null,
+    lastCurDn = undefined,
     needShow = true,
     live = null,
     mountEl = null,
@@ -1292,7 +1512,8 @@
     gGhost.visible = showGhost && !playing && !live;
     dirty = true;
   }
-  const tmp = new THREE.Vector3();
+  const tmp = new THREE.Vector3(),
+    AXIS_X = new THREE.Vector3(1, 0, 0);
   function show() {
     const st = stateAt(tau);
     const scrub = $('#pScrub');
@@ -1314,10 +1535,9 @@
     gDisc.rotation.z = s.Z * DEG;
     if (follow && !RP) {
       if (lastA != null && Math.abs(s.A - lastA) > 1e-6) {
-        const d = (s.A - lastA) * DEG,
-          X = new THREE.Vector3(1, 0, 0);
-        camera.position.sub(orbit.target).applyAxisAngle(X, d).add(orbit.target);
-        camera.up.applyAxisAngle(X, d);
+        const d = (s.A - lastA) * DEG;
+        camera.position.sub(orbit.target).applyAxisAngle(AXIS_X, d).add(orbit.target);
+        camera.up.applyAxisAngle(AXIS_X, d);
         camera.lookAt(orbit.target);
       }
       lastA = s.A;
@@ -1329,14 +1549,16 @@
     haloMesh.geometry = wireMesh.geometry;
     haloMesh.visible = false;
     const c = S.clearance(s, { P: R.P, T: R.T, M: R.M });
-    if (hiMesh) {
-      hiMesh.material.emissive && hiMesh.material.emissive.setHex(0);
-      hiMesh = null;
-    }
+    clearHiMesh();
     const lvl = c.c < 0 ? 'err' : c.c < R.P.margin ? 'warn' : 'ok';
     if (lvl !== 'ok' && c.prim) {
       const m = (c.prim.part != null && meshByPart.get(c.prim.part)) || meshById.get(c.prim.id);
       if (m && m.material.emissive) {
+        if (m.material.userData && m.material.userData.keep) {
+          hiOrigMat = m.material;
+          m.material = m.material.clone();
+          m.material.userData = {};
+        }
         m.material.emissive.copy(lvl === 'err' ? TH.err : TH.warn).multiplyScalar(0.55);
         hiMesh = m;
       }
@@ -1420,35 +1642,41 @@
       r,
       `<div><b>X</b>${fx(s.X, 2)} mm</div><div><b>Y</b>${fx(s.Y, 2)} mm</div><div><b>Z</b>${fx(s.Z, 2)}°</div><div><b>A</b>${fx(s.A, 2)}°</div><div class="cl ${lvl}">${c.prim ? `${lvl === 'err' ? 'Touching' : 'Clearance ' + fx(c.c, 1) + ' mm to'} the ${esc(S.lc(c.prim.n))}` : 'Nothing nearby'}</div>`,
     );
-    $$('#pTab .brow').forEach((el) => {
-      const current = !!(grp && +el.dataset.dn === grp.dn);
-      if (el.classList.contains('cur') === current) return;
-      el.classList.toggle('cur', current);
-      const button = el.querySelector('.bend-jump');
-      if (current) button.setAttribute('aria-current', 'step');
-      else button.removeAttribute('aria-current');
-    });
+    const curDn = grp ? grp.dn : null;
+    if (curDn !== lastCurDn) {
+      lastCurDn = curDn;
+      $$('#pTab .brow').forEach((el) => {
+        const current = !!(curDn != null && +el.dataset.dn === curDn);
+        if (el.classList.contains('cur') === current) return;
+        el.classList.toggle('cur', current);
+        const button = el.querySelector('.bend-jump');
+        if (current) button.setAttribute('aria-current', 'step');
+        else button.removeAttribute('aria-current');
+      });
+    }
     if (window.WBRun && live)
       window.WBRun.onShow && window.WBRun.onShow({ k: st.k, grp, move: m, lvl, c });
   }
-  /* playback draws the wire again every frame: when the tube keeps its size, its new shape goes into the shown
-     geometry's buffers instead of a new geometry (and new GPU buffers) each frame */
-  function tubeInto(old, pts, rad) {
-    const g = tube(pts, rad),
-      pos = old.getAttribute('position'),
-      nor = old.getAttribute('normal');
-    if (!g || !pos || !nor || !old.index || pos.count !== g.getAttribute('position').count) {
+  /* playback draws the wire again every frame: when the tube keeps its vertex count, fill its position and normal
+     buffers directly in place (zero geometry/Vector3 allocations and zero GPU buffer churn) */
+  function tubeInto(old, pts, rad, radial = 12) {
+    const n = filterTubePts(pts);
+    if (n < 2) {
       old.dispose();
-      return g;
+      return null;
     }
-    /* the same point count gives the same index: only the positions and normals move */
-    pos.array.set(g.getAttribute('position').array);
-    nor.array.set(g.getAttribute('normal').array);
+    const pos = old.getAttribute('position'),
+      nor = old.getAttribute('normal'),
+      verts = n * (radial + 1);
+    if (!pos || !nor || !old.index || pos.count !== verts) {
+      old.dispose();
+      return tube(pts, rad, radial);
+    }
+    fillTubeData(tubePts, n, rad, radial, pos.array, nor.array);
     pos.needsUpdate = true;
     nor.needsUpdate = true;
     old.boundingSphere = null;
     old.boundingBox = null;
-    g.dispose();
     return old;
   }
   /* the readouts change only some frames: rewriting the same markup still costs a style pass */
@@ -1485,10 +1713,12 @@
     }
     placeBlabs();
   }
+  let vpW = 0,
+    vpH = 0;
   function placeBlabs() {
-    const el = canvas,
-      w = el.clientWidth,
-      h = el.clientHeight;
+    if (!blabData.length) return;
+    const w = vpW || canvas.clientWidth,
+      h = vpH || canvas.clientHeight;
     blabData.forEach((d, i) => {
       const e = blabDivs[i];
       if (!e) return;
@@ -1508,6 +1738,8 @@
       w = el.clientWidth,
       h = el.clientHeight;
     if (!w || !h) return;
+    vpW = w;
+    vpH = h;
     if (glr) glr.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -1562,12 +1794,17 @@
   }
   const panBox = new THREE.Box3(),
     tmpV = new THREE.Vector3();
+  let panBoxFor = null;
   orbit.addEventListener('change', () => {
-    panBox.copy(bounds()).expandByScalar(250);
+    if (panBoxFor !== R) {
+      panBox.copy(bounds()).expandByScalar(250);
+      panBoxFor = R;
+    }
     if (!panBox.containsPoint(orbit.target)) {
       panBox.clampPoint(orbit.target, tmpV);
-      camera.position.add(tmpV.clone().sub(orbit.target));
-      orbit.target.copy(tmpV);
+      tmpV.sub(orbit.target);
+      camera.position.add(tmpV);
+      orbit.target.add(tmpV);
     }
     dirty = true;
   });
@@ -1724,24 +1961,43 @@
         col4.dispose();
       }
     };
-    const warm = () => {
-      if (!glr)
-        setTimeout(() => {
-          try {
-            GL().compile(scene, camera);
-            warmShaders();
-            keepPrograms();
-          } catch (e) {
-            /* warming the shaders only saves time later: they compile on first use anyway */
-          }
-        }, 0);
+    let lastUserAct = performance.now();
+    ['pointerdown', 'keydown', 'input'].forEach((t) =>
+      window.addEventListener(
+        t,
+        () => {
+          lastUserAct = performance.now();
+        },
+        { capture: true, passive: true },
+      ),
+    );
+    const warm = (force) => {
+      ensureBuiltinMesh();
+      if (glr) return;
+      if (!force && performance.now() - lastUserAct < 1200) {
+        setTimeout(() => warm(false), 1200);
+        return;
+      }
+      setTimeout(() => {
+        if (glr) return;
+        try {
+          GL().compile(scene, camera);
+          warmShaders();
+          keepPrograms();
+        } catch (e) {
+          /* warming the shaders only saves time later: they compile on first use anyway */
+        }
+      }, 0);
     };
     document.querySelectorAll('[data-wsbtn="program"], #bNext').forEach((b) => {
-      b.addEventListener('pointerenter', warm, { passive: true });
-      b.addEventListener('focus', warm);
+      b.addEventListener('pointerenter', () => warm(true), { passive: true });
+      b.addEventListener('focus', () => warm(true));
     });
     setTimeout(
-      () => (window.requestIdleCallback ? requestIdleCallback(warm, { timeout: 4000 }) : warm()),
+      () =>
+        window.requestIdleCallback
+          ? requestIdleCallback(() => warm(false), { timeout: 4000 })
+          : warm(false),
       2500,
     );
   }
@@ -2868,6 +3124,7 @@
     true,
   );
   function renderTable() {
+    lastCurDn = undefined;
     const t = $('#pTab');
     if (!R || !bendGroups.length) {
       t.innerHTML = '<p class="hint">No bends.</p>';
@@ -4455,9 +4712,9 @@
         onp,
       );
     },
-    /* Design's live check uses an uncached whole-part plan for per-piece clearances. */
+    /* Design's live check runs a whole-part plan for per-piece clearances, reusing cached bend prefixes across edits. */
     inspect(part, onp) {
-      return planJob(part, P, { insight: true, cache: false }, onp);
+      return planJob(part, P, { insight: true }, onp);
     },
     machineName() {
       if (P.machine && P.machine.name) return P.machine.name;
@@ -4680,6 +4937,7 @@
   });
   function onWS(w) {
     if (w === 'program') {
+      ensureBuiltinMesh();
       if (mountEl && window.WBRun) window.WBRun.close && window.WBRun.close();
       resize();
       needShow = dirty = true;

@@ -12,6 +12,25 @@ importScripts(
   'sim.js',
 );
 const jobs = new Map();
+/* Yield between 40 ms slices without Chromium's 4 ms nested-setTimeout clamp, while still letting cancel messages run. */
+const yieldQueue = [];
+let yieldPort = null;
+if (typeof MessageChannel !== 'undefined') {
+  const ch = new MessageChannel();
+  yieldPort = ch.port2;
+  ch.port1.onmessage = () => {
+    const fn = yieldQueue.shift();
+    if (fn) fn();
+  };
+}
+function yieldSoon(fn) {
+  if (yieldPort) {
+    yieldQueue.push(fn);
+    yieldPort.postMessage(null);
+  } else {
+    setTimeout(fn, 0);
+  }
+}
 onmessage = (ev) => {
   const m = ev.data;
   if (m.t === 'model') {
@@ -58,7 +77,7 @@ onmessage = (ev) => {
           last = Date.now();
           postMessage({ t: 'prog', id: m.id, f });
         }
-        setTimeout(step, 0);
+        yieldSoon(step);
         return;
       }
       jobs.delete(m.id);
