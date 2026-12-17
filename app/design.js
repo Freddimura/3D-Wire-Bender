@@ -1248,11 +1248,14 @@
     const diag = Math.max(60, b.getSize(V3()).length());
     ms = Math.max(part.wireD * 0.75, diag * 0.007) * (C.n > 40 ? 0.7 : 1);
     const n = C.n;
+    let arcs = [];
     if (n >= 2) {
-      const { arcs, str } = pieces(),
+      const pcs = pieces(),
+        str = pcs.str,
         path = wirePath,
         cols = [],
         lc = (l) => (l === 'err' ? TH.err : l === 'warn' ? TH.warn : TH.wire);
+      arcs = pcs.arcs;
       const io = insOK();
       for (let i = 0; i < n - 1; i++) {
         const c1 = io && !C.S[i].lvl ? insCol('s' + i) : lc(C.S[i].lvl);
@@ -1344,8 +1347,17 @@
     const rest = [];
     C.P.forEach((p, i) => {
       if (i !== sel) rest.push(i);
-      if (n <= 24 || Math.abs(i - sel) <= 1)
-        labelData.push({ p, t: String(i), c: 'lbl ix', dx: 15, dy: -15 });
+      if (n <= 24 || Math.abs(i - sel) <= 1) {
+        const arc = arcs[i];
+        const lp = arc ? p.clone().addScaledVector(arc.u, -ms * 2.1) : p;
+        labelData.push({
+          p: lp,
+          t: String(i),
+          c: 'lbl ix',
+          dx: arc ? 0 : 15,
+          dy: arc ? 0 : -15,
+        });
+      }
     });
     if (rest.length)
       [
@@ -2828,9 +2840,7 @@
     } else if (sel >= 0 && part.pts[sel]) {
       const p = part.pts[sel];
       hud.innerHTML = `<b>Point ${sel}</b> · ${fmt(p.x)}, ${fmt(p.y)}, ${fmt(p.z)} mm · drag it, or drag an arrow to move along one axis`;
-    } else
-      hud.innerHTML =
-        'Click or drag a point · drag empty space to orbit · right-drag to pan · L to draw';
+    } else hud.innerHTML = 'Drag point · Orbit · Right-drag pan · L to draw';
   }
 
   /* ---------- pointer handling ---------- */

@@ -337,7 +337,7 @@
                 aria-haspopup="true"
                 data-tip="Coil, rectangle, polygon, zigzag, bracket and the examples"
                 ><svg class="fi" aria-hidden="true"><use href="#i-coil" /></svg
-                ><span>Shapes ▾</span></button
+                ><span>Shapes</span></button
               ><button
                 class="frb sec"
                 data-shape="coil"
@@ -600,14 +600,24 @@
             aria-expanded="false"
           ></button>
           <div class="fnav" role="toolbar" aria-label="View"
-            ><button class="fnb" data-view="home" data-tip="Home view (H)"
+            ><button class="fnb" data-view="home" data-tip="Home view (H)" aria-label="Home view"
               ><svg class="fi"><use href="#i-home" /></svg></button
-            ><button class="fnb" data-view="fit" data-tip="Fit to the part (F)"
+            ><button class="fnb" data-view="fit" data-tip="Fit to the part (F)" aria-label="Fit to the part"
               ><svg class="fi"><use href="#i-fit" /></svg></button
             ><span class="fsep"></span>
-            <button class="fnb" id="bLbl" aria-pressed="true" data-tip="Dimensions in the view"
+            <button
+              class="fnb"
+              id="bLbl"
+              aria-pressed="true"
+              data-tip="Dimensions in the view"
+              aria-label="Dimensions in the view"
               ><svg class="fi"><use href="#i-lbl" /></svg></button
-            ><button class="fnb" id="nGrid" aria-pressed="true" data-tip="Grid and axes"
+            ><button
+              class="fnb"
+              id="nGrid"
+              aria-pressed="true"
+              data-tip="Grid and axes"
+              aria-label="Grid and axes"
               ><svg class="fi"><use href="#i-grid" /></svg></button
             ><span class="fsep"></span>
             <select id="snap" aria-label="Grid snap" data-tip="Snap step"
@@ -704,7 +714,7 @@
           <div class="hud"
             ><span id="hud"></span
             ><span class="hud-axes"
-              >X <b>━</b> Y <b>━</b> Z <b>━</b></span
+              >X <b class="ax-x">━</b> Y <b class="ax-y">━</b> Z <b class="ax-z">━</b></span
             ></div
           >
         </section>
@@ -1576,7 +1586,7 @@
                 data-tip="Play or pause (Space)"
                 aria-label="Play"
                 style="min-width: 56px"
-                ><svg viewBox="0 0 24 24"><path d="M7 5v14l12-7z" /></svg></button
+                ><svg viewBox="0 0 24 24"><path d="M7 5v14l12-7z" fill="currentColor" stroke="none" /></svg></button
               ><button
                 class="btn sm adv"
                 id="pNextM"
