@@ -7736,3 +7736,330 @@ body.running .wbbusy.ind i {
   cursor: pointer;
   font-size: var(--t-s, 0.9em);
 }
+
+/* ==========================================================================
+   3D Wire Bender — Visual Style Rules v1.4 "Refined Hierarchy & Polish"
+   Keeps the warm stone-paper v1.3 palette, exact color tokens, 0px square
+   geometry and 1px wireframe icons while separating inputs, status badges,
+   primary CTAs, and workspace layouts cleanly across Design, Program, Control.
+   ========================================================================== */
+
+/* 1. Visual hierarchy: inputs (--field), quiet utility buttons (--hair), tinted status pills */
+.f input,
+.f select,
+.ti,
+textarea.ti {
+  background: var(--field);
+  border-color: var(--rule);
+}
+.f input:hover:not(:disabled),
+.f select:hover:not(:disabled),
+.ti:hover:not(:disabled),
+textarea.ti:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+.f input:focus,
+.f select:focus,
+.ti:focus,
+textarea.ti:focus {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+  outline: none;
+}
+.top .btn.ib:not(.pri):not(.on) {
+  border-color: var(--hair);
+}
+.top .btn.ib:not(.pri):not(.on):hover:not(:disabled) {
+  border-color: var(--ink);
+}
+.btn:disabled,
+.btn.danger:disabled {
+  border-style: dashed;
+  border-color: var(--hair);
+  opacity: 0.58;
+}
+.pill,
+.stbig {
+  background: var(--panel-bg);
+  border-color: var(--hair);
+}
+.pill.ok,
+.stbig.ok {
+  background: var(--ok-tint);
+  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+}
+.pill.warn,
+.stbig.warn {
+  background: var(--warn-tint);
+  border-color: color-mix(in srgb, var(--warn) 50%, transparent);
+}
+.pill.err,
+.stbig.err {
+  background: var(--err-tint);
+  border-color: color-mix(in srgb, var(--err) 55%, transparent);
+  box-shadow: none;
+}
+.pill.off,
+.pill.mute,
+.stbig.off,
+.stbig.mute {
+  background: color-mix(in srgb, var(--bg) 70%, var(--panel-bg));
+  border-color: var(--hair);
+}
+.dmach {
+  border-color: var(--rule);
+}
+.dmach.ok {
+  border-color: color-mix(in srgb, var(--ok) 50%, transparent);
+}
+.dmach.warn {
+  border-color: color-mix(in srgb, var(--warn) 55%, transparent);
+}
+.dmach.err {
+  border-color: color-mix(in srgb, var(--err) 55%, transparent);
+}
+
+/* 2. Top header & Design ribbon */
+.pn {
+  flex: 1 1 160px;
+  min-width: 136px;
+  max-width: 240px;
+  height: 34px;
+  gap: 0;
+  border: 1px solid var(--rule);
+  background: var(--field);
+}
+.pn:hover {
+  border-color: var(--ink);
+}
+.pn:focus-within {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+#pname {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0 8px;
+}
+#pname:focus {
+  outline: none;
+  box-shadow: none;
+}
+#dirty:not(:empty) {
+  padding: 2px 6px;
+  margin-right: 4px;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  color: var(--warn-ink);
+  background: var(--warn-tint);
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+}
+.ribbon {
+  padding: 3px 10px;
+}
+.frtab {
+  display: none;
+}
+.frg {
+  border-right-color: var(--hair);
+}
+@media (min-width: 1180px) {
+  .simple .frg [data-shape].frb.sec {
+    display: flex !important;
+  }
+  .simple .frb.sonly {
+    display: none !important;
+  }
+}
+body.ws-program .nxt:not(.err):not(.ok) {
+  border-color: var(--hair);
+  color: var(--muted);
+}
+body.ws-program .nxt:not(.err):not(.ok) .nk {
+  color: var(--muted);
+}
+body.ws-program .nxt:not(.err):not(.ok):hover:not(:disabled) {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+body.ws-program .nxt:not(.err):not(.ok):hover:not(:disabled) .nk {
+  color: var(--ink);
+}
+
+/* 3. Design 3D viewport, HUD axes legend, bend-index halo, lighter View toggles */
+.vp .hud {
+  max-width: calc(50% - 145px);
+}
+.hud-axes {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hud-axes b.ax-x {
+  color: #b5352a;
+}
+.hud-axes b.ax-y {
+  color: #1f7a4c;
+}
+.hud-axes b.ax-z {
+  color: #2563b8;
+}
+:root[data-theme='dark'] .hud-axes b.ax-x {
+  color: #f07167;
+}
+:root[data-theme='dark'] .hud-axes b.ax-y {
+  color: #52d196;
+}
+:root[data-theme='dark'] .hud-axes b.ax-z {
+  color: #6ba4f7;
+}
+#labels .lbl.ix {
+  font-weight: 600;
+  text-shadow:
+    0 0 3px var(--viewport-bg),
+    0 0 6px var(--viewport-bg);
+}
+.fnav {
+  border-color: var(--rule);
+  background: var(--field);
+}
+.fnav select {
+  background: transparent;
+}
+.fnb.on {
+  background: var(--panel-bg);
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+.fnb.on:hover:not(:disabled) {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+/* 4. Program workspace: clearance layout, warning tints, filled Play icon, compact bar */
+.brow {
+  grid-template-columns: 34px minmax(0, 1fr) auto minmax(74px, auto);
+}
+.brow .c {
+  white-space: nowrap;
+  line-height: 1.15;
+}
+.brow .c small {
+  white-space: nowrap;
+}
+body .iss {
+  gap: 5px;
+}
+body .iss li {
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+  border-left: 3px solid var(--warn);
+  background: color-mix(in srgb, var(--warn-tint) 65%, var(--field));
+}
+body .iss li.err {
+  border-color: color-mix(in srgb, var(--err) 40%, transparent);
+  border-left: 3px solid var(--err);
+  background: color-mix(in srgb, var(--err-tint) 65%, var(--field));
+}
+body .iss li.info {
+  border-color: var(--hair);
+  border-left: 3px solid var(--rule);
+  background: var(--field);
+}
+body .iss li.adv {
+  border-color: var(--rule);
+  border-left: 3px solid var(--ink);
+  background: var(--field);
+}
+body .iss li:hover {
+  border-color: var(--ink);
+}
+.ptrans #pPlay svg {
+  fill: currentColor;
+  stroke: none;
+}
+.pviewsel.ti {
+  max-width: 152px;
+  text-overflow: ellipsis;
+}
+body.ws-program .sbar,
+body.ws-control .sbar {
+  min-height: 28px;
+  padding: 2px 10px;
+  border-top-color: var(--hair);
+}
+body.ws-program #sline .slb,
+body.ws-control #sline .slb {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 2px 5px;
+  border-color: var(--hair);
+}
+body.ws-program #sline .slb:hover,
+body.ws-control #sline .slb:hover {
+  border-color: var(--ink);
+}
+
+/* 6. Control workspace: balanced 2-col disconnected layout, empty G-code cue, single primary CTA, tighter DRO fit */
+body.ctl-off .ctl {
+  grid-template-columns: minmax(340px, 440px) minmax(0, 1fr);
+}
+body.ctl-off .ccol.c3 {
+  display: none;
+}
+#plist:has(#pin:empty) {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+}
+#plist:has(#pin:empty)::after {
+  content: 'No G-code loaded yet — send a plan from Program, or open / drop a .nc file here.';
+  font-family: var(--font-sans);
+  font-size: var(--t-m);
+  color: var(--muted);
+  max-width: 34ch;
+  line-height: 1.45;
+}
+#cConn #cAuto {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--ink);
+  font-weight: 500;
+  flex: 1 1 100%;
+  white-space: normal;
+  text-align: center;
+}
+#cConn #cAuto:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+body.ws-control .ccol {
+  gap: 8px;
+}
+body.ws-control .card {
+  padding: 10px 2px 9px;
+}
+body.ws-control .card.hero {
+  padding: 14px;
+  border-color: var(--rule);
+  background: var(--field);
+}
+body.ws-control #cMach .stbig {
+  font-size: var(--t-m);
+  padding: 4px 8px;
+  margin-bottom: 6px;
+}
+body.ws-control #dro .ax {
+  padding: 4px 0;
+}
+body.ws-control #hdrConn {
+  opacity: 0.78;
+}
+body.ws-control:not(.ctl-off) .ccol #cMach {
+  order: -1;
+}
+
