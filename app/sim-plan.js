@@ -67,7 +67,7 @@
   }
   /* the prefix cache (see prefixKeys); hits counts the plans that started from a cached bend */
   const PREFIX = /** @type {Map<string, any> & {hits?: number}} */ (new Map()),
-    PREFIX_MAX = 600;
+    PREFIX_MAX = 1200;
   function hashStr(str) {
     let h1 = 0x811c9dc5,
       h2 = 0x1b873593;
@@ -102,9 +102,11 @@
     ctx.mkey = hashStr(
       JSON.stringify([P, wireD, part.material || '', !!opt.quick]) + '|' + modelGen(),
     );
-    /* prefix cache (see PREFIX below): only for plans that are not recorded or replayed (checks, safe ranges, helper) */
-    const pcOn = !opt.record && !opt.replay && opt.cache !== false,
-      pcBase = pcOn
+    /* prefix cache (see PREFIX below): disabled during recording/replay of a single pass, but enabled inside
+     wholePartSearch even when opt.record is set (recordChosen records the winning sequence cleanly afterwards) */
+    const pcAllow = !opt.replay && opt.cache !== false,
+      pcOn = !opt.record && pcAllow,
+      pcBase = pcAllow
         ? hashStr(
             JSON.stringify([
               P,
@@ -128,6 +130,7 @@
       T,
       M,
       ctx,
+      pcAllow,
       pcOn,
       pcBase,
       corr: part.corr && typeof part.corr === 'object' ? part.corr : {},
@@ -281,34 +284,45 @@
    shift) are tried with the bends before it kept and the rest planned again, and a sequence is kept when the whole
    part scores better: fewer problems, then more clearance (up to 3× the margin), then a shorter cycle. */
   function* wholePartSearch(job, dirs, best, shape, sc) {
-    const budget = searchBudget(job.opt, isClean(best, job.P), sc);
-    const greedy = best,
-      fs0 = fullScore(job, best);
-    if (dirs.length > 1 && !job.planned.has(!best.rev) && budget.left()) {
-      const r = yield* planDir(
-        job,
-        pointsFor(job, !best.rev),
-        !best.rev,
-        budget.prog().progress,
-        0.02,
-      );
-      budget.n++;
-      job.planned.add(!best.rev);
-      if (fullScore(job, r) < fullScore(job, best) - 0.5) best = r;
+    /* during the search, discarded candidates don't need trace recording (recordChosen records the winner at the end),
+       so pause ctx.rec and turn on the prefix cache so search candidates reuse shared bend prefixes */
+    const savedRec = job.ctx.rec,
+      savedPc = job.pcOn;
+    job.ctx.rec = null;
+    if (job.pcAllow) job.pcOn = true;
+    try {
+      const budget = searchBudget(job.opt, isClean(best, job.P), sc);
+      const greedy = best,
+        fs0 = fullScore(job, best);
+      if (dirs.length > 1 && !job.planned.has(!best.rev) && budget.left()) {
+        const r = yield* planDir(
+          job,
+          pointsFor(job, !best.rev),
+          !best.rev,
+          budget.prog().progress,
+          0.02,
+        );
+        budget.n++;
+        job.planned.add(!best.rev);
+        if (fullScore(job, r) < fullScore(job, best) - 0.5) best = r;
+      }
+      const state = { cur: best, cs: fullScore(job, best), seeded: null };
+      yield* trySeeds(job, seedList(job, dirs, shape, best), best, budget, state);
+      yield* tryAlternatives(job, budget, state);
+      const srch = {
+        n: budget.n,
+        greedy,
+        from: fs0,
+        to: state.cs,
+        improved: state.cur !== greedy,
+        seeded: state.seeded,
+      };
+      if (srch.improved && state.cur.rev === greedy.rev) explainChanges(state.cur, greedy);
+      return { best: state.cur, srch };
+    } finally {
+      job.ctx.rec = savedRec;
+      job.pcOn = savedPc;
     }
-    const state = { cur: best, cs: fullScore(job, best), seeded: null };
-    yield* trySeeds(job, seedList(job, dirs, shape, best), best, budget, state);
-    yield* tryAlternatives(job, budget, state);
-    const srch = {
-      n: budget.n,
-      greedy,
-      from: fs0,
-      to: state.cs,
-      improved: state.cur !== greedy,
-      seeded: state.seeded,
-    };
-    if (srch.improved && state.cur.rev === greedy.rev) explainChanges(state.cur, greedy);
-    return { best: state.cur, srch };
   }
   /* the search's budget: a clean plan with full clearance can only gain cycle time, so it gets a short search; a plan
    with problems gets the full budget. n counts the plans tried. */
@@ -850,7 +864,7 @@
       fr = null;
     if (run.S.Y > 1e-9) {
       fm = mvFeed(run.S, Xi, ctx, true);
-      fr = simMove(fm, ctx);
+      fr = simMove(fm, ctx, true);
       if (fr.hit || fr.min < 0) {
         const ld = mvLift(run.S, run.yLow, ctx);
         pre.push([ld, simMove(ld, ctx)]);
@@ -1152,7 +1166,8 @@
         b++;
         continue;
       }
-      const mr = simMove(mm, ctx);
+      /* Any hit rejects this combined move, so stop simulating on the first contact. */
+      const mr = simMove(mm, ctx, true);
       if (mr.hit || mr.min < Math.min(sep, P.margin) - 1e-6) break;
       const ds = grp
         .map((x) => x[0])
@@ -1211,7 +1226,7 @@
     if (Math.abs(run.S.Z) > 0.01 && P.combine !== false) {
       const mm = mvMulti(run.S, { X: Xt, Z: 0 }, ctx);
       mm.tail = true;
-      const mr = simMove(mm, ctx);
+      const mr = simMove(mm, ctx, true);
       if (!mr.hit) {
         pushMove(run, mm, mr, nb + 1);
         run.S = mm.end;

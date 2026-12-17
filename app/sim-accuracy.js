@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const load = typeof require !== 'undefined' ? require : null;
-  const { add, clamp, cross, DEG, dot, len, mul, norm, perp, rotAx, sub, wrap180 } =
+  const { clamp, cross, DEG, dot, len, norm, perp, rotAx, sub, wrap180 } =
     root.WBSimVector || load('./sim-vector.js');
 
   /* ---------- predicted accuracy (Monte Carlo) ----------
@@ -54,43 +54,104 @@
         v = rotAx(v, ax, a);
       }
     }
-    const build = (dth, dph, dL) => {
-      let D = d[0].slice(),
-        u = null,
-        v = null,
-        pos = [0, 0, 0];
-      const out = [pos.slice()];
-      {
-        let ax = null;
-        for (let i = 1; i < m; i++) {
-          const c0 = cross(d[i - 1], d[i]);
-          if (len(c0) > 1e-9) {
-            ax = norm(c0);
-            break;
-          }
+    let initUx = 0,
+      initUy = 0,
+      initUz = 0,
+      initVx = 0,
+      initVy = 0,
+      initVz = 0;
+    {
+      let ax = null;
+      for (let i = 1; i < m; i++) {
+        const c0 = cross(d[i - 1], d[i]);
+        if (len(c0) > 1e-9) {
+          ax = norm(c0);
+          break;
         }
-        u = ax || perp(D);
-        v = cross(D, u);
       }
+      const u0 = ax || perp(d[0]),
+        v0 = cross(d[0], u0);
+      initUx = u0[0];
+      initUy = u0[1];
+      initUz = u0[2];
+      initVx = v0[0];
+      initVy = v0[1];
+      initVz = v0[2];
+    }
+    /* Scalar rebuild into flat Float64Array [x0,y0,z0, ...]: avoids allocating ~60 arrays per Monte Carlo sample. */
+    const buildFlat = (dth, dph, dL, out) => {
+      let Dx = d[0][0],
+        Dy = d[0][1],
+        Dz = d[0][2],
+        ux = initUx,
+        uy = initUy,
+        uz = initUz,
+        vx = initVx,
+        vy = initVy,
+        vz = initVz,
+        px = 0,
+        py = 0,
+        pz = 0;
+      out[0] = 0;
+      out[1] = 0;
+      out[2] = 0;
       for (let j = 0; j < m; j++) {
-        pos = add(pos, mul(D, L[j] + dL[j]));
-        out.push(pos.slice());
+        const lenJ = L[j] + dL[j];
+        px += Dx * lenJ;
+        py += Dy * lenJ;
+        pz += Dz * lenJ;
+        const o3 = (j + 1) * 3;
+        out[o3] = px;
+        out[o3 + 1] = py;
+        out[o3 + 2] = pz;
         if (j < m - 1) {
-          const i = j,
-            a = th[i] + dth[i];
-          if (th[i] === 0 && !dth[i]) continue;
-          const ax = add(mul(u, Math.cos(ph[i] + dph[i])), mul(v, Math.sin(ph[i] + dph[i])));
-          D = rotAx(D, ax, a);
-          u = rotAx(u, ax, a);
-          v = rotAx(v, ax, a);
+          const a = th[j] + dth[j];
+          if (th[j] === 0 && !dth[j]) continue;
+          const phi = ph[j] + dph[j],
+            cp = Math.cos(phi),
+            sp = Math.sin(phi),
+            kx = ux * cp + vx * sp,
+            ky = uy * cp + vy * sp,
+            kz = uz * cp + vz * sp,
+            ca = Math.cos(a),
+            sa = Math.sin(a),
+            c1 = 1 - ca;
+          let kd = (kx * Dx + ky * Dy + kz * Dz) * c1;
+          let rx = Dx * ca + (ky * Dz - kz * Dy) * sa + kx * kd,
+            ry = Dy * ca + (kz * Dx - kx * Dz) * sa + ky * kd,
+            rz = Dz * ca + (kx * Dy - ky * Dx) * sa + kz * kd;
+          Dx = rx;
+          Dy = ry;
+          Dz = rz;
+          kd = (kx * ux + ky * uy + kz * uz) * c1;
+          rx = ux * ca + (ky * uz - kz * uy) * sa + kx * kd;
+          ry = uy * ca + (kz * ux - kx * uz) * sa + ky * kd;
+          rz = uz * ca + (kx * uy - ky * ux) * sa + kz * kd;
+          ux = rx;
+          uy = ry;
+          uz = rz;
+          kd = (kx * vx + ky * vy + kz * vz) * c1;
+          rx = vx * ca + (ky * vz - kz * vy) * sa + kx * kd;
+          ry = vy * ca + (kz * vx - kx * vz) * sa + ky * kd;
+          rz = vz * ca + (kx * vy - ky * vx) * sa + kz * kd;
+          vx = rx;
+          vy = ry;
+          vz = rz;
         }
       }
-      return out;
     };
-    const ref = build(
-      th.map(() => 0),
-      ph.map(() => 0),
-      L.map(() => 0),
+    const refFlat = new Float64Array((m + 1) * 3),
+      qFlat = new Float64Array((m + 1) * 3),
+      dthBuf = new Float64Array(Math.max(0, m - 1)),
+      dphBuf = new Float64Array(Math.max(0, m - 1)),
+      dLBuf = new Float64Array(m);
+    buildFlat(dthBuf, dphBuf, dLBuf, refFlat);
+    const ref = [];
+    for (let i = 0; i <= m; i++) ref.push([refFlat[i * 3], refFlat[i * 3 + 1], refFlat[i * 3 + 2]]);
+    const refEndD = Math.sqrt(
+      refFlat[m * 3] * refFlat[m * 3] +
+        refFlat[m * 3 + 1] * refFlat[m * 3 + 1] +
+        refFlat[m * 3 + 2] * refFlat[m * 3 + 2],
     );
     const sa = (+o.sa || 0.8) * DEG,
       sr = (o.sr != null ? +o.sr : 0.3) * DEG,
@@ -119,24 +180,43 @@
         if (u1 < 1e-12) u1 = 1e-12;
         return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * rnd());
       };
+    const legSds = L.map((_, j) => legSd(j));
     const run = (N, use) => {
-      const far = [],
-        worst = [],
-        ends = [],
-        lens = L.map(() => []),
-        angs = th.map(() => []);
+      const far = new Array(N),
+        worst = new Array(N),
+        ends = new Array(N),
+        lens = L.map(() => new Array(N)),
+        angs = th.map(() => new Array(N)),
+        nb = th.length,
+        m3 = m * 3,
+        rx = refFlat[m3],
+        ry = refFlat[m3 + 1],
+        rz = refFlat[m3 + 2];
       for (let k = 0; k < N; k++) {
-        const dth = th.map((a) => (a > 0 && use.a ? gau() * sa : 0)),
-          dph = th.map((a) => (a > 0 && use.r ? gau() * sr : 0)),
-          dL = L.map((_, j) => (use.f ? gau() * legSd(j) : 0));
-        const q = build(dth, dph, dL);
-        far.push(dist(q[m], ref[m]));
+        for (let i = 0; i < nb; i++) dthBuf[i] = th[i] > 0 && use.a ? gau() * sa : 0;
+        for (let i = 0; i < nb; i++) dphBuf[i] = th[i] > 0 && use.r ? gau() * sr : 0;
+        for (let j = 0; j < m; j++) dLBuf[j] = use.f ? gau() * legSds[j] : 0;
+        buildFlat(dthBuf, dphBuf, dLBuf, qFlat);
+        const fx = qFlat[m3] - rx,
+          fy = qFlat[m3 + 1] - ry,
+          fz = qFlat[m3 + 2] - rz;
+        far[k] = Math.sqrt(fx * fx + fy * fy + fz * fz);
         let w = 0;
-        for (let i = 0; i <= m; i++) w = Math.max(w, dist(q[i], ref[i]));
-        worst.push(w);
-        ends.push(dist(q[m], q[0]) - dist(ref[m], ref[0]));
-        dL.forEach((e, j) => lens[j].push(e));
-        dth.forEach((e, i) => angs[i].push(e / DEG));
+        for (let i = 0; i <= m; i++) {
+          const o3 = i * 3,
+            ex = qFlat[o3] - refFlat[o3],
+            ey = qFlat[o3 + 1] - refFlat[o3 + 1],
+            ez = qFlat[o3 + 2] - refFlat[o3 + 2],
+            dd = Math.sqrt(ex * ex + ey * ey + ez * ez);
+          if (dd > w) w = dd;
+        }
+        worst[k] = w;
+        const qx = qFlat[m3],
+          qy = qFlat[m3 + 1],
+          qz = qFlat[m3 + 2];
+        ends[k] = Math.sqrt(qx * qx + qy * qy + qz * qz) - refEndD;
+        for (let j = 0; j < m; j++) lens[j][k] = dLBuf[j];
+        for (let i = 0; i < nb; i++) angs[i][k] = dthBuf[i] / DEG;
       }
       return { far, worst, ends, lens, angs };
     };

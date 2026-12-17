@@ -177,8 +177,11 @@
       : n.toLowerCase();
   let BUILTIN_MODEL = null,
     MODEL_GEN = 0;
+  const MODEL_CACHE = new Map(),
+    MODEL_CACHE_MAX = 16;
   function setBuiltinModel(m) {
     MODEL_GEN++;
+    MODEL_CACHE.clear();
     try {
       clearPrefix();
       MOVES.clear();
@@ -780,7 +783,31 @@
   }
 
   /* ---------------- model ---------------- */
+  /* Cache built collision models by their geometric inputs so flatModel(M) and primR() hit across plans. */
+  const CUSTOM_MODEL_IDS = new WeakMap();
+  let customModelSeq = 0;
+  function modelCacheKey(P, T) {
+    let baseId = 'd';
+    if (P.model && P.model.length) {
+      let cid = CUSTOM_MODEL_IDS.get(P.model);
+      if (!cid) {
+        cid = ++customModelSeq;
+        CUSTOM_MODEL_IDS.set(P.model, cid);
+      }
+      baseId = 'c' + cid;
+    } else if (!P.simpleModel && BUILTIN_MODEL) baseId = 'b' + MODEL_GEN;
+    return `${baseId}|${P.pinR}|${P.pinAng}|${P.pinTop}|${P.lift}|${P.discR}|${P.discTop}|${P.discThk}|${P.bushOut}|${P.tableZ}|${P.tableEdge}|${T.bushOD}|${T.hr}`;
+  }
   function buildModel(P, T) {
+    const ck = modelCacheKey(P, T),
+      hit = MODEL_CACHE.get(ck);
+    if (hit) return hit;
+    const M = buildModel0(P, T);
+    MODEL_CACHE.set(ck, M);
+    if (MODEL_CACHE.size > MODEL_CACHE_MAX) MODEL_CACHE.delete(MODEL_CACHE.keys().next().value);
+    return M;
+  }
+  function buildModel0(P, T) {
     const base = (
       P.model && P.model.length
         ? P.model
@@ -942,22 +969,50 @@
   }
 
   /* ---------------- moves ---------------- */
-  /* exact text for a move cache key: numbers in full (JSON keeps every bit except the sign of zero, and NaN and
-   Infinity, so those are spelled out), undefined kept apart from null */
-  const keyVal = (k, v) =>
-    typeof v === 'number'
-      ? v === 0 && 1 / v < 0
-        ? '\u0000-0'
-        : Number.isFinite(v)
-          ? v
-          : '\u0000' + v
-      : v === undefined
-        ? '\u0000u'
-        : v;
-  const moveArgs = (v) => JSON.stringify(v, keyVal);
+  /* exact text for a move cache key: numbers in full (preserving -0, NaN and Infinity), without walking the
+   immutable wire array through JSON.stringify on every move. Each wire W is keyed once and cached in WIRE_KEY. */
+  const WIRE_KEY = new WeakMap();
+  function numKey(v) {
+    return v === 0 && 1 / v < 0 ? '-0' : String(v);
+  }
+  function wireKey(W) {
+    let k = WIRE_KEY.get(W);
+    if (k !== undefined) return k;
+    const p = W.p,
+      lam = W.lam,
+      n = p.length;
+    const parts = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const q = p[i];
+      parts[i] = numKey(q[0]) + ',' + numKey(q[1]) + ',' + numKey(q[2]) + ',' + numKey(lam[i]);
+    }
+    k = parts.join(';');
+    WIRE_KEY.set(W, k);
+    return k;
+  }
+  function stateKey(S) {
+    const b = S.bend;
+    return (
+      numKey(S.X) +
+      '|' +
+      numKey(S.Y) +
+      '|' +
+      numKey(S.Z) +
+      '|' +
+      numKey(S.A) +
+      '|' +
+      (S.arcEnd == null ? 'n' : numKey(S.arcEnd)) +
+      '|' +
+      numKey(S.forkLen) +
+      '|' +
+      (b ? numKey(b.s) + ',' + numKey(b.al) + ',' + wireKey(b.B) : 'n') +
+      '|' +
+      wireKey(S.W)
+    );
+  }
   /* what a move was built from besides its kind: the builder's own arguments and the state its at() starts from, so
    simMove can find an earlier result of the very same move (see cachedMove). Kept beside the move, not on it, so a
-   plan looks the same as before. */
+   plan looks the same as before. Built lazily in cachedMove so unsimulated candidate moves pay nothing. */
   const MOVE_KEY = new WeakMap();
   function keyed(m, args, S) {
     MOVE_KEY.set(m, [args, S]);
@@ -1003,7 +1058,7 @@
       ad,
       { w: () => ad, p: () => 0 },
     );
-    return keyed(m, moveArgs([d, fl]), S);
+    return keyed(m, [d, fl], S);
   }
   /* one coordinated G1 over several axes: GRBL moves them together, so it takes as long as the slowest */
   function mvMulti(S, tg, ctx) {
@@ -1061,7 +1116,7 @@
         pAx: (pr) => (pr.g === 'disc' ? wZ * primR(pr, 'z') + aY : pr.g === 'lift' ? aY : 0),
       },
     );
-    return keyed(m, 'multi|' + moveArgs([d.X, d.Y, d.Z, d.A]), S);
+    return keyed(m, ['multi', d.X, d.Y, d.Z, d.A], S);
   }
   /* start and end of every axis in a move (coordinated moves change several) */
   function moveRange(m) {
@@ -1088,6 +1143,7 @@
       {
         w: () => 0,
         rx: w,
+        staticMask: 8 /* fixed group does not move relative to the wire during head rotation */,
         p: (pr) =>
           pr.g === 'fixed'
             ? 0
@@ -1096,7 +1152,7 @@
               : w * (primR(pr, 'x') + (pr.g === 'lift' ? L : 0)),
       },
     );
-    return keyed(m, moveArgs([d]), S);
+    return keyed(m, [d], S);
   }
   function mvLift(S, Yt, ctx) {
     const d = Yt - S.Y,
@@ -1107,9 +1163,13 @@
       { ax: 'Y', from: S.Y, to: Yt, F: ctx.P.liftF },
       (t) => ({ ...S, Y: S.Y + d * t }),
       ad,
-      { w: () => 0, p: (pr) => (pr.g === 'lift' || pr.g === 'disc' ? ad : 0) },
+      {
+        w: () => 0,
+        staticMask: 12 /* head + fixed do not move relative to the wire during pin lift */,
+        p: (pr) => (pr.g === 'lift' || pr.g === 'disc' ? ad : 0),
+      },
     );
-    return keyed(m, moveArgs([d]), S);
+    return keyed(m, [d], S);
   }
   function mvDisc(S, Zt, ctx) {
     const d = Zt - S.Z,
@@ -1120,9 +1180,13 @@
       { ax: 'Z', from: S.Z, to: Zt, F: ctx.P.discF },
       (t) => ({ ...S, Z: S.Z + d * t }),
       w * ctx.M.Rdisc,
-      { w: () => 0, p: (pr) => (pr.g === 'disc' ? w * primR(pr, 'z') : 0) },
+      {
+        w: () => 0,
+        staticMask: 14 /* lift + head + fixed do not move relative to the wire during disc turn */,
+        p: (pr) => (pr.g === 'disc' ? w * primR(pr, 'z') : 0),
+      },
     );
-    return keyed(m, moveArgs([d]), S);
+    return keyed(m, [d], S);
   }
   /* bend: disc from zs to zs+s*zc; the wire follows the pushing pin after the lost motion */
   function mvBend(S, bd, ctx) {
@@ -1158,7 +1222,7 @@
     let reach = 0;
     for (const q of B.p) reach = Math.max(reach, Math.hypot(q[0], q[1], q[2]));
     const Fb = swingF(ctx.P, T, Math.min(lm - T.rn, reach));
-    const bk = moveArgs([s, zc, bd.theta, bd.sb, lost]);
+    const bk = [s, zc, bd.theta, bd.sb, lost];
     const m = keyed(
       mk('bend', S, { ax: 'Z', from: zs, to: zs + s * zc, F: Fb }, at, V, vb(zc * DEG)),
       bk,
@@ -1186,7 +1250,7 @@
       Math.abs(zc - zr) * DEG * (M.Rdisc + 2 * T.Rc + lm),
       vb(Math.abs(zc - zr) * DEG),
     );
-    keyed(r, 'release|' + bk, S);
+    keyed(r, ['release', s, zc, bd.theta, bd.sb, lost], S);
     return [m, r];
   }
 
@@ -1239,11 +1303,19 @@
    builder's arguments, the state it starts from and the plan's settings, wire, quick and machine (ctx.mkey), so each
    such move is simulated once. A result without a contact is the same whether or not the move would stop at one. */
   const MOVES = new Map(),
-    MOVES_MAX = 1500;
+    MOVES_MAX = 4000;
+  function argsKey(a) {
+    let s = '';
+    for (let i = 0; i < a.length; i++) {
+      const v = a[i];
+      s += (i ? ',' : '') + (typeof v === 'number' ? numKey(v) : String(v));
+    }
+    return s;
+  }
   function cachedMove(m, ctx, stopOnHit) {
     const ck = MOVE_KEY.get(m);
     if (!ck || !ctx.mkey) return simMove0(m, ctx, stopOnHit);
-    const key = ctx.mkey + '|' + m.kind + '|' + ck[0] + '|' + moveArgs(ck[1]),
+    const key = ctx.mkey + '|' + m.kind + '|' + argsKey(ck[0]) + '|' + stateKey(ck[1]),
       kh = key + '|' + stopOnHit,
       ka = key + '|*',
       k = MOVES.has(kh) ? kh : MOVES.has(ka) ? ka : null;
@@ -1273,9 +1345,13 @@
       r.n = 1;
       return r;
     }
+    const sMask = m.vel && m.vel.staticMask ? m.vel.staticMask : 0,
+      stat = sMask
+        ? { mask: sMask, ready: false, best: Infinity, prim: null, seg: -1, t: 0 }
+        : null;
     for (;;) {
       const S = m.at(t),
-        c = clearance(S, ctx, m.vel);
+        c = clearance(S, ctx, m.vel, stat);
       n++;
       r.samples.push([t, c.c]);
       if (c.c < r.min) {

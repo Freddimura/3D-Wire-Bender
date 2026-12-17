@@ -4,20 +4,27 @@
 (function (root) {
   'use strict';
   const load = typeof require !== 'undefined' ? require : null;
-  const { add, axpy, DEG, onAx, rotAx, sub } = root.WBSimVector || load('./sim-vector.js');
+  const { DEG, onAx } = root.WBSimVector || load('./sim-vector.js');
 
   /* ---------------- wire kinematics ---------------- */
   /* W = {p:[root..tip], lam:[0..]}: root is the tangent point at X = -rn, lam = wire length from the root. */
   function feedW(W, d, rn) {
     if (Math.abs(d) < 1e-12) return W;
-    const p = W.p.map((q) => [q[0] + d, q[1], q[2]]),
-      lam = W.lam.map((l) => l + d);
-    if (p.length > 1 && onAx(p[0]) && onAx(p[1])) {
-      p.shift();
-      lam.shift();
+    const wp = W.p,
+      wl = W.lam,
+      n = wp.length,
+      skipFirst = n > 1 && onAx(wp[0]) && onAx(wp[1]),
+      start = skipFirst ? 1 : 0,
+      len = n - start + 1,
+      p = new Array(len),
+      lam = new Array(len);
+    p[0] = [-rn, 0, 0];
+    lam[0] = 0;
+    for (let i = start, k = 1; i < n; i++, k++) {
+      const q = wp[i];
+      p[k] = [q[0] + d, q[1], q[2]];
+      lam[k] = wl[i] + d;
     }
-    p.unshift([-rn, 0, 0]);
-    lam.unshift(0);
     return { p, lam };
   }
   function axisEnd(W) {
@@ -175,25 +182,49 @@
       rn = T.rn,
       ca = Math.cos(A * DEG),
       sa = Math.sin(A * DEG),
-      yh = [0, ca, sa],
-      zh = [0, -sa, ca],
-      x = [1, 0, 0];
-    const C = axpy([-rn, 0, 0], yh, s * Rc),
+      yh1 = ca,
+      yh2 = sa,
+      zh1 = -sa,
+      zh2 = ca;
+    const Cx = -rn,
+      Cy = s * Rc * yh1,
+      Cz = s * Rc * yh2,
       La = Rc * alpha,
       p = [],
       lam = [],
       nA = Math.max(2, Math.ceil(alpha / (8 * DEG)));
     for (let k = 0; k <= nA; k++) {
-      const b = (alpha * k) / nA;
-      p.push(axpy(axpy(C, x, Rc * Math.sin(b)), yh, -s * Rc * Math.cos(b)));
+      const b = (alpha * k) / nA,
+        sb = Rc * Math.sin(b),
+        cb = -s * Rc * Math.cos(b);
+      p.push([Cx + sb, Cy + yh1 * cb, Cz + yh2 * cb]);
       lam.push(Rc * b);
     }
     const E = p[p.length - 1],
-      P0 = [-rn + La, 0, 0];
-    for (let i = 0; i < B.p.length; i++)
-      if (B.lam[i] > La + 1e-9) {
-        p.push(add(E, rotAx(sub(B.p[i], P0), zh, s * alpha)));
-        lam.push(B.lam[i]);
+      ex = E[0],
+      ey = E[1],
+      ez = E[2],
+      p0x = -rn + La,
+      ang = s * alpha,
+      cr = Math.cos(ang),
+      sr = Math.sin(ang),
+      c1 = 1 - cr,
+      bp = B.p,
+      bl = B.lam;
+    for (let i = 0; i < bp.length; i++)
+      if (bl[i] > La + 1e-9) {
+        const q = bp[i],
+          vx = q[0] - p0x,
+          vy = q[1],
+          vz = q[2],
+          d = (zh1 * vy + zh2 * vz) * c1;
+        /* cross(zh, v) where zh = [0, zh1, zh2] */
+        p.push([
+          ex + vx * cr + (zh1 * vz - zh2 * vy) * sr,
+          ey + vy * cr + zh2 * vx * sr + zh1 * d,
+          ez + vz * cr - zh1 * vx * sr + zh2 * d,
+        ]);
+        lam.push(bl[i]);
       }
     return { p, lam };
   }
