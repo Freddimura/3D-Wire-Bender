@@ -36,8 +36,8 @@
     "electron-builder": "^25.1.8",
     "eslint": "9.39.5",
     "globals": "15.15.0",
-    "playwright": "1.65.2",
-    "prettier": "3.10.2",
+    "playwright": "1.66.0",
+    "prettier": "3.10.3",
     "typescript": "7.0.2"
   },
   "build": {
