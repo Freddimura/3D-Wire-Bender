@@ -341,3 +341,31 @@ test(
     }
   },
 );
+
+/* The built-in machine's 3D mesh loads after its collision boxes (program.js ensureBuiltinMesh). The Machine tab is drawn
+   as soon as the boxes arrive, before the mesh: it used to throw there, so the page logged "built-in machine not loaded"
+   and showed "Loading the built-in machine…" for good. */
+test(
+  'browser version: the Machine tab names the built-in machine before its 3D mesh has loaded',
+  { timeout: 60_000 },
+  async () => {
+    const { page, url, close } = await open();
+    const warnings = [];
+    page.on('console', (message) => {
+      if (message.type() === 'warning') warnings.push(message.text());
+    });
+    try {
+      await page.goto(url);
+      await page.waitForFunction(() =>
+        /Using the built-in machine/.test(document.querySelector('#mStat')?.textContent || ''),
+      );
+      assert.match(await page.locator('#mStat').textContent(), /\d+ parts · \d+ collision boxes/);
+      assert.deepEqual(
+        warnings.filter((text) => /built-in machine not loaded/.test(text)),
+        [],
+      );
+    } finally {
+      await close();
+    }
+  },
+);

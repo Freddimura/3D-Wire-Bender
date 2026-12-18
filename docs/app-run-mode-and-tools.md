@@ -6,6 +6,12 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Faster collision check and 3D views (2026-12-18)
+
+- The collision check measures the wire against each machine box and cylinder exactly instead of searching along the segment, skips machine parts that do not move relative to the wire during a move, and reuses more earlier work. Planning with the whole-part search is about 3 times faster; the G-code, collisions, closest approach and cycle time of the example parts are unchanged (golden files untouched). Design's and Program's 3D wire tubes, labels and machine meshes are cheaper to redraw, and the machine's CAD mesh loads after its collision boxes.
+- Fixed: the Machine tab read the built-in machine's parts before its mesh had loaded, so it said "Loading the built-in machine…" and logged "built-in machine not loaded".
+- Known and harmless: when a part cannot be bent without a collision, the search may now pick a different, equally colliding sequence than before (the closest approach is equal to within 1e-8 mm).
+
 ## UI hierarchy and workspace polish (2026-12-17)
 
 - Visual hierarchy (v1.4): editable fields use the pale `--field` surface with softer resting borders, read-only status pills use semantic tinted fills, top-bar utility icon buttons use quiet `--hair` borders at rest, and disabled buttons use dashed borders so interactive controls, inputs, and status badges read distinctly at a glance. The Points table keeps its flat borderless cell layout.
