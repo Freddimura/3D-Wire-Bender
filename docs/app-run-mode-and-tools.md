@@ -12,6 +12,12 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Fixed: the Machine tab read the built-in machine's parts before its mesh had loaded, so it said "Loading the built-in machine…" and logged "built-in machine not loaded".
 - Known and harmless: when a part cannot be bent without a collision, the search may now pick a different, equally colliding sequence than before (the closest approach is equal to within 1e-8 mm).
 
+## UI hierarchy and workspace polish (2026-12-17)
+
+- Visual hierarchy (v1.4): editable fields use the pale `--field` surface with softer resting borders, read-only status pills use semantic tinted fills, top-bar utility icon buttons use quiet `--hair` borders at rest, and disabled buttons use dashed borders so interactive controls, inputs, and status badges read distinctly at a glance. The Points table keeps its flat borderless cell layout.
+- Design: the part name and `unsaved` badge share one composite field; the five parametric shapes expand into the ribbon on wide screens (`>= 1180 px`) without duplicating `Shapes ▾` above `SHAPES ▾`; interior bend-point numbers offset outward from vertex dots with a subtle halo; the `X ━ Y ━ Z ━` HUD legend is color-coded and the viewport hint sits on one line; active View bar buttons use lighter bottom-accent toggles with explicit `aria-label`s.
+- Program & Control: Program restores tinted warning cards, formats bend clearances as `3 mm` over `clear`, uses filled Play/Pause icons, caps the camera select width, and compacts the bottom bar; Control fills the full width in a 2-column layout while disconnected with an empty G-code dropzone prompt, demotes `Automatic first setup…` to a full-width secondary outline button, and places the live 4-axis Machine DRO at the top of column 1 when connected.
+
 ## New app logo (2026-12-13)
 
 - The app logo is now a black-bordered, off-white square with a "W" in the ARK-ES typeface (Solid Bold, by Eddie Stuart / Stuedio). It is the window and taskbar icon (`build/icon.png`), the Windows installer and shortcut icon (`build/icon.ico`), the macOS app icon, the browser tab icon (`app/icon.svg`) and the mark in the header. The W is drawn as SVG paths; the font file is not in the repo. Source drawing: `build/icon.svg`.

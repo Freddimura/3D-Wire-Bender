@@ -1502,9 +1502,10 @@
     if (stop) setPlay(false);
     needShow = dirty = true;
   }
-  const PLAY = '<svg viewBox="0 0 24 24"><path d="M7 5v14l12-7z"/></svg>',
+  const PLAY =
+      '<svg viewBox="0 0 24 24"><path d="M7 5v14l12-7z" fill="currentColor" stroke="none"/></svg>',
     PAUSE =
-      '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>';
+      '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" fill="currentColor" stroke="none"/><rect x="14" y="5" width="4" height="14" fill="currentColor" stroke="none"/></svg>';
   function setPlay(on) {
     playing = !!on && !!R && R.moves.length > 0;
     if (playing && tau >= TL.total - 1e-6) tau = 0;
@@ -3145,7 +3146,7 @@
     <button type="button" class="bend-jump" aria-label="Jump to bend ${g.dn}" title="Jump to bend">${g.dn}</button>
     <span class="d">${what}<br>plane ${fx(b.A, 1)}° · X ${fx(b.X, 1)}${b.corr ? ` · corr ${b.corr > 0 ? '+' : ''}${fx(b.corr * (g.step ? g.bends.length : 1), 2)}°` : ''}${b.why ? `<small class="why" title="${esc(b.why)}">Changed by whole-part planning: ${esc(b.why.replace(/: gives the whole part a better result$/, ''))}</small>` : ''}</span>
     <select data-ov="${g.pt}" aria-label="Side for bend ${g.dn}"><option value=""${o ? '' : ' selected'}>Auto ${b.s < 0 ? '−' : '+'}</option><option value="+"${o === '+' ? ' selected' : ''}>+ side</option><option value="-"${o === '-' ? ' selected' : ''}>− side</option></select>
-    <span class="c ${cl}">${g.errors.length ? '!' : c < 0 ? 'hit' : fx(c, 1)}<small>${g.errors.length ? 'error' : c < 0 ? 'collision' : 'mm clear'}</small></span></div>`;
+    <span class="c ${cl}">${g.errors.length ? '!' : c < 0 ? 'hit' : fx(c, 1) + ' mm'}<small>${g.errors.length ? 'error' : c < 0 ? 'collision' : 'clear'}</small></span></div>`;
       })
       .join('');
   }

@@ -428,6 +428,8 @@
     'Fix the geometry…': 'Geometrie korrigieren…',
     'Machine limits': 'Maschinengrenzen',
     'Shapes ▾': 'Formen ▾',
+    'Drag point · Orbit · Right-drag pan · L to draw':
+      'Punkt ziehen · Drehen · Rechtsklick schieben · L zum Zeichnen',
     'Open from the library…': 'Aus der Bibliothek öffnen…',
     'Drop file to open': 'Datei zum Öffnen hier ablegen',
     'Part: STEP, DXF, SVG, LRA, JSON, CSV, XYZ, TXT · G-code: NC, GCODE, GC, TAP':
