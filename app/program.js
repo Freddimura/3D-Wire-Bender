@@ -168,6 +168,7 @@
         name: j.name,
         proxies: j.proxies || [],
         parts: null,
+        partCount: j.parts.filter((q) => !q.hide).length,
         liftOffset: j.liftOffset || 0,
         boxes: j.model.length,
       };
@@ -4093,7 +4094,7 @@
     if (P.machine)
       st.innerHTML = `<b>Using the machine from CAD</b>: ${esc(P.machine.name)}<br>${P.machine.parts} parts · ${P.machine.boxes} collision boxes · loaded ${new Date(P.machine.date).toLocaleDateString()}`;
     else if (builtin && !P.simpleModel && !(P.model && P.model.length))
-      st.innerHTML = `<b>Using the built-in machine</b>: ${esc(builtin.name)}<br>${builtin.parts.length} parts · ${builtin.boxes} collision boxes. Bend head outline from the design doc (CAD v2.1: cone nose, head plate, tower cover), rotation module in full detail, the enclosure simplified, feed, frame and electronics left out (they sit inside the closed cabinet). The disc, pins and nozzle bushing follow the wire size.${builtin.proxies.length ? `<br><small>Envelope stand-ins until the vendor model is added: ${esc(builtin.proxies.map((n) => n.replace(/_/g, ' ')).join(', '))}</small>` : ''}`;
+      st.innerHTML = `<b>Using the built-in machine</b>: ${esc(builtin.name)}<br>${builtin.partCount} parts · ${builtin.boxes} collision boxes. Bend head outline from the design doc (CAD v2.1: cone nose, head plate, tower cover), rotation module in full detail, the enclosure simplified, feed, frame and electronics left out (they sit inside the closed cabinet). The disc, pins and nozzle bushing follow the wire size.${builtin.proxies.length ? `<br><small>Envelope stand-ins until the vendor model is added: ${esc(builtin.proxies.map((n) => n.replace(/_/g, ' ')).join(', '))}</small>` : ''}`;
     else
       st.innerHTML = P.simpleModel
         ? 'Using the simple model (boxes and cylinders estimated from the CAD notes).'

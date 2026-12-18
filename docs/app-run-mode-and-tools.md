@@ -6,6 +6,12 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Faster collision check and 3D views (2026-12-18)
+
+- The collision check measures the wire against each machine box and cylinder exactly instead of searching along the segment, skips machine parts that do not move relative to the wire during a move, and reuses more earlier work. Planning with the whole-part search is about 3 times faster; the G-code, collisions, closest approach and cycle time of the example parts are unchanged (golden files untouched). Design's and Program's 3D wire tubes, labels and machine meshes are cheaper to redraw, and the machine's CAD mesh loads after its collision boxes.
+- Fixed: the Machine tab read the built-in machine's parts before its mesh had loaded, so it said "Loading the built-in machine…" and logged "built-in machine not loaded".
+- Known and harmless: when a part cannot be bent without a collision, the search may now pick a different, equally colliding sequence than before (the closest approach is equal to within 1e-8 mm).
+
 ## New app logo (2026-12-13)
 
 - The app logo is now a black-bordered, off-white square with a "W" in the ARK-ES typeface (Solid Bold, by Eddie Stuart / Stuedio). It is the window and taskbar icon (`build/icon.png`), the Windows installer and shortcut icon (`build/icon.ico`), the macOS app icon, the browser tab icon (`app/icon.svg`) and the mark in the header. The W is drawn as SVG paths; the font file is not in the repo. Source drawing: `build/icon.svg`.
