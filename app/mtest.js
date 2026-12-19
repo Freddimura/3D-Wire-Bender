@@ -264,11 +264,11 @@
             ? '<span class="c warn">Noticeable.</span> ' +
               (k === 'Z'
                 ? 'The springback calibration absorbs it for bends made in one direction.'
-                : 'Head angles can be off by this much; check the belt tension and the gearbox.')
+                : 'Head angles can be off by this much; check the rotary stage mounting and the motor coupling.')
             : '<span class="c err">Large.</span> ' +
               (k === 'Z'
                 ? 'Check the disc shaft key, the gearbox output and the coupling.'
-                : 'Tension the belt (eccentric idler) and check the 72T pulley on the quill.');
+                : 'Check the rotary stage bolts, the motor coupling and the backlash of the stage itself.');
     }
   }
 

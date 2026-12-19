@@ -66,9 +66,9 @@
       [
         103,
         'A steps per degree (head)',
-        177.778,
+        44.444,
         KIND.EQUAL,
-        'EG23-G10 10:1 gearbox × 4:1 belt (40:1, CAD v2.1)',
+        'HRP130 10:1 hollow rotary stage, 3.0 N·m motor, no belt (CAD v5)',
       ],
       [110, 'X max rate (mm/min)', maxRate(P.feedF), KIND.MIN, `program feed ${P.feedF}`],
       [111, 'Y max rate (mm/min)', maxRate(P.liftF), KIND.MIN, `pin lift ${P.liftF}`],
@@ -82,7 +82,7 @@
         'A acceleration',
         720,
         KIND.SUGGESTED,
-        '11.7 kg head: 720°/s² needs ~5 N·m on top of 17.5 N·m gravity',
+        '13.2 kg head: 720°/s² needs ~4 N·m on top of 11–17 N·m gravity; the 3.0 N·m motor gives ~30 N·m through 10:1',
       ],
       [
         1,
