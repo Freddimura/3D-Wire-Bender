@@ -9,7 +9,7 @@ const { APP, loadExamples, loadSim } = require('./helpers');
 
 const S = loadSim();
 const EX = loadExamples();
-const MODEL = JSON.parse(fs.readFileSync(path.join(APP, 'machine', 'wb2.json'), 'utf8')).model;
+const MODEL = JSON.parse(fs.readFileSync(path.join(APP, 'machine', 'wb5.json'), 'utf8')).model;
 const partOf = (name, P, pts) => {
   const ex = EX.find((e) => e.n === name);
   return {

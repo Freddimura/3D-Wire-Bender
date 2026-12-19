@@ -4,7 +4,7 @@
    The disc and pins are only drawn (the planner makes them from the profile and the tooling set), and so is the
    nozzle bushing (the die). Everything else becomes collision boxes through machproc's voxel fill.
 
-   node tools/build-machine.js <machine.step> <out-base> [--name "…"] [--version 5.0] [--note "…"] [--defl 0.1]
+   node tools/build-machine.js <machine.step> <out-base> [--name "…"] [--version 5.0] [--note "…"] [--defl 0.1] [--ang 0.35]
    e.g. node tools/build-machine.js sim-lite.step app/machine/wb5 --name "Wire Bender v5" */
 'use strict';
 const fs = require('node:fs');
@@ -138,7 +138,7 @@ async function main(argv) {
     linearUnit: 'millimeter',
     linearDeflectionType: 'absolute_value',
     linearDeflection: +opt('defl', '0.1'),
-    angularDeflection: 0.35,
+    angularDeflection: +opt('ang', '0.35'),
   });
   const { json, mesh } = buildMachine(res, {
     name: opt('name', path.basename(outBase)),

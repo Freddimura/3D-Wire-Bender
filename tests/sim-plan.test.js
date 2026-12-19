@@ -10,11 +10,11 @@ const SP = require('../app/sim-plan.js');
 
 const S = loadSim();
 const EX = loadExamples();
-S.setBuiltinModel(JSON.parse(fs.readFileSync(path.join(APP, 'machine', 'wb2.json'), 'utf8')).model);
-const partOf = (name, P) => ({
+S.setBuiltinModel(JSON.parse(fs.readFileSync(path.join(APP, 'machine', 'wb5.json'), 'utf8')).model);
+const partOf = (name, P, wireD = 2) => ({
   name,
   material: 'Mild steel',
-  wireD: 2,
+  wireD,
   pts: EX.find((e) => e.n === name).p.map(([x, y, z]) => ({ x, y, z, r: P.defR })),
 });
 const gcodeOf = (R) => S.gcode(R).replace(/, generated [^)]*\)/, ')');
@@ -42,7 +42,7 @@ test('a critical leg at the cut makes the planner start from the last point and 
 
 test("the whole-part search's chosen sequence rebuilds the same plan", () => {
   const P = S.cleanProfile(null),
-    part = partOf('Wire guide', P);
+    part = partOf('Wire guide', P, 4);
   const searched = S.plan(part, P, { optimize: { ms: 1e9, max: 12 } });
   assert.ok(searched.search.improved, 'the search should find a better sequence for this part');
   assert.ok(searched.force && searched.force.keys);

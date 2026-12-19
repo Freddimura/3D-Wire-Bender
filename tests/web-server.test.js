@@ -52,7 +52,7 @@ test('serves the page and its files with the right types', async () => {
       'application/wasm',
     );
     assert.equal(
-      (await get(port, '/machine/wb2.json')).headers['content-type'],
+      (await get(port, '/machine/wb5.json')).headers['content-type'],
       'application/json; charset=utf-8',
     );
     assert.equal((await get(port, '/favicon.ico')).headers['content-type'], 'image/x-icon');

@@ -111,12 +111,12 @@
     builtin = null,
     builtinJson = null,
     builtinMeshP = null;
-  /* Decode the 814 KB built-in CAD mesh lazily (when idle or when Program first renders), so startup and
-     planning workers only wait on the 10 KB wb2.json collision model. */
+  /* Decode the built-in CAD mesh (about 1 MB) lazily (when idle or when Program first renders), so startup and
+     planning workers only wait on the wb5.json collision model. */
   function ensureBuiltinMesh() {
     if (builtinMeshP || !builtinJson) return builtinMeshP;
     const j = builtinJson;
-    builtinMeshP = fetch('machine/wb2.mesh.txt')
+    builtinMeshP = fetch('machine/wb5.mesh.txt')
       .then((r) => {
         if (!r.ok) throw 0;
         return r.text();
@@ -159,13 +159,14 @@
   /* the machine from CAD that ships with the app: load collision boxes first so planning starts immediately */
   (async () => {
     try {
-      const j = await fetch('machine/wb2.json').then((r) => {
+      const j = await fetch('machine/wb5.json').then((r) => {
         if (!r.ok) throw 0;
         return r.json();
       });
       builtinJson = j;
       builtin = {
         name: j.name,
+        note: j.note || '',
         proxies: j.proxies || [],
         parts: null,
         partCount: j.parts.filter((q) => !q.hide).length,
@@ -4104,7 +4105,7 @@
     if (P.machine)
       st.innerHTML = `<b>Using the machine from CAD</b>: ${esc(P.machine.name)}<br>${P.machine.parts} parts · ${P.machine.boxes} collision boxes · loaded ${new Date(P.machine.date).toLocaleDateString()}`;
     else if (builtin && !P.simpleModel && !(P.model && P.model.length))
-      st.innerHTML = `<b>Using the built-in machine</b>: ${esc(builtin.name)}<br>${builtin.partCount} parts · ${builtin.boxes} collision boxes. Bend head outline from the design doc (CAD v2.1: cone nose, head plate, tower cover), rotation module in full detail, the enclosure simplified, feed, frame and electronics left out (they sit inside the closed cabinet). The disc, pins and nozzle bushing follow the wire size.${builtin.proxies.length ? `<br><small>Envelope stand-ins until the vendor model is added: ${esc(builtin.proxies.map((n) => n.replace(/_/g, ' ')).join(', '))}</small>` : ''}`;
+      st.innerHTML = `<b>Using the built-in machine</b>: ${esc(builtin.name)}<br>${builtin.partCount} parts · ${builtin.boxes} collision boxes. ${esc(builtin.note || '')} The disc, pins and nozzle bushing follow the wire size; the pin lift tilts the arm about its pivot.${builtin.proxies.length ? `<br><small>Envelope stand-ins until the vendor model is added: ${esc(builtin.proxies.map((n) => n.replace(/_/g, ' ')).join(', '))}</small>` : ''}`;
     else
       st.innerHTML = P.simpleModel
         ? 'Using the simple model (boxes and cylinders estimated from the CAD notes).'

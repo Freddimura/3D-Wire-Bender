@@ -91,7 +91,7 @@ step there when you finish one. The rules that matter most:
 | `web/` | `serve.js`: local static server for the browser version (`npm run web`). No serial, so no machine control. CommonJS. |
 | `app/` | The whole UI and engine, loaded by `app/index.html`. |
 | `tests/` | Node tests and planner snapshots in `tests/golden/`. The Playwright Electron smoke test lives in `tests/electron/`, the browser one in `tests/web/`. |
-| `tools/` | Repository checks run by CI (`lint-baseline.js`). CommonJS. |
+| `tools/` | Repository checks run by CI (`lint-baseline.js`) and `build-machine.js` (the built-in machine from a STEP of the visible parts). CommonJS. |
 | `types/` | Type declarations for the type check only (`app-globals.d.ts`). Not loaded by the app. |
 | `firmware/pico/main.py` | MicroPython feed monitor (encoder counts, buttons, driver alarms, lid). |
 | `docs/` | Design notes, dated. **Later notes win where they disagree with earlier ones** (e.g. `app-plan.md` sections for CAD v1.5 are history; "CAD v2.8 status" wins). |
@@ -149,7 +149,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `sim-nest.js` | `WBSimNest` | Planner part: nesting parts on feed rods (`rodSim`, `nestRods`) | **yes** |
 | `sim-accuracy.js` | `WBSimAccuracy` | Planner part: predicted accuracy of a part (`tolPredict`, Monte Carlo) | **yes** |
 | `sim-distance.js` | `WBSimDistance` | Planner part: wire-to-machine distance, `clearance()` at every time step, the design insight's per-segment distances | **yes** |
-| `sim-kinematics.js` | `WBSimKinematics` | Planner part: feeding, fork and pins around the wire, the wire bent round the die | **yes** |
+| `sim-kinematics.js` | `WBSimKinematics` | Planner part: feeding, fork and pins around the wire, the wire bent round the die, the pose of the tilting pin lift arm (`liftPose`) | **yes** |
 | `sim-part.js` | `WBSimPart` | Planner part: bend list from the bend points, stepped curves, CAM geometry, shape recognition | **yes** |
 | `sim-notes.js` | `WBSimNotes` | Planner part: what `planGen` says in words: the part's notes and warnings, what the whole-part search changed, the bend speed note, the number format `fx` | **yes** |
 | `sim-plan.js` | `WBSimPlan` | Planner part: the bend planner itself: `planGen` (greedy pass from each end, the whole-part search, the result) and `runPlan`'s phases, the prefix cache of part states. Builds and simulates moves through the functions `sim.js` hands it with `connect` | **yes** |
@@ -164,7 +164,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `spotlight.js` | – | First-run tour of the three workspaces | no |
 | `filedrop.js` | – | Window-wide drag-and-drop file opener (part imports and G-code preview) | no |
 | `planworker.js` | – | Web worker that runs `sim.js` plans off the page | worker |
-| `machine/wb2.json`, `wb2.mesh.txt` | – | Built-in machine model for the collision check | data |
+| `machine/wb5.json`, `wb5.mesh.txt` | – | Built-in machine (v5 visible parts) for the collision check and the 3D view; rebuild with `node tools/build-machine.js <step> app/machine/wb5` | data |
 
 Pure engine code (`sim.js` and its `sim-*.js` parts, `grblsim.js`, `homing.js`, `grbl-sender.js`, `feed-core.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
 `design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `design-library.js`, `next-step.js`, `program-insights.js`, `program-calibration.js`, `program-measure.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`, `preflight-core.js`, `run-log-core.js`, `queue-core.js`, `run-screen-core.js`, `machine-settings.js`) uses a UMD footer
@@ -185,7 +185,7 @@ See `tests/sim.golden.test.js` for a working example. `index.html` and `planwork
 ## Machine conventions (do not guess these)
 
 - Axes: **X** wire feed (mm, running total of wire fed, zeroed with `G92 X0` at the trim cut; no switch),
-  **Y** pin lift (mm, 0 = down, 10 = up), **Z** bend disc (°, ±155), **A** head rotation (°).
+  **Y** pin lift (mm at the pin centre, 0 = down, 10 = up; v5 tilts the arm about x −185, z −45), **Z** bend disc (°, ±155), **A** head rotation (°).
 - Homing on Y, Z, A with one screw-head target each (inductive sensors, active only at the target): `$21=0`
   (hard limits off), `$22=1`, `$23=14`, `$131=12`, `$132=20`, `$133=20` (bound the `$H` seek). The app finds each
   target with short jogs before `$H`, so it saves the last Z and A after every move.

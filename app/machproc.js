@@ -19,7 +19,8 @@
       for (const i of n.meshes || []) {
         const own = (res.meshes[i].name || '').trim();
         const parts = junk(own) || p.includes(own) ? p : [...p, own];
-        names[i] = parts.slice(-2).join(' / ') || 'Part ' + (i + 1);
+        /* a name that says its group ("lift / AR-01 arm") stands alone, so the group stays at its start */
+        names[i] = groupFromName(own) ? own : parts.slice(-2).join(' / ') || 'Part ' + (i + 1);
       }
       for (const c of n.children || []) walk(c, p);
     };

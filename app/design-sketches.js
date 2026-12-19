@@ -99,7 +99,7 @@
 
   /**
    * The facts Design › How this machine collides quotes, from the machine model built for this wire: where the
-   * pins rise, the bend tower's decks, the nozzle holder's cone and the head plate.
+   * pins rise, the bend tower's decks (v5: the head cover's deck), the nozzle holder's cone (v5: the nose) and the head plate.
    * @param {any} profile machine profile (Program's)
    * @param {number} wireD wire diameter (mm)
    * @param {string} material
@@ -108,12 +108,37 @@
     const T = sim().tooling(profile, wireD, material),
       model = sim().buildModel(profile, T);
     const by = (re) => model.prims.filter((q) => re.test(q.n)),
-      tower = by(/tower/i),
-      nozzle = by(/nozzle holder/i).filter((q) => q.t === 'cyl'),
+      /* the nozzle holder as rings: a cylinder as it is, a box (the v5 nose from CAD) by its widest point off the wire */
+      ring = (q) =>
+        q.t === 'cyl'
+          ? q
+          : {
+              r: Math.max(...[1, 2].flatMap((k) => [Math.abs(q.bmin[k]), Math.abs(q.bmax[k])])),
+              lo: q.bmin[0],
+              hi: q.bmax[0],
+            },
+      nozzle = by(/nozzle holder|\bnose\b/i)
+        .filter((q) => q.t === 'cyl' || q.t === 'box')
+        .map(ring),
       plate = by(/head plate/i);
-    const decks = [...new Set(tower.map((q) => (q.t === 'box' ? q.max[2] : q.hi)))].sort(
-        (a, b) => b - a,
-      ),
+    /* the bend tower (v2) or the head cover's deck (v5): the head under the wire in front of the nozzle */
+    const under = model.prims.filter(
+      (q) =>
+        q.g === 'head' &&
+        !q.gen &&
+        q.bmax[2] < 0 &&
+        q.bmin[0] < 60 &&
+        q.bmax[0] > 0 &&
+        q.bmin[1] < 60 &&
+        q.bmax[1] > -60 &&
+        !/nozzle holder|\bnose\b|head plate/i.test(q.n),
+    );
+    const tower = by(/tower/i).length ? by(/tower/i) : under;
+    const decks = by(/tower/i).length
+        ? [...new Set(tower.map((q) => (q.t === 'box' ? q.max[2] : q.hi)))].sort((a, b) => b - a)
+        : tower.length
+          ? [Math.max(...tower.map((q) => q.bmax[2]))]
+          : [],
       twR = Math.max(0, ...tower.filter((q) => q.t === 'cyl').map((q) => q.r));
     const noseF = nozzle.length ? nozzle.reduce((a, q) => (q.hi > a.hi ? q : a)) : null,
       noseM = nozzle.length ? nozzle.reduce((a, q) => (q.r > a.r ? q : a)) : null,
