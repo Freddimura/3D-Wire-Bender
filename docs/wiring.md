@@ -17,6 +17,17 @@ Written 2026-12-07. The full overview page (three schematics: power + E-stop, si
 - PWM/DIR, Mist, Flood, Lock/Blow/Door free (cutter valve later; check whether Door is an input in Rabbit GRBL).
 - −/+ on each LIM pair are the two ends of one input. **Measure which terminal sits at ~12 V** before wiring: BK there, other side to 0 V, BN +12 V, BU 0 V.
 
+## Drivers and motors (v5 motor swap, 2026-12-19)
+| Axis | Motor | Rated | CL57T S1 (current) | Pulses/rev |
+|---|---|---|---|---|
+| X feed | 23HE22-4004D-E1000, 1.2 N·m | 4.0 A | 4 A RMS / 5.6 A peak (S1 = 4) | 1600 |
+| Y pin lift | 23HE22-4004D-E1000, 1.2 N·m | 4.0 A | 4 A RMS / 5.6 A peak (S1 = 4) | 1600 |
+| Z bend disc | 23HS45-4204D-E1000, 3.0 N·m | 4.2 A | 4 A RMS / 5.6 A peak (S1 = 4) | 1600 |
+| A head | 23HS45-4204D-E1000, 3.0 N·m | 4.2 A | 4 A RMS / 5.6 A peak (S1 = 4) | 1600 |
+
+- S1 positions 4–9 all give 4 A RMS and differ only in loop gains; 4 is the factory gain. The next band (A–F, 5 A RMS) is above both motors' rating. SW6 off = closed loop.
+- The swap changes no driver current: only the motor cables move between drivers.
+
 ## Pico (feed monitor), suggested pins
 GP2/GP3 encoder A/B (4.7 kΩ pull-ups to 3V3, encoder powered from VBUS), GP6 feed hold, GP7 cycle start (buttons to GND; the app sends `!` / `~`), GP10–13 driver ALM X/Y/Z/A, GP14 lid switch (optional), GP16 status LED MOSFET. Second panel USB jack for the Pico.
 

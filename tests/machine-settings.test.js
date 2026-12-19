@@ -14,7 +14,7 @@ test('the expected settings are pinned, value by value', () => {
     [100, 69.84, EQUAL],
     [101, 533.333, EQUAL],
     [102, 88.889, EQUAL],
-    [103, 177.778, EQUAL],
+    [103, 44.444, EQUAL],
     [110, 5000, MIN],
     [111, 1500, MIN],
     [112, 9000, MIN],

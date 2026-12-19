@@ -52,7 +52,7 @@
         { id: 'pe', text: 'Protective earth to the frame, the motors and the power supplies' },
         {
           id: 'dip',
-          text: 'Driver DIP switches set (microsteps and current) to match $100–$103 and the motors',
+          text: 'Driver switches: 1600 pulses/rev and closed loop on all four, current switch S1 at 4 A RMS (5.6 A peak) for both motor sizes (docs/wiring.md)',
         },
         {
           id: 'clear',

@@ -6,6 +6,13 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## v5 motor swap: A on the 3.0 N·m motor and a 10:1 rotary stage (2026-12-19)
+- The v5 head turns on an HRP130 10:1 hollow rotary stage driven by the 3.0 N·m motor, with no belt. The feed now has the 1.2 N·m motor on the same 5:1 gearbox.
+- `$103` (A steps per degree) is now **44.444** (1600 × 10 / 360) instead of 177.778 (40:1). Control's setup wizard flags a board that still has the old value, and the first setup writes the new one. The GRBL simulator starts with it too.
+- X and A speeds and accelerations stay as they were (`$110` 5000 mm/min, `$113` 9000 °/min, `$120` 200 mm/s², `$123` 720 °/s²): the A motor now runs at a quarter of its old speed for the same head turn, and the feed motor at 4000 mm/min turns about 175 rpm, where the 1.2 N·m motor still gives close to full torque. The planner's cycle times do not change.
+- Driver current is unchanged: both motor sizes are rated about 4 A, so every CL57T stays on S1 at 4 A RMS (5.6 A peak). The bring-up checklist and `wiring.md` now say so.
+- Machine tests: the A backlash hints name the rotary stage instead of the belt.
+
 ## Faster collision check and 3D views (2026-12-18)
 
 - The collision check measures the wire against each machine box and cylinder exactly instead of searching along the segment, skips machine parts that do not move relative to the wire during a move, and reuses more earlier work. Planning with the whole-part search is about 3 times faster; the G-code, collisions, closest approach and cycle time of the example parts are unchanged (golden files untouched). Design's and Program's 3D wire tubes, labels and machine meshes are cheaper to redraw, and the machine's CAD mesh loads after its collision boxes.
@@ -754,6 +761,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - The big Control button was tested on the built-in simulator only (Connect → Home → Run… → pre-flight); on the Rabbit board check that `$22` reports homing on, so it offers Home first.
 - Feed monitor, rod changes, G38.5 tail capture, the first-part check, live status and the machine tests were tested only on the simulators (GRBL + Pico). Not yet tried: a real Pico, the Rabbit board's probe pin behaviour with the sensor, G38.5 on the real machine, and whether the 120 ms settle time is enough for the real wheel.
 - Audit safety fixes (2026-12-11) were tested on the simulators only. On the Rabbit board, check three things: a feed hold sent on page reload reaches the board before the port closes; an idle status follows the last move of a program without `M30`; a `$110`–`$113` write is answered with `ok` so the speed-test value is put back.
+- v5 motor swap (2026-12-19): `$103 = 44.444` assumes the HRP130 is exactly 10:1 and the drivers are at 1600 pulses/rev; measure it with Machine tests › Steps. Check that the 1.2 N·m feed motor pushes the wire through the guide tube at 4000 mm/min without the driver alarming, and that the head holds at A ±90° with the 3.0 N·m motor at 4 A.
 - The crash dialog and crash log were tested on Linux only (Electron test); not yet on Windows or macOS.
 
 - STEP export was checked with OpenCascade only, not yet opened in Fusion, SolidWorks or FreeCAD.
