@@ -79,3 +79,21 @@ test('the machine record counts the parts in use; the mesh cache keeps only what
   assert.equal(cache.liftOffset, 10);
   assert.deepEqual(Object.keys(cache.parts[0]), ['id', 'name', 'group', 'pos', 'idx', 'tris']);
 });
+
+test('a part named by its group goes in that group; other names are guessed', () => {
+  assert.equal(M.groupFromName('lift / AR-01 arm'), 'lift');
+  assert.equal(M.groupFromName('Head/P05 cover'), 'head');
+  assert.equal(M.groupFromName('fixed_cabinet'), 'fixed');
+  assert.equal(M.groupFromName('disc / AR-02 disc'), 'disc');
+  assert.equal(M.groupFromName('headlamp'), null);
+  assert.equal(M.groupFromName('RQ-01 quill'), null);
+  /* the disc and pins come from the profile, so a disc part is drawn but never a collision box */
+  const parts = [
+    { id: 0, name: 'disc / AR-02', group: 'disc', boxes: [{ min: [0, 0, 0], max: [1, 1, 1] }] },
+    { id: 1, name: 'lift / AR-01', group: 'lift', boxes: [{ min: [0, 0, 0], max: [1, 1, 1] }] },
+  ];
+  assert.deepEqual(
+    M.toModel(parts).map((q) => q.g),
+    ['lift'],
+  );
+});

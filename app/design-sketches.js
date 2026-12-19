@@ -27,12 +27,12 @@
     const { ax, along } = viewAxes(view);
     const cz = Math.cos(S.Z * DEG),
       sz = Math.sin(S.Z * DEG),
-      dz = S.Y - P.lift,
+      lp = sim().liftPose(S.Y, P),
       tf = (pt) => {
         if (q.g === 'fixed') return sim().toGroup(pt, 'head', S, P);
         if (q.g === 'head') return pt;
-        if (q.g === 'lift') return [pt[0], pt[1], pt[2] + dz];
-        return [pt[0] * cz - pt[1] * sz, pt[0] * sz + pt[1] * cz, pt[2] + dz];
+        if (q.g === 'lift') return sim().liftToHead(pt, lp);
+        return sim().liftToHead([pt[0] * cz - pt[1] * sz, pt[0] * sz + pt[1] * cz, pt[2]], lp);
       };
     if (q.t === 'cyl' && +q.ax === along && q.g !== 'fixed') {
       const c = [0, 0, 0];

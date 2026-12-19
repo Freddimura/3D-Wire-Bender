@@ -89,9 +89,24 @@ test('primitive outline: a cylinder along the view axis is a circle, anything el
   const box = { t: 'box', g: 'head', bmin: [0, -1, -2], bmax: [4, 1, 2] };
   assert.deepEqual(K.primitiveOutline(box, S0, P, 'end'), { x0: -1, x1: 1, y0: -2, y1: 2 });
   assert.deepEqual(K.primitiveOutline(box, S0, P, 'side'), { x0: 0, x1: 4, y0: -2, y1: 2 });
-  /* the pins move with the lift: Y above the profile's lift raises them */
-  const lift = K.primitiveOutline({ ...box, g: 'lift' }, { ...S0, Y: P.lift + 3 }, P, 'side');
+  /* a straight lift (older heads): Y above the profile's lift raises the pins by as much */
+  const straight = { ...P, liftPivotX: 0 };
+  const lift = K.primitiveOutline(
+    { ...box, g: 'lift' },
+    { ...S0, Y: P.lift + 3 },
+    straight,
+    'side',
+  );
   assert.deepEqual([lift.y0, lift.y1], [1, 5]);
+  /* the v5 arm tilts about its pivot: a box at the pin centre drops by the lift (Y is arc length there, so within
+     0.1 mm), one nearer the pivot by less */
+  const pinX = P.pinR * Math.cos(P.pinAng * (Math.PI / 180));
+  const atPin = { t: 'box', g: 'lift', bmin: [pinX, -1, 0], bmax: [pinX, 1, 0] };
+  const up = K.primitiveOutline(atPin, { ...S0, Y: P.lift - 10 }, P, 'side');
+  assert.ok(Math.abs(up.y0 - -10) < 0.1 && Math.abs(up.y1 - -10) < 0.1, JSON.stringify(up));
+  const back = { t: 'box', g: 'lift', bmin: [-95, -1, 0], bmax: [-95, 1, 0] };
+  const nut = K.primitiveOutline(back, { ...S0, Y: P.lift - 10 }, P, 'side');
+  assert.ok(Math.abs(nut.y0 - (-10 * 90) / (pinX + 185)) < 0.1, JSON.stringify(nut));
   /* the bend disc turns with Z */
   const disc = K.primitiveOutline({ ...box, g: 'disc' }, { ...S0, Z: 90 }, P, 'top');
   assert.ok(Math.abs(disc.x0 - -1) < 1e-9 && Math.abs(disc.x1 - 1) < 1e-9);

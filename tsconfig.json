@@ -38,6 +38,7 @@
     "app/sim-kinematics.js",
     "app/sim-notes.js",
     "app/sim-plan.js",
+    "tools/build-machine.js",
     "app/importers.js",
     "app/setup-backup.js",
     "app/stepexport.js",

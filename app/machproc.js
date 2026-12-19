@@ -297,6 +297,21 @@
       return 'lift';
     return 'head';
   }
+  /**
+   * The group a part's name asks for: a name that starts with head, lift, disc, fixed or ignore (then a space, / , _ or -),
+   * as the v5 simulation model names its parts ("lift / AR-01 arm"). Null when the name names none.
+   * @param {string} name
+   * @returns {string | null}
+   */
+  function groupFromName(name) {
+    const m = /^\s*(head|lift|disc|fixed|ignore)(?=$|[\s/_:-])/i.exec(String(name || ''));
+    return m ? m[1].toLowerCase() : null;
+  }
+  /* a part's group on import: named by the CAD (the disc is drawn from the profile, so a disc part is left out), else guessed */
+  function importGroup(name, bb) {
+    const g = isWire(name, bb) ? 'ignore' : groupFromName(name);
+    return g === 'disc' ? 'ignore' : g || guessGroup(name, bb);
+  }
   /* full conversion */
   function convert(res, opt = {}) {
     if (!res || !res.success) return { ok: false, reason: 'The STEP file could not be read.' };
@@ -321,7 +336,7 @@
         bb,
         vol,
         tris: idx.length / 3,
-        group: guessGroup(nm, bb),
+        group: importGroup(nm, bb),
         wire: isWire(nm, bb),
         die: nearExit && near === 0,
         boxes: partBoxes(pos, idx, bb, vol, maxBoxes),
@@ -337,7 +352,8 @@
     const out = [],
       lift = opt.liftOffset || 0;
     for (const p of parts) {
-      if (p.group === 'ignore' || p.wire || isWire(p.name, p.bb)) continue;
+      /* the disc and pins are drawn from the profile and tooling (sim.js buildModel), so a disc part is only shown */
+      if (p.group === 'ignore' || p.group === 'disc' || p.wire || isWire(p.name, p.bb)) continue;
       const dz = p.group === 'lift' ? lift : 0;
       for (const b of p.boxes)
         out.push({
@@ -417,6 +433,7 @@
     convert,
     toModel,
     guessGroup,
+    groupFromName,
     isWire,
     dropWire,
     voxelBoxes,
