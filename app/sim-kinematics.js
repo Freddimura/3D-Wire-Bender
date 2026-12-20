@@ -1,4 +1,5 @@
-/* Wire Bender planner (sim.js), part: wire kinematics: feeding, the fork and pins around the wire, and the wire bent round the die.
+/* Wire Bender planner (sim.js), part: wire kinematics: feeding, the fork and pins around the wire, the wire bent round the
+   die, and the pose of the pin lift arm.
    No DOM; also runs in Node and in the planning worker. Split out of sim.js along its sections: the code is
    unchanged, sim.js loads it and re-exports what its callers use. */
 (function (root) {
@@ -229,7 +230,70 @@
     return { p, lam };
   }
 
-  const API = { axisEnd, bentW, crossAt, feedW, forkAngle, forkReach, lamMax, pusherAlign };
+  /* ---------------- pin lift ---------------- */
+  /* v5 head: the arm that carries the disc and pins tilts about an axis parallel to Y through (liftPivotX, liftPivotZ);
+     Y is millimetres of travel at the pin centre (x = pinR cos pinAng), linearised as arc length there. Older heads
+     lift straight along z (liftPivotX 0). The machine model is drawn with the pins up (Y = lift). */
+  /**
+   * Distance from the lift pivot to the pin centre, or 0 for a straight lift.
+   * @param {{liftPivotX?: number, pinR: number, pinAng: number}} P machine profile
+   * @returns {number}
+   */
+  function liftArm(P) {
+    if (!P.liftPivotX) return 0;
+    const arm = P.pinR * Math.cos(P.pinAng * DEG) - P.liftPivotX;
+    return arm > 1 ? arm : 0;
+  }
+  /**
+   * The arm's pose at lift Y: tilt about +Y through the pivot (c, s: cosine and sine; positive tilts the pins down),
+   * then a straight move dz along z.
+   * @param {number} Y pin lift (mm)
+   * @param {{lift: number, liftPivotX?: number, liftPivotZ?: number, pinR: number, pinAng: number}} P machine profile
+   * @returns {{c: number, s: number, px: number, pz: number, dz: number}}
+   */
+  function liftPose(Y, P) {
+    const arm = liftArm(P);
+    if (!arm) return { c: 1, s: 0, px: 0, pz: 0, dz: Y - P.lift };
+    const b = (P.lift - Y) / arm;
+    return { c: Math.cos(b), s: Math.sin(b), px: P.liftPivotX || 0, pz: P.liftPivotZ || 0, dz: 0 };
+  }
+  /**
+   * A point of the arm (lift frame, pins up) in the head frame at pose L.
+   * @param {number[]} p
+   * @param {{c: number, s: number, px: number, pz: number, dz: number}} L liftPose
+   * @returns {number[]}
+   */
+  function liftToHead(p, L) {
+    const x = p[0] - L.px,
+      z = p[2] - L.pz;
+    return [L.px + x * L.c + z * L.s, p[1], L.pz - x * L.s + z * L.c + L.dz];
+  }
+  /**
+   * A head-frame point in the arm's frame (pins up) at pose L: the inverse of liftToHead.
+   * @param {number[]} p
+   * @param {{c: number, s: number, px: number, pz: number, dz: number}} L liftPose
+   * @returns {number[]}
+   */
+  function headToLift(p, L) {
+    const x = p[0] - L.px,
+      z = p[2] - L.dz - L.pz;
+    return [L.px + x * L.c - z * L.s, p[1], L.pz + x * L.s + z * L.c];
+  }
+
+  const API = {
+    axisEnd,
+    bentW,
+    crossAt,
+    feedW,
+    forkAngle,
+    forkReach,
+    headToLift,
+    lamMax,
+    liftArm,
+    liftPose,
+    liftToHead,
+    pusherAlign,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBSimKinematics = API;
 })(typeof window !== 'undefined' ? window : globalThis);

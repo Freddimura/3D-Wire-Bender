@@ -5,6 +5,7 @@
   'use strict';
   const load = typeof require !== 'undefined' ? require : null;
   const { axpy, DEG, onAx, sub } = root.WBSimVector || load('./sim-vector.js');
+  const { headToLift, liftPose } = root.WBSimKinematics || load('./sim-kinematics.js');
 
   /* ---------------- distance ---------------- */
   /* clearance() runs at every time step of every move, so nothing in here allocates per call, and the machine model is
@@ -320,13 +321,13 @@
       sa = Math.sin(S.A * DEG);
     const x = p[0],
       y = p[1] * ca + p[2] * sa;
-    let z = -p[1] * sa + p[2] * ca;
+    const z = -p[1] * sa + p[2] * ca;
     if (g === 'head') return [x, y, z];
-    z -= S.Y - P.lift;
-    if (g === 'lift') return [x, y, z];
+    const l = headToLift([x, y, z], liftPose(S.Y, P));
+    if (g === 'lift') return l;
     const cz = Math.cos(S.Z * DEG),
       sz = Math.sin(S.Z * DEG);
-    return [x * cz + y * sz, -x * sz + y * cz, z];
+    return [l[0] * cz + l[1] * sz, -l[0] * sz + l[1] * cz, l[2]];
   }
   /* scratch space for the wire, grown when a longer one comes along */
   let scrN = 0,
@@ -371,23 +372,27 @@
     }
     const h = scrH;
     if (g === 'head') return h;
-    const dz = S.Y - P.lift;
-    if (g === 'lift') {
-      for (let i = 0, j = 0; i < n; i++, j += 3) {
-        q[j] = h[j];
-        q[j + 1] = h[j + 1];
-        q[j + 2] = h[j + 2] - dz;
-      }
-      return q;
+    /* into the arm's frame (headToLift, unrolled: this runs for every wire point at every time step) */
+    const L = liftPose(S.Y, P),
+      lc = L.c,
+      ls = L.s,
+      px = L.px,
+      pz = L.pz + L.dz;
+    for (let i = 0, j = 0; i < n; i++, j += 3) {
+      const x = h[j] - px,
+        z = h[j + 2] - pz;
+      q[j] = L.px + x * lc - z * ls;
+      q[j + 1] = h[j + 1];
+      q[j + 2] = L.pz + x * ls + z * lc;
     }
+    if (g === 'lift') return q;
     const cz = Math.cos(S.Z * DEG),
       sz = Math.sin(S.Z * DEG);
     for (let i = 0, j = 0; i < n; i++, j += 3) {
-      const x = h[j],
-        y = h[j + 1];
+      const x = q[j],
+        y = q[j + 1];
       q[j] = x * cz + y * sz;
       q[j + 1] = -x * sz + y * cz;
-      q[j + 2] = h[j + 2] - dz;
     }
     return q;
   }

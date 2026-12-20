@@ -1,7 +1,7 @@
 /* Wire Bender v2: CAM planner and full bending simulation (no DOM, also runs in Node for tests).
    Machine frame: +X = feed direction, nozzle exit face at X = 0, wire on the X axis,
    Z = bend axis at A = 0 (A0 = bend plane horizontal). Head parts turn with A about X;
-   the lift group moves with Y along the head z axis; the disc group also turns with Z.
+   the lift group moves with Y (v5: tilts about the lift pivot, see liftPose); the disc group also turns with Z.
    Units: mm and degrees. */
 (function (root) {
   'use strict';
@@ -12,7 +12,8 @@
   const { tolPredict } = root.WBSimAccuracy || load('./sim-accuracy.js');
   const { CAPI, clearance, segClear, toGroup, setQuick } =
     root.WBSimDistance || load('./sim-distance.js');
-  const { bentW, feedW, forkReach, lamMax } = root.WBSimKinematics || load('./sim-kinematics.js');
+  const { bentW, feedW, forkReach, lamMax, liftArm, liftPose, liftToHead, headToLift } =
+    root.WBSimKinematics || load('./sim-kinematics.js');
   const { stepPlan } = root.WBSimPart || load('./sim-part.js');
   const { fx } = root.WBSimNotes || load('./sim-notes.js');
   const { connect: connectPlanner, planGen, clearPrefix } = root.WBSimPlan || load('./sim-plan.js');
@@ -79,6 +80,9 @@
     pinAng: 18.66,
     pinTop: 6,
     lift: 10,
+    /* v5 head: the pin lift tilts the arm about an axis parallel to Y through this point (0 = straight lift) */
+    liftPivotX: -185,
+    liftPivotZ: -45,
     discR: 36,
     discTop: -10,
     discThk: 15,
@@ -796,7 +800,7 @@
       }
       baseId = 'c' + cid;
     } else if (!P.simpleModel && BUILTIN_MODEL) baseId = 'b' + MODEL_GEN;
-    return `${baseId}|${P.pinR}|${P.pinAng}|${P.pinTop}|${P.lift}|${P.discR}|${P.discTop}|${P.discThk}|${P.bushOut}|${P.tableZ}|${P.tableEdge}|${T.bushOD}|${T.hr}`;
+    return `${baseId}|${P.pinR}|${P.pinAng}|${P.pinTop}|${P.lift}|${P.liftPivotX}|${P.liftPivotZ}|${P.discR}|${P.discTop}|${P.discThk}|${P.bushOut}|${P.tableZ}|${P.tableEdge}|${T.bushOD}|${T.hr}`;
   }
   function buildModel(P, T) {
     const ck = modelCacheKey(P, T),
@@ -941,8 +945,12 @@
       for (const c of clusters[g]) if (c.prims.length > 12) c.kids = split(c.prims, g);
     /* motion bounds */
     let Rhead = 0,
-      Rdisc = 0;
-    const L = P.lift;
+      Rdisc = 0,
+      Klift = 1;
+    const L = P.lift,
+      arm = liftArm(P),
+      px = P.liftPivotX || 0,
+      pz = P.liftPivotZ || 0;
     for (const q of base) {
       if (q.g === 'fixed') continue;
       if (q.g === 'disc') {
@@ -957,15 +965,45 @@
                 ),
               );
         Rdisc = Math.max(Rdisc, rr);
-        for (const z of [q.bmin[2] - L, q.bmax[2]]) Rhead = Math.max(Rhead, Math.hypot(rr, z));
-      } else
+        /* a tilting arm moves a point by its distance from the pivot times the tilt (lk per mm of Y) */
+        q.lk = arm
+          ? Math.hypot(
+              rr + Math.abs(px),
+              Math.max(Math.abs(q.bmin[2] - pz), Math.abs(q.bmax[2] - pz)),
+            ) / arm
+          : 1;
+        const up = arm ? L * q.lk : 0;
+        for (const z of [q.bmin[2] - L * q.lk, q.bmax[2] + up])
+          Rhead = Math.max(Rhead, Math.hypot(rr, z));
+      } else {
+        let dmax = 0;
+        if (q.g === 'lift' && arm)
+          for (let i = 0; i < 4; i++)
+            dmax = Math.max(
+              dmax,
+              Math.hypot(
+                (i & 1 ? q.bmax[0] : q.bmin[0]) - px,
+                (i & 2 ? q.bmax[2] : q.bmin[2]) - pz,
+              ),
+            );
+        if (q.g === 'lift') q.lk = arm ? dmax / arm : 1;
+        const dn = q.g === 'lift' ? L * q.lk : 0,
+          up = q.g === 'lift' && arm ? dn : 0;
         for (let i = 0; i < 8; i++) {
           const y = i & 1 ? q.bmax[1] : q.bmin[1],
-            z = (i & 2 ? q.bmax[2] : q.bmin[2]) - (q.g === 'lift' && i & 4 ? L : 0);
+            z = i & 2 ? q.bmax[2] + (i & 4 ? up : 0) : q.bmin[2] - (i & 4 ? dn : 0);
           Rhead = Math.max(Rhead, Math.hypot(y, z));
         }
+      }
+      if (q.lk > Klift) Klift = q.lk;
     }
-    return { prims: base, groups, clusters, Rhead, Rdisc };
+    /* clusters move as fast as their fastest shape */
+    const clusterLk = (c) => {
+      c.lk = Math.max(...c.prims.map((q) => q.lk || 1));
+      if (c.kids) c.kids.forEach(clusterLk);
+    };
+    for (const g of ['lift', 'disc']) clusters[g].forEach(clusterLk);
+    return { prims: base, groups, clusters, Rhead, Rdisc, Klift };
   }
 
   /* ---------------- moves ---------------- */
@@ -1102,18 +1140,19 @@
         forkLen: 0,
         bend: null,
       }),
-      Math.abs(d.X) + wA * ctx.M.Rhead + wZ * ctx.M.Rdisc + aY,
+      Math.abs(d.X) + wA * ctx.M.Rhead + wZ * ctx.M.Rdisc + aY * ctx.M.Klift,
       {
         w: () => Math.abs(d.X),
         p: (pr) =>
           pr.g === 'fixed'
             ? 0
             : (pr.g === 'disc'
-                ? wA * Math.min(ctx.M.Rhead, discRx(pr, L)) + wZ * primR(pr, 'z')
-                : wA * (primR(pr, 'x') + (pr.g === 'lift' ? L : 0))) +
-              (pr.g === 'lift' || pr.g === 'disc' ? aY : 0),
+                ? wA * Math.min(ctx.M.Rhead, discRx(pr, L * pr.lk)) + wZ * primR(pr, 'z')
+                : wA * (primR(pr, 'x') + (pr.g === 'lift' ? L * pr.lk : 0))) +
+              (pr.g === 'lift' || pr.g === 'disc' ? aY * pr.lk : 0),
         /* against wire on the axis the head turn doesn't count (it turns about that axis): only the disc and the lift */
-        pAx: (pr) => (pr.g === 'disc' ? wZ * primR(pr, 'z') + aY : pr.g === 'lift' ? aY : 0),
+        pAx: (pr) =>
+          pr.g === 'disc' ? wZ * primR(pr, 'z') + aY * pr.lk : pr.g === 'lift' ? aY * pr.lk : 0,
       },
     );
     return keyed(m, ['multi', d.X, d.Y, d.Z, d.A], S);
@@ -1148,8 +1187,8 @@
           pr.g === 'fixed'
             ? 0
             : pr.g === 'disc'
-              ? w * Math.min(ctx.M.Rhead, discRx(pr, L))
-              : w * (primR(pr, 'x') + (pr.g === 'lift' ? L : 0)),
+              ? w * Math.min(ctx.M.Rhead, discRx(pr, L * pr.lk))
+              : w * (primR(pr, 'x') + (pr.g === 'lift' ? L * pr.lk : 0)),
       },
     );
     return keyed(m, [d], S);
@@ -1162,11 +1201,12 @@
       S,
       { ax: 'Y', from: S.Y, to: Yt, F: ctx.P.liftF },
       (t) => ({ ...S, Y: S.Y + d * t }),
-      ad,
+      ad * ctx.M.Klift,
       {
         w: () => 0,
         staticMask: 12 /* head + fixed do not move relative to the wire during pin lift */,
-        p: (pr) => (pr.g === 'lift' || pr.g === 'disc' ? ad : 0),
+        /* a tilting arm moves each part by its distance from the pivot over the arm length (lk) per mm of Y */
+        p: (pr) => (pr.g === 'lift' || pr.g === 'disc' ? ad * pr.lk : 0),
       },
     );
     return keyed(m, [d], S);
@@ -1748,6 +1788,9 @@
   }
   const API = {
     toGroup,
+    liftPose,
+    liftToHead,
+    headToLift,
     insight,
     setBuiltinModel,
     summarize,

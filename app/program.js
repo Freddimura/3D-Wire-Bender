@@ -111,12 +111,12 @@
     builtin = null,
     builtinJson = null,
     builtinMeshP = null;
-  /* Decode the 814 KB built-in CAD mesh lazily (when idle or when Program first renders), so startup and
-     planning workers only wait on the 10 KB wb2.json collision model. */
+  /* Decode the built-in CAD mesh (about 1 MB) lazily (when idle or when Program first renders), so startup and
+     planning workers only wait on the wb5.json collision model. */
   function ensureBuiltinMesh() {
     if (builtinMeshP || !builtinJson) return builtinMeshP;
     const j = builtinJson;
-    builtinMeshP = fetch('machine/wb2.mesh.txt')
+    builtinMeshP = fetch('machine/wb5.mesh.txt')
       .then((r) => {
         if (!r.ok) throw 0;
         return r.text();
@@ -159,13 +159,14 @@
   /* the machine from CAD that ships with the app: load collision boxes first so planning starts immediately */
   (async () => {
     try {
-      const j = await fetch('machine/wb2.json').then((r) => {
+      const j = await fetch('machine/wb5.json').then((r) => {
         if (!r.ok) throw 0;
         return r.json();
       });
       builtinJson = j;
       builtin = {
         name: j.name,
+        note: j.note || '',
         proxies: j.proxies || [],
         parts: null,
         partCount: j.parts.filter((q) => !q.hide).length,
@@ -298,6 +299,13 @@
     gTrail = new THREE.Group();
   gHead.add(gLift);
   gLift.add(gDisc);
+  /* the lift group at pin lift Y: straight along z, or tilted about the v5 arm pivot (S.liftPose) */
+  function poseLift(Y, prof) {
+    const L = S.liftPose(Y, prof),
+      o = S.liftToHead([0, 0, 0], L);
+    gLift.rotation.y = Math.atan2(L.s, L.c);
+    gLift.position.set(o[0], o[1], o[2]);
+  }
   gLift.add(gTrail);
   scene.add(gFixed, gHead, gWire, gMark, gGhost, gFloor, gCue);
   const VOID = 0xfaf4e1;
@@ -1241,7 +1249,7 @@
     }
     const s0 = st.S;
     gHead.rotation.x = s0.A * DEG;
-    gLift.position.z = s0.Y - R.P.lift;
+    poseLift(s0.Y, R.P);
     gDisc.rotation.z = s0.Z * DEG;
     const g = tube(s0.W.p, Math.max(R.T.wr, 0.35)),
       oldG = wireMesh.geometry;
@@ -1533,7 +1541,7 @@
     }
     const s = st.S;
     gHead.rotation.x = s.A * DEG;
-    gLift.position.z = s.Y - R.P.lift;
+    poseLift(s.Y, R.P);
     gDisc.rotation.z = s.Z * DEG;
     if (follow && !RP) {
       if (lastA != null && Math.abs(s.A - lastA) > 1e-6) {
@@ -3427,6 +3435,8 @@
     ['pinAng', 'Pin angle from the wire (°)'],
     ['pinTop', 'Pin top above the wire (mm)'],
     ['lift', 'Pin lift travel (mm)'],
+    ['liftPivotX', 'Lift arm pivot X (mm, 0 = straight lift)'],
+    ['liftPivotZ', 'Lift arm pivot Z (mm)'],
     ['discR', 'Disc radius (mm)'],
     ['discTop', 'Disc top below the wire (mm)'],
     ['discThk', 'Disc thickness (mm)'],
@@ -4095,7 +4105,7 @@
     if (P.machine)
       st.innerHTML = `<b>Using the machine from CAD</b>: ${esc(P.machine.name)}<br>${P.machine.parts} parts · ${P.machine.boxes} collision boxes · loaded ${new Date(P.machine.date).toLocaleDateString()}`;
     else if (builtin && !P.simpleModel && !(P.model && P.model.length))
-      st.innerHTML = `<b>Using the built-in machine</b>: ${esc(builtin.name)}<br>${builtin.partCount} parts · ${builtin.boxes} collision boxes. Bend head outline from the design doc (CAD v2.1: cone nose, head plate, tower cover), rotation module in full detail, the enclosure simplified, feed, frame and electronics left out (they sit inside the closed cabinet). The disc, pins and nozzle bushing follow the wire size.${builtin.proxies.length ? `<br><small>Envelope stand-ins until the vendor model is added: ${esc(builtin.proxies.map((n) => n.replace(/_/g, ' ')).join(', '))}</small>` : ''}`;
+      st.innerHTML = `<b>Using the built-in machine</b>: ${esc(builtin.name)}<br>${builtin.partCount} parts · ${builtin.boxes} collision boxes. ${esc(builtin.note || '')} The disc, pins and nozzle bushing follow the wire size; the pin lift tilts the arm about its pivot.${builtin.proxies.length ? `<br><small>Envelope stand-ins until the vendor model is added: ${esc(builtin.proxies.map((n) => n.replace(/_/g, ' ')).join(', '))}</small>` : ''}`;
     else
       st.innerHTML = P.simpleModel
         ? 'Using the simple model (boxes and cylinders estimated from the CAD notes).'

@@ -14,7 +14,7 @@ function loadExamples() {
 /* A fresh copy of sim.js with the built-in machine model loaded (sim.js keeps module state). */
 function loadSim() {
   const S = require(path.join(APP, 'sim.js'));
-  const machine = JSON.parse(fs.readFileSync(path.join(APP, 'machine', 'wb2.json'), 'utf8'));
+  const machine = JSON.parse(fs.readFileSync(path.join(APP, 'machine', 'wb5.json'), 'utf8'));
   if (!S.setBuiltinModel(machine.model)) throw new Error('built-in machine model did not load');
   return S;
 }

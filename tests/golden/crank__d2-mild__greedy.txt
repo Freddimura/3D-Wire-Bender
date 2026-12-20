@@ -16,8 +16,8 @@
   "coll": 0,
   "errors": [],
   "hit": null,
-  "minC": 3,
-  "minPrim": "pin −y",
+  "minC": 1.8608,
+  "minPrim": "pin +y",
   "ok": true,
   "rev": false,
   "rho": 0,
@@ -28,7 +28,7 @@
 ; Crank  (Wire Bender v2)
 ; Wire D2 mm Mild steel | tooling set T2 (pin head D13, $100 66) | nozzle bore 2.1 mm, exit R 1.5 | bend R 2.5 (centreline)
 ; Springback 0.82 % + 2.07 deg (physics) | lost motion 1.2 deg | developed length 182.9 mm
-; Simulated: no collisions, closest 3 mm (Pin -Y); shape within 0.01 mm of the design
+; Simulated: no collisions, closest 1.86 mm (Pin +Y); shape within 0.01 mm of the design
 ; Before running: home ($H) and check G54: Z0 = pins straddle the wire, A0 = bend plane horizontal.
 ; X counts the wire fed from the tip at the nozzle exit (G92 X0 below).
 G21 G90 G94
