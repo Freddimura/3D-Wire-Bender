@@ -51,8 +51,17 @@ test('lift pose: headToLift undoes liftToHead, and toGroup agrees with it', () =
 });
 
 /* the head-frame position of a model shape's corner at a machine state */
+/* a corner of the part's box, or for an upright cylinder (the disc, the pins) a point on its rim: the box corners of a
+   cylinder lie outside it and, once the disc has turned, farther from the lift pivot than any point of it */
 function cornerAt(pr, i, st) {
-  const c = [0, 1, 2].map((k) => (i & (1 << k) ? pr.bmax[k] : pr.bmin[k]));
+  const c =
+    pr.t === 'cyl' && pr.ax === 2
+      ? [
+          pr.c[0] + pr.r * Math.cos((i & 3) * 90 * DEG),
+          pr.c[1] + pr.r * Math.sin((i & 3) * 90 * DEG),
+          i & 4 ? pr.hi : pr.lo,
+        ]
+      : [0, 1, 2].map((k) => (i & (1 << k) ? pr.bmax[k] : pr.bmin[k]));
   const L = K.liftPose(st.Y, P);
   if (pr.g === 'lift') return K.liftToHead(c, L);
   const cz = Math.cos(st.Z * DEG),

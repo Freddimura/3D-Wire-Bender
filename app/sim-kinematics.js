@@ -250,6 +250,90 @@
   function pusherCross(W, A, T, P) {
     return slabCross(pinSlabXY(W, A, T, P), pinReachR(T, P));
   }
+  /* ---------------- pusher geometry of a plain bend ---------------- */
+  /* A plain bend in its own frame (bend side s = +1; side -1 is the mirror image): the wire comes out of the nozzle
+     along +x, wraps round the die (centre (-rn, Rc)) and leaves as a straight leg at angle al. The pushing pin
+     (radius hr, centre at pinR, angle phi on the disc) touches the leg from behind when the leg's line is hr + wr from
+     the pin centre: pinR sin(phi - al) - rn sin(al) - Rc cos(al) + Rc + hr + wr = 0. The disc and the leg turn about
+     different centres, so the leg angle is not the disc angle less a constant: the pin gains on the leg up to about
+     60° and falls behind past it. */
+  /** @param {number} al @param {number} phi @param {{hr: number, wr: number, rn: number, Rc: number}} T @param {{pinR: number}} P */
+  function pushGap(al, phi, T, P) {
+    const a = al * DEG;
+    return (
+      P.pinR * Math.sin(phi * DEG - a) -
+      T.rn * Math.sin(a) -
+      T.Rc * Math.cos(a) +
+      T.Rc +
+      T.hr +
+      T.wr
+    );
+  }
+  /**
+   * The leg angle (deg, before springback) after the disc has turned z degrees toward the bend, the pushing pin
+   * starting at phi0 (deg, in the bend's frame; default: the fork centred on the straight wire). 0 until the pin
+   * touches the wire.
+   * @param {number} z disc travel (deg)
+   * @param {{hr: number, wr: number, rn: number, Rc: number}} T tooling
+   * @param {{pinR: number, pinAng: number}} P machine profile
+   * @param {number} [phi0] the pusher's start angle (deg)
+   * @returns {number}
+   */
+  function legAngle(z, T, P, phi0 = -P.pinAng) {
+    const phi = phi0 + z;
+    if (pushGap(0, phi, T, P) <= 0) return 0;
+    /* the first zero from 0 up (the gap is a sinusoid in al): 1° steps from a little below the answer (the leg is
+       within about 20° of the disc travel), then bisect */
+    let lo = 0;
+    for (let g = Math.floor(z - 30); g > 0; g -= 15)
+      if (pushGap(g, phi, T, P) > 0) {
+        lo = g;
+        break;
+      }
+    let hi = lo + 1;
+    while (hi < 180 && pushGap(hi, phi, T, P) > 0) lo = hi++;
+    if (pushGap(hi, phi, T, P) > 0) return hi;
+    for (let k = 0; k < 40; k++) {
+      const m = (lo + hi) / 2;
+      if (pushGap(m, phi, T, P) > 0) lo = m;
+      else hi = m;
+    }
+    return (lo + hi) / 2;
+  }
+  /**
+   * The disc travel (deg) that bends the leg to al (deg, springback included): the inverse of legAngle.
+   * @param {number} al leg angle (deg)
+   * @param {{hr: number, wr: number, rn: number, Rc: number}} T tooling
+   * @param {{pinR: number, pinAng: number}} P machine profile
+   * @param {number} [phi0] the pusher's start angle (deg)
+   * @returns {number}
+   */
+  function discFor(al, T, P, phi0 = -P.pinAng) {
+    /* the pin's angle phi where its gap to a leg at al is zero; the gap rises with phi over al ± 90° */
+    let lo = al - 90,
+      hi = al + 90;
+    for (let k = 0; k < 60; k++) {
+      const m = (lo + hi) / 2;
+      if (pushGap(al, m, T, P) > 0) hi = m;
+      else lo = m;
+    }
+    return Math.max(0, (lo + hi) / 2 - phi0);
+  }
+
+  /**
+   * The disc travel (deg) that centres the fork on a leg at al (deg): both pins equally far from it, as the fork is
+   * centred on the straight wire before the bend (0 at al = 0). Where the bend releases to, so neither pin touches the
+   * sprung-back leg.
+   * @param {number} al leg angle (deg)
+   * @param {{rn: number, Rc: number}} T tooling
+   * @param {{pinR: number, pinAng: number}} P machine profile
+   * @returns {number}
+   */
+  function forkOn(al, T, P) {
+    const a = al * DEG,
+      k = (T.rn * Math.sin(a) + T.Rc * Math.cos(a) - T.Rc) / (P.pinR * Math.cos(P.pinAng * DEG));
+    return al + Math.asin(Math.max(-1, Math.min(1, k))) / DEG;
+  }
   /* wire the fork straddles: from the root to where the wire leaves the circle just outside the pins */
   function forkReach(W, A, T, P) {
     const c = crossAt(W, A, P.pinR + T.hr + 3);
@@ -363,11 +447,14 @@
     axisEnd,
     bentW,
     crossAt,
+    discFor,
     feedW,
     forkAngle,
+    forkOn,
     forkReach,
     headToLift,
     lamMax,
+    legAngle,
     liftArm,
     liftPose,
     liftToHead,
