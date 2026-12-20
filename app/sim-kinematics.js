@@ -135,11 +135,15 @@
   }
   /* Step bends use the shifted pins: only the pushing pin is next to the wire (the other is 2 x pinAng behind),
    so any curve works. Find the pusher angle that leaves gap gs to the wire on the outside of the bend (side s),
-   and the angle where it touches. Returns {zs (disc), lost (deg from zs to contact)} */
+   and the angle where it touches. Returns {zs (disc), lost (deg from zs to contact), zp (pusher), reach (false: no
+   wire within the pins' reach and height, so zs and lost mean nothing)}.
+   The pusher meets whatever wire lies within the pins' height (discTop to pinTop): a curve made so far can cross the
+   pin circle well past 60° and, on a coil, a few millimetres out of the bend plane, so the wire is cut to that slab
+   and the search starts where it comes within the pin's reach, wherever that is. */
   function pusherAlign(W, A, s, gs, T, P) {
-    const xy = forkXY(W, A, P),
-      c = crossAt(W, A, P.pinR);
-    const w0 = c && Math.abs(c.ang) < 60 ? c.ang : 0;
+    const xy = pinSlabXY(W, A, T, P),
+      cross = slabCross(xy, pinReachR(T, P)),
+      w0 = cross ?? 0;
     const g = (z) => {
       const r = P.pinR,
         a = z * DEG,
@@ -156,10 +160,27 @@
       }
       return b - T.hr - T.wr;
     };
+    /* from 70° behind the crossing, turn toward it in 1° steps to the first angle within target of the wire,
+       then bisect that step: the first contact the pusher makes, even where the curve doubles back */
     const solve = (target) => {
-      let near = w0,
-        far = w0 - s * 70;
-      if (g(far) < target) return far;
+      const far0 = w0 - s * 70;
+      if (g(far0) < target) return far0;
+      let far = far0;
+      for (let k = 1; k <= 70; k++) {
+        const near = far0 + s * k;
+        if (g(near) < target) {
+          for (let j = 0; j < 40; j++) {
+            const m = (near + far) / 2;
+            if (g(m) >= target) far = m;
+            else return bisect(m, far, target);
+          }
+          return far;
+        }
+        far = near;
+      }
+      return far;
+    };
+    const bisect = (near, far, target) => {
       for (let k = 0; k < 50; k++) {
         const m = (near + far) / 2;
         if (g(m) >= target) far = m;
@@ -169,7 +190,65 @@
     };
     const zp = solve(gs),
       zt = solve(0);
-    return { zs: zp - s * P.pinAng, lost: Math.abs(zp - zt), zp };
+    return { zs: zp - s * P.pinAng, lost: Math.abs(zp - zt), zp, reach: cross != null };
+  }
+  /* the wire in the head frame cut to the height the pins cover (discTop to pinTop, widened by the wire radius),
+   as 2D segments in the bend plane, root first */
+  function pinSlabXY(W, A, T, P) {
+    const ca = Math.cos(A * DEG),
+      sa = Math.sin(A * DEG),
+      H = (p) => [p[0], p[1] * ca + p[2] * sa, -p[1] * sa + p[2] * ca],
+      lo = P.discTop - T.wr,
+      hi = P.pinTop + T.wr,
+      out = [];
+    for (let i = 0; i < W.p.length - 1; i++) {
+      const a = H(W.p[i]),
+        b = H(W.p[i + 1]),
+        dz = b[2] - a[2];
+      let t0 = 0,
+        t1 = 1;
+      if (Math.abs(dz) < 1e-12) {
+        if (a[2] < lo || a[2] > hi) continue;
+      } else {
+        const ta = (lo - a[2]) / dz,
+          tb = (hi - a[2]) / dz;
+        t0 = Math.max(0, Math.min(ta, tb));
+        t1 = Math.min(1, Math.max(ta, tb));
+        if (t1 < t0) continue;
+      }
+      const at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      out.push([at(t0), at(t1)]);
+    }
+    return out;
+  }
+  /* the radius the search starts from: half way into the pin's reach (a pin touches wire within hr + wr of its
+   centre), so a curve that leaves the pins' height just before the pin circle still counts */
+  function pinReachR(T, P) {
+    return P.pinR - (T.hr + T.wr) / 2;
+  }
+  /* the angle (deg) where the first of these 2D segments goes out through the circle of radius rc; null if none does */
+  function slabCross(xy, rc) {
+    for (const [u, v] of xy) {
+      const ru = Math.hypot(u[0], u[1]),
+        rv = Math.hypot(v[0], v[1]);
+      if (ru < rc && rv >= rc) {
+        const f = (rc - ru) / Math.max(1e-12, rv - ru);
+        return Math.atan2(u[1] + (v[1] - u[1]) * f, u[0] + (v[0] - u[0]) * f) / DEG;
+      }
+    }
+    return null;
+  }
+  /**
+   * Where the wire comes within the pins' reach and height (head frame at angle A): the angle (deg) the step-bend
+   * pusher searches from, or null when no wire is there (a coil smaller than the pin circle, or one tilted above it).
+   * @param {{p: number[][], lam: number[]}} W wire
+   * @param {number} A head angle (deg)
+   * @param {{wr: number}} T tooling
+   * @param {{pinR: number, discTop: number, pinTop: number}} P machine profile
+   * @returns {number | null}
+   */
+  function pusherCross(W, A, T, P) {
+    return slabCross(pinSlabXY(W, A, T, P), pinReachR(T, P));
   }
   /* ---------------- pusher geometry of a plain bend ---------------- */
   /* A plain bend in its own frame (bend side s = +1; side -1 is the mirror image): the wire comes out of the nozzle
@@ -380,6 +459,7 @@
     liftPose,
     liftToHead,
     pusherAlign,
+    pusherCross,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBSimKinematics = API;
