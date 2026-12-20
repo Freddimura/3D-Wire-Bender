@@ -31,6 +31,7 @@ test('workspace scripts load after their dependencies', () => {
       'design-explain.js',
       'design-library.js',
       'next-step.js',
+      'view-sharpness.js',
     ],
     'control.js': [
       'grblsim.js',
@@ -57,6 +58,7 @@ test('workspace scripts load after their dependencies', () => {
     'feed.js': ['grbl-sender.js', 'feed-core.js', 'operator-core.js', 'control.js'],
     'setup.js': ['machine-settings.js', 'control.js'],
     'program.js': [
+      'view-sharpness.js',
       'sim.js',
       'program-workers.js',
       'program-photo.js',

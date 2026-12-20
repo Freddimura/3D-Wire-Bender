@@ -6,6 +6,9 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Program's 3D view is sharp again when it holds still (2026-12-20)
+- Fixed: after a few slow frames (playback or turning the view on slow graphics) Program's 3D view dropped to 1× or 0.75× pixels and stayed blurry for the rest of the session. Now only moving frames are drawn at the lower ratio, and the view is drawn again at full sharpness 0.25 s after it stops, as Design's view already did. Both views share the rule in `view-sharpness.js`.
+
 ## v5 machine model and tilting pin lift (2026-12-19)
 - The built-in machine is now the v5 "SIM lite" model (`machine/wb5.json` + `wb5.mesh.txt`, replacing `wb2`): the 41 visible parts of the v5 CAD (cabinet, side panels, front plate, A stage, head cover, nose, head plate, nozzle block, arm and disc), with nothing hidden inside the cover or cabinet. Collision boxes come from the voxel fill (about 2,000 boxes); the disc, pins and nozzle bushing are still drawn and checked from the profile and the tooling set.
 - `tools/build-machine.js` turns a STEP of the visible parts into those two files. Each part's group comes from its name (`head / …`, `lift / …`, `disc / …`, `fixed / …`); Program › Machine's STEP import reads the same names.
