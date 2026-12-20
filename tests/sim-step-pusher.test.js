@@ -13,10 +13,10 @@ const { make } = require(path.join(APP, 'design-shapes.js'));
 const DEG = Math.PI / 180;
 
 /* a coil from Design › Shapes, planned with the default machine */
-function planCoil(D, wireD) {
+function planCoil(D, wireD, pitch = 12, arcs = 8) {
   const P = S.cleanProfile(null);
   const { coilGeom } = make(() => ({ M: { defR: P.defR, minEnd: 0 }, wireD }));
-  const g = coilGeom({ D, dm: 'out', p: 12, t: 2, hand: 1, k: 8, Li: 40, Lo: 40 });
+  const g = coilGeom({ D, dm: 'out', p: pitch, t: 2, hand: 1, k: arcs, Li: 40, Lo: 40 });
   const part = {
     name: 'coil',
     material: 'Mild steel',
@@ -57,8 +57,8 @@ function pinGap(st, P, T) {
   );
 }
 
-test('every step of a coil is pushed by a pin that touches the wire', () => {
-  const { P, R } = planCoil(30, 2);
+/* every bend move of a plan with no errors has a pin on the wire */
+function assertPinOnWire(P, R) {
   const bends = R.moves.filter((m) => m.kind === 'bend' && m.end.bend);
   assert.ok(bends.length > 40, `a two-turn coil is step bent (${bends.length} bends)`);
   bends.forEach((m, k) => {
@@ -67,13 +67,24 @@ test('every step of a coil is pushed by a pin that touches the wire', () => {
       assert.ok(g < 0.5, `bend move ${k + 1} at ${t}: the pin is ${g.toFixed(2)} mm off the wire`);
     }
   });
+}
+
+test('every step of a coil is pushed by a pin that touches the wire', () => {
+  const { P, R } = planCoil(30, 2);
+  assertPinOnWire(P, R);
+});
+
+test('a steep coil: the head roll between arcs lifts the curve to the top of the pins, and the pin still finds it', () => {
+  const { P, R } = planCoil(30, 2, 20, 6);
+  assert.equal(R.errors.length, 0, JSON.stringify(R.errors));
+  assertPinOnWire(P, R);
 });
 
 test('the pusher finds a curve that crosses the pin circle past 60° and out of the bend plane', () => {
   const P = S.cleanProfile(null),
     T = { hr: 4, wr: 1 };
   /* a root on the axis, then an arc of radius 13 about (0, 13) climbing 5 mm: it meets the pin circle (r 25) at
-     about 74°, over 3 mm above the bend plane */
+     about 74°, over 3 mm above the bend plane, and comes within the pin's reach (r 22.5) at about 60° */
   const p = [[-2, 0, 0]],
     lam = [0];
   for (let k = 0; k <= 60; k++) {
@@ -83,10 +94,10 @@ test('the pusher finds a curve that crosses the pin circle past 60° and out of 
   }
   const W = { p, lam };
   const cross = K.pusherCross(W, 0, T, P);
-  assert.ok(cross > 60 && cross < 90, `crossing at ${cross}`);
+  assert.ok(cross > 55 && cross < 90, `crossing at ${cross}`);
   const al = K.pusherAlign(W, 0, 1, 0.3, T, P);
   assert.ok(al.zp < cross && al.zp > cross - 30, `pusher behind the crossing (${al.zp})`);
-  assert.ok(al.lost > 0, 'some disc travel before the pin touches');
+  assert.ok(al.reach && al.lost > 0, 'some disc travel before the pin touches');
 });
 
 test('a coil inside the pins’ reach is an error, not a bend with the pin in the air', () => {

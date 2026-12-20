@@ -135,13 +135,15 @@
   }
   /* Step bends use the shifted pins: only the pushing pin is next to the wire (the other is 2 x pinAng behind),
    so any curve works. Find the pusher angle that leaves gap gs to the wire on the outside of the bend (side s),
-   and the angle where it touches. Returns {zs (disc), lost (deg from zs to contact)}.
+   and the angle where it touches. Returns {zs (disc), lost (deg from zs to contact), zp (pusher), reach (false: no
+   wire within the pins' reach and height, so zs and lost mean nothing)}.
    The pusher meets whatever wire lies within the pins' height (discTop to pinTop): a curve made so far can cross the
    pin circle well past 60° and, on a coil, a few millimetres out of the bend plane, so the wire is cut to that slab
-   and the search starts where it crosses the pin circle, wherever that is. */
+   and the search starts where it comes within the pin's reach, wherever that is. */
   function pusherAlign(W, A, s, gs, T, P) {
     const xy = pinSlabXY(W, A, T, P),
-      w0 = slabCross(xy, P.pinR) ?? 0;
+      cross = slabCross(xy, pinReachR(T, P)),
+      w0 = cross ?? 0;
     const g = (z) => {
       const r = P.pinR,
         a = z * DEG,
@@ -188,7 +190,7 @@
     };
     const zp = solve(gs),
       zt = solve(0);
-    return { zs: zp - s * P.pinAng, lost: Math.abs(zp - zt), zp };
+    return { zs: zp - s * P.pinAng, lost: Math.abs(zp - zt), zp, reach: cross != null };
   }
   /* the wire in the head frame cut to the height the pins cover (discTop to pinTop, widened by the wire radius),
    as 2D segments in the bend plane, root first */
@@ -219,6 +221,11 @@
     }
     return out;
   }
+  /* the radius the search starts from: half way into the pin's reach (a pin touches wire within hr + wr of its
+   centre), so a curve that leaves the pins' height just before the pin circle still counts */
+  function pinReachR(T, P) {
+    return P.pinR - (T.hr + T.wr) / 2;
+  }
   /* the angle (deg) where the first of these 2D segments goes out through the circle of radius rc; null if none does */
   function slabCross(xy, rc) {
     for (const [u, v] of xy) {
@@ -232,8 +239,8 @@
     return null;
   }
   /**
-   * Where the wire crosses the pin circle within the pins' height (head frame at angle A): the angle (deg) the
-   * step-bend pusher meets it at, or null when no wire there is in the pins' reach (a coil smaller than the pin circle).
+   * Where the wire comes within the pins' reach and height (head frame at angle A): the angle (deg) the step-bend
+   * pusher searches from, or null when no wire is there (a coil smaller than the pin circle, or one tilted above it).
    * @param {{p: number[][], lam: number[]}} W wire
    * @param {number} A head angle (deg)
    * @param {{wr: number}} T tooling
@@ -241,7 +248,7 @@
    * @returns {number | null}
    */
   function pusherCross(W, A, T, P) {
-    return slabCross(pinSlabXY(W, A, T, P), P.pinR);
+    return slabCross(pinSlabXY(W, A, T, P), pinReachR(T, P));
   }
   /* wire the fork straddles: from the root to where the wire leaves the circle just outside the pins */
   function forkReach(W, A, T, P) {

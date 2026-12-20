@@ -918,15 +918,15 @@
         b.errors.push(
           `${nm}: only ${fx(Math.max(0, ae - T.rn), 1)} mm of straight wire sticks out of the nozzle; the pin needs ${fx(need - T.rn, 1)} mm to push on. Lengthen the straight before this bend.`,
         );
-    } else if (pusherCross(S.W, S.A, T, P) == null)
-      b.errors.push(
-        `${nm}: the wire made so far doesn't reach the pins. Lengthen the straight before this curve, or make the curve larger: the pins are ${fx(P.pinR, 0)} mm from the bend axis.`,
-      );
+    } else if (pusherCross(S.W, S.A, T, P) == null) b.errors.push(noReachMsg(nm, P));
     const lim = P.allowShift ? T.shift : T.direct;
     if (zc > lim + 1e-6)
       b.errors.push(
         `${nm}: ${fx(th, 1)}° needs ${fx(zc, 1)}° at the disc (springback and lost motion included), more than the ${fx(lim, 1)}° the pins can reach.`,
       );
+  }
+  function noReachMsg(nm, P) {
+    return `${nm}: the wire made so far doesn't reach the pins. Lengthen the straight before this curve, or make the curve larger: the pins are ${fx(P.pinR, 0)} mm from the bend axis.`;
   }
   /* candidates: bend side, head angle wrap, pin order, pin shift, cheapest first. Later steps of a curve repeat the
    first step's choice. */
@@ -1010,10 +1010,12 @@
     };
     const gs = Math.max(0.3, T.gap);
     let lostB = T.lost,
-      zcB = b.zcmd;
+      zcB = b.zcmd,
+      noReach = false;
     const toFork = (A) => {
       if (st) {
         const al = pusherAlign(St.W, A, c.s, gs, T, P);
+        noReach = !al.reach;
         lostB = al.lost;
         zcB = Math.max(0.1, th + sbv + al.lost + cr);
         return { psi: al.zp + c.s * P.pinAng, zs: al.zs };
@@ -1047,7 +1049,7 @@
     addMove(bm);
     addMove(rm);
     if (!up) addMove(mvLift(St, stayLow ? yLow : 0, ctx));
-    return { seq, end: St, psi: f.psi, zc: zcB, lost: lostB };
+    return { seq, end: St, psi: f.psi, zc: zcB, lost: lostB, noReach };
   }
   /* try the candidates in order (at most 24) and keep the best: no hit, then a later first hit, then more clearance;
    stop at the first that clears by the margin */
@@ -1067,7 +1069,7 @@
   function tryCandidate(ctx, bc, ci, St, up) {
     const cands = bc.cands,
       c = cands[ci],
-      { seq, end, psi, zc: zcB, lost: lostB } = buildBend(bc, c, St, up),
+      { seq, end, psi, zc: zcB, lost: lostB, noReach } = buildBend(bc, c, St, up),
       rs = [];
     let min = Infinity,
       hitAt = -1;
@@ -1080,7 +1082,7 @@
         break;
       }
     }
-    return { c, seq, rs, min, end, psi, zc: zcB, lost: lostB, hit: hitAt >= 0, hitAt };
+    return { c, seq, rs, min, end, psi, zc: zcB, lost: lostB, noReach, hit: hitAt >= 0, hitAt };
   }
   function better(cand, pick, margin) {
     return (
@@ -1207,6 +1209,9 @@
     );
     if (zmax > Math.min(-P.zMin, P.zMax) + 1e-6)
       b.errors.push(`${bendName(b)}: the disc would go to ${fx(zmax, 1)}°, past its travel.`);
+    /* the head turned for this step (a coil's roll) and took the curve made so far out of the pins' reach */
+    const nr = noReachMsg(bendName(b), P);
+    if (pick.noReach && !b.errors.includes(nr)) b.errors.push(nr);
     recordBend(run, b);
   }
   function recordBend(run, b) {
