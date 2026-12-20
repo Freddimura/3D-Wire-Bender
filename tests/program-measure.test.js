@@ -63,7 +63,11 @@ test('the rod test bends 90° plus the calibrated springback and pauses to measu
   const T = S.tooling({ ...P, rod: null }, 2, 'Mild steel');
   const r = M.rodTest(P, { mat: 'Mild steel', d: 2, T });
   assert.equal(r.springback, (90 * T.sb.k) / 100 + T.sb.c);
-  assert.equal(r.disc, 90 + r.springback + T.lost);
+  assert.equal(r.disc, S.discFor(90 + r.springback, T, P));
+  assert.ok(
+    Math.abs(S.legAngle(r.disc, T, P) - (90 + r.springback)) < 1e-6,
+    'the pin bends the leg that far',
+  );
   const lines = r.gcode.trim().split('\n');
   assert.equal(lines.filter((l) => l.startsWith('M0 ')).length, 2);
   assert.deepEqual(lines.slice(-2), ['G92.1', 'M30']);

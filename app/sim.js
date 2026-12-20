@@ -12,8 +12,19 @@
   const { tolPredict } = root.WBSimAccuracy || load('./sim-accuracy.js');
   const { CAPI, clearance, segClear, toGroup, setQuick } =
     root.WBSimDistance || load('./sim-distance.js');
-  const { bentW, feedW, forkReach, lamMax, liftArm, liftPose, liftToHead, headToLift } =
-    root.WBSimKinematics || load('./sim-kinematics.js');
+  const {
+    bentW,
+    discFor,
+    feedW,
+    forkOn,
+    forkReach,
+    lamMax,
+    legAngle,
+    liftArm,
+    liftPose,
+    liftToHead,
+    headToLift,
+  } = root.WBSimKinematics || load('./sim-kinematics.js');
   const { stepPlan } = root.WBSimPart || load('./sim-part.js');
   const { fx } = root.WBSimNotes || load('./sim-notes.js');
   const { connect: connectPlanner, planGen, clearPrefix } = root.WBSimPlan || load('./sim-plan.js');
@@ -404,7 +415,7 @@
         if (!(meas > 0 && disc > 0)) continue;
         const u = ph.f1 * meas,
           v = ph.f2,
-          y = disc - g.lost - meas;
+          y = legAngle(disc, g, P) - meas;
         rows.push({ d, u, v, y, meas });
         suu += u * u;
         suv += u * v;
@@ -512,7 +523,7 @@
       [135, 181],
     ].map((r) => ({ r, n: 0, e: 0 }));
     pts.forEach((q, i) => {
-      const pred = (q[0] - T.lost - cc) / (1 + k),
+      const pred = (legAngle(q[0], T, P) - cc) / (1 + k),
         e = q[1] - pred;
       sw += w[i];
       se += w[i] * e * e;
@@ -627,15 +638,17 @@
       after: unc(M),
       goal,
       known: cf,
-      disc: out.map((x) => +(x.angle + (x.angle * T.sb.k) / 100 + T.sb.c + T.lost).toFixed(1)),
+      disc: out.map((x) => +discFor(x.angle + (x.angle * T.sb.k) / 100 + T.sb.c, T, P).toFixed(1)),
     };
   }
 
-  /* least-squares fit of springback = k% * bend + c from [discAngle, measuredBend] pairs */
-  function fitSpringback(pairs, lost, batch) {
-    const ok = pairs.filter((q) => q[1] > 0 && q[0] > 0),
+  /* least-squares fit of springback = k% * bend + c from [discAngle, measuredBend] pairs. leg: the leg angle a disc
+   command gives before springback (legAngle with the tooling); a number is the older constant lost motion. */
+  function fitSpringback(pairs, leg, batch) {
+    const toLeg = typeof leg === 'function' ? leg : (/** @type {number} */ d) => d - (+leg || 0),
+      ok = pairs.filter((q) => q[1] > 0 && q[0] > 0),
       W = sbWeights(ok, batch),
-      pts = ok.map((q) => [q[1], q[0] - lost - q[1]]);
+      pts = ok.map((q) => [q[1], toLeg(q[0]) - q[1]]);
     if (!pts.length) return null;
     let k = 0,
       c;
@@ -750,7 +763,7 @@
         sb,
         mp,
         force: force(P, mp, wireD, g),
-        maxDesign: Math.max(0, (maxCmd - g.lost - sb.c) / (1 + sb.k / 100)),
+        maxDesign: Math.max(0, (legAngle(maxCmd, g, P) - sb.c) / (1 + sb.k / 100)),
       };
     T.crack = mp && g.rn < mp.minIR * wireD - 1e-9 ? { rn: g.rn, need: mp.minIR * wireD } : null;
     /* bar wave speed sqrt(E/ρ) in m/s, for the leg-whip speed limit */
@@ -1238,11 +1251,13 @@
       s = bd.s,
       zc = bd.zcmd,
       amax = bd.theta + bd.sb,
-      lost = bd.lost != null ? bd.lost : T.lost;
+      lost = bd.lost != null ? bd.lost : T.lost,
+      /* a plain bend: the leg follows the pin by the exact geometry; a step pushes on the curve (constant lost) */
+      leg = bd.exact ? (z) => legAngle(z, T, ctx.P) : (z) => z - lost;
     const V = zc * DEG * (M.Rdisc + 2 * T.Rc + lm);
     const at = (t) => {
       const z = zc * t,
-        al = clamp(z - lost, 0, amax);
+        al = clamp(leg(z), 0, amax);
       return {
         ...S,
         Z: zs + s * z,
@@ -1262,17 +1277,17 @@
     let reach = 0;
     for (const q of B.p) reach = Math.max(reach, Math.hypot(q[0], q[1], q[2]));
     const Fb = swingF(ctx.P, T, Math.min(lm - T.rn, reach));
-    const bk = [s, zc, bd.theta, bd.sb, lost];
+    const bk = [s, zc, bd.theta, bd.sb, lost, bd.exact ? 1 : 0];
     const m = keyed(
       mk('bend', S, { ax: 'Z', from: zs, to: zs + s * zc, F: Fb }, at, V, vb(zc * DEG)),
       bk,
       S,
     );
-    const zr =
-      bd.theta; /* release to the middle of the free window: both pins clear the sprung-back leg */
+    /* release to the middle of the free window, the fork centred on the sprung-back leg: both pins clear it */
+    const zr = bd.exact ? forkOn(bd.theta, T, ctx.P) : bd.theta;
     const at2 = (t) => {
       const z = zc + (zr - zc) * t,
-        al = clamp(Math.max(bd.theta, z - lost), 0, amax);
+        al = clamp(Math.max(bd.theta, leg(z)), 0, amax);
       return {
         ...S,
         Z: zs + s * z,
@@ -1290,7 +1305,7 @@
       Math.abs(zc - zr) * DEG * (M.Rdisc + 2 * T.Rc + lm),
       vb(Math.abs(zc - zr) * DEG),
     );
-    keyed(r, ['release', s, zc, bd.theta, bd.sb, lost], S);
+    keyed(r, ['release', s, zc, bd.theta, bd.sb, lost, bd.exact ? 1 : 0], S);
     return [m, r];
   }
 
@@ -1572,7 +1587,7 @@
           );
         } else if (b)
           L.push(
-            `; --- Bend ${b.dn} of ${nb} (point ${b.pt}): ${b.s < 0 ? '-' : '+'}${fx(b.theta, 2)} deg (disc ${fx(b.zcmd, 2)} deg incl. springback ${fx(b.sb, 2)} + lost motion ${fx(b.lost != null ? b.lost : T.lost, 2)}${b.corr ? ` + correction ${fx(b.corr, 2)}` : ''}), plane A ${fx(b.A, 2)} deg${b.shift ? ', pin shift' : ''}`,
+            `; --- Bend ${b.dn} of ${nb} (point ${b.pt}): ${b.s < 0 ? '-' : '+'}${fx(b.theta, 2)} deg (disc ${fx(b.zcmd, 2)} deg: springback ${fx(b.sb, 2)}, pin contact after ${fx(b.lost != null ? b.lost : T.lost, 2)}${b.corr ? `, correction ${fx(b.corr, 2)}` : ''}), plane A ${fx(b.A, 2)} deg${b.shift ? ', pin shift' : ''}`,
           );
         else L.push('; --- Tail: feed out, then cut at the nozzle');
       }
@@ -1802,6 +1817,8 @@
     strength,
     calKey,
     fitSpringback,
+    legAngle,
+    discFor,
     stepPlan,
     planGen,
     moveName,

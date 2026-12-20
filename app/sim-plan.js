@@ -9,7 +9,7 @@
   'use strict';
   const load = typeof require !== 'undefined' ? require : null;
   const { add, DEG, len, sub, wrap180 } = root.WBSimVector || load('./sim-vector.js');
-  const { axisEnd, crossAt, forkAngle, forkReach, pusherAlign } =
+  const { axisEnd, crossAt, discFor, forkAngle, forkReach, pusherAlign } =
     root.WBSimKinematics || load('./sim-kinematics.js');
   const {
     camGeometry,
@@ -826,7 +826,7 @@
     const th = G.th[i] / DEG,
       sbv = (th * T.sb.k) / 100 + T.sb.c,
       Xi = G.e[i] - T.rn;
-    const zc = Math.max(0.1, th + sbv + T.lost + cr);
+    const zc = Math.max(0.1, discFor(th + sbv, T, job.P) + cr);
     const bend = {
       i,
       pt,
@@ -1042,7 +1042,11 @@
       addMove(mvLift(St, P.lift, ctx));
       addMove(mvRot(St, c.A, ctx));
     }
-    const [bm, rm] = mvBend(St, { s: c.s, zcmd: zcB, theta: th, sb: sbv, lost: lostB }, ctx);
+    const [bm, rm] = mvBend(
+      St,
+      { s: c.s, zcmd: zcB, theta: th, sb: sbv, lost: lostB, exact: !st },
+      ctx,
+    );
     if (P.dwell > 0) bm.dwell = P.dwell;
     addMove(bm);
     addMove(rm);
