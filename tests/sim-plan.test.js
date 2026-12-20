@@ -42,7 +42,7 @@ test('a critical leg at the cut makes the planner start from the last point and 
 
 test("the whole-part search's chosen sequence rebuilds the same plan", () => {
   const P = S.cleanProfile(null),
-    part = partOf('Wire guide', P, 4);
+    part = partOf('Shelf support', P, 4);
   const searched = S.plan(part, P, { optimize: { ms: 1e9, max: 12 } });
   assert.ok(searched.search.improved, 'the search should find a better sequence for this part');
   assert.ok(searched.force && searched.force.keys);

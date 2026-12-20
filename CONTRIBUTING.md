@@ -43,6 +43,7 @@ Where things live (in `app/` unless noted):
 | `design-explain.js` | What Design's background simulation found, in words (no DOM, also runs in Node) |
 | `design-library.js` | The parts library's decisions: search, sort, records, versions, import (no DOM, also runs in Node) |
 | `next-step.js` | The next-step button's decision and words (no DOM, also runs in Node) |
+| `view-sharpness.js` | How sharp Design's and Program's 3D views draw while moving and when still (no DOM, also runs in Node) |
 | `design-fix.js` | Design's geometry helper decisions: what may change to clear a collision, in words (no DOM, also runs in Node) |
 | `sim.js` | Bend planner and simulator (no DOM, also runs in Node). Its sections load before it: `sim-vector.js`, `sim-nest.js`, `sim-accuracy.js`, `sim-kinematics.js`, `sim-distance.js`, `sim-part.js`, `sim-notes.js`, `sim-plan.js` |
 | `program.js` | **Program** workspace (CAM UI, 3D playback, G-code) |

@@ -255,10 +255,11 @@
         p.usedTimes++;
       }
   };
+  const SHARP = WBViewSharpness.create(devicePixelRatio);
   function GL() {
     if (glr) return glr;
     glr = new THREE.WebGLRenderer({ canvas, antialias: true });
-    glr.setPixelRatio(PERF.pr);
+    glr.setPixelRatio(SHARP.full);
     glr.outputEncoding = THREE.sRGBEncoding;
     glr.toneMapping = THREE.ACESFilmicToneMapping;
     if (THREE.RoomEnvironment) {
@@ -1874,37 +1875,26 @@
       }
       dirty = true;
     }
+    if (!dirty && glr && WBViewSharpness.needsSharpFrame(SHARP, now, glr.getPixelRatio()))
+      dirty = true;
     if (dirty) {
-      const t0 = performance.now();
-      GL().render(scene, camera);
+      drawFrame(now);
       keepPrograms();
       placeBlabs();
       dirty = false;
-      perfWatch(now, performance.now() - t0);
     }
   }
-  /* adaptive sharpness: when frames come slower than ~25 per second while the view moves, draw at 1× pixels (then 0.75×) */
-  const PERF = { n: 0, slow: 0, t: 0, pr: Math.min(devicePixelRatio, 2) };
-  function perfWatch(now, cost) {
-    if (now - PERF.t > 250) {
-      PERF.n = 0;
-      PERF.slow = 0;
+  /* adaptive sharpness (view-sharpness.js): moving frames may drop to 1× or 0.75× pixels when they come slowly; a view
+     that holds still is drawn again at full sharpness */
+  function drawFrame(now) {
+    const moving = playing || WBViewSharpness.recentlyDrawn(SHARP, now),
+      ratio = WBViewSharpness.frameRatio(SHARP, now, moving),
+      gl = GL();
+    if (gl.getPixelRatio() !== ratio) {
+      gl.setPixelRatio(ratio);
+      resize();
     }
-    PERF.t = now;
-    PERF.n++;
-    const gap = now - (PERF.last || now);
-    PERF.last = now;
-    if (gap > 40 && gap < 500) PERF.slow++;
-    if (PERF.n >= 30) {
-      if (PERF.slow > 18 && PERF.pr > 0.75) {
-        PERF.pr = PERF.pr > 1 ? 1 : 0.75;
-        GL().setPixelRatio(PERF.pr);
-        resize && resize();
-        console.info('3D view: pixel ratio lowered to', PERF.pr);
-      }
-      PERF.n = 0;
-      PERF.slow = 0;
-    }
+    gl.render(scene, camera);
   }
   requestAnimationFrame(loop);
   /* make the 3D context (and compile the shaders of what is already in the scene) while the pointer is on its way to
@@ -3789,12 +3779,12 @@
     <div class="wnav"><button class="btn" data-wz="1">Back</button><button class="btn pri" data-wz="3">Work it out</button></div>`;
     else {
       const pairs = Cal.measuredPairs(wzAngles(), wz.meas, wz.inside),
-        fit = S.fitSpringback(pairs, T.lost);
+        fit = S.fitSpringback(pairs, (d) => S.legAngle(d, T, P));
       wz.fit = fit;
       b.innerHTML = fit
         ? `<div class="wgrid"><div><p>For Ø${fx(wz.d)} ${esc(wz.mat)} the wire springs back</p><p style="font:500 30px 'IBM Plex Mono',monospace;margin:4px 0">${fx(fit.k, 2)} % + ${fx(fit.c, 2)}°</p>
       <p class="hint">of each bend. Largest difference between a piece and the fit: ${fx(fit.maxErr, 2)}°${fit.maxErr > 1.5 ? '. That is large: measure again, or check that the pins and bushing match the wire.' : '.'} ${pairs.length < 3 ? 'More pieces give a better fit.' : ''}</p>
-      <table class="wtab"><thead><tr><th>Disc</th><th>Bent</th><th>Springback</th></tr></thead><tbody>${pairs.map((p) => `<tr><td>${fx(p[0], 1)}°</td><td>${fx(p[1], 1)}°</td><td>${fx(p[0] - T.lost - p[1], 2)}°</td></tr>`).join('')}</tbody></table></div>
+      <table class="wtab"><thead><tr><th>Disc</th><th>Bent</th><th>Springback</th></tr></thead><tbody>${pairs.map((p) => `<tr><td>${fx(p[0], 1)}°</td><td>${fx(p[1], 1)}°</td><td>${fx(S.legAngle(p[0], T, P) - p[1], 2)}°</td></tr>`).join('')}</tbody></table></div>
       <div class="wfig">${wzChart(fit)}</div></div>
       <div class="wnav"><button class="btn" data-wz="2">Back</button><button class="btn pri" id="wzSave">Save for Ø${fx(wz.d)} ${esc(wz.mat)}</button></div>`
         : `<p>Enter at least one measured angle.</p><div class="wnav"><button class="btn" data-wz="2">Back</button></div>`;
@@ -3839,7 +3829,7 @@
           t,
           +P.batch || 0,
         ),
-        fit = S.fitSpringback(all, T.lost, P.batch) || wz.fit;
+        fit = S.fitSpringback(all, (d) => S.legAngle(d, T, P), P.batch) || wz.fit;
       P.cal[key] = { k: fit.k, c: fit.c, date: t, pts: all };
       saveP();
       $('#wiz').hidden = true;
@@ -4007,7 +3997,7 @@
       pts = Measure.learnedPairs(bendGroups, byDn);
     if (!pts.length) return null;
     const all = Cal.keptBends(P.cal[key], pts, t, +P.batch || 0),
-      fit = S.fitSpringback(all, T.lost, P.batch);
+      fit = S.fitSpringback(all, (d) => S.legAngle(d, T, P), P.batch);
     if (!fit) return null;
     const sb0 = T.sb;
     P.cal[key] = { k: fit.k, c: fit.c, date: t, pts: all };
