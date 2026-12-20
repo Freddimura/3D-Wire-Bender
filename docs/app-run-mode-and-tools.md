@@ -6,6 +6,11 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Faster collision check and Where next, identical results (2026-12-20)
+- The collision check skips whole groups of machine parts at once when none of them can come closer than what it has already found or shorten the next time step. It only skips what the part-by-part check would have skipped too, so every plan, G-code, collision, closest approach and cycle time is bit-for-bit the same as before (golden files untouched; checked at full precision over every example, both test wires, greedy, search, check and quick plans and 144 Where next candidates). Where next and checks run about 1.3 times faster.
+- Finished checks (the plans behind Where next, safe ranges and the geometry helper) are remembered for the same part, settings and machine, so Where next shows at once when you come back to a drawing plane or undo. Loading another machine model clears them.
+- Planning uses up to 8 workers on computers with more cores (was 6).
+
 ## Collision check of the first move of a part (2026-12-20)
 - The check of a move steps by how far the nearest machine part could come. With no wire out of the nozzle yet, nothing bounded that step and the check jumped straight to the end of the move. A coil's first move feeds the lead-in, turns the disc to the wire and lifts the pins at once, so the pin swept through the wire half way: the 3D view showed the collision while the plan said "Clears". Such a step now moves nothing more than 1 mm, so the planner sees the contact and lifts the pins in a move of their own. The examples' plans do not change.
 
