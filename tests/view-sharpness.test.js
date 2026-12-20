@@ -60,3 +60,50 @@ test('nothing is due before the first frame', () => {
   assert.equal(VS.recentlyDrawn(sharp, 0), false);
   assert.equal(VS.needsSharpFrame(sharp, 1000, 1), false);
 });
+
+test('the moving sharpness climbs back when the frame rate recovers', () => {
+  const sharp = VS.create(2);
+  let r = moveFor(sharp, 0, 60, 60);
+  assert.equal(r.ratio, 0.75);
+  /* three good windows (90 frames at 60 fps) raise it a step, three more raise it to full */
+  r = moveFor(sharp, r.now, 89, 16);
+  assert.equal(r.ratio, 0.75);
+  r = moveFor(sharp, r.now, 1, 16);
+  assert.equal(r.ratio, 1);
+  r = moveFor(sharp, r.now, 90, 16);
+  assert.equal(r.ratio, 2);
+});
+
+test('frames that are mostly but not nearly all on time keep the lowered sharpness', () => {
+  const sharp = VS.create(2);
+  let r = moveFor(sharp, 0, 31, 60);
+  assert.equal(r.ratio, 1);
+  /* 10 of every 30 frames late: not a low frame rate, not a recovered one */
+  for (let w = 0; w < 10; w++) {
+    r = moveFor(sharp, r.now, 20, 16);
+    r = moveFor(sharp, r.now, 10, 60);
+  }
+  assert.equal(r.ratio, 1);
+});
+
+test('a step up that is slow again waits twice as long before the next try', () => {
+  const sharp = VS.create(2);
+  let r = moveFor(sharp, 0, 30, 60);
+  assert.equal(r.ratio, 1);
+  r = moveFor(sharp, r.now, 90, 16);
+  assert.equal(r.ratio, 2);
+  r = moveFor(sharp, r.now, 30, 60);
+  assert.equal(r.ratio, 1);
+  r = moveFor(sharp, r.now, 90, 16);
+  assert.equal(r.ratio, 1);
+  r = moveFor(sharp, r.now, 90, 16);
+  assert.equal(r.ratio, 2);
+});
+
+test('a fast view never drops, and a 1× screen does not climb past 1', () => {
+  const sharp = VS.create(1);
+  let r = moveFor(sharp, 0, 30, 60);
+  assert.equal(r.ratio, 0.75);
+  r = moveFor(sharp, r.now, 300, 16);
+  assert.equal(r.ratio, 1);
+});

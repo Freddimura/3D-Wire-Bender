@@ -125,7 +125,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `design-explain.js` | `WBDesignExplain` | What Design's background simulation found, in words: clearance levels, the hover tip, safe ranges | **yes** |
 | `design-library.js` | `WBDesignLibrary` | The parts library's decisions: search and sort, the saved record and its versions, part info, Copy and import records, thumbnails | **yes** |
 | `next-step.js` | `WBNextStep` | The next-step button: which step comes next (draw, fix, plan, send, connect, start) and its words | **yes** |
-| `view-sharpness.js` | `WBViewSharpness` | The 3D views' pixel ratio: lowered for moving frames on slow graphics, full again when the view holds still (Design and Program) | **yes** |
+| `view-sharpness.js` | `WBViewSharpness` | The 3D views' pixel ratio: lowered for moving frames only when the frame rate is low, raised again when it recovers or the view holds still (Design and Program) | **yes** |
 | `design.js` | `WB`, `WBNotify`, `WBToast` | **Design** workspace (UI) | no |
 | `i18n.js` | `WBI18N` | German interface: rewrites the shown text from a table, keeps the English in `data-en` | no |
 | `grblsim.js` | `WBGrblSim` | Virtual GRBL 1.1, 4 axes (Control › *Try the simulator*) | **yes** |
