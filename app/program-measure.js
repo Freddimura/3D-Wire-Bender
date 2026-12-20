@@ -126,7 +126,7 @@
       T = rod.T,
       th = ROD_ANGLE,
       springback = (th * T.sb.k) / 100 + T.sb.c,
-      disc = th + springback + T.lost,
+      disc = S.discFor(th + springback, T, P),
       lead = Math.max(T.minEnd, 30);
     let x = lead;
     const L = [];

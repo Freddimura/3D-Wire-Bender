@@ -3779,12 +3779,12 @@
     <div class="wnav"><button class="btn" data-wz="1">Back</button><button class="btn pri" data-wz="3">Work it out</button></div>`;
     else {
       const pairs = Cal.measuredPairs(wzAngles(), wz.meas, wz.inside),
-        fit = S.fitSpringback(pairs, T.lost);
+        fit = S.fitSpringback(pairs, (d) => S.legAngle(d, T, P));
       wz.fit = fit;
       b.innerHTML = fit
         ? `<div class="wgrid"><div><p>For Ø${fx(wz.d)} ${esc(wz.mat)} the wire springs back</p><p style="font:500 30px 'IBM Plex Mono',monospace;margin:4px 0">${fx(fit.k, 2)} % + ${fx(fit.c, 2)}°</p>
       <p class="hint">of each bend. Largest difference between a piece and the fit: ${fx(fit.maxErr, 2)}°${fit.maxErr > 1.5 ? '. That is large: measure again, or check that the pins and bushing match the wire.' : '.'} ${pairs.length < 3 ? 'More pieces give a better fit.' : ''}</p>
-      <table class="wtab"><thead><tr><th>Disc</th><th>Bent</th><th>Springback</th></tr></thead><tbody>${pairs.map((p) => `<tr><td>${fx(p[0], 1)}°</td><td>${fx(p[1], 1)}°</td><td>${fx(p[0] - T.lost - p[1], 2)}°</td></tr>`).join('')}</tbody></table></div>
+      <table class="wtab"><thead><tr><th>Disc</th><th>Bent</th><th>Springback</th></tr></thead><tbody>${pairs.map((p) => `<tr><td>${fx(p[0], 1)}°</td><td>${fx(p[1], 1)}°</td><td>${fx(S.legAngle(p[0], T, P) - p[1], 2)}°</td></tr>`).join('')}</tbody></table></div>
       <div class="wfig">${wzChart(fit)}</div></div>
       <div class="wnav"><button class="btn" data-wz="2">Back</button><button class="btn pri" id="wzSave">Save for Ø${fx(wz.d)} ${esc(wz.mat)}</button></div>`
         : `<p>Enter at least one measured angle.</p><div class="wnav"><button class="btn" data-wz="2">Back</button></div>`;
@@ -3829,7 +3829,7 @@
           t,
           +P.batch || 0,
         ),
-        fit = S.fitSpringback(all, T.lost, P.batch) || wz.fit;
+        fit = S.fitSpringback(all, (d) => S.legAngle(d, T, P), P.batch) || wz.fit;
       P.cal[key] = { k: fit.k, c: fit.c, date: t, pts: all };
       saveP();
       $('#wiz').hidden = true;
@@ -3997,7 +3997,7 @@
       pts = Measure.learnedPairs(bendGroups, byDn);
     if (!pts.length) return null;
     const all = Cal.keptBends(P.cal[key], pts, t, +P.batch || 0),
-      fit = S.fitSpringback(all, T.lost, P.batch);
+      fit = S.fitSpringback(all, (d) => S.legAngle(d, T, P), P.batch);
     if (!fit) return null;
     const sb0 = T.sb;
     P.cal[key] = { k: fit.k, c: fit.c, date: t, pts: all };
