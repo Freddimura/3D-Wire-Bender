@@ -255,10 +255,11 @@
         p.usedTimes++;
       }
   };
+  const SHARP = WBViewSharpness.create(devicePixelRatio);
   function GL() {
     if (glr) return glr;
     glr = new THREE.WebGLRenderer({ canvas, antialias: true });
-    glr.setPixelRatio(PERF.pr);
+    glr.setPixelRatio(SHARP.full);
     glr.outputEncoding = THREE.sRGBEncoding;
     glr.toneMapping = THREE.ACESFilmicToneMapping;
     if (THREE.RoomEnvironment) {
@@ -1874,37 +1875,26 @@
       }
       dirty = true;
     }
+    if (!dirty && glr && WBViewSharpness.needsSharpFrame(SHARP, now, glr.getPixelRatio()))
+      dirty = true;
     if (dirty) {
-      const t0 = performance.now();
-      GL().render(scene, camera);
+      drawFrame(now);
       keepPrograms();
       placeBlabs();
       dirty = false;
-      perfWatch(now, performance.now() - t0);
     }
   }
-  /* adaptive sharpness: when frames come slower than ~25 per second while the view moves, draw at 1× pixels (then 0.75×) */
-  const PERF = { n: 0, slow: 0, t: 0, pr: Math.min(devicePixelRatio, 2) };
-  function perfWatch(now, cost) {
-    if (now - PERF.t > 250) {
-      PERF.n = 0;
-      PERF.slow = 0;
+  /* adaptive sharpness (view-sharpness.js): moving frames may drop to 1× or 0.75× pixels when they come slowly; a view
+     that holds still is drawn again at full sharpness */
+  function drawFrame(now) {
+    const moving = playing || WBViewSharpness.recentlyDrawn(SHARP, now),
+      ratio = WBViewSharpness.frameRatio(SHARP, now, moving),
+      gl = GL();
+    if (gl.getPixelRatio() !== ratio) {
+      gl.setPixelRatio(ratio);
+      resize();
     }
-    PERF.t = now;
-    PERF.n++;
-    const gap = now - (PERF.last || now);
-    PERF.last = now;
-    if (gap > 40 && gap < 500) PERF.slow++;
-    if (PERF.n >= 30) {
-      if (PERF.slow > 18 && PERF.pr > 0.75) {
-        PERF.pr = PERF.pr > 1 ? 1 : 0.75;
-        GL().setPixelRatio(PERF.pr);
-        resize && resize();
-        console.info('3D view: pixel ratio lowered to', PERF.pr);
-      }
-      PERF.n = 0;
-      PERF.slow = 0;
-    }
+    gl.render(scene, camera);
   }
   requestAnimationFrame(loop);
   /* make the 3D context (and compile the shaders of what is already in the scene) while the pointer is on its way to

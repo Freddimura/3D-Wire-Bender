@@ -2246,7 +2246,7 @@
     now = now || performance.now();
     const busy = anim || RM.started != null || now < busyUntil;
     if (!busy && now - lastFrame < IDLE_MS) return;
-    motionSharpness(busy, now, lastFrame);
+    motionSharpness(busy, now);
     lastFrame = now;
     try {
       frame3D();
@@ -2254,37 +2254,12 @@
       if (loopErr++ < 3) console.error('Design 3D frame', e);
     }
   }
-  /* adaptive sharpness, as in Program: when frames come slower than ~25 a second while the view moves, draw at 1×
-     pixels (then 0.75×) until it holds still; a still view is always drawn at full sharpness */
-  const SHARP = {
-    full: Math.min(devicePixelRatio, 2),
-    motion: Math.min(devicePixelRatio, 2),
-    n: 0,
-    slow: 0,
-  };
-  function setSharpness(ratio) {
+  /* adaptive sharpness (view-sharpness.js): moving frames may drop to 1× or 0.75× pixels when they come slowly; a
+     still view is always drawn at full sharpness */
+  const SHARP = WBViewSharpness.create(devicePixelRatio);
+  function motionSharpness(busy, now) {
+    const ratio = WBViewSharpness.frameRatio(SHARP, now, !!busy);
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
-  }
-  function motionSharpness(busy, now, prev) {
-    if (!busy) {
-      SHARP.n = 0;
-      SHARP.slow = 0;
-      setSharpness(SHARP.full);
-      return;
-    }
-    const gap = now - prev;
-    SHARP.n++;
-    if (gap > 40 && gap < 500) SHARP.slow++;
-    if (SHARP.n >= 30) {
-      if (SHARP.slow > 18 && SHARP.motion > 0.75) {
-        SHARP.motion = SHARP.motion > 1 ? 1 : 0.75;
-        console.info('Design 3D view: pixel ratio while moving lowered to', SHARP.motion);
-      }
-      SHARP.n = 0;
-      SHARP.slow = 0;
-    }
-    /* the first frames of a gesture are measured at the sharpness the view had */
-    if (SHARP.motion < SHARP.full) setSharpness(SHARP.motion);
   }
   const fTmpC = V3(),
     fTmpS = V3(),
@@ -8689,8 +8664,7 @@
       /* the desktop File menu owns Ctrl/Cmd+S (and saves once) */
       if (!(window.WBHost && window.WBHost.onMenu)) savePart(false);
     } else if (mod) return;
-    /* plane by key: 1 = XY, 2 = XZ, 3 = YZ while no plane is picked; Shift+1/2/3 any time (plain digits then type a length) */
-    else if (
+    /* plane by key: 1 = XY, 2 = XZ, 3 = YZ while no plane is picked; Shift+1/2/3 any time (plain digits then type a length) */ else if (
       mode === 'draw' &&
       triad.visible &&
       !mod &&

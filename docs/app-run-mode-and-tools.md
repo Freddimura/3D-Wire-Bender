@@ -6,6 +6,10 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Program's 3D view is sharp again when it holds still (2026-12-20)
+- Fixed: after a few slow frames (playback or turning the view on slow graphics) Program's 3D view dropped to 1× or 0.75× pixels and stayed blurry for the rest of the session. Now only moving frames are drawn at the lower ratio, and the view is drawn again at full sharpness 0.25 s after it stops, as Design's view already did. Both views share the rule in `view-sharpness.js`.
+- The sharpness drops only when the frame rate is low (most frames slower than ~25 a second), and now also climbs back a step at a time while moving once nearly every frame is on time for about 1.5 s. A step up that turns out too slow waits twice as long before the next try, so the view does not flicker between sharp and soft.
+
 ## Plain bends follow the pin by the exact geometry (2026-12-20)
 - The disc turns about its own axis and the leg turns about the die, so the leg angle is not the disc angle less a constant lost motion. With the constant, the simulation bent a 90° leg of 2 mm wire with the pushing pin ending 1.1 mm inside the wire, and the disc command was about 2.7° too large (5.5° for 4 mm wire; the error grows past 90°, and below about 60° it goes the other way). The planner now finds the disc angle where the pin, on its circle, touches the leg leaving the die tangentially (`legAngle` and `discFor` in `sim-kinematics.js`). Disc commands for the examples: 90° with 2 mm mild steel 94.01° to 91.29°, with 4 mm stainless 94.52° to 89.06°, 45° with 2 mm 48.64° to 49.35°.
 - Release goes to the fork centred on the sprung-back leg (both pins equally clear), not to the bend angle. With the exact geometry the old release would have kept the pin pushing.
