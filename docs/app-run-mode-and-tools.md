@@ -6,6 +6,9 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Collision check of the first move of a part (2026-12-20)
+- The check of a move steps by how far the nearest machine part could come. With no wire out of the nozzle yet, nothing bounded that step and the check jumped straight to the end of the move. A coil's first move feeds the lead-in, turns the disc to the wire and lifts the pins at once, so the pin swept through the wire half way: the 3D view showed the collision while the plan said "Clears". Such a step now moves nothing more than 1 mm, so the planner sees the contact and lifts the pins in a move of their own. The examples' plans do not change.
+
 ## Program's 3D view is sharp again when it holds still (2026-12-20)
 - Fixed: after a few slow frames (playback or turning the view on slow graphics) Program's 3D view dropped to 1× or 0.75× pixels and stayed blurry for the rest of the session. Now only moving frames are drawn at the lower ratio, and the view is drawn again at full sharpness 0.25 s after it stops, as Design's view already did. Both views share the rule in `view-sharpness.js`.
 - The sharpness drops only when the frame rate is low (most frames slower than ~25 a second), and now also climbs back a step at a time while moving once nearly every frame is on time for about 1.5 s. A step up that turns out too slow waits twice as long before the next try, so the view does not flicker between sharp and soft.
