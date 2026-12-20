@@ -6,6 +6,9 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Collision check of the first move of a part (2026-12-20)
+- The check of a move steps by how far the nearest machine part could come. With no wire out of the nozzle yet, nothing bounded that step and the check jumped straight to the end of the move. A coil's first move feeds the lead-in, turns the disc to the wire and lifts the pins at once, so the pin swept through the wire half way: the 3D view showed the collision while the plan said "Clears". Such a step now moves nothing more than 1 mm, so the planner sees the contact and lifts the pins in a move of their own. The examples' plans do not change.
+
 ## Plain bends follow the pin by the exact geometry (2026-12-20)
 - The disc turns about its own axis and the leg turns about the die, so the leg angle is not the disc angle less a constant lost motion. With the constant, the simulation bent a 90° leg of 2 mm wire with the pushing pin ending 1.1 mm inside the wire, and the disc command was about 2.7° too large (5.5° for 4 mm wire; the error grows past 90°, and below about 60° it goes the other way). The planner now finds the disc angle where the pin, on its circle, touches the leg leaving the die tangentially (`legAngle` and `discFor` in `sim-kinematics.js`). Disc commands for the examples: 90° with 2 mm mild steel 94.01° to 91.29°, with 4 mm stainless 94.52° to 89.06°, 45° with 2 mm 48.64° to 49.35°.
 - Release goes to the fork centred on the sprung-back leg (both pins equally clear), not to the bend angle. With the exact geometry the old release would have kept the pin pushing.

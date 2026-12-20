@@ -1385,6 +1385,7 @@
     if (MOVES.size > MOVES_MAX) MOVES.delete(MOVES.keys().next().value);
     return { ...r };
   }
+  const FREE_STEP = 1; // mm
   function simMove0(m, ctx, stopOnHit) {
     let t = 0,
       n = 0;
@@ -1427,7 +1428,10 @@
         r.capped = true; // the rest of the move is not checked
         break;
       }
-      t = Math.min(1, t + Math.max(c.dt, 1e-6));
+      /* no machine part near enough to bound the step (no wire out of the nozzle yet, or all of it in the die):
+         move nothing further than FREE_STEP mm, so a wire that comes out during the move is still checked */
+      const step = c.dt < Infinity ? c.dt : FREE_STEP / m.V;
+      t = Math.min(1, t + Math.max(step, 1e-6));
     }
     r.n = n;
     return r;
