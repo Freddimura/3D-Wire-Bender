@@ -9,7 +9,7 @@
   'use strict';
   const load = typeof require !== 'undefined' ? require : null;
   const { add, DEG, len, sub, wrap180 } = root.WBSimVector || load('./sim-vector.js');
-  const { axisEnd, crossAt, forkAngle, forkReach, pusherAlign } =
+  const { axisEnd, crossAt, forkAngle, forkReach, pusherAlign, pusherCross } =
     root.WBSimKinematics || load('./sim-kinematics.js');
   const {
     camGeometry,
@@ -918,9 +918,9 @@
         b.errors.push(
           `${nm}: only ${fx(Math.max(0, ae - T.rn), 1)} mm of straight wire sticks out of the nozzle; the pin needs ${fx(need - T.rn, 1)} mm to push on. Lengthen the straight before this bend.`,
         );
-    } else if (!crossAt(S.W, S.A, P.pinR))
+    } else if (pusherCross(S.W, S.A, T, P) == null)
       b.errors.push(
-        `${nm}: the wire made so far doesn't reach the pins. Lengthen the straight before this curve.`,
+        `${nm}: the wire made so far doesn't reach the pins. Lengthen the straight before this curve, or make the curve larger: the pins are ${fx(P.pinR, 0)} mm from the bend axis.`,
       );
     const lim = P.allowShift ? T.shift : T.direct;
     if (zc > lim + 1e-6)
