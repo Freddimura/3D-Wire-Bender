@@ -148,7 +148,11 @@
   bar.setAttribute('aria-label', 'Working');
   bar.hidden = true;
   bar.innerHTML = '<i></i>';
-  const add = () => document.body && document.body.appendChild(bar);
+  /* inside the page header, so the bar sits in a landmark like everything else */
+  const add = () => {
+    const host = document.querySelector('header.top') || document.body;
+    if (host) host.appendChild(bar);
+  };
   if (document.body) add();
   else document.addEventListener('DOMContentLoaded', add);
   const K = new Map();

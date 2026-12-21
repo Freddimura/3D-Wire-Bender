@@ -419,3 +419,41 @@ test(
     }
   },
 );
+
+test(
+  'each workspace has one main landmark and the heading levels, and the bend buttons are named by their text',
+  { timeout: 90_000 },
+  async () => {
+    const { page, errors, url, close } = await open();
+    try {
+      await page.goto(url);
+      await skipTour(page);
+      assert.equal(await page.getByRole('heading', { level: 1 }).textContent(), 'Wire Bender');
+      for (const [ws, name] of [
+        ['design', 'Design'],
+        ['program', 'Program'],
+        ['control', 'Control'],
+      ]) {
+        await page.locator(`[data-wsbtn="${ws}"]`).click();
+        assert.equal(await page.getByRole('main').count(), 1, `${ws}: one main landmark`);
+        assert.equal(
+          await page.getByRole('main').getByRole('heading', { level: 2, name }).count(),
+          1,
+          `${ws}: its own heading`,
+        );
+        if (ws === 'program')
+          await page.waitForFunction(() => document.querySelectorAll('[data-seg]').length > 0);
+      }
+      const names = await page.evaluate(() =>
+        [...document.querySelectorAll('[data-seg]')].map((b) => ({
+          label: b.getAttribute('aria-label'),
+          text: b.textContent,
+        })),
+      );
+      for (const { label, text } of names) assert.ok(label.includes(text), `${label} / ${text}`);
+      assert.deepEqual(errors, [], 'page errors');
+    } finally {
+      await close();
+    }
+  },
+);
