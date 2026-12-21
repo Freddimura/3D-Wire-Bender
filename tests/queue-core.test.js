@@ -140,3 +140,36 @@ test('nesting puts 3D parts first, fills rods, and the nested queue keeps runs o
   const tooLong = Q.nest([item('x', 1200)], rods);
   assert.ok('error' in tooLong && !tooLong.noLength);
 });
+
+test('a damaged saved queue reads as the items that can still run', () => {
+  assert.deepEqual(Q.cleanQueue(null), []);
+  assert.deepEqual(Q.cleanQueue({ a: 1 }), []);
+  const kept = Q.cleanQueue([
+    null,
+    'x',
+    { id: 'no-gcode', qty: 2, meta: {} },
+    {
+      id: 'a',
+      qty: '5000',
+      name: 'a.nc',
+      gcode: 'G1 Z90',
+      meta: { wireD: -2, material: 3, U: 'x' },
+    },
+    { qty: 0, gcode: 'G1 Z45' },
+    { id: 'a', qty: 3, gcode: 'G1 Z30', meta: [1], part: 'Hook' },
+  ]);
+  assert.deepEqual(kept, [
+    { id: 'a', qty: 999, name: 'a.nc', gcode: 'G1 Z90', meta: {} },
+    { id: 'saved-4', qty: 1, name: 'queued.nc', gcode: 'G1 Z45', meta: {} },
+    { id: 'a-5', qty: 3, name: 'queued.nc', gcode: 'G1 Z30', meta: {}, part: 'Hook' },
+  ]);
+  /* every item the reader keeps can be drawn and counted */
+  for (const q of kept) {
+    assert.equal(typeof Q.wireOf(q), 'string');
+    assert.equal(typeof Q.itemName(q), 'string');
+  }
+  assert.deepEqual(Q.totals(kept).parts, 1003);
+  /* a good entry is kept as it was */
+  const good = item('g', 120);
+  assert.deepEqual(Q.cleanQueue([good]), [good]);
+});

@@ -82,6 +82,54 @@
   }
 
   /**
+   * An item's details as saved: a record, without a wire size, length or material that is not one.
+   * @param {unknown} saved
+   * @returns {QueueItem['meta']}
+   */
+  function cleanMeta(saved) {
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {};
+    const meta = /** @type {QueueItem['meta']} */ ({ ...saved });
+    if (meta.wireD != null && !(Number(meta.wireD) > 0)) delete meta.wireD;
+    if (meta.U != null && !(Number(meta.U) > 0)) delete meta.U;
+    if (meta.material != null && typeof meta.material !== 'string') delete meta.material;
+    return meta;
+  }
+
+  /**
+   * The saved queue (wirecam.queue) as it may be used: a list of items, each with an id, a quantity in range,
+   * text G-code and a meta record. An entry without G-code is dropped; a missing id, name or meta is filled in.
+   * A damaged store reads as an empty queue.
+   * @param {unknown} saved
+   * @returns {QueueItem[]}
+   */
+  function cleanQueue(saved) {
+    if (!Array.isArray(saved)) return [];
+    /** @type {QueueItem[]} */
+    const out = [];
+    const ids = new Set();
+    saved.forEach((raw, index) => {
+      if (!raw || typeof raw !== 'object') return;
+      const entry = /** @type {Record<string, unknown>} */ (raw);
+      if (typeof entry.gcode !== 'string' || !entry.gcode.trim()) return;
+      let id = typeof entry.id === 'string' && entry.id ? entry.id : `saved-${index}`;
+      while (ids.has(id)) id += '-' + index;
+      ids.add(id);
+      const meta = cleanMeta(entry.meta);
+      /** @type {QueueItem} */
+      const item = {
+        id,
+        qty: cleanQty(entry.qty),
+        name: typeof entry.name === 'string' && entry.name ? entry.name : 'queued.nc',
+        gcode: entry.gcode,
+        meta,
+      };
+      if (typeof entry.part === 'string' && entry.part) item.part = entry.part;
+      out.push(item);
+    });
+    return out;
+  }
+
+  /**
    * True when a program turns the head (an A word that is not zero outside comments): a 3D part.
    * @param {string | null | undefined} gcode
    * @returns {boolean}
@@ -325,6 +373,7 @@
     wireChanges,
     itemName,
     cleanQty,
+    cleanQueue,
     is3D,
     rodConfig,
     totals,
