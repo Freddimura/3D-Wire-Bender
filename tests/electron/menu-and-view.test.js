@@ -419,24 +419,26 @@ test(
       });
       assert.equal(draws, 0, `a still Program view still drew ${draws} times in 1.5 s after 25 s`);
 
-      // using the view wakes the glow again
+      // using the view wakes the glow again: count from before the drag, so a frame drawn at once counts too
+      await page.evaluate(() => {
+        const gl = document.querySelector('#pgl canvas').getContext('webgl2');
+        window.__draws = 0;
+        const clear = gl.clear.bind(gl);
+        gl.clear = (...a) => {
+          window.__draws++;
+          return clear(...a);
+        };
+      });
       const box = await page.locator('#pgl canvas').boundingBox();
       await page.mouse.wheel(0, 0);
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
       await page.mouse.move(box.x + box.width / 2 + 30, box.y + box.height / 2);
       await page.mouse.up();
-      const after = await page.evaluate(async () => {
-        const gl = document.querySelector('#pgl canvas').getContext('webgl2');
-        let n = 0;
-        const clear = gl.clear.bind(gl);
-        gl.clear = (...a) => {
-          n++;
-          return clear(...a);
-        };
-        await new Promise((r) => setTimeout(r, 1000));
-        return n;
-      });
+      const after = await page
+        .waitForFunction(() => window.__draws > 0, null, { timeout: 5000 })
+        .then(() => page.evaluate(() => window.__draws))
+        .catch(() => 0);
       assert.ok(after > 0, 'the view draws again after it is used');
     } finally {
       await app?.close();
