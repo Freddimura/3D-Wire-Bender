@@ -276,15 +276,28 @@
     if (C) C.log(t, 'err');
     msg(t, {
       pop: 1,
-      label: 'Run without it',
+      label: withoutLabel(),
       fn: runWithout,
     });
   }
+  /* the real machine needs the monitor for a program (WBFeedCore.monitorMissing): without it the operator may
+     only jog and home; the simulator may also run */
+  const realBoard = () => {
+    const C = I();
+    return !!(C && C.state.connected && !C.simulator());
+  };
+  const withoutLabel = () => (realBoard() ? 'Jog without it' : 'Run without it');
   function runWithout() {
     if (!PI.lost) return;
     PI.lost = false;
     const C = I();
-    if (C) C.log('Running without the feed monitor (chosen by the operator).', 'info');
+    if (C)
+      C.log(
+        realBoard()
+          ? 'Jogging and homing without the feed monitor (chosen by the operator). A program needs it: reconnect it before you resume.'
+          : 'Running without the feed monitor (chosen by the operator).',
+        'info',
+      );
     render();
   }
   function gone(t) {
@@ -912,7 +925,7 @@
         'The feed monitor dropped out, so nothing may move. Reconnect it, or ';
       const b = document.createElement('button');
       b.className = 'btn sm';
-      b.textContent = 'Run without it';
+      b.textContent = withoutLabel();
       b.onclick = runWithout;
       $('#fmNote').appendChild(b);
     }

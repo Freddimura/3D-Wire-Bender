@@ -29,6 +29,7 @@
    * @property {{Y: number, Z: number, A: number} | null} [workZero] the bend zero (G54) the setup stored, in
    *   machine coordinates; null when this app never recorded one
    * @property {number[] | null} [wco] the work offset the board last reported (WCO), null before the first one
+   * @property {boolean} [feedMonitor] the feed monitor (Pico) is connected
    */
 
   /* a work offset within this of the stored bend zero matches (mm on Y, degrees on Z and A) */
@@ -112,6 +113,25 @@
   }
 
   /**
+   * The feed monitor: required on the real machine (it watches the driver alarms, the lid and the buttons), a
+   * warning only on the simulator. feed-core.js monitorMissing refuses Start and Resume the same way.
+   * @param {PreflightFacts} facts
+   * @returns {Item}
+   */
+  function feedMonitorItem(facts) {
+    if (facts.feedMonitor) return { status: STATUS.OK, text: 'Feed monitor connected' };
+    if (facts.simulator)
+      return {
+        status: STATUS.WARN,
+        text: 'Feed monitor not connected (fine on the simulator; the real machine needs it)',
+      };
+    return {
+      status: STATUS.BAD,
+      text: 'The feed monitor is not connected. It watches the driver alarms, the lid and the buttons, so the real machine needs it. Connect it in the feed card.',
+    };
+  }
+
+  /**
    * The machine: connected, idle, not blocked by an interlock, homed.
    * @param {PreflightFacts} facts
    * @returns {Item[]}
@@ -133,6 +153,7 @@
       },
     ];
     if (facts.interlock) items.push({ status: STATUS.BAD, text: `Interlock: ${facts.interlock}` });
+    if (connected) items.push(feedMonitorItem(facts));
     if (settings[22] !== '0')
       items.push({
         status: notHomedReason(settings, facts.homed) ? STATUS.BAD : STATUS.OK,
@@ -272,7 +293,14 @@
     const zero = zeroItem(facts);
     if (zero) items.push(zero);
     const plan = facts.plan;
-    if (!plan) return items;
+    if (!plan) {
+      /* a file opened in Control, or a plan changed since its G-code was sent: nothing checked its moves */
+      items.push({
+        status: STATUS.WARN,
+        text: 'This program was not simulated: no plan in Program matches it, so its moves were not checked for collisions or travel. Plan the part in Program and send it to Control to check it.',
+      });
+      return items;
+    }
     items.push(...planItems(plan, facts.settings));
     const feed = feedStepsItem(facts);
     if (feed) items.push(feed);
@@ -317,6 +345,7 @@
     hashText,
     s100For,
     notHomedReason,
+    feedMonitorItem,
     axisRanges,
     softLimitProblems,
     cleanWorkZero,

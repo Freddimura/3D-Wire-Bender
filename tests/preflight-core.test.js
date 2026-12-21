@@ -27,6 +27,7 @@ const ready = (over = {}) => ({
   simulator: false,
   workZero: { Y: 2.5, Z: -14.2, A: 3.75, t: 1 },
   wco: [12, 2.5, -14.2, 3.75],
+  feedMonitor: true,
   ...over,
 });
 const statuses = (items) => items.map((x) => x.status);
@@ -170,4 +171,32 @@ test('the stored bend zero is read back only when it is whole', () => {
     { Y: 1, Z: Infinity, A: 3 },
   ])
     assert.equal(PF.cleanWorkZero(bad), null, JSON.stringify(bad));
+});
+
+test('the real machine needs the feed monitor; the simulator only warns', () => {
+  const real = PF.checkItems(ready({ feedMonitor: false }));
+  assert.equal(PF.isBlocked(real), true);
+  assert.ok(
+    real.some((x) => x.status === PF.STATUS.BAD && /feed monitor is not connected/.test(x.text)),
+  );
+  const sim = PF.checkItems(ready({ feedMonitor: false, simulator: true }));
+  assert.equal(PF.isBlocked(sim), false);
+  assert.ok(
+    sim.some((x) => x.status === PF.STATUS.WARN && /Feed monitor not connected/.test(x.text)),
+  );
+  assert.ok(PF.checkItems(ready()).some((x) => x.text === 'Feed monitor connected'));
+  /* not connected to a machine: the machine item says so, no feed monitor item */
+  assert.ok(
+    !PF.checkItems(ready({ connected: false, feedMonitor: false })).some((x) =>
+      /eed monitor/.test(x.text),
+    ),
+  );
+});
+
+test('a program without a matching plan is flagged as not simulated', () => {
+  const items = PF.checkItems(ready({ plan: null }));
+  assert.equal(PF.isBlocked(items), false);
+  const item = items.find((x) => /not simulated/.test(x.text));
+  assert.ok(item, JSON.stringify(items));
+  assert.equal(item.status, PF.STATUS.WARN);
 });

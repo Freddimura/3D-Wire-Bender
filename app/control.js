@@ -188,8 +188,14 @@
   /* ---------- GRBL protocol engine: grbl-sender.js (protected, see CLAUDE.md) ---------- */
   /* why nothing may move now: E-stop, driver alarm or open lid from the feed monitor ('' = fine) */
   const interlock = () => (window.WBFeedBlock && window.WBFeedBlock()) || '';
-  /* why a program may not start or resume: the machine lost its home (preflight-core.js decides) */
-  const jobBlock = () => window.WBPreflight.notHomedReason(G.settings || {}, !!G.homed);
+  /* the built-in simulator is connected (not a real board) */
+  const onSimulator = () => G.link instanceof SimTransport;
+  const feedMonitorOn = () => !!(window.WBFeed && window.WBFeed.connected);
+  /* why a program may not start or resume: the machine lost its home (preflight-core.js decides), or the real
+     machine has no feed monitor (feed-core.js decides) */
+  const jobBlock = () =>
+    window.WBPreflight.notHomedReason(G.settings || {}, !!G.homed) ||
+    window.WBFeedCore.monitorMissing({ simulator: onSimulator(), connected: feedMonitorOn() });
   const { RT, JOB, jobBusy, asciiOnly, isMotion } = WBGrblSender;
   const dur = WBGrblSender.formatDuration;
   /* the pre-flight check's decisions (preflight-core.js) */
@@ -545,6 +551,8 @@
     jobBlock: () => jobBlock(),
     /* the bend zero was stored here (setup.js): keep it for the pre-flight check */
     recordZero: () => recordZero(),
+    /* the built-in simulator is connected, not a real board */
+    simulator: () => onSimulator(),
     forgetHome: () => {
       G.homed = false;
     },
@@ -1426,9 +1434,10 @@
       settings: G.settings || {},
       plan: planOK() ? WBProgram.plan() : null,
       feedCalibration: LS.get('wirecam.s100cal') || {},
-      simulator: G.link instanceof SimTransport,
       workZero: Preflight.cleanWorkZero(LS.get('wirecam.g54')),
       wco: G.wcoSeen ? G.wco : null,
+      simulator: onSimulator(),
+      feedMonitor: feedMonitorOn(),
     });
     return items.map((item) => ({
       st: item.status,

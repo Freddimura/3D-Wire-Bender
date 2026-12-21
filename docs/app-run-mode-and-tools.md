@@ -6,6 +6,11 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The real machine needs the feed monitor for a program (2026-12-21)
+- Only the feed monitor (Pico) watches the driver alarms, the lid and the hold and start buttons, so a program no longer starts or resumes on the real machine without it: Start, Resume, cycle start and the feed monitor's Continue are refused with "the feed monitor is not connected…", and the "Before starting" check shows it as a blocking item. Jogs, homing and the machine tests still work without it. On the built-in simulator it is a warning only. The decision is `WBFeedCore.monitorMissing` (`feed-core.js`), asked through `WBControl.machine.jobBlock`.
+- When the monitor drops out on the real machine, the feed card's way on is now "Jog without it" (jogs and homing only); a program waits for the monitor. On the simulator it stays "Run without it".
+- The "Before starting" check warns when the program was not simulated: a file opened in Control, or a plan changed since its G-code was sent.
+
 ## No Start or Resume on a machine that lost its home (2026-12-21)
 - A driver alarm forgets the home, but once the alarm cleared (driver power off and on), Resume carried on with that axis's position lost, and a batch then started its next part 2 s later. Now Start, Resume (run screen, safety bar, the cycle start button on the feed monitor) and the feed monitor's Continue are refused while homing is on and the machine is not homed: "the machine is not homed (since connecting, a driver alarm or the E-stop). Home ($H) first". Stop still works. The decision is `WBPreflight.notHomedReason` (`preflight-core.js`); the sender asks it through `env.jobBlock` before a cycle start on a loaded program.
 - The pre-flight check now shows the homing item even when the board settings were not read yet (before, "Not homed" was only checked once `$22` had been read). Only `$22=0` turns it into a warning.
