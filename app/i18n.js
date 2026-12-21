@@ -6,7 +6,10 @@
   let A = {};
   try {
     A = JSON.parse(localStorage.getItem('wirecam.app')) || {};
-  } catch (e) {}
+  } catch (e) {
+    /* a damaged setting: the interface stays in English */
+    console.warn('Language setting:', e && e.message);
+  }
   if (A.lang !== 'de') return;
   document.documentElement.lang = 'de';
   const D = {

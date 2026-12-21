@@ -261,7 +261,10 @@
     if (l)
       try {
         await l.close();
-      } catch (e) {}
+      } catch (e) {
+        /* the port is gone already: nothing is left to close */
+        console.warn('Feed monitor close:', e && e.message);
+      }
     gone('Feed monitor disconnected.');
   }
   /* the link dropped by itself (cable pulled, Pico reset): nothing watches the driver alarms, the lid or

@@ -413,7 +413,10 @@
     if (!s) return;
     try {
       await idle();
-    } catch (e) {}
+    } catch (e) {
+      /* the machine did not report Idle (disconnected or alarm): the settings are put back anyway */
+      console.warn('Machine test restore:', e && e.message);
+    }
     putBack();
   }
   /* write the max rate from before the speed test back, and forget the note only when GRBL accepted it */

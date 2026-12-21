@@ -139,14 +139,18 @@ class SerialManager {
       notifyClose(`Write failed: ${err && err.message ? err.message : 'serial port error'}`);
       try {
         if (port.isOpen) port.close();
-      } catch (_) {}
+      } catch (_) {
+        /* the failure is reported above; a port that will not close is gone already */
+      }
     };
 
     port.on('error', (err) => {
       notifyClose(err && err.message ? err.message : 'Serial port error');
       try {
         if (port.isOpen) port.close();
-      } catch (_) {}
+      } catch (_) {
+        /* the failure is reported above; a port that will not close is gone already */
+      }
     });
 
     port.on('close', () => {
