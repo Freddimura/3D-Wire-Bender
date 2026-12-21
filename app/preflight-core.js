@@ -26,7 +26,14 @@
    * @property {any} plan Program's plan (errors, coll, warn, moves, T, P), null without one
    * @property {Record<string, number>} feedCalibration the $100 calibrated for each tooling set
    * @property {boolean} simulator the built-in simulator is connected
+   * @property {{Y: number, Z: number, A: number} | null} [workZero] the bend zero (G54) the setup stored, in
+   *   machine coordinates; null when this app never recorded one
+   * @property {number[] | null} [wco] the work offset the board last reported (WCO), null before the first one
    */
+
+  /* a work offset within this of the stored bend zero matches (mm on Y, degrees on Z and A) */
+  const ZERO_TOLERANCE = 0.01;
+  const ZERO_AXES = Object.freeze({ Y: 1, Z: 2, A: 3 });
 
   /**
    * A text's short hash (FNV-1a), for telling plans apart.
@@ -91,6 +98,20 @@
   }
 
   /**
+   * Why a program may not start or resume now because the machine has no home ('' = fine). With homing off
+   * ($22=0) nothing is required; with homing on, or with the settings not read yet, the machine must have been
+   * homed since connecting and since anything that made it lose its position (a driver alarm, the E-stop, an
+   * alarm). Start, Resume, cycle start and the feed monitor's Continue all ask this.
+   * @param {Record<string, string>} settings the board's $ settings as read ({} before $$)
+   * @param {boolean} homed
+   * @returns {string}
+   */
+  function notHomedReason(settings, homed) {
+    if (homed || (settings || {})[22] === '0') return '';
+    return 'the machine is not homed (since connecting, a driver alarm or the E-stop). Home ($H) first';
+  }
+
+  /**
    * The machine: connected, idle, not blocked by an interlock, homed.
    * @param {PreflightFacts} facts
    * @returns {Item[]}
@@ -112,14 +133,14 @@
       },
     ];
     if (facts.interlock) items.push({ status: STATUS.BAD, text: `Interlock: ${facts.interlock}` });
-    if (settings[22] === '1')
+    if (settings[22] !== '0')
       items.push({
-        status: facts.homed ? STATUS.OK : STATUS.BAD,
+        status: notHomedReason(settings, facts.homed) ? STATUS.BAD : STATUS.OK,
         text: facts.homed
           ? 'Homed since connecting'
-          : 'Not homed since connecting. Home ($H) first: with soft and hard limits off, nothing else keeps the pins, disc and head inside their travel.',
+          : 'Not homed since connecting (or since a driver alarm or the E-stop). Home ($H) first: with soft and hard limits off, nothing else keeps the pins, disc and head inside their travel.',
       });
-    else if (settings[22] === '0')
+    else
       items.push({
         status: STATUS.WARN,
         text: 'Homing is off ($22=0): the pins must be down, the disc at the fork (Z0) and the head at A0 before starting.',
@@ -189,12 +210,67 @@
   }
 
   /**
+   * The bend zero (G54 Y0 Z0 A0) as the setup stored it, in machine coordinates (wirecam.g54), or null.
+   * Not part of the setup backup: it belongs to the board it was stored on.
+   * @param {unknown} v
+   * @returns {{Y: number, Z: number, A: number, t: number} | null}
+   */
+  function cleanWorkZero(v) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    const o = /** @type {Record<string, unknown>} */ (v);
+    const num = (/** @type {unknown} */ x) =>
+      typeof x === 'number' && Number.isFinite(x) && Math.abs(x) < 1e5 ? x : null;
+    const Y = num(o.Y),
+      Z = num(o.Z),
+      A = num(o.A);
+    if (Y == null || Z == null || A == null) return null;
+    return { Y, Z, A, t: num(o.t) || 0 };
+  }
+
+  /**
+   * The bend zero: every program starts from G54 Y0 Z0 A0, so the work offset must still be where the setup
+   * stored it. A zero changed since (a G10 or G92 from the console, a reset board) bends every part wrong.
+   * @param {PreflightFacts} facts
+   * @returns {Item | null} null when not connected
+   */
+  function zeroItem(facts) {
+    if (!facts.connected) return null;
+    const zero = facts.workZero;
+    if (!zero)
+      return {
+        status: STATUS.WARN,
+        text: 'The bend zero (G54) was not recorded by this app, so it is not checked. Store it again in Machine setup (pins straddling the wire, bend plane level).',
+      };
+    const wco = facts.wco;
+    if (!wco)
+      return {
+        status: STATUS.WARN,
+        text: 'The board has not reported its work offset yet. Press Check again in a moment.',
+      };
+    const moved = [];
+    for (const [axis, i] of Object.entries(ZERO_AXES)) {
+      const now = +wco[i],
+        want = /** @type {Record<string, number>} */ (zero)[axis];
+      if (!(Math.abs(now - want) <= ZERO_TOLERANCE))
+        moved.push(`${axis} ${isFinite(now) ? now.toFixed(2) : '?'} instead of ${want.toFixed(2)}`);
+    }
+    return moved.length
+      ? {
+          status: STATUS.BAD,
+          text: `The bend zero (G54) moved since the setup stored it: ${moved.join(', ')}. Every bend would land wrong. Store the zero again in Machine setup, or put it back.`,
+        }
+      : { status: STATUS.OK, text: 'Bend zero (G54) where the setup stored it' };
+  }
+
+  /**
    * The list the "Before starting" dialog shows.
    * @param {PreflightFacts} facts
    * @returns {Item[]}
    */
   function checkItems(facts) {
     const items = machineItems(facts);
+    const zero = zeroItem(facts);
+    if (zero) items.push(zero);
     const plan = facts.plan;
     if (!plan) return items;
     items.push(...planItems(plan, facts.settings));
@@ -240,8 +316,11 @@
     STATUS,
     hashText,
     s100For,
+    notHomedReason,
     axisRanges,
     softLimitProblems,
+    cleanWorkZero,
+    zeroItem,
     checkItems,
     isBlocked,
     confirmations,

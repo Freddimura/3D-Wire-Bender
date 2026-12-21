@@ -516,6 +516,7 @@
       return true;
     }
     const ok = await sendP('G10 L20 P1 Y0 Z0 A0');
+    if (ok) I().recordZero();
     log(
       ok ? 'G54 zero stored: Y0 Z0 A0 at this position.' : 'The zero was refused.',
       ok ? 'ok' : 'err',
