@@ -30,6 +30,8 @@
    *   machine coordinates; null when this app never recorded one
    * @property {number[] | null} [wco] the work offset the board last reported (WCO), null before the first one
    * @property {boolean} [feedMonitor] the feed monitor (Pico) is connected
+   * @property {boolean} [calibration] the program is a test the app wrote itself (springback wizard, rod test)
+   * @property {string[]} [travel] what in the program leaves the travel or can't be checked (travelProblems)
    */
 
   /* a work offset within this of the stored bend zero matches (mm on Y, degrees on Z and A) */
@@ -284,6 +286,141 @@
   }
 
   /**
+   * The travel of Y, Z and A from the profile: soft and hard limits are off on this machine ($20=0, $21=0), so
+   * these are the only bounds. Y is the pin lift (0 = down), Z the bend disc, A the head (± the cable sweep).
+   * @param {any} P the machine profile (sim.js cleanProfile); missing values fall back to the CAD travel
+   * @returns {{Y: [number, number], Z: [number, number], A: [number, number]}}
+   */
+  function travelLimits(P) {
+    const p = P || {},
+      num = (/** @type {unknown} */ v, /** @type {number} */ d) =>
+        isFinite(Number(v)) ? Number(v) : d,
+      rot = num(p.rotLimit, 200);
+    return {
+      Y: [0, num(p.lift, 10)],
+      Z: [num(p.zMin, -155), num(p.zMax, 155)],
+      A: [-rot, rot],
+    };
+  }
+
+  /* G-codes a bending program never needs and whose moves can't be checked from the text alone */
+  const UNCHECKED = Object.freeze({
+    2: 'an arc move (G2)',
+    3: 'an arc move (G3)',
+    10: 'a work offset change (G10)',
+    28: 'a move to a stored position (G28)',
+    30: 'a move to a stored position (G30)',
+    53: 'a move in machine coordinates (G53)',
+  });
+  /* program values are written with 3 decimals: a target this far past a limit still counts as inside */
+  const TRAVEL_EPS = 1e-3;
+  /* the most problems listed before "…" */
+  const MAX_TRAVEL_PROBLEMS = 5;
+
+  /**
+   * What in a program would move Y, Z or A outside their travel, or can't be checked from the text: every Y, Z
+   * and A target is compared with the limits in absolute mode (G90), and G91 or G92 on those axes, arcs, G10,
+   * G28, G30, G53 and $ commands are refused. X (the wire feed) has no travel limit.
+   * @param {{t: string, ln: number}[]} cmds program lines without comments, upper case (grbl-sender.js parseProgram)
+   * @param {{Y: [number, number], Z: [number, number], A: [number, number]}} limits travelLimits
+   * @returns {string[]} in words, with line numbers; empty when the whole program stays inside
+   */
+  function travelProblems(cmds, limits) {
+    /** @type {string[]} */
+    const out = [];
+    let relative = false;
+    const add = (/** @type {number} */ ln, /** @type {string} */ what) => {
+      if (out.length < MAX_TRAVEL_PROBLEMS) out.push(`line ${ln + 1}: ${what}`);
+      else if (out.length === MAX_TRAVEL_PROBLEMS) out.push('…');
+    };
+    for (const { t, ln } of cmds) {
+      if (t.startsWith('$')) {
+        add(ln, `a system command (${t.slice(0, 12)})`);
+        continue;
+      }
+      /** @type {Record<string, number>} */
+      const words = {};
+      const gs = [];
+      for (const [, letter, value] of t.matchAll(/([A-Z])\s*([-+]?\d*\.?\d+)/g)) {
+        if (letter === 'G') gs.push(+value);
+        else words[letter] = +value;
+      }
+      if (gs.includes(91)) relative = true;
+      if (gs.includes(90)) relative = false;
+      const axes = ['Y', 'Z', 'A'].filter((a) => a in words);
+      const unchecked = gs.find((g) => g in UNCHECKED);
+      if (unchecked != null) {
+        add(ln, /** @type {Record<number, string>} */ (UNCHECKED)[unchecked]);
+        continue;
+      }
+      if (!axes.length) continue;
+      if (gs.includes(92)) {
+        add(ln, `G92 shifts ${axes.join(', ')}`);
+        continue;
+      }
+      if (relative) {
+        add(ln, `a relative move (G91) on ${axes.join(', ')}`);
+        continue;
+      }
+      for (const a of axes) {
+        const [lo, hi] = /** @type {Record<string, [number, number]>} */ (limits)[a],
+          v = words[a];
+        if (!(v >= lo - TRAVEL_EPS && v <= hi + TRAVEL_EPS))
+          add(ln, `${a}${v} is outside ${a} ${lo} to ${hi}${a === 'Y' ? ' mm' : '°'}`);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The program itself: simulated in Program, or a test the app wrote, and inside the travel. A program nobody
+   * simulated (a file opened in Control, a queued part that is not the one open in Program, a plan changed since
+   * its G-code was sent) is refused.
+   * @param {PreflightFacts} facts
+   * @returns {Item[]}
+   */
+  function programItems(facts) {
+    /** @type {Item[]} */
+    const items = [];
+    if (!facts.plan)
+      items.push(
+        facts.calibration
+          ? { status: STATUS.OK, text: 'Test program written by the app (no part to simulate)' }
+          : {
+              status: STATUS.BAD,
+              text: 'This program was not simulated: no plan in Program matches it, so its moves were not checked for collisions. Open the part in Design, let Program simulate it and send it from there.',
+            },
+      );
+    const travel = facts.travel || [];
+    items.push(
+      travel.length
+        ? {
+            status: STATUS.BAD,
+            text: `The program leaves the travel of the pins, disc or head: ${travel.join('; ')}.`,
+          }
+        : { status: STATUS.OK, text: 'Every Y, Z and A target is inside the travel' },
+    );
+    return items;
+  }
+
+  /**
+   * Why a program may not start ('' = fine), whatever starts it (the dialog, a batch, the queue): the same
+   * program rules as the "Before starting" list.
+   * @param {{plan: any, calibration?: boolean, travel?: string[]}} facts
+   * @returns {string}
+   */
+  function programReason(facts) {
+    if (!facts.plan && !facts.calibration)
+      return 'this program was not simulated. Send it from Program';
+    if ((facts.travel || []).length)
+      return `the program leaves the travel (${/** @type {string[]} */ (facts.travel)[0]})`;
+    const plan = facts.plan;
+    if (plan && ((plan.errors || []).length || plan.coll))
+      return 'the plan has errors or collisions. Fix it in Program first';
+    return '';
+  }
+
+  /**
    * The list the "Before starting" dialog shows.
    * @param {PreflightFacts} facts
    * @returns {Item[]}
@@ -292,15 +429,9 @@
     const items = machineItems(facts);
     const zero = zeroItem(facts);
     if (zero) items.push(zero);
+    items.push(...programItems(facts));
     const plan = facts.plan;
-    if (!plan) {
-      /* a file opened in Control, or a plan changed since its G-code was sent: nothing checked its moves */
-      items.push({
-        status: STATUS.WARN,
-        text: 'This program was not simulated: no plan in Program matches it, so its moves were not checked for collisions or travel. Plan the part in Program and send it to Control to check it.',
-      });
-      return items;
-    }
+    if (!plan) return items;
     items.push(...planItems(plan, facts.settings));
     const feed = feedStepsItem(facts);
     if (feed) items.push(feed);
@@ -350,6 +481,10 @@
     softLimitProblems,
     cleanWorkZero,
     zeroItem,
+    travelLimits,
+    travelProblems,
+    programItems,
+    programReason,
     checkItems,
     isBlocked,
     confirmations,
