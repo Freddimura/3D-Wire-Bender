@@ -32,6 +32,8 @@
    * @property {boolean} [feedMonitor] the feed monitor (Pico) is connected
    * @property {boolean} [calibration] the program is a test the app wrote itself (springback wizard, rod test)
    * @property {string[]} [travel] what in the program leaves the travel or can't be checked (travelProblems)
+   * @property {string} [resumeMoved] a resume program whose way to the bend was planned from another position
+   *   (resumeMoved)
    */
 
   /* a work offset within this of the stored bend zero matches (mm on Y, degrees on Z and A) */
@@ -372,6 +374,34 @@
     return out;
   }
 
+  /* how far the machine may stand from where a resume program was planned (mm on Y, degrees on Z and A) */
+  const RESUME_TOL = 0.05;
+
+  /**
+   * A resume program plans its way to the bend (pins down, head, disc, pins up) from where the machine stood when
+   * it was made. When Y, Z or A has moved since (a jog), that way was decided for another position: the axes that
+   * moved, as text ('' = none, or not a resume program).
+   * @param {{Y: number, Z: number, A: number} | null | undefined} plannedAt work position when it was made
+   * @param {ArrayLike<number> | null | undefined} now work position now [X, Y, Z, A]
+   * @returns {string}
+   */
+  function resumeMoved(plannedAt, now) {
+    if (!plannedAt || !now) return '';
+    const unit = { Y: ' mm', Z: '°', A: '°' };
+    /** @type {string[]} */
+    const moved = [];
+    ['Y', 'Z', 'A'].forEach((axis, k) => {
+      const was = Number(plannedAt[/** @type {'Y'|'Z'|'A'} */ (axis)]),
+        is = Number(now[k + 1]);
+      if (!isFinite(was) || !isFinite(is)) return;
+      if (Math.abs(is - was) > RESUME_TOL)
+        moved.push(
+          `${axis} ${was.toFixed(2)}${unit[/** @type {'Y'|'Z'|'A'} */ (axis)]} → ${is.toFixed(2)}`,
+        );
+    });
+    return moved.join(', ');
+  }
+
   /**
    * The program itself: simulated in Program, or a test the app wrote, and inside the travel. A program nobody
    * simulated (a file opened in Control, a queued part that is not the one open in Program, a plan changed since
@@ -400,13 +430,18 @@
           }
         : { status: STATUS.OK, text: 'Every Y, Z and A target is inside the travel' },
     );
+    if (facts.resumeMoved)
+      items.push({
+        status: STATUS.BAD,
+        text: `The machine moved since the resume program was made (${facts.resumeMoved}), so its way to the bend was planned from another position. Make the resume program again.`,
+      });
     return items;
   }
 
   /**
    * Why a program may not start ('' = fine), whatever starts it (the dialog, a batch, the queue): the same
    * program rules as the "Before starting" list.
-   * @param {{plan: any, calibration?: boolean, travel?: string[]}} facts
+   * @param {{plan: any, calibration?: boolean, travel?: string[], resumeMoved?: string}} facts
    * @returns {string}
    */
   function programReason(facts) {
@@ -414,6 +449,8 @@
       return 'this program was not simulated. Send it from Program';
     if ((facts.travel || []).length)
       return `the program leaves the travel (${/** @type {string[]} */ (facts.travel)[0]})`;
+    if (facts.resumeMoved)
+      return `the machine moved since the resume program was made (${facts.resumeMoved}). Make it again`;
     const plan = facts.plan;
     if (plan && ((plan.errors || []).length || plan.coll))
       return 'the plan has errors or collisions. Fix it in Program first';
@@ -485,6 +522,7 @@
     travelProblems,
     programItems,
     programReason,
+    resumeMoved,
     checkItems,
     isBlocked,
     confirmations,

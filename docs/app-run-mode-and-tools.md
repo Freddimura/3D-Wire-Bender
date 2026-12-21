@@ -6,6 +6,11 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## A resume program is refused once the machine moved (2026-12-21)
+
+- A resume program plans its way to the bend (pins down, head, disc, pins up) from where the machine stands when "Load the resume program" is pressed. A jog after that left its targets right but the order of those moves decided for another position. Start, the "Before starting" list, a batch and the queue now refuse it when Y, Z or A moved more than 0.05 since it was made ("The machine moved since the resume program was made (Z 12.50° → 40.00)… Make the resume program again"). X (the wire) may move. The decision is `WBPreflight.resumeMoved` (`preflight-core.js`).
+- Found by the review of 2026-12-21 (N7).
+
 ## G-code from a plan with problems is marked and asks first (2026-12-21)
 
 - Program's Download (the G-code tab and the ⋯ menu) saved the G-code of a plan with errors or collisions without a word, and the file's header listed collisions but not errors. Such a file now starts with "; NOT SAFE TO RUN: the simulation found …" and one "; ERROR:" line per error (up to 8), and Download first asks "Download G-code that is not safe to run?" (Download anyway / Cancel). Send to Control already asked, and Queue already refused such a plan. A clean plan's G-code is unchanged (golden files the same). `±` in G-code comments is now written `+/-` (was `?`).
