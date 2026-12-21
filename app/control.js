@@ -2976,7 +2976,7 @@
   });
 
   /* ---------- 10. job queue: several parts with quantities; the run screen asks for a wire check between items ---------- */
-  var QUEUE = LS.get('wirecam.queue') || [];
+  var QUEUE = Queue.cleanQueue(LS.get('wirecam.queue'));
   const QS = { on: false, k: 0, next: null, done: new Set() };
   const wireOf = Queue.wireOf;
   function qSave() {
