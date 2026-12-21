@@ -6,6 +6,11 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## No Start or Resume on a machine that lost its home (2026-12-21)
+- A driver alarm forgets the home, but once the alarm cleared (driver power off and on), Resume carried on with that axis's position lost, and a batch then started its next part 2 s later. Now Start, Resume (run screen, safety bar, the cycle start button on the feed monitor) and the feed monitor's Continue are refused while homing is on and the machine is not homed: "the machine is not homed (since connecting, a driver alarm or the E-stop). Home ($H) first". Stop still works. The decision is `WBPreflight.notHomedReason` (`preflight-core.js`); the sender asks it through `env.jobBlock` before a cycle start on a loaded program.
+- The pre-flight check now shows the homing item even when the board settings were not read yet (before, "Not homed" was only checked once `$22` had been read). Only `$22=0` turns it into a warning.
+- Found by the audit of 2026-12-21 (S2, S9).
+
 ## Faster collision check and Where next, identical results (2026-12-20)
 - The collision check skips whole groups of machine parts at once when none of them can come closer than what it has already found or shorten the next time step. It only skips what the part-by-part check would have skipped too, so every plan, G-code, collision, closest approach and cycle time is bit-for-bit the same as before (golden files untouched; checked at full precision over every example, both test wires, greedy, search, check and quick plans and 144 Where next candidates). Where next and checks run about 1.3 times faster.
 - Finished checks (the plans behind Where next, safe ranges and the geometry helper) are remembered for the same part, settings and machine, so Where next shows at once when you come back to a drawing plane or undo. Loading another machine model clears them.

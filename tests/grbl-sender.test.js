@@ -46,6 +46,7 @@ function rig(opt = {}) {
     log: (text, kind) => logs.push({ text, kind }),
     toast: (text) => toasts.push(text),
     interlock: () => r.blocked,
+    jobBlock: () => r.notHomed,
     feed: () => opt.feed || {},
     errorText: (code) => (code === 20 ? 'Unsupported command' : ''),
     alarmText: () => '',
@@ -97,6 +98,7 @@ function rig(opt = {}) {
     toasts,
     events,
     blocked: '',
+    notHomed: '',
     get peakInFlight() {
       return peakInFlight;
     },
@@ -269,6 +271,35 @@ test('Pause holds, Resume continues, and an interlock refuses the Resume', async
   r.sender.pauseJob();
   assert.equal(j.state, 'run');
   r.until(() => j.state === 'done');
+});
+
+test('a part whose machine lost its home (driver alarm) cannot be resumed until homed', async () => {
+  const r = await connected();
+  const j = start(r, moves(30));
+  r.step(300);
+  /* the driver alarm: feed.js holds the part and forgets the home */
+  r.blocked = 'driver alarm on Z bend';
+  r.sender.pauseJob();
+  r.until(() => r.G.st === 'Hold');
+  r.notHomed = 'the machine is not homed';
+  /* the operator power-cycles the driver: the alarm clears, the position stays lost */
+  r.blocked = '';
+  r.clearWritten();
+  r.sender.pauseJob();
+  assert.equal(j.state, 'paused', 'still paused');
+  assert.equal(r.rt(RT.CYCLE_START), false, 'no cycle start sent');
+  assert.ok(r.toasts.includes('Resume refused: the machine is not homed'));
+  /* Stop still works */
+  r.sender.stopJob();
+  r.until(() => j.state === 'stopped');
+});
+
+test('cycle start without a program is not tied to homing', async () => {
+  const r = await connected();
+  r.notHomed = 'the machine is not homed';
+  r.clearWritten();
+  assert.equal(r.sender.realtime(RT.CYCLE_START), true);
+  assert.equal(r.rt(RT.CYCLE_START), true);
 });
 
 test('Stop holds, resets once the board holds still, and drops what was buffered', async () => {

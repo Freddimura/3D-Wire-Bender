@@ -56,6 +56,21 @@ test('homing off and unread settings are warnings, not blocks', () => {
   assert.ok(statuses(off).includes(PF.STATUS.WARN));
   const unread = PF.checkItems(ready({ settings: {} }));
   assert.ok(unread.some((x) => /not read yet/.test(x.text)));
+  assert.equal(PF.isBlocked(unread), false);
+});
+
+test('not homed blocks the start even when the board settings were not read', () => {
+  const unread = PF.checkItems(ready({ settings: {}, homed: false }));
+  assert.equal(PF.isBlocked(unread), true);
+  assert.ok(unread.some((x) => x.status === PF.STATUS.BAD && /Not homed/.test(x.text)));
+});
+
+test('a program may not start or resume without a home, unless homing is off', () => {
+  assert.equal(PF.notHomedReason({ 22: '1' }, true), '');
+  assert.equal(PF.notHomedReason({ 22: '0' }, false), '');
+  assert.match(PF.notHomedReason({ 22: '1' }, false), /not homed/);
+  assert.match(PF.notHomedReason({}, false), /not homed/);
+  assert.match(PF.notHomedReason(undefined, false), /not homed/);
 });
 
 test('a plan with errors or collisions blocks; close calls warn', () => {

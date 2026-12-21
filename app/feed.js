@@ -838,7 +838,8 @@
     upd();
     PZ.upd = upd;
     $('#fmGo').onclick = () => {
-      const w = blockWhy();
+      /* a driver alarm or the E-stop during the pause took the home with it */
+      const w = blockWhy() || C.jobBlock();
       if (w) {
         msg(`Can't continue: ${w}.`, { pop: 1 });
         return;
