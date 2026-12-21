@@ -18,6 +18,7 @@ const {
   probeDue,
   axisList,
   blockReason,
+  monitorMissing,
 } = require('../app/feed-core.js');
 
 /* the defaults of the feed card (FDEF in feed.js) */
@@ -201,4 +202,13 @@ test('axis names follow the bit order of the Pico alarm mask', () => {
   assert.equal(axisList(8), 'A rotate');
   assert.equal(axisList(0), '');
   assert.equal(axisList(16), '', 'bits past the four drivers are ignored');
+});
+
+test('a program on the real machine needs the feed monitor; the simulator and a connected monitor pass', () => {
+  assert.match(
+    monitorMissing({ simulator: false, connected: false }),
+    /feed monitor is not connected/,
+  );
+  assert.equal(monitorMissing({ simulator: false, connected: true }), '');
+  assert.equal(monitorMissing({ simulator: true, connected: false }), '');
 });
