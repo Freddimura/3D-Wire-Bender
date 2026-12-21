@@ -6,6 +6,11 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## After a power loss the part comes out; resume after Stop is checked (2026-12-21)
+- After a power loss or a closed app, Control no longer offers a resume program for the unfinished part. The card says to cut the half-made part off, home, trim the wire and make the part again from the start. Homing turns the disc and the head, and with the part still in the machine it could hit it; the old card said to home first while the resume program said never to home with the part in.
+- Resume after Stop (run screen › Resume, the machine still homed and the part in it) now takes a safe way to the chosen bend: pins down, then the head, then the disc, then the pins up at the start of that bend. Before, it raised the pins first and turned the disc and the head with the pins up, and none of these moves was simulated. The way is now simulated from where the machine stands against the part made so far (`WBSim.resumeMoves`); when it touches the machine there is no resume program. The G-code says what the check found ("; Way to bend 3 (pins down, head, disc, pins up): clears, closest 1.86 mm").
+- Found by the audit of 2026-12-21 (S1).
+
 ## The real machine needs the feed monitor for a program (2026-12-21)
 - Only the feed monitor (Pico) watches the driver alarms, the lid and the hold and start buttons, so a program no longer starts or resumes on the real machine without it: Start, Resume, cycle start and the feed monitor's Continue are refused with "the feed monitor is not connected…", and the "Before starting" check shows it as a blocking item. Jogs, homing and the machine tests still work without it. On the built-in simulator it is a warning only. The decision is `WBFeedCore.monitorMissing` (`feed-core.js`), asked through `WBControl.machine.jobBlock`.
 - When the monitor drops out on the real machine, the feed card's way on is now "Jog without it" (jogs and homing only); a program waits for the monitor. On the simulator it stays "Run without it".
@@ -795,7 +800,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - CAD v3 homing (2026-12-11) was tested on the simulator only. Check on the machine: the real trigger window of each screw head (design estimate ±3–5° on Z and ±5–8° on A; the search steps need at least 4° and 8° in total), that each trigger is centred on the axis zero, that the Y sensor switches about 0.5 mm above the hard stop at Y0 (the Y search can overrun the trigger by up to 0.25 mm), that Rabbit GRBL bounds the homing seek by `$131`–`$133`, and that `$H` locates the + edge of each target repeatably (Machine tests › Homing repeatability).
 - Run safety guards (2026-12-11) were tested on the simulators only. On the Rabbit board, check two things: the feed hold sent on close reaches the board before the port closes, and the homed jog bounds match the real travel.
 - Deviation tolerances, prompt timing and WCO latency on the Rabbit board.
-- Springback and force estimates until calibrated; the resume program assumes Y/Z/A know their position (home first after a power loss).
+- Springback and force estimates until calibrated; the resume program (after Stop only) assumes Y/Z/A kept their position. After a power loss the part is taken out (2026-12-21).
 - Coils: whether the coil holds its Ø when the pins push far back along a small coil.
 - Coordinated moves and pins kept up between steps: GRBL acceleration on the slowest axis; the wire sliding between raised pins without catching.
 - Hardware what-ifs are a geometric approximation; the v2.1 head outline is rebuilt from the doc's numbers until a real STEP is published.
