@@ -73,11 +73,18 @@
         { id: 'connected', text: 'Connected to the board', auto: 'connected' },
         { id: 'firmware', text: 'Firmware reported ($I)', auto: 'firmware' },
         { id: 'buffer', text: 'Receive buffer size reported ([OPT:…])', auto: 'buffer' },
+        {
+          id: 'noReset',
+          text: 'Connecting again does not restart the board (no new "Grbl" welcome line, still homed after the first setup)',
+          verifies: 'ESP32 reset on connect',
+        },
       ],
       fixes: [
         'No port listed: another USB cable (some carry power only), another USB socket, the board driver on Windows.',
         'Connects but no firmware: check the baud rate (115200) and that the board is not still booting.',
         'No [OPT:…] line: the firmware is built without it; the app then assumes 128 bytes.',
+        'Rabbit GRBL is built on Grbl_Esp32, which can report a larger receive buffer than 128 bytes. Keep streaming at 127 bytes (Setup) until a long program has run without an error.',
+        'The board restarts each time it is connected (a "Grbl" welcome line and an alarm on every connect): the ESP32 resets on the USB control lines. Then a USB glitch during a part also restarts it and loses the position; report it before running parts.',
       ],
     },
     {
@@ -167,11 +174,17 @@
         { id: 'setupSaved', text: 'First setup finished and saved', auto: 'setupSaved' },
         { id: 'homed', text: 'Machine homed', auto: 'homed', verifies: 'CAD v3 homing' },
         { id: 'directions', text: 'Every axis moved the way the setup asked' },
+        {
+          id: 'homeZero',
+          text: 'Machine position (MPos) of Y, Z and A right after homing noted in the notes, and the same after a second home',
+          verifies: 'Machine zero after homing',
+        },
       ],
       fixes: [
         'An axis moves the wrong way: answer the direction question again; the setup sets $3 from your answers.',
         'A home sensor is not seen: set its gap to the screw head to 0.3–0.5 mm (these sensors only switch within 1 mm) and check its LED.',
         'Homing stops with an alarm: the search bounds ($131–$133) are too short for where the axis started; jog it nearer by eye and home again.',
+        'Rabbit GRBL is built on Grbl_Esp32, which can leave machine zero at the switch or at the pull-off point. Note the MPos values after $H in this step: the bend zero (G54) is stored relative to them, so they must repeat.',
       ],
     },
     {
