@@ -9,9 +9,6 @@
     "max-lines-per-function": {
       "count": 1
     },
-    "no-empty": {
-      "count": 8
-    },
     "no-shadow": {
       "count": 2
     },
@@ -72,9 +69,6 @@
     },
     "max-lines-per-function": {
       "count": 1
-    },
-    "no-empty": {
-      "count": 1
     }
   },
   "app/grblsim.js": {
@@ -90,11 +84,6 @@
   },
   "app/homing.js": {
     "prefer-const": {
-      "count": 1
-    }
-  },
-  "app/i18n.js": {
-    "no-empty": {
       "count": 1
     }
   },
@@ -122,9 +111,6 @@
   },
   "app/mtest.js": {
     "no-alert": {
-      "count": 1
-    },
-    "no-empty": {
       "count": 1
     }
   },
@@ -221,16 +207,6 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "desktop/main.js": {
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "desktop/serial.js": {
-    "no-empty": {
       "count": 2
     }
   }

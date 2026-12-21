@@ -1126,6 +1126,23 @@
     }
     return String(G.pins || '');
   }
+  /* a machine record the next start relies on (home position, last disc and head angle, bend zero): a failed write
+     goes to the Control log once per key, because the next start would then read a stale record */
+  const keepWarned = new Set();
+  function unsaved(key) {
+    if (keepWarned.has(key)) return false;
+    keepWarned.add(key);
+    log(
+      `Could not save ${key} (storage full or blocked): the next start may use an older record.`,
+      'err',
+    );
+    return false;
+  }
+  function keep(key, value) {
+    if (!LS.set(key, value)) return unsaved(key);
+    keepWarned.delete(key);
+    return true;
+  }
   /* axes whose position is kept across power cycles: their home target sits mid-travel (Z) or repeats every turn (A) */
   const KEEP = { Z: { i: 2, key: 'wirecam.lastZ' }, A: { i: 3, key: 'wirecam.lastA' } };
   /* a line that can turn the disc or the head is about to go out: mark that axis as moving at once, so a crash
@@ -1143,7 +1160,7 @@
               ? o.a
               : null;
       G.aMarkT = Date.now();
-      if (a != null) LS.set(key, { a, moving: true, t: Date.now() });
+      if (a != null) keep(key, { a, moving: true, t: Date.now() });
     }
   }
   function saveLastA() {
@@ -1155,7 +1172,7 @@
       const a = +G.mpos[i].toFixed(2),
         o = LS.get(key);
       if (o && o.a === a && o.moving === moving) continue;
-      LS.set(key, { a, moving, t: Date.now() });
+      keep(key, { a, moving, t: Date.now() });
     }
   }
   setInterval(saveLastA, 500);
@@ -1231,7 +1248,7 @@
       }
       G.homed = true;
       if (Array.isArray(G.mpos))
-        LS.set('wirecam.homeAt', { Z: +G.mpos[2].toFixed(2), A: +G.mpos[3].toFixed(2) });
+        keep('wirecam.homeAt', { Z: +G.mpos[2].toFixed(2), A: +G.mpos[3].toFixed(2) });
       saveLastA();
       msg('Homed. Y, Z and A are at their zero.');
       renderAll();
@@ -1252,7 +1269,7 @@
       A: G.mpos[3],
       t: Date.now(),
     });
-    if (z) LS.set('wirecam.g54', z);
+    if (z) keep('wirecam.g54', z);
     return !!z;
   }
   async function setWireZero() {
@@ -1630,12 +1647,18 @@
         await wakeL.release();
         wakeL = null;
       }
-    } catch (e) {}
+    } catch (e) {
+      /* the screen may still dim: shop mode works without the wake lock */
+      console.warn('Wake lock:', e && e.message);
+    }
     try {
       if (on && !document.fullscreenElement && document.documentElement.requestFullscreen)
         await document.documentElement.requestFullscreen();
       else if (!on && document.fullscreenElement) await document.exitFullscreen();
-    } catch (e) {}
+    } catch (e) {
+      /* shop mode works in the window too */
+      console.warn('Full screen:', e && e.message);
+    }
     setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
   }
   $('#rShop').onclick = () => shopSet(!$('#run').classList.contains('shop'));
@@ -1895,7 +1918,10 @@
         o.stop(t + d + 0.16);
       });
       setTimeout(() => a.close(), 600);
-    } catch (e) {}
+    } catch (e) {
+      /* no sound device: the prompt is still on screen */
+      console.warn('Prompt sound:', e && e.message);
+    }
   }
   /* follow the plan from status reports; hold the machine if it is somewhere the plan never goes */
   function runStatus() {
@@ -2362,7 +2388,10 @@
           });
           e.exp = ex;
         }
-      } catch (er) {}
+      } catch (er) {
+        /* the measured angles are kept without the planned ones to compare */
+        console.warn('Planned angles for the run log:', er && er.message);
+      }
       saveLog();
     }
     let msg = 'Saved in the run log.';
@@ -2386,7 +2415,12 @@
   function saveLog() {
     try {
       localStorage.setItem('wirecam.runlog', JSON.stringify(RUNLOG.slice(-RunLog.MAX_ENTRIES)));
-    } catch (e) {}
+    } catch (e) {
+      log(
+        `Run log not saved (storage full or blocked): ${e && e.message}. Export it as CSV to keep it.`,
+        'err',
+      );
+    }
   }
   function runStarted() {
     {
@@ -2416,18 +2450,29 @@
                 `First-part check skipped: springback for this wire is known to ±${cf.ci.toFixed(1)}° from ${cf.parts} parts`,
               );
             }
-          } catch (e) {}
+          } catch (e) {
+            /* no springback confidence: the first-part check stays on */
+            console.warn('First-part check:', e && e.message);
+          }
         }
       }
     }
     try {
       const j = G.job,
         m = j.meta || {};
-      LS.set(
-        'wirecam.active',
-        RunLog.activeRecord(j, m.plan && window.WBProgram ? planHash() : null, Date.now()),
+      if (
+        !LS.set(
+          'wirecam.active',
+          RunLog.activeRecord(j, m.plan && window.WBProgram ? planHash() : null, Date.now()),
+        )
+      )
+        unsaved('wirecam.active');
+    } catch (e) {
+      log(
+        `Recovery record not saved: ${e && e.message}. After a crash, resume needs the bend number.`,
+        'err',
       );
-    } catch (e) {}
+    }
     renderRecov();
     const j = G.job,
       e = RunLog.newEntry(j, RS.batch, Date.now());
@@ -2453,7 +2498,10 @@
     )
       try {
         WBProgram.markProven();
-      } catch (e) {}
+      } catch (e) {
+        /* the sequence is not remembered as proven: the next plan searches again */
+        console.warn('Proven sequence not stored:', e && e.message);
+      }
     const lastOfBatch = RS.batch.n <= 1 || RS.batch.i >= RS.batch.n;
     if (state === JOB.DONE) {
       LS.set('wirecam.active', null);
