@@ -25,6 +25,8 @@ const ready = (over = {}) => ({
   plan,
   feedCalibration: {},
   simulator: false,
+  workZero: { Y: 2.5, Z: -14.2, A: 3.75, t: 1 },
+  wco: [12, 2.5, -14.2, 3.75],
   ...over,
 });
 const statuses = (items) => items.map((x) => x.status);
@@ -56,6 +58,21 @@ test('homing off and unread settings are warnings, not blocks', () => {
   assert.ok(statuses(off).includes(PF.STATUS.WARN));
   const unread = PF.checkItems(ready({ settings: {} }));
   assert.ok(unread.some((x) => /not read yet/.test(x.text)));
+  assert.equal(PF.isBlocked(unread), false);
+});
+
+test('not homed blocks the start even when the board settings were not read', () => {
+  const unread = PF.checkItems(ready({ settings: {}, homed: false }));
+  assert.equal(PF.isBlocked(unread), true);
+  assert.ok(unread.some((x) => x.status === PF.STATUS.BAD && /Not homed/.test(x.text)));
+});
+
+test('a program may not start or resume without a home, unless homing is off', () => {
+  assert.equal(PF.notHomedReason({ 22: '1' }, true), '');
+  assert.equal(PF.notHomedReason({ 22: '0' }, false), '');
+  assert.match(PF.notHomedReason({ 22: '1' }, false), /not homed/);
+  assert.match(PF.notHomedReason({}, false), /not homed/);
+  assert.match(PF.notHomedReason(undefined, false), /not homed/);
 });
 
 test('a plan with errors or collisions blocks; close calls warn', () => {
@@ -121,4 +138,36 @@ test('the operator confirms the tooling, the wire and a clear area, and the lid 
     'Nothing loose in the bending area; hands clear',
   ]);
   assert.match(PF.hashText('G1 X10'), /^[0-9a-z]+$/);
+});
+
+test('the bend zero must still be where the setup stored it', () => {
+  const ok = PF.zeroItem(ready());
+  assert.equal(ok.status, PF.STATUS.OK);
+  /* X (the wire, zeroed with G92 at every part) is not part of the bend zero */
+  assert.equal(PF.zeroItem(ready({ wco: [0, 2.5, -14.2, 3.75] })).status, PF.STATUS.OK);
+  assert.equal(PF.zeroItem(ready({ wco: [12, 2.5, -14.205, 3.75] })).status, PF.STATUS.OK);
+  /* a DRO zero, a G10 or G92 from the console: Start is blocked and the axis is named */
+  const moved = PF.zeroItem(ready({ wco: [12, 2.5, 40, 3.75] }));
+  assert.equal(moved.status, PF.STATUS.BAD);
+  assert.match(moved.text, /Z 40\.00 instead of -14\.20/);
+  assert.equal(PF.isBlocked(PF.checkItems(ready({ wco: [12, 2.5, -14.2, 0] }))), true);
+  assert.equal(PF.zeroItem(ready({ wco: [12, NaN, -14.2, 3.75] })).status, PF.STATUS.BAD);
+  /* no recorded zero, or no WCO reported yet: a warning, not a block */
+  assert.equal(PF.zeroItem(ready({ workZero: null })).status, PF.STATUS.WARN);
+  assert.equal(PF.zeroItem(ready({ wco: null })).status, PF.STATUS.WARN);
+  assert.equal(PF.zeroItem(ready({ connected: false })), null);
+});
+
+test('the stored bend zero is read back only when it is whole', () => {
+  assert.deepEqual(PF.cleanWorkZero({ Y: 1, Z: -2, A: 3, t: 5 }), { Y: 1, Z: -2, A: 3, t: 5 });
+  assert.deepEqual(PF.cleanWorkZero({ Y: 1, Z: -2, A: 3 }), { Y: 1, Z: -2, A: 3, t: 0 });
+  for (const bad of [
+    null,
+    'x',
+    [],
+    { Y: 1, Z: 2 },
+    { Y: '1', Z: 2, A: 3 },
+    { Y: 1, Z: Infinity, A: 3 },
+  ])
+    assert.equal(PF.cleanWorkZero(bad), null, JSON.stringify(bad));
 });

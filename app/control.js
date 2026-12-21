@@ -67,10 +67,10 @@
     macros: [
       { n: 'Unlock', g: '$X' },
       { n: 'Home', g: '$H' },
-      { n: 'Zero all', g: 'G10 L20 P0 X0 Y0 Z0 A0' },
       { n: 'Parser state', g: '$G' },
     ],
   };
+  const OLD_ZERO_ALL = 'G10L20P0X0Y0Z0A0';
   const cleanC = (o) => {
     const c = JSON.parse(JSON.stringify(CDEF));
     if (!o || typeof o !== 'object') return c;
@@ -104,10 +104,14 @@
     }
     c.axV = 2;
     if (Array.isArray(o.macros))
-      c.macros = o.macros.slice(0, 40).map((m) => ({
-        n: String((m && m.n) || 'Macro').slice(0, 30),
-        g: String((m && m.g) || '').slice(0, 2000),
-      }));
+      c.macros = o.macros
+        .slice(0, 40)
+        .map((m) => ({
+          n: String((m && m.n) || 'Macro').slice(0, 30),
+          g: String((m && m.g) || '').slice(0, 2000),
+        }))
+        /* the old default "Zero all" moved the bend zero (G54 Y0 Z0 A0) with one click: dropped (2026-12-21) */
+        .filter((m) => m.g.replace(/\s+/g, '').toUpperCase() !== OLD_ZERO_ALL);
     if (!c.steps.length) c.steps = CDEF.steps.slice();
     c.stepI = Math.min(c.stepI, c.steps.length - 1);
     return c;
@@ -184,6 +188,8 @@
   /* ---------- GRBL protocol engine: grbl-sender.js (protected, see CLAUDE.md) ---------- */
   /* why nothing may move now: E-stop, driver alarm or open lid from the feed monitor ('' = fine) */
   const interlock = () => (window.WBFeedBlock && window.WBFeedBlock()) || '';
+  /* why a program may not start or resume: the machine lost its home (preflight-core.js decides) */
+  const jobBlock = () => window.WBPreflight.notHomedReason(G.settings || {}, !!G.homed);
   const { RT, JOB, jobBusy, asciiOnly, isMotion } = WBGrblSender;
   const dur = WBGrblSender.formatDuration;
   /* the pre-flight check's decisions (preflight-core.js) */
@@ -198,6 +204,7 @@
     log: (t, k) => log(t, k),
     toast: (t) => toast(t),
     interlock,
+    jobBlock: () => jobBlock(),
     feed: () => ({
       gate: window.WBFeedGate,
       ack: window.WBFeedAck,
@@ -460,11 +467,11 @@
     if (G.st !== 'Idle' && G.st !== 'Check')
       return toast(`GRBL is ${G.st}. It must be Idle to start.`);
     if (!check) {
-      const w = interlock();
+      const w = interlock() || jobBlock();
       if (w) {
         toast('Start refused: ' + w);
         log('Start refused: ' + w + '.', 'err');
-        return;
+        return false;
       }
     }
     /* a part that runs, is paused or is stopping ends before it starts again */
@@ -532,8 +539,12 @@
     pauseJob: () => pauseJob(),
     stopJob: () => stopJob(),
     jobEvent: (job, event) => sender.jobEvent(job, event),
-    /* homing: run it; forget it when an axis may have lost its position (driver alarm, E-stop) */
+    /* homing: run it; forget it when an axis may have lost its position (driver alarm, E-stop); why a
+       program may not start or resume without it ('' = fine) */
     home: () => smartHome(),
+    jobBlock: () => jobBlock(),
+    /* the bend zero was stored here (setup.js): keep it for the pre-flight check */
+    recordZero: () => recordZero(),
     forgetHome: () => {
       G.homed = false;
     },
@@ -713,7 +724,7 @@
     $('#dro').innerHTML = ax
       .map(
         (a) =>
-          `<div class="ax"><div class="an"><b>${a.k}</b><span>${esc(a.label)}</span></div><div class="av mono">${G.mpos.length > a.i ? f3(wp[a.i]) : '—'}<small>${a.unit}</small></div><div class="am mono">M ${G.mpos.length > a.i ? f3(G.mpos[a.i]) : '—'}</div><button class="btn sm" data-zero="${a.k}" title="Set ${a.k} work position to 0">Zero</button></div>`,
+          `<div class="ax"><div class="an"><b>${a.k}</b><span>${esc(a.label)}</span></div><div class="av mono">${G.mpos.length > a.i ? f3(wp[a.i]) : '—'}<small>${a.unit}</small></div><div class="am mono">M ${G.mpos.length > a.i ? f3(G.mpos[a.i]) : '—'}</div>${a.k === 'X' ? `<button class="btn sm" data-zero="${a.k}" title="Set ${a.k} work position to 0">Zero</button>` : ''}</div>`,
       )
       .join('');
     $('#dFS').textContent = G.connected ? `Feed ${Math.round(G.fs[0] || 0)} /min` : '';
@@ -1191,11 +1202,17 @@
       renderDRO();
     }
   }
-  /* a move to absolute work positions needs a home while homing is on ('' = fine) */
-  function homeNeeded() {
-    return G.homed || (G.settings || {})[22] === '0'
-      ? ''
-      : 'Home first: the machine does not know where it is.';
+  /* the bend zero (G54 Y0 Z0 A0) was just stored here: keep where it sits in machine coordinates, so the
+     pre-flight check can tell when it has moved (a G10 or G92 typed in the console, a reflashed board) */
+  function recordZero() {
+    const z = Preflight.cleanWorkZero({
+      Y: G.mpos[1],
+      Z: G.mpos[2],
+      A: G.mpos[3],
+      t: Date.now(),
+    });
+    if (z) LS.set('wirecam.g54', z);
+    return !!z;
   }
   async function setWireZero() {
     if (!G.connected) return toast('Not connected');
@@ -1224,17 +1241,12 @@
     if (realtime(RT.CYCLE_START) === false) return;
     log('> ~  (cycle start)', 'tx');
   };
-  $('#aZeroAll').onclick = () =>
-    send(
-      'G10 L20 P0 ' +
-        axesOn()
-          .map((a) => a.k + '0')
-          .join(' '),
-    );
+  /* only the feed (X) has a zero button: Y0 Z0 A0 are the bend zero (G54) the setup stored, which every program
+     starts from, so they are set in Machine setup only (recordZero) */
   /* the pins down first, then the head, then the disc, one at a time; never the feed (WBOperator.goToZeroLines) */
   $('#aGoZero').onclick = async () => {
-    const w = homeNeeded();
-    if (w) return toast(w);
+    const w = Preflight.notHomedReason(G.settings || {}, !!G.homed);
+    if (w) return toast('Go to zero refused: ' + w);
     const lines = OP.goToZeroLines(axesOn().map((a) => a.k));
     if (!lines.length) return;
     if (
@@ -1249,7 +1261,7 @@
   };
   $('#dro').addEventListener('click', (e) => {
     const b = e.target.closest('[data-zero]');
-    if (b) send(`G10 L20 P0 ${b.dataset.zero}0`);
+    if (b && b.dataset.zero === 'X') send('G10 L20 P0 X0');
   });
   $$('[data-ov]').forEach((b) => (b.onclick = () => realtime(parseInt(b.dataset.ov, 16))));
   $('#jogSteps').addEventListener('click', (e) => {
@@ -1424,6 +1436,8 @@
       plan: planOK() ? WBProgram.plan() : null,
       feedCalibration: LS.get('wirecam.s100cal') || {},
       simulator: G.link instanceof SimTransport,
+      workZero: Preflight.cleanWorkZero(LS.get('wirecam.g54')),
+      wco: G.wcoSeen ? G.wco : null,
     });
     return items.map((item) => ({
       st: item.status,
@@ -2785,7 +2799,10 @@
     else if (t.id === 'cwHome') smartHome();
     else if (t.id === 'cwZero') {
       send('G10 L20 P1 Y0 Z0 A0', {
-        cb: (ok) => toast(ok ? 'G54 zero stored: Y0 Z0 A0 here' : 'Refused'),
+        cb: (ok) => {
+          if (ok) recordZero();
+          toast(ok ? 'G54 zero stored: Y0 Z0 A0 here' : 'Refused');
+        },
       });
     } else if (t.id === 'cwDir') {
       const v = t.dataset.v;

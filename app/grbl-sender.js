@@ -11,6 +11,7 @@
      env.log(text, kind) console line ('tx', 'rx', 'info', 'err')
      env.toast(text)     short message to the operator
      env.interlock()    → string                 why nothing may move now ('' = fine): E-stop, driver alarm, lid
+     env.jobBlock()     → string                 optional: why a program may not start or resume ('' = fine), e.g. not homed
      env.feed()         → {gate, ack, prb, status} the feed monitor's hooks (feed.js), read at each call
      env.errorText(code), env.alarmText(code)    GRBL error and alarm descriptions
      env.on.<event>(…)   optional: job, state, status, conn, all, setting, alarm(code), ended(state),
@@ -212,6 +213,10 @@
     interlock() {
       return (this.env.interlock && this.env.interlock()) || '';
     }
+    /** @returns {string} */
+    jobBlock() {
+      return (this.env.jobBlock && this.env.jobBlock()) || '';
+    }
     feed() {
       return (this.env.feed && this.env.feed()) || {};
     }
@@ -251,11 +256,12 @@
     rawWrite(bytes) {
       if (this.G.link) this.G.link.write(bytes);
     }
-    /** one realtime byte; Cycle start is refused while an interlock holds @param {number} code */
+    /** one realtime byte; Cycle start is refused while an interlock holds, and while a program is loaded and
+     * running or paused on a machine that lost its home (a driver alarm) @param {number} code */
     realtime(code) {
       if (!this.G.connected) return;
       if (code === RT.CYCLE_START) {
-        const w = this.interlock();
+        const w = this.interlock() || (this.jobActive() && this.jobBlock());
         if (w) {
           this.toast('Resume refused: ' + w);
           this.log('Resume refused: ' + w + '.', 'err');
@@ -620,8 +626,10 @@
         if (k === 'MPos') G.mpos = nums;
         else if (k === 'WPos') {
           G.mpos = nums.map((x, i) => x + (G.wco[i] || 0));
-        } else if (k === 'WCO') G.wco = nums;
-        else if (k === 'FS' || k === 'F') G.fs = nums;
+        } else if (k === 'WCO') {
+          G.wco = nums;
+          G.wcoSeen = true;
+        } else if (k === 'FS' || k === 'F') G.fs = nums;
         else if (k === 'Ov') G.ov = nums;
         else if (k === 'Bf') G.bf = nums;
         else if (k === 'Pn') G.pins = v;
@@ -700,6 +708,7 @@
       G.queue = [];
       G.st = 'Connecting';
       G.homed = false;
+      G.wcoSeen = false;
       this.emit('all');
       if (!Object.keys(G.settings).length)
         this.later(() => {

@@ -7,6 +7,7 @@ const { mkdtemp, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { launch } = require('./helpers');
+const { homeFirst } = require('../interlock-scenarios');
 
 /* record every line and realtime byte the app writes to the simulator */
 async function tap(page) {
@@ -280,6 +281,8 @@ test(
       if ((await page.evaluate(() => window.WBControl._G.st)) === 'Alarm')
         await page.evaluate(() => window.WBControl.machine.send('$X'));
       await page.waitForFunction(() => window.WBControl._G.st === 'Idle');
+      /* a program starts only on a homed machine */
+      await homeFirst(page);
       await tap(page);
 
       /* a program without M30: the last ok arrives while the disc is still turning */
@@ -328,6 +331,9 @@ test(
         false,
       );
       await page.evaluate(() => (window.WBFeed.PI.alarm = 0));
+      /* the driver alarm cost the home: home again before the next program */
+      await homeFirst(page);
+      await clear(page);
 
       /* the feed monitor's link drops during a run: the run is held and stays held */
       await page.evaluate(() =>
