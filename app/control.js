@@ -1191,6 +1191,12 @@
       renderDRO();
     }
   }
+  /* a move to absolute work positions needs a home while homing is on ('' = fine) */
+  function homeNeeded() {
+    return G.homed || (G.settings || {})[22] === '0'
+      ? ''
+      : 'Home first: the machine does not know where it is.';
+  }
   async function setWireZero() {
     if (!G.connected) return toast('Not connected');
     if (G.st !== 'Idle') return toast('The machine must be Idle');
@@ -1225,13 +1231,22 @@
           .map((a) => a.k + '0')
           .join(' '),
     );
-  $('#aGoZero').onclick = () =>
-    send(
-      'G90 G0 ' +
-        axesOn()
-          .map((a) => a.k + '0')
-          .join(' '),
-    );
+  /* the pins down first, then the head, then the disc, one at a time; never the feed (WBOperator.goToZeroLines) */
+  $('#aGoZero').onclick = async () => {
+    const w = homeNeeded();
+    if (w) return toast(w);
+    const lines = OP.goToZeroLines(axesOn().map((a) => a.k));
+    if (!lines.length) return;
+    if (
+      !(await WBAsk({
+        title: 'Go to zero',
+        text: 'The pins go down, then the head turns to A0 and the disc to Z0. The wire does not move. Is the bending area clear, with no part sticking out of the nozzle?',
+        ok: 'Go',
+      }))
+    )
+      return;
+    for (const l of lines) if (!send(l)) break;
+  };
   $('#dro').addEventListener('click', (e) => {
     const b = e.target.closest('[data-zero]');
     if (b) send(`G10 L20 P0 ${b.dataset.zero}0`);

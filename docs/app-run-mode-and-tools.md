@@ -6,6 +6,10 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Machine tests and Go to zero stay inside the travel (2026-12-21)
+- Machine tests › Steps/mm, Speed and Backlash check each move against the travel in work coordinates before they send it: pin lift 0 to the profile's lift, disc within its travel, head within the cable sweep (`rotLimit`). A move that would leave it is refused with the reason. The head (A) test turns 180° by default (was 360°, which went past the ±200° cable sweep from anywhere but 0).
+- Go to zero needs a homed machine and asks first. It lowers the pins, then turns the head to A0 and the disc to Z0, one move at a time, and never moves the feed (X). It used to send all axes at once.
+
 ## Faster collision check and Where next, identical results (2026-12-20)
 - The collision check skips whole groups of machine parts at once when none of them can come closer than what it has already found or shorten the next time step. It only skips what the part-by-part check would have skipped too, so every plan, G-code, collision, closest approach and cycle time is bit-for-bit the same as before (golden files untouched; checked at full precision over every example, both test wires, greedy, search, check and quick plans and 144 Where next candidates). Where next and checks run about 1.3 times faster.
 - Finished checks (the plans behind Where next, safe ranges and the geometry helper) are remembered for the same part, settings and machine, so Where next shows at once when you come back to a drawing plane or undo. Loading another machine model clears them.

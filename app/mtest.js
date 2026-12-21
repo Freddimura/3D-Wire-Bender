@@ -41,8 +41,9 @@
       i: 3,
       u: '°',
       name: 'Head rotation',
-      dist: 360,
-      what: 'how far the head really turned (mark the quill and the housing)',
+      /* half a turn: from A0 it stays inside the ±200° cable sweep (rotLimit) */
+      dist: 180,
+      what: 'how far the head really turned (mark the quill and the housing; 180 is half a turn)',
     },
   ];
   const RES = LS.get('wirecam.mtest') || {};
@@ -131,8 +132,7 @@
   /* ---------- 1. steps per mm / per degree ---------- */
   async function runSteps(a) {
     if (!ready()) return;
-    const G = I().state,
-      dist = +$('#mtD' + a.k).value || a.dist;
+    const dist = +$('#mtD' + a.k).value || a.dist;
     if (
       a.k === 'X' &&
       !(await WBAsk({
@@ -142,17 +142,7 @@
       }))
     )
       return;
-    if (a.k === 'Y') {
-      /* the pin lift has hard ends: the move must stay inside its travel ($131, 0 = pins down) */
-      const y = (G.mpos[1] || 0) + dist,
-        top = setv(131) || 12;
-      if (y < -0.01 || y > top + 0.01)
-        return msg(
-          `That move would take the pin lift to ${fx(y, 2)} mm, outside 0 to ${fx(top, 2)} mm. Lower the pins or use a shorter move.`,
-          { pop: 1 },
-        );
-    }
-    if (a.k === 'Z' && !zFits(dist)) return;
+    if (!fits(a.k, dist)) return;
     const f0 = window.WBFeed && WBFeed.connected ? WBFeed.fed() : null;
     sendAll(['G91', `G1${a.k}${dist}F${a.k === 'Y' ? 300 : a.k === 'X' ? 1500 : 1800}`, 'G90']);
     try {
@@ -174,18 +164,20 @@
     }
     renderSteps();
   }
-  /* the bend disc travels ±155° from its zero: a test move must end inside that */
-  const Z_TRAVEL = 155;
-  function zFits(d) {
+  /* soft and hard limits are off: a test move must stay inside the pin lift (0 = down), the disc's ±155° and the
+     head's cable sweep (rotLimit), in work coordinates like the jog bounds (WBOperator.testMoveRoom decides) */
+  function fits(k, d) {
     const G = I().state,
-      z = (G.mpos[2] || 0) - (G.wco[2] || 0),
-      to = z + d;
-    if (Math.abs(z) <= Z_TRAVEL + 0.01 && Math.abs(to) <= Z_TRAVEL + 0.01) return true;
-    msg(
-      `That move would take the bend disc from ${fx(z, 1)}° to ${fx(to, 1)}°, outside ±${Z_TRAVEL}°. Jog the disc towards 0 or use a shorter move.`,
-      { pop: 1 },
-    );
-    return false;
+      i = { X: 0, Y: 1, Z: 2, A: 3 }[k],
+      pos = (G.mpos[i] ?? NaN) - (G.wco[i] || 0),
+      P = (window.WBProgram && WBProgram.profile && WBProgram.profile()) || {},
+      why = WBOperator.testMoveRoom(k, pos, d, {
+        lift: +P.lift,
+        zTravel: Math.min(Math.abs(+P.zMin || 155), Math.abs(+P.zMax || 155)),
+        rotLimit: +P.rotLimit,
+      });
+    if (why) msg(why, { pop: 1 });
+    return !why;
   }
   function renderSteps() {
     for (const a of AX) {
@@ -222,6 +214,7 @@
     if (!ready()) return;
     const step = 10,
       F = 1200;
+    if (!fits(k, step) || !fits(k, -step)) return;
     const G = I().state,
       p = (G.mpos[k === 'Z' ? 2 : 3] || 0) - (G.wco[k === 'Z' ? 2 : 3] || 0);
     sendAll(['G90', `G1${k}${fx(p + step)}F${F}`, `G1${k}${fx(p)}F${F}`]);
@@ -324,12 +317,13 @@
 
   /* ---------- 4. top speed per axis ---------- */
   let SP = null;
-  /* the Z speed test swings this far forward and back, inside the ±155° disc travel */
-  const Z_SPEED_SWING = 120;
+  /* how far each speed test moves (Y, Z and A swing forward and back, inside their travel) */
+  const SPEED_SWING = { X: 50, Y: 8, Z: 120, A: 180 };
   async function runSpeed() {
     if (!ready()) return;
-    if ($('#mtSA').value === 'Z' && !zFits(Z_SPEED_SWING)) return;
-    const a = AX.find((x) => x.k === $('#mtSA').value),
+    const k = $('#mtSA').value;
+    if (k !== 'X' && !fits(k, SPEED_SWING[k])) return;
+    const a = AX.find((x) => x.k === k),
       n = 110 + a.i,
       old = setv(n);
     if (!old) return msg('Read the board settings first ($$).', { pop: 1 });
@@ -361,7 +355,7 @@
     if (!s) return;
     const rate = s.steps[s.k],
       a = s.a,
-      d = a.k === 'X' ? 50 : a.k === 'Y' ? 8 : a.k === 'Z' ? Z_SPEED_SWING : 180;
+      d = SPEED_SWING[a.k];
     sendAll([
       `$${s.n}=${rate}`,
       'G91',

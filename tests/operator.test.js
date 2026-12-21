@@ -251,3 +251,30 @@ test('the run screen greys Resume while an interlock is active, but keeps Stop',
     true,
   );
 });
+
+test('a test move stays inside the pin lift, the disc travel and the head cable sweep', () => {
+  const L = { lift: 10, zTravel: 155, rotLimit: 200 };
+  /* the head: the old 360° steps test from A0 ran past the ±200° cables */
+  assert.match(O.testMoveRoom('A', 0, 360, L), /the head from 0° to 360°, outside -200° to 200°/);
+  assert.equal(O.testMoveRoom('A', 0, 180, L), '');
+  assert.equal(O.testMoveRoom('A', -150, 180, L), '');
+  assert.notEqual(O.testMoveRoom('A', 150, 180, L), '');
+  assert.equal(O.testMoveRoom('A', 0, 720, { ...L, rotLimit: 0 }), '', 'rotLimit 0 = endless');
+  /* the disc and the pins */
+  assert.notEqual(O.testMoveRoom('Z', 100, 90, L), '');
+  assert.equal(O.testMoveRoom('Z', -60, 90, L), '');
+  assert.equal(O.testMoveRoom('Y', 0, 10, L), '');
+  assert.match(O.testMoveRoom('Y', 2, 10, L), /pin lift from 2 mm to 12 mm/);
+  assert.notEqual(O.testMoveRoom('Y', 0, -1, L), '');
+  /* the feed has no end; an unknown position refuses */
+  assert.equal(O.testMoveRoom('X', 0, 5000, L), '');
+  assert.match(O.testMoveRoom('A', NaN, 10, L), /not known/);
+  /* defaults when Program has no profile yet */
+  assert.notEqual(O.testMoveRoom('A', 0, 360), '');
+});
+
+test('Go to zero lowers the pins first, then turns the head and the disc, and never moves the feed', () => {
+  assert.deepEqual(O.goToZeroLines(['X', 'Y', 'Z', 'A']), ['G90 G0 Y0', 'G0 A0', 'G0 Z0']);
+  assert.deepEqual(O.goToZeroLines(['X', 'Z']), ['G90 G0 Z0']);
+  assert.deepEqual(O.goToZeroLines(['X']), []);
+});

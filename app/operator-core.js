@@ -295,6 +295,48 @@
     return null;
   }
 
+  /**
+   * May a test move of `delta` on `axis`, from work position `pos`, run? Soft and hard limits are off on this
+   * machine, so the app keeps Y, Z and A inside their travel itself: the pins 0 (down) to lift, the disc ±zTravel,
+   * the head ±rotLimit (its cables; 0 = endless). The feed (X) has no end.
+   * @param {string} axis X, Y, Z or A
+   * @param {number} pos work position now (mm or degrees)
+   * @param {number} delta the move (mm or degrees)
+   * @param {{lift?: number, zTravel?: number, rotLimit?: number}} [limits]
+   * @returns {string} '' when it fits, else why not in words
+   */
+  function testMoveRoom(axis, pos, delta, limits = {}) {
+    if (axis === 'X') return '';
+    const num = (/** @type {unknown} */ v, /** @type {number} */ d) =>
+      typeof v === 'number' && isFinite(v) ? v : d;
+    const rot = num(limits.rotLimit, 200);
+    const range = /** @type {Record<string, [number, number, string, string]>} */ ({
+      Y: [0, num(limits.lift, 10), 'mm', 'the pin lift'],
+      Z: [-num(limits.zTravel, 155), num(limits.zTravel, 155), '°', 'the bend disc'],
+      A: [rot > 0 ? -rot : -Infinity, rot > 0 ? rot : Infinity, '°', 'the head'],
+    })[axis];
+    if (!range) return 'Unknown axis ' + axis;
+    if (!isFinite(pos))
+      return `The position of ${range[3]} is not known yet. Connect and home first.`;
+    const to = pos + delta,
+      [lo, hi, unit, name] = range,
+      f = (/** @type {number} */ v) =>
+        String(Math.round(v * 100) / 100) + (unit === '°' ? '°' : ' mm');
+    if (to >= lo - 0.01 && to <= hi + 0.01 && pos >= lo - 0.01 && pos <= hi + 0.01) return '';
+    return `That move would take ${name} from ${f(pos)} to ${f(to)}, outside ${f(lo)} to ${f(hi)}. Move it towards 0 first or use a shorter move.`;
+  }
+
+  /**
+   * Go to zero: the pins down first, then the head, then the disc, one axis at a time and never the feed, so
+   * nothing swings through the wire with the pins up and the wire is never pulled back.
+   * @param {string[]} axes the axis letters shown in Control
+   * @returns {string[]} the lines to send
+   */
+  function goToZeroLines(axes) {
+    const on = new Set(axes);
+    return ['Y', 'A', 'Z'].filter((k) => on.has(k)).map((k, i) => `${i ? '' : 'G90 '}G0 ${k}0`);
+  }
+
   const API = {
     MACHINE_STATES,
     STATE_TONE,
@@ -313,6 +355,8 @@
     safetyBar,
     runButtons,
     interlockStop,
+    testMoveRoom,
+    goToZeroLines,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBOperator = API;
