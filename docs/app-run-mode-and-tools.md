@@ -11,6 +11,11 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - A resume program plans its way to the bend (pins down, head, disc, pins up) from where the machine stands when "Load the resume program" is pressed. A jog after that left its targets right but the order of those moves decided for another position. Start, the "Before starting" list, a batch and the queue now refuse it when Y, Z or A moved more than 0.05 since it was made ("The machine moved since the resume program was made (Z 12.50° → 40.00)… Make the resume program again"). X (the wire) may move. The decision is `WBPreflight.resumeMoved` (`preflight-core.js`).
 - Found by the review of 2026-12-21 (N7).
 
+## Screen readers find the workspaces and the bend buttons (2026-12-21)
+
+- The app's name is now the page's level-one heading, each workspace (Design, Program, Control) is the page's main landmark while it is shown, with a hidden level-two heading, and the progress bar sits in the page header. Program's bend buttons under the playback bar are named by the text they show ("Bend 3 · 90°"), so voice control can click them by what is on screen. axe-core finds no violations on the three workspaces at 1440×900 (it reported 7 before).
+- Found by the review of 2026-12-21 (N10).
+
 ## A damaged saved queue no longer breaks Control (2026-12-21)
 
 - The job queue (`wirecam.queue`) was read as stored. An entry without its details (from an older version or a hand-edited settings file) threw when it was drawn or started. It is now read through `WBQueue.cleanQueue`: entries without G-code are dropped, quantities are kept within 1 to 999, a missing id, name or details are filled in, and a bad wire size or length is left out.

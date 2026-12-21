@@ -1165,7 +1165,7 @@
               ? String(g.dn)
               : '';
         return txt
-          ? `<button class="${q.lvl}" data-seg="${j}" style="left:${c}%" aria-label="Go to bend ${g.dn}">${txt}</button>`
+          ? `<button class="${q.lvl}" data-seg="${j}" style="left:${c}%" aria-label="Bend ${txt}">${txt}</button>`
           : '';
       })
       .join('');
