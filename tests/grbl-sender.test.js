@@ -16,6 +16,7 @@ const {
   isMotion,
   formatDuration,
   parseProgram,
+  refusedReason,
   createSender,
 } = require('../app/grbl-sender.js');
 
@@ -252,6 +253,45 @@ test('an error on a program line pauses the part and holds the machine', async (
   assert.ok(r.logs.some((l) => /Program paused at line 3/.test(l.text)));
   r.step(500);
   assert.equal(r.G.st, 'Hold');
+});
+
+test('after GRBL refuses a line, Resume waits for the operator to confirm; Stop always works', async () => {
+  const r = await connected();
+  const j = start(r, 'G21 G90 G94\nG1 X30 F600\nG5 X1\nG1 X31 F600');
+  r.until(() => j.errors === 1);
+  r.until(() => r.G.st === 'Hold');
+  assert.deepEqual(j.refused, [{ ln: 2, line: 'G5X1' }]);
+  assert.match(refusedReason(j), /GRBL refused line 3 \(G5X1\) and skipped it/);
+  assert.ok(r.logs.some((l) => /Resume first asks you to confirm/.test(l.text)));
+  /* Resume, the cycle start button or a typed ~: refused until confirmed */
+  r.clearWritten();
+  r.sender.pauseJob();
+  assert.equal(j.state, 'paused', 'still paused');
+  assert.equal(r.rt(RT.CYCLE_START), false, 'no cycle start sent');
+  assert.equal(r.sender.realtime(RT.CYCLE_START), false);
+  assert.ok(r.toasts.some((t) => /^Resume refused: GRBL refused line 3/.test(t)));
+  /* confirmed: the part goes on without that line */
+  r.sender.confirmRefused();
+  assert.equal(refusedReason(j), '');
+  assert.ok(r.logs.some((l) => /Carrying on without line 3 \(G5X1\): confirmed/.test(l.text)));
+  r.sender.pauseJob();
+  assert.equal(j.state, 'run');
+  r.until(() => j.state === 'done');
+});
+
+test('Stop ends a part GRBL refused a line of, without any confirmation', async () => {
+  const r = await connected();
+  const j = start(r, 'G21 G90 G94\nG1 X30 F600\nG5 X1\nG1 X31 F600');
+  r.until(() => j.errors === 1);
+  r.sender.stopJob();
+  r.until(() => j.state === 'stopped');
+});
+
+test('a refused line in check mode ($C) needs no confirmation', async () => {
+  const r = await connected();
+  const j = start(r, 'G21 G90 G94\nG5 X1\nG1 X31 F600', { check: true });
+  r.until(() => j.errors === 1);
+  assert.equal(refusedReason(j), '');
 });
 
 test('Pause holds, Resume continues, and an interlock refuses the Resume', async () => {

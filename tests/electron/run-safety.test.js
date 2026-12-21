@@ -191,6 +191,16 @@ test('Run-safety guards hold on the simulator', { timeout: 150_000 }, async () =
     await page.waitForFunction(() => window.WBControl._G.job.errors === 1);
     assert.equal(await page.evaluate(() => window.WBControl._G.job.state), 'paused');
     assert.ok((await sent(page)).includes('rt:33'), 'feed hold sent');
+    /* Resume asks first whether the part may go on without the refused line; Keep paused keeps it held */
+    await clear(page);
+    await page.evaluate(() => {
+      window.WBControl.machine.pauseJob();
+    });
+    await page.locator('#askT').filter({ hasText: 'Resume without the refused line?' }).waitFor();
+    assert.match(await page.locator('#askOv').textContent(), /line 3: G4/);
+    await page.locator('#askNo').click();
+    assert.equal(await page.evaluate(() => window.WBControl._G.job.state), 'paused');
+    assert.ok(!(await sent(page)).includes('rt:126'), 'no cycle start sent');
     await page.evaluate(() => window.WBControl.machine.stopJob());
     await page.waitForFunction(() => window.WBControl._G.job.state === 'stopped', null, {
       timeout: 10_000,

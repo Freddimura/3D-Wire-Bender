@@ -251,7 +251,23 @@
   const rawWrite = (bytes) => sender.rawWrite(bytes);
   const realtime = (code) => sender.realtime(code);
   const pump = () => sender.pump();
-  const pauseJob = () => sender.pauseJob();
+  /* Hold, or Resume a paused part. After GRBL refused a line of it, Resume first asks whether the part may go on
+     without that line (grbl-sender.js refusedReason); Stop is the other way out */
+  async function pauseJob() {
+    const j = G.job;
+    if (j && j.state === JOB.PAUSED && WBGrblSender.refusedReason(j)) {
+      const lines = j.refused.map((r) => `line ${r.ln + 1}: ${r.line}`).join('\n');
+      const go = await WBAsk({
+        title: 'Resume without the refused line?',
+        text: `GRBL refused and skipped:\n${lines}\n\nIf that line lowered the pins, moved the disc or turned the head, the next moves start from the wrong place. Resume only if you are sure the part can go on without it; otherwise Stop and take the part out.`,
+        ok: 'Resume without it',
+        cancel: 'Keep paused',
+      });
+      if (!go || G.job !== j || j.state !== JOB.PAUSED) return;
+      sender.confirmRefused();
+    }
+    sender.pauseJob();
+  }
   const stopJob = () => sender.stopJob();
   /* a $100 (X steps/mm) the user sends is remembered as the feed calibration of the current tooling set */
   function send(line, o = {}) {
@@ -522,6 +538,7 @@
       gate: 0,
       lastX: null,
       logId: null,
+      refused: [],
     });
     if (!check) runStarted();
     if (check) {
