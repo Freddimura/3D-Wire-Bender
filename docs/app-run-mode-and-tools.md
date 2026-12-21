@@ -6,6 +6,11 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## No Start or Resume on a machine that lost its home (2026-12-21)
+- A driver alarm forgets the home, but once the alarm cleared (driver power off and on), Resume carried on with that axis's position lost, and a batch then started its next part 2 s later. Now Start, Resume (run screen, safety bar, the cycle start button on the feed monitor) and the feed monitor's Continue are refused while homing is on and the machine is not homed: "the machine is not homed (since connecting, a driver alarm or the E-stop). Home ($H) first". Stop still works. The decision is `WBPreflight.notHomedReason` (`preflight-core.js`); the sender asks it through `env.jobBlock` before a cycle start on a loaded program.
+- The pre-flight check now shows the homing item even when the board settings were not read yet (before, "Not homed" was only checked once `$22` had been read). Only `$22=0` turns it into a warning.
+- Found by the audit of 2026-12-21 (S2, S9).
+
 ## The bend zero is protected (2026-12-21)
 - Every program starts from the bend zero (G54 Y0 Z0 A0) that the first setup stores with the pins straddling the wire and the bend plane level. The Zero buttons on Y, Z and A in the position card, *Zero all axes* and the default *Zero all* macro overwrote it with one click, and nothing noticed: every bend after that landed at the wrong angle and plane. They are gone; only the feed (X) keeps its Zero button. Saved macro lists lose the old *Zero all* (`G10 L20 P0 X0 Y0 Z0 A0`) when they load.
 - When the setup stores the zero (Machine setup › *Store G54 zero here*, or the automatic first setup), the app keeps where it sits in machine coordinates (`wirecam.g54`, not in the setup backup: it belongs to that board). The pre-flight check compares it with the work offset the board reports (`WCO`) and blocks Start when Y, Z or A moved by more than 0.01 ("The bend zero (G54) moved since the setup stored it: Z 40.00 instead of −14.20 …"). Without a recorded zero, or before the first `WCO`, it is a warning. `WBPreflight.zeroItem`, `cleanWorkZero`.

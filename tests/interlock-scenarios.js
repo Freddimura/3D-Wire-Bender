@@ -93,11 +93,36 @@ async function setInput(page, input, on) {
 }
 
 /**
+ * Home the simulator unless it is homed already: a program may not start on a machine that lost its home (a
+ * driver alarm or the E-stop in an earlier scenario, or a board only unlocked with $X).
+ * @param {import('playwright').Page} page
+ */
+async function homeFirst(page) {
+  if (await page.evaluate(() => window.WBControl._G.homed)) return;
+  await page.evaluate(() => {
+    window.homing = window.WBControl.machine.home();
+  });
+  /* the app asks when it doesn't know where Z and A were left */
+  const ask = page.getByRole('button', { name: 'Within 30°: home' });
+  const asked = await ask
+    .waitFor({ timeout: 3_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (asked) await ask.click();
+  await page.waitForFunction(
+    () => window.WBControl._G.homed && window.WBControl._G.st === 'Idle',
+    null,
+    { timeout: 60_000 },
+  );
+}
+
+/**
  * Get the machine moving in the given context and resolve while it is still moving. timing 'seen' waits until
  * the app's own status shows the motion; 'early' trips the input right after the board started, before the
  * app's next status report (it polls every 200 ms).
  */
 async function startMoving(page, context, timing) {
+  if (context === 'run') await homeFirst(page);
   await page.evaluate(() => {
     window.sent.length = 0;
     window.msgs.length = 0;
@@ -341,6 +366,7 @@ async function lidNotFitted(page) {
     const text = document.querySelector('#fmIn').textContent;
     return /Drivers OK/.test(text) && !/Lid/.test(text);
   });
+  await homeFirst(page);
   await page.evaluate(() => {
     window.WBControl.load('nolid.nc', 'G21 G90\nG1 Z5 F600\nM30\n');
     window.WBControl.machine.startJob(false);
@@ -357,4 +383,12 @@ async function lidNotFitted(page) {
   await page.waitForFunction(() => window.WBFeed.inputs().lid === 0);
 }
 
-module.exports = { INPUTS, CONTEXTS, prepare, scenario, lidNotFitted, homingRefusedUnderAlarm };
+module.exports = {
+  INPUTS,
+  CONTEXTS,
+  prepare,
+  scenario,
+  lidNotFitted,
+  homingRefusedUnderAlarm,
+  homeFirst,
+};

@@ -98,6 +98,20 @@
   }
 
   /**
+   * Why a program may not start or resume now because the machine has no home ('' = fine). With homing off
+   * ($22=0) nothing is required; with homing on, or with the settings not read yet, the machine must have been
+   * homed since connecting and since anything that made it lose its position (a driver alarm, the E-stop, an
+   * alarm). Start, Resume, cycle start and the feed monitor's Continue all ask this.
+   * @param {Record<string, string>} settings the board's $ settings as read ({} before $$)
+   * @param {boolean} homed
+   * @returns {string}
+   */
+  function notHomedReason(settings, homed) {
+    if (homed || (settings || {})[22] === '0') return '';
+    return 'the machine is not homed (since connecting, a driver alarm or the E-stop). Home ($H) first';
+  }
+
+  /**
    * The machine: connected, idle, not blocked by an interlock, homed.
    * @param {PreflightFacts} facts
    * @returns {Item[]}
@@ -119,14 +133,14 @@
       },
     ];
     if (facts.interlock) items.push({ status: STATUS.BAD, text: `Interlock: ${facts.interlock}` });
-    if (settings[22] === '1')
+    if (settings[22] !== '0')
       items.push({
-        status: facts.homed ? STATUS.OK : STATUS.BAD,
+        status: notHomedReason(settings, facts.homed) ? STATUS.BAD : STATUS.OK,
         text: facts.homed
           ? 'Homed since connecting'
-          : 'Not homed since connecting. Home ($H) first: with soft and hard limits off, nothing else keeps the pins, disc and head inside their travel.',
+          : 'Not homed since connecting (or since a driver alarm or the E-stop). Home ($H) first: with soft and hard limits off, nothing else keeps the pins, disc and head inside their travel.',
       });
-    else if (settings[22] === '0')
+    else
       items.push({
         status: STATUS.WARN,
         text: 'Homing is off ($22=0): the pins must be down, the disc at the fork (Z0) and the head at A0 before starting.',
@@ -302,6 +316,7 @@
     STATUS,
     hashText,
     s100For,
+    notHomedReason,
     axisRanges,
     softLimitProblems,
     cleanWorkZero,

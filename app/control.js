@@ -188,6 +188,8 @@
   /* ---------- GRBL protocol engine: grbl-sender.js (protected, see CLAUDE.md) ---------- */
   /* why nothing may move now: E-stop, driver alarm or open lid from the feed monitor ('' = fine) */
   const interlock = () => (window.WBFeedBlock && window.WBFeedBlock()) || '';
+  /* why a program may not start or resume: the machine lost its home (preflight-core.js decides) */
+  const jobBlock = () => window.WBPreflight.notHomedReason(G.settings || {}, !!G.homed);
   const { RT, JOB, jobBusy, asciiOnly, isMotion } = WBGrblSender;
   const dur = WBGrblSender.formatDuration;
   /* the pre-flight check's decisions (preflight-core.js) */
@@ -202,6 +204,7 @@
     log: (t, k) => log(t, k),
     toast: (t) => toast(t),
     interlock,
+    jobBlock: () => jobBlock(),
     feed: () => ({
       gate: window.WBFeedGate,
       ack: window.WBFeedAck,
@@ -464,11 +467,11 @@
     if (G.st !== 'Idle' && G.st !== 'Check')
       return toast(`GRBL is ${G.st}. It must be Idle to start.`);
     if (!check) {
-      const w = interlock();
+      const w = interlock() || jobBlock();
       if (w) {
         toast('Start refused: ' + w);
         log('Start refused: ' + w + '.', 'err');
-        return;
+        return false;
       }
     }
     /* a part that runs, is paused or is stopping ends before it starts again */
@@ -536,8 +539,10 @@
     pauseJob: () => pauseJob(),
     stopJob: () => stopJob(),
     jobEvent: (job, event) => sender.jobEvent(job, event),
-    /* homing: run it; forget it when an axis may have lost its position (driver alarm, E-stop) */
+    /* homing: run it; forget it when an axis may have lost its position (driver alarm, E-stop); why a
+       program may not start or resume without it ('' = fine) */
     home: () => smartHome(),
+    jobBlock: () => jobBlock(),
     /* the bend zero was stored here (setup.js): keep it for the pre-flight check */
     recordZero: () => recordZero(),
     forgetHome: () => {
