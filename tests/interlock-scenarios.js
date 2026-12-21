@@ -102,12 +102,23 @@ async function homeFirst(page) {
   await page.evaluate(() => {
     window.homing = window.WBControl.machine.home();
   });
-  /* the app asks when it doesn't know where Z and A were left */
+  /* the app asks when it doesn't know where Z and A were left. It asks only after unlocking and a fresh status
+     report, about 1 s here and 3 s or more on a slow CI runner, so wait for the question or for the home, not for a
+     fixed time: a question missed here left homing waiting for an answer until the next test clicked it */
   const ask = page.getByRole('button', { name: 'Within 30°: home' });
-  const asked = await ask
-    .waitFor({ timeout: 3_000 })
-    .then(() => true)
-    .catch(() => false);
+  const first = await Promise.race([
+    ask.waitFor({ timeout: 60_000 }).then(
+      () => 'asked',
+      () => 'timeout',
+    ),
+    page
+      .waitForFunction(() => window.WBControl._G.homed, null, { timeout: 60_000 })
+      .then(
+        () => 'homed',
+        () => 'timeout',
+      ),
+  ]);
+  const asked = first === 'asked';
   if (asked) await ask.click();
   /* the app itself waits up to 180 s for $H; on failure, say where homing stood */
   const done = await page
