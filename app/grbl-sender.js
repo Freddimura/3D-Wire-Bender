@@ -626,8 +626,10 @@
         if (k === 'MPos') G.mpos = nums;
         else if (k === 'WPos') {
           G.mpos = nums.map((x, i) => x + (G.wco[i] || 0));
-        } else if (k === 'WCO') G.wco = nums;
-        else if (k === 'FS' || k === 'F') G.fs = nums;
+        } else if (k === 'WCO') {
+          G.wco = nums;
+          G.wcoSeen = true;
+        } else if (k === 'FS' || k === 'F') G.fs = nums;
         else if (k === 'Ov') G.ov = nums;
         else if (k === 'Bf') G.bf = nums;
         else if (k === 'Pn') G.pins = v;
@@ -706,6 +708,7 @@
       G.queue = [];
       G.st = 'Connecting';
       G.homed = false;
+      G.wcoSeen = false;
       this.emit('all');
       if (!Object.keys(G.settings).length)
         this.later(() => {

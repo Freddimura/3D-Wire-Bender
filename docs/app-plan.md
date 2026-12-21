@@ -139,7 +139,7 @@ Full notes: `program-cam.md`. Plans the bend sequence, simulates every move agai
 **Machine readout**
 - State badge plus an alarm box offering Home and Unlock.
 - Work and machine positions for up to 6 axes. Axis names and units are configurable.
-- Per-axis Zero (`G10 L20 P0`), Zero all and Go to zero.
+- Zero for the feed (`G10 L20 P0 X0`) and Go to zero. *(2026-12-21: the Y, Z and A Zero buttons and Zero all were removed; the bend zero is stored in Machine setup only and checked before every Start.)*
 - Feed, override, input-pin and `$G` parser state.
 
 **Jog**
