@@ -1,5 +1,5 @@
 /* Bend-disc travel: CAD v2.8 gives ±155° (the half-ring home sensor). Saved profiles that kept the old ±160°
-   default move to ±155° once; a value the user chose stays. */
+   default move to ±155° once; a smaller value the user chose stays, a larger one is capped at ±155°. */
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -18,8 +18,10 @@ test('a profile saved with the old ±160° default moves to ±155° once', () =>
   assert.equal(P.zMin, -155);
   assert.equal(P.zMax, 155);
   assert.equal(P.z155, true);
+  /* since 2026-12-21 the travel can only be tightened: ±160° is past the machine's ±155° */
   const again = S.cleanProfile({ ...P, zMin: -160, zMax: 160 });
-  assert.equal(again.zMax, 160, 'after the move a ±160° the user sets again is kept');
+  assert.equal(again.zMax, 155, 'a ±160° set again is capped at the machine travel');
+  assert.equal(again.zMin, -155);
 });
 
 test('a disc travel the user chose is kept', () => {

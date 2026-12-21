@@ -3501,6 +3501,12 @@
       P.zMin = -Math.abs(v);
     } else if (k === 'discTop') P.discTop = -Math.abs(v);
     else P[k] = v;
+    /* the travel and the margin stay inside the machine's (sim.js clampTravel): show the value it keeps */
+    const clamped = S.clampTravel(P);
+    if (clamped.length) {
+      toast(clamped.join('. '));
+      renderSettings();
+    }
     saveP();
     invalidate();
   });

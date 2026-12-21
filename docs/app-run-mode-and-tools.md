@@ -6,6 +6,10 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The machine limits can only be tightened (2026-12-21)
+- Program › Settings and a setup backup could set the disc travel, the head rotation limit and the pin lift travel to any number (a disc travel of ±400°, say), and the planner, the jogs and the machine tests then used it. Soft and hard limits are off on this machine, so these numbers are its only travel bounds. They are now capped at the hardware: disc ±155°, head ±200° (the cable sweep), pin lift 10 mm, and the clearance margin can't go below 0. Smaller values still work; a larger one is set to the cap with a note. A head with more travel is a code change (`HW_TRAVEL` in `sim.js`). Plans with the default profile are unchanged (golden files the same).
+- Found by the review of 2026-12-21 (N4).
+
 ## After GRBL refuses a line, Resume asks first (2026-12-21)
 - When GRBL refuses a line of a running part (an `error:`), the part is still held, but Resume no longer carries on silently without that line. The run screen, the safety bar and the Pause button first ask "Resume without the refused line?" and name it: a skipped line can be the one that lowers the pins before the head turns. "Resume without it" carries on and logs the confirmation; "Keep paused" leaves it held; Stop ends the part as before. A cycle start from the feed monitor's button or the console is refused until it is confirmed. Check mode (`$C`) is not affected. The decision is `WBGrblSender.refusedReason` (`grbl-sender.js`).
 - Found by the review of 2026-12-21 (N3).
