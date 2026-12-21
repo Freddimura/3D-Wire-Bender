@@ -13,7 +13,7 @@ developed against built-in GRBL and Pico simulators.
 ## Commands
 
 ```sh
-npm install                 # Node 22+
+npm install                 # Node 22.12+
 npm start                   # run the desktop app (Electron)
 npm run web                 # serve the app for a browser tab at http://localhost:8137 (design + simulators only)
 npm run check               # lint + format check + type check + headless tests: run this before you call a change done
@@ -35,8 +35,8 @@ baseline did not grow. The Electron smoke test runs in a separate Ubuntu job usi
 browser smoke test in another.
 `build.yml` builds installers on `v*` tags only, and signs each platform when its secrets exist (`docs/signing.md`).
 
-If `npm install` leaves Electron without its binary (npm 11 can skip install scripts:
-"Electron failed to install correctly"), run `node node_modules/electron/install.js`.
+Since Electron 42 the binary is not downloaded by `npm install`: it downloads on first use (`npm start`,
+`npm run test:e2e`). To fetch it ahead of time (offline work, CI caches), run `npx install-electron --no`.
 
 ## Hard rules
 
