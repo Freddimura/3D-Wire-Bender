@@ -173,15 +173,34 @@ test('Run-safety guards hold on the simulator', { timeout: 150_000 }, async () =
       .filter({ hasText: /^Done$/ })
       .waitFor();
 
+    /* a program nobody simulated (a file opened in Control) is shown but never started */
+    await page.evaluate(() => window.WBControl.load('file.nc', 'G21 G90\nG1 Z60 F300\n'));
+    await clear(page);
+    assert.equal(await page.evaluate(() => window.WBControl.machine.startJob(false)), false);
+    assert.equal(await page.evaluate(() => window.WBControl._G.job.state), 'ready');
+    assert.equal(await page.evaluate(() => window.WBControl._sim.st), 'Idle');
+
     /* a line GRBL rejects pauses the program and holds the machine */
     await page.evaluate(() =>
-      window.WBControl.load('bad.nc', 'G21 G90\nG1 Y1 F300\nG4\nG1 Y0 F300\n'),
+      window.WBControl.load('bad.nc', 'G21 G90\nG1 Y1 F300\nG4\nG1 Y0 F300\n', {
+        appWritten: true,
+      }),
     );
     await clear(page);
     await page.evaluate(() => window.WBControl.machine.startJob(false));
     await page.waitForFunction(() => window.WBControl._G.job.errors === 1);
     assert.equal(await page.evaluate(() => window.WBControl._G.job.state), 'paused');
     assert.ok((await sent(page)).includes('rt:33'), 'feed hold sent');
+    /* Resume asks first whether the part may go on without the refused line; Keep paused keeps it held */
+    await clear(page);
+    await page.evaluate(() => {
+      window.WBControl.machine.pauseJob();
+    });
+    await page.locator('#askT').filter({ hasText: 'Resume without the refused line?' }).waitFor();
+    assert.match(await page.locator('#askOv').textContent(), /line 3: G4/);
+    await page.locator('#askNo').click();
+    assert.equal(await page.evaluate(() => window.WBControl._G.job.state), 'paused');
+    assert.ok(!(await sent(page)).includes('rt:126'), 'no cycle start sent');
     await page.evaluate(() => window.WBControl.machine.stopJob());
     await page.waitForFunction(() => window.WBControl._G.job.state === 'stopped', null, {
       timeout: 10_000,
@@ -286,7 +305,9 @@ test(
       await tap(page);
 
       /* a program without M30: the last ok arrives while the disc is still turning */
-      await page.evaluate(() => window.WBControl.load('slow.nc', 'G21 G90\nG1 Z60 F1200\n'));
+      await page.evaluate(() =>
+        window.WBControl.load('slow.nc', 'G21 G90\nG1 Z60 F1200\n', { appWritten: true }),
+      );
       await page.evaluate(() => window.WBControl.machine.startJob(false));
       await page.waitForFunction(() => {
         const j = window.WBControl._G.job;
@@ -337,7 +358,9 @@ test(
 
       /* the feed monitor's link drops during a run: the run is held and stays held */
       await page.evaluate(() =>
-        window.WBControl.load('long.nc', 'G21 G90\nG1 Z0 F300\nG1 Z60 F300\nG1 Z0 F300\nM30\n'),
+        window.WBControl.load('long.nc', 'G21 G90\nG1 Z0 F300\nG1 Z60 F300\nG1 Z0 F300\nM30\n', {
+          appWritten: true,
+        }),
       );
       await page.evaluate(() => window.WBControl.machine.startJob(false));
       await page.waitForFunction(() => window.WBControl._G.st === 'Run');
