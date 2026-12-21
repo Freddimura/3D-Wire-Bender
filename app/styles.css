@@ -490,6 +490,7 @@ body.expert #vp .hud {
 }
 .brand {
   display: flex;
+  margin: 0;
   gap: 7px;
   align-items: center;
   flex: none;
