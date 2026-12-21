@@ -183,6 +183,18 @@
     return '';
   }
 
+  /**
+   * Why a program may not start or resume for lack of the feed monitor ('' = fine). On the real machine it is
+   * required: only it watches the driver alarms, the lid and the hold and start buttons. The built-in simulator
+   * runs without it. Jogs, homing and the machine tests do not ask this.
+   * @param {{simulator: boolean, connected: boolean}} facts
+   * @returns {string}
+   */
+  function monitorMissing(facts) {
+    if (facts.connected || facts.simulator) return '';
+    return 'the feed monitor is not connected (it watches the driver alarms, the lid and the buttons). Connect it in the feed card';
+  }
+
   const API = {
     AXIS_NAMES,
     FEED,
@@ -197,6 +209,7 @@
     probeDue,
     axisList,
     blockReason,
+    monitorMissing,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBFeedCore = API;

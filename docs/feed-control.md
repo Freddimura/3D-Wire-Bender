@@ -62,7 +62,7 @@ The app's tool table stores the set per gauge and writes `$100` when the gauge c
   - App → Pico (single characters): `?` E now, `Z` zero, `I` state, `H` hello, `L0`–`L3` status LED off / on / slow / fast blink. A driver alarm forces fast blink; the Pico's own LED blinks at 1 Hz as a heartbeat.
   - `ALM_ACTIVE_LOW = True` by default. If `I` shows alarms on healthy drivers, set it to False.
 - **Serial bridge (since app version `1796678699-fed2`):** the Windows bridge opens the Pico's port with DTR on (`new Bridge(port,{dtr:true})`). The GRBL port keeps DTR off so the ESP32 doesn't reset. MicroPython treats DTR off as "port closed" and clears its send buffer.
-- The Control page opens it next to the GRBL port. The machine runs without it (correction off).
+- The Control page opens it next to the GRBL port. The real machine needs it to start or resume a program (2026-12-21): Start, Resume and the pre-flight check refuse without it. Jogs, homing and the machine tests still work without it. The built-in simulator runs without it (a warning only).
 
 ## Buttons, alarms, lid, LED and E-stop in the app (since `1796681645-6b84`)
 `feed.js` (section "Pico inputs") plus three small hooks in `control.js`.
