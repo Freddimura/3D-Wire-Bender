@@ -1555,33 +1555,17 @@
       el.hidden = true;
       return;
     }
-    const match = a.plan && window.WBProgram && WBProgram.plan() && planHash() === a.sig;
     el.hidden = false;
-    el.innerHTML = `<h3>An unfinished run</h3><p style="margin:0 0 6px">“${esc(a.part || a.name)}” stopped at bend ${a.dn || '?'}${a.x != null ? ` (wire at X ${a.x} mm)` : ''}, ${new Date(a.t || a.t0).toLocaleString()}. If the power went off or the tab closed, you can carry on from that bend.</p>
-    <ol class="hint" style="margin:0 0 6px 18px;padding:0"><li>Connect. GRBL starts in alarm after a power loss.</li><li>Check that the part can't be hit, then home ($H). Homing moves the pins, disc and head, not the wire.</li><li>Load the resume program and start it.</li></ol>
-    ${match ? `<div class="row"><button class="btn pri" id="rcGo">Load the resume program from bend ${a.dn || 1}</button><button class="btn" id="rcNo">Forget it</button></div>` : `<p class="hint" style="margin:0 0 6px">${a.plan ? 'Open the same part in Design and let Program simulate it; the resume program is made from that plan.' : 'This run was a plain G-code file; resume it by hand.'}</p><div class="row"><button class="btn" id="rcNo">Forget it</button></div>`}`;
+    /* after a power loss or a closed app the axes have lost their position, and homing moves the pins, disc and
+       head around the half-made part: it is taken out first, and the part is made again from the start */
+    el.innerHTML = `<h3>An unfinished run</h3><p style="margin:0 0 6px">“${esc(a.part || a.name)}” stopped at bend ${a.dn || '?'}${a.x != null ? ` (wire at X ${a.x} mm)` : ''}, ${new Date(a.t || a.t0).toLocaleString()}. After a power loss or a closed app the machine no longer knows where it is, so that part can't be finished.</p>
+    <ol class="hint" style="margin:0 0 6px 18px;padding:0"><li>Take the half-made part out: cut it off at the nozzle.</li><li>Connect and home ($H). GRBL starts in alarm after a power loss.</li><li>Trim the wire at the nozzle, then start the part again from the beginning.</li></ol>
+    <div class="row"><button class="btn" id="rcNo">Done: the part is out</button></div>`;
     const no = $('#rcNo');
     if (no)
       no.onclick = () => {
         LS.set('wirecam.active', null);
         renderRecov();
-      };
-    const go = $('#rcGo');
-    if (go)
-      go.onclick = () => {
-        const r = WBProgram.resume(a.dn || 1, a.x != null ? a.x : undefined);
-        if (!r) return;
-        const meta = {
-          plan: true,
-          sig: WBProgram.gcode(),
-          part: a.part,
-          k0: r.k0,
-          lineOf: r.lineOf,
-          resume: a.dn || 1,
-        };
-        loadProgram(`${a.part || 'part'} (from bend ${a.dn || 1})`, r.text, meta);
-        toast('Resume program loaded. Home first, then start it.');
-        el.hidden = true;
       };
   }
   setTimeout(renderRecov, 1500);
@@ -2266,10 +2250,22 @@
   $('#rResGo').onclick = () => {
     const j = G.job;
     if (!j || !planOK()) return;
+    if (!G.connected || G.st !== 'Idle') return toast('The machine must be connected and idle');
     const dn = +$('#rResDn').value,
       kept = $('#rResKept').checked,
-      r = WBProgram.resume(dn, kept && j.lastX != null ? j.lastX : undefined);
+      w = wpos(),
+      r = WBProgram.resume(dn, kept && j.lastX != null ? j.lastX : undefined, {
+        Y: w[1],
+        Z: w[2],
+        A: w[3],
+      });
     if (!r) return;
+    if (r.check && r.check.hit) {
+      toast(
+        `No resume program: the way from here to bend ${dn} hits ${r.check.prim || 'the machine'}. Stop, take the part out and start a new one.`,
+      );
+      return;
+    }
     loadProgram(`${j.name.replace(/ \(from bend \d+\)$/, '')} (from bend ${dn})`, r.text, {
       ...j.meta,
       k0: r.k0,
