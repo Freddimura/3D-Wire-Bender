@@ -10,6 +10,12 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - When GRBL refuses a line of a running part (an `error:`), the part is still held, but Resume no longer carries on silently without that line. The run screen, the safety bar and the Pause button first ask "Resume without the refused line?" and name it: a skipped line can be the one that lowers the pins before the head turns. "Resume without it" carries on and logs the confirmation; "Keep paused" leaves it held; Stop ends the part as before. A cycle start from the feed monitor's button or the console is refused until it is confirmed. Check mode (`$C`) is not affected. The decision is `WBGrblSender.refusedReason` (`grbl-sender.js`).
 - Found by the review of 2026-12-21 (N3).
 
+## Control starts only simulated programs, inside the travel (2026-12-21)
+- A program starts only when Program simulated it: the plan open in Program, a resume program made from it, or a test the app writes itself (springback wizard, rod test). A G-code file opened or dropped in Control, a queued part that is not the plan open in Program, and a plan changed since its G-code was sent are shown but refused at Start, from the "Before starting" dialog, a batch and the queue alike ("this program was not simulated. Send it from Program"). Before, the dialog only warned.
+- Every program is also read before Start: a Y, Z or A target outside the travel (pin lift 0 to the profile's lift, the disc's ±travel, the head's ± cable sweep) blocks it, and so do moves the text can't be checked for (G91 or G92 on Y, Z or A, arcs, G10, G28, G30, G53, `$` commands). Soft and hard limits are off on this machine, so this check and the planner are the only bounds. The decisions are `WBPreflight.travelProblems` and `programReason` (`preflight-core.js`).
+- A queue of different parts now needs each part opened in Design and sent from Program before it runs: the queue keeps the G-code from when it was queued, and nothing simulated it with the current settings.
+- Found by the review of 2026-12-21 (N1).
+
 ## Electron 45 (2026-12-21)
 - The desktop app runs on Electron 45 (was 35, out of support since September 2025, so no more security fixes). Nothing changes on screen. Node.js 22.12 or later is needed to work on the app, and `npm install` no longer downloads the Electron binary: it is fetched the first time the app or the Electron tests start (`npx install-electron --no` fetches it ahead of time).
 
