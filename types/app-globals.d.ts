@@ -19,6 +19,7 @@ interface Window {
   WBPreflight: unknown;
   WBRunLog: unknown;
   WBQueue: unknown;
+  WBSafetyDE: unknown;
   WBRunScreen: unknown;
   WBMachineSettings: unknown;
   WBImp: unknown;

@@ -96,8 +96,18 @@ test(
       await page.locator('#rStart').click();
       const preflight = page.locator('#pfT').locator('xpath=..');
       await preflight.waitFor();
+      // the safety text is German too (safety-de.js): the items, the boxes ticked and the program's prompts
+      await preflight.getByText('Vor dem Start', { exact: true }).waitFor();
+      await preflight.getByText('Maschine verbunden', { exact: true }).waitFor();
+      await preflight
+        .getByText('Nichts Loses im Biegebereich; Hände weg', { exact: true })
+        .waitFor();
       for (const checkbox of await preflight.getByRole('checkbox').all()) await checkbox.check();
       await preflight.getByRole('button', { name: 'Start', exact: true }).click();
+      await page
+        .locator('#rPText')
+        .filter({ hasText: /^Werkzeugsatz T\d .*-Draht laden.*Dann Fortsetzen drücken\.$/ })
+        .waitFor();
       for (let i = 0; i < 2; i++) {
         await page.waitForFunction(() => {
           const b = document.getElementById('rResume');

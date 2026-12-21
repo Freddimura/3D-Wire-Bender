@@ -50,6 +50,7 @@ const APP_GLOBALS = Object.fromEntries(
     'WBMachineSettings',
     'WBHost',
     'WBI18N',
+    'WBSafetyDE',
     'WBImp',
     'WBMach',
     'WBMsg',
