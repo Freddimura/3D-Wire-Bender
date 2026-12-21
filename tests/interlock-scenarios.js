@@ -109,11 +109,27 @@ async function homeFirst(page) {
     .then(() => true)
     .catch(() => false);
   if (asked) await ask.click();
-  await page.waitForFunction(
-    () => window.WBControl._G.homed && window.WBControl._G.st === 'Idle',
-    null,
-    { timeout: 60_000 },
-  );
+  /* the app itself waits up to 180 s for $H; on failure, say where homing stood */
+  const done = await page
+    .waitForFunction(() => window.WBControl._G.homed && window.WBControl._G.st === 'Idle', null, {
+      timeout: 180_000,
+    })
+    .then(() => true)
+    .catch(() => false);
+  if (!done) {
+    const where = await page.evaluate(() => ({
+      app: window.WBControl._G.st,
+      homed: window.WBControl._G.homed,
+      board: window.WBControl._sim.st,
+      boardHoming: !!window.WBControl._sim.home,
+      messages: (window.msgs || []).slice(-8),
+      sent: (window.sent || []).filter((l) => l !== 'rt:63').slice(-12),
+      console: (document.querySelector('#clog')?.textContent || '').slice(-1500),
+    }));
+    assert.fail(
+      `homing did not finish (asked to confirm: ${asked}): ${JSON.stringify(where, null, 1)}`,
+    );
+  }
 }
 
 /**
