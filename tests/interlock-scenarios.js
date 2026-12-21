@@ -157,7 +157,9 @@ async function startMoving(page, context, timing) {
   const until = (fn, arg) => page.waitForFunction(fn, arg, { polling: 5, timeout: 60_000 });
   if (context === 'run') {
     await page.evaluate(() => {
-      window.WBControl.load('interlock.nc', 'G21 G90\nG1 Z0 F300\nG1 Z60 F300\nG1 Z0 F300\nM30\n');
+      window.WBControl.load('interlock.nc', 'G21 G90\nG1 Z0 F300\nG1 Z60 F300\nG1 Z0 F300\nM30\n', {
+        appWritten: true,
+      });
       window.WBControl.machine.startJob(false);
     });
     await until(
@@ -395,7 +397,7 @@ async function lidNotFitted(page) {
   });
   await homeFirst(page);
   await page.evaluate(() => {
-    window.WBControl.load('nolid.nc', 'G21 G90\nG1 Z5 F600\nM30\n');
+    window.WBControl.load('nolid.nc', 'G21 G90\nG1 Z5 F600\nM30\n', { appWritten: true });
     window.WBControl.machine.startJob(false);
   });
   await page.waitForFunction(() => window.WBControl._G.job.state === 'done', null, {

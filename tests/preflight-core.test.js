@@ -193,10 +193,71 @@ test('the real machine needs the feed monitor; the simulator only warns', () => 
   );
 });
 
-test('a program without a matching plan is flagged as not simulated', () => {
+test('a program nobody simulated blocks the start; a test program the app wrote does not', () => {
   const items = PF.checkItems(ready({ plan: null }));
-  assert.equal(PF.isBlocked(items), false);
+  assert.equal(PF.isBlocked(items), true);
   const item = items.find((x) => /not simulated/.test(x.text));
   assert.ok(item, JSON.stringify(items));
-  assert.equal(item.status, PF.STATUS.WARN);
+  assert.equal(item.status, PF.STATUS.BAD);
+  assert.match(PF.programReason({ plan: null }), /not simulated/);
+
+  const appTest = PF.checkItems(ready({ plan: null, calibration: true }));
+  assert.equal(PF.isBlocked(appTest), false, JSON.stringify(appTest));
+  assert.equal(PF.programReason({ plan: null, calibration: true }), '');
+  assert.equal(PF.programReason({ plan }), '');
+});
+
+const GS = require('../app/grbl-sender.js');
+const LIMITS = PF.travelLimits(P);
+const travelOf = (text) => PF.travelProblems(GS.parseProgram(text, false).cmds, LIMITS);
+
+test('the travel limits come from the profile, with the CAD travel when a value is missing', () => {
+  assert.deepEqual(PF.travelLimits(P), { Y: [0, 10], Z: [-155, 155], A: [-200, 200] });
+  assert.deepEqual(PF.travelLimits(null), { Y: [0, 10], Z: [-155, 155], A: [-200, 200] });
+  assert.deepEqual(PF.travelLimits({ zMin: -120, zMax: 130, rotLimit: 90, lift: 8 }), {
+    Y: [0, 8],
+    Z: [-120, 130],
+    A: [-90, 90],
+  });
+});
+
+test('every Y, Z and A target of the plan stays inside the travel', () => {
+  assert.deepEqual(travelOf(S.gcode(plan)), []);
+  assert.equal(PF.checkItems(ready()).find((x) => /travel/.test(x.text)).status, PF.STATUS.OK);
+});
+
+test('a target past the travel, or a move the text cannot be checked for, blocks the start', () => {
+  const bad = travelOf(
+    'G21 G90\nG1 Y0 Z150 A-190\nG1 Z167.164 F7200 ; bend\nG1 A-200.5\nG1 Y10.5\nG92 X0\nG92 Z0\nG91\nG1 X5\nG1 A5\nG90',
+  );
+  assert.deepEqual(bad, [
+    'line 3: Z167.164 is outside Z -155 to 155°',
+    'line 4: A-200.5 is outside A -200 to 200°',
+    'line 5: Y10.5 is outside Y 0 to 10 mm',
+    'line 7: G92 shifts Z',
+    'line 10: a relative move (G91) on A',
+  ]);
+  assert.deepEqual(travelOf('G28\nG30\nG53 G0 Z0\nG10 L20 P1 Y0\nG2 X1 Y1 I1\n$H'), [
+    'line 1: a move to a stored position (G28)',
+    'line 2: a move to a stored position (G30)',
+    'line 3: a move in machine coordinates (G53)',
+    'line 4: a work offset change (G10)',
+    'line 5: an arc move (G2)',
+    '…',
+  ]);
+  /* written with 3 decimals: a hair past the limit is the limit */
+  assert.deepEqual(travelOf('G1 Z155.0004 A-200.0004 Y10.0004'), []);
+  const items = PF.checkItems(ready({ travel: bad }));
+  assert.equal(PF.isBlocked(items), true);
+  assert.match(items.find((x) => /leaves the travel/.test(x.text)).text, /Z167\.164/);
+  assert.match(PF.programReason({ plan, travel: bad }), /leaves the travel \(line 3/);
+  assert.match(
+    PF.programReason({ plan: null, calibration: true, travel: bad }),
+    /leaves the travel/,
+  );
+});
+
+test('a plan with errors or collisions never starts, whatever starts it', () => {
+  assert.match(PF.programReason({ plan: { ...plan, coll: 2 } }), /errors or collisions/);
+  assert.match(PF.programReason({ plan: { ...plan, errors: ['x'] } }), /errors or collisions/);
 });

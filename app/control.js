@@ -382,6 +382,11 @@
           : ''),
       'info',
     );
+    if (!(meta && (meta.plan || meta.calibration || meta.appWritten)))
+      log(
+        'This program was not simulated, so Control shows it but will not start it. Plan the part in Program and send it from there.',
+        'info',
+      );
     $('#plist').scrollTop = 0;
     renderJob();
   }
@@ -473,7 +478,9 @@
     if (G.st !== 'Idle' && G.st !== 'Check')
       return toast(`GRBL is ${G.st}. It must be Idle to start.`);
     if (!check) {
-      const w = interlock() || jobBlock();
+      /* a program nobody simulated, or one that leaves the travel, never starts: not from the dialog, a batch or
+         the queue (preflight-core.js programReason) */
+      const w = interlock() || jobBlock() || Preflight.programReason(programFacts());
       if (w) {
         toast('Start refused: ' + w);
         log('Start refused: ' + w + '.', 'err');
@@ -1307,14 +1314,7 @@
     if (k === 'X' || !G.homed || i == null) return blind;
     const w = wpos()[i];
     if (!isFinite(w)) return blind;
-    const P = (window.WBProgram && WBProgram.profile && WBProgram.profile()) || {},
-      num = (v, d) => (isFinite(+v) ? +v : d),
-      rot = num(P.rotLimit, 200),
-      lim = {
-        Y: [0, num(P.lift, 10)],
-        Z: [num(P.zMin, -155), num(P.zMax, 155)],
-        A: [-rot, rot],
-      }[k];
+    const lim = travel()[k];
     return Math.max(0, dir > 0 ? lim[1] - w : w - lim[0]);
   }
   function jog(k, dir, cont) {
@@ -1433,15 +1433,33 @@
   function s100For(T) {
     return Preflight.s100For(T, LS.get('wirecam.s100cal') || {});
   }
+  /* the travel of Y, Z and A from Program's profile (preflight-core.js): jogs and programs stay inside it */
+  const travel = () =>
+    Preflight.travelLimits(window.WBProgram && WBProgram.profile && WBProgram.profile());
+  /* the loaded program as the start rules see it: its plan when it is the one simulated in Program, whether the
+     app wrote it as a test, and what in it leaves the travel */
+  function programFacts() {
+    const j = G.job;
+    return {
+      plan: planOK() ? WBProgram.plan() : null,
+      /* the springback wizard and the rod test write their own programs (meta.calibration); appWritten marks
+         any other program the app itself writes */
+      calibration: !!(j && j.meta && (j.meta.calibration || j.meta.appWritten)),
+      travel: j ? Preflight.travelProblems(j.cmds, travel()) : [],
+    };
+  }
   /* the pre-flight list (preflight-core.js decides); the one fix offered writes $100 */
   function pfItems() {
+    const program = programFacts();
     const items = Preflight.checkItems({
       connected: !!G.connected,
       state: G.st,
       interlock: interlock(),
       homed: !!G.homed,
       settings: G.settings || {},
-      plan: planOK() ? WBProgram.plan() : null,
+      plan: program.plan,
+      calibration: program.calibration,
+      travel: program.travel,
       feedCalibration: LS.get('wirecam.s100cal') || {},
       workZero: Preflight.cleanWorkZero(LS.get('wirecam.g54')),
       wco: G.wcoSeen ? G.wco : null,
@@ -2967,8 +2985,8 @@
     if (e) e.value = q.qty;
     if (!(q.meta.plan && planOK()))
       log(
-        'Queue: this item is not the part open in Program, so the run screen shows the program without the 3D view and the off-plan check.',
-        'info',
+        `Queue: "${Queue.itemName(q)}" can't start: it is not the plan open in Program, so nothing simulated it with the current settings. Open the part in Design and send it from Program.`,
+        'err',
       );
     runOpen();
     renderQueue();
