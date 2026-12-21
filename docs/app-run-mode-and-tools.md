@@ -11,6 +11,11 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - When the browser storage was full or blocked, the run log, the recovery record and the machine records the next start relies on (the home position, the last disc and head angle, the bend zero) were dropped without a word. Control's log now says so: "Could not save wirecam.g54 (storage full or blocked): the next start may use an older record", once per record, and "Run log not saved … Export it as CSV to keep it". `WBU.LS.set` returns false on a failed write and reports it in the developer console. The last empty `catch` blocks (Control, the feed monitor, machine tests, the language setting, the desktop shell) now say why they carry on, and the lint baseline has no `no-empty` entries left.
 - Found by the review of 2026-12-21 (N8).
 
+## Bring-up checks for an ESP32 board (2026-12-21)
+
+- Rabbit GRBL is built on Grbl_Esp32. The bring-up checklist now asks two more things: that connecting again does not restart the board ("Board talks"), and that the machine position of Y, Z and A right after homing repeats ("First setup"). Its help says what a larger receive buffer and a reset on connect mean. Both are on the "Not yet verified" list below.
+- Found by the review of 2026-12-21 (N11).
+
 ## G-code from a plan with problems is marked and asks first (2026-12-21)
 
 - Program's Download (the G-code tab and the ⋯ menu) saved the G-code of a plan with errors or collisions without a word, and the file's header listed collisions but not errors. Such a file now starts with "; NOT SAFE TO RUN: the simulation found …" and one "; ERROR:" line per error (up to 8), and Download first asks "Download G-code that is not safe to run?" (Download anyway / Cancel). Send to Control already asked, and Queue already refused such a plan. A clean plan's G-code is unchanged (golden files the same). `±` in G-code comments is now written `+/-` (was `?`).
@@ -870,6 +875,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 
 ## Not yet verified on the real machine
 
+- Rabbit GRBL is built on Grbl_Esp32 (2026-12-21, review N11). Check on the first connection: the receive buffer that `[OPT:…]` reports (the app streams 127 bytes until a long program has run cleanly), whether connecting the USB port restarts the ESP32 (DTR/RTS; then a USB glitch mid-part restarts it and loses the position), and where `$H` leaves machine zero for Y, Z and A (the switch or the pull-off point; it must repeat). The bring-up checklist asks for each.
 - Electron 45 (2026-12-21): the native serial port (`serialport` 12) and the feed monitor's port were tested on the simulators only. Before a release, connect the Rabbit board and the Pico on Windows and macOS with an installed build.
 - Plain-bend pin geometry (2026-12-20): the disc angle assumes the leg leaves the die tangentially and the pin touches the straight leg. Check on the machine with a few test bends (30°, 90°, 135°) before trusting springback learned before this change.
 - Operator keys and the safety bar (2026-12-12) were tested on the simulators only. On the Rabbit board, check that Space (feed hold) and Escape (Stop) reach the board quickly while it streams, and that Escape during a jog still cancels it.
