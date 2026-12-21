@@ -6,6 +6,11 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## G-code from a plan with problems is marked and asks first (2026-12-21)
+
+- Program's Download (the G-code tab and the ⋯ menu) saved the G-code of a plan with errors or collisions without a word, and the file's header listed collisions but not errors. Such a file now starts with "; NOT SAFE TO RUN: the simulation found …" and one "; ERROR:" line per error (up to 8), and Download first asks "Download G-code that is not safe to run?" (Download anyway / Cancel). Send to Control already asked, and Queue already refused such a plan. A clean plan's G-code is unchanged (golden files the same). `±` in G-code comments is now written `+/-` (was `?`).
+- Found by the review of 2026-12-21 (N5).
+
 ## A running part keeps its plan (2026-12-21)
 
 - Changing the part in Design or a setting in Program while a part was running made Program plan again. Control then no longer recognised the running program as Program's plan, and silently turned off the off-plan hold (the check that the reported position matches the simulated move), the live view and the bend counter, and the resume program. Program now keeps the plan the part was sent from while it runs, is paused or is stopping, and says "A part is running: the change is simulated when it ends". The change is planned as soon as the part ends. Control follows the plan it loaded (`job.plan`), not the G-code text.

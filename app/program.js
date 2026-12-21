@@ -4505,8 +4505,23 @@
   $('#pQueue').onclick = addQueue;
   $('#pQueue2').onclick = addQueue;
   $('#pSend2').onclick = (e) => send(e.currentTarget);
-  $('#pDl').onclick = () => R && !planPending() && saveText(fname(), G);
-  $('#pDl2').onclick = () => R && !planPending() && saveText(fname(), G);
+  /* G-code from a plan with problems downloads only after a confirmation (it is marked NOT SAFE TO RUN inside) */
+  async function download() {
+    if (!R || planPending()) return;
+    const plan = R;
+    if (plan.errors.length || plan.coll) {
+      const ok = await WBAsk({
+        title: 'Download G-code that is not safe to run?',
+        text: `The simulation found ${plan.coll ? 'collisions' : 'errors'} in this plan, so the machine can hit the part or the tooling. The file is marked NOT SAFE TO RUN at the top. Fix the part or the setup and download it again before running it on any machine.`,
+        ok: 'Download anyway',
+        cancel: 'Cancel',
+      });
+      if (!ok || R !== plan) return;
+    }
+    saveText(fname(), G);
+  }
+  $('#pDl').onclick = download;
+  $('#pDl2').onclick = download;
   $('#pCopy').onclick = () => {
     if (planPending()) return;
     Promise.resolve()

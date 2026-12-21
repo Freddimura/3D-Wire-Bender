@@ -75,3 +75,17 @@ test('the profile never widens the travel past the machine: disc ±155°, head �
   ]);
   assert.deepEqual(S.clampTravel(S.cleanProfile(null)), []);
 });
+
+test('G-code from a plan with errors says NOT SAFE TO RUN at the top and names the errors; a clean plan does not', () => {
+  const P = S.cleanProfile({ rotLimit: 5 });
+  const R = S.plan(partOf('3D corner', P), P, { optimize: false });
+  assert.ok(R.errors.length > 0, 'a ±5° head cannot make the 3D corner');
+  const head = S.gcode(R).split(/\r?\n/).slice(0, 4);
+  assert.match(head[1], /^; NOT SAFE TO RUN: the simulation found 1 error\./);
+  assert.match(head[2], /^; ERROR: Bend 2 \(point 2\): no head angle within \+\/-5 deg\.$/);
+  const clean = S.cleanProfile(null);
+  assert.doesNotMatch(
+    S.gcode(S.plan(partOf('Stirrup', clean), clean, { optimize: false })),
+    /NOT SAFE/,
+  );
+});
