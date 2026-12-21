@@ -6,6 +6,10 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Machine tests and Go to zero stay inside the travel (2026-12-21)
+- Machine tests › Steps/mm, Speed and Backlash check each move against the travel in work coordinates before they send it: pin lift 0 to the profile's lift, disc within its travel, head within the cable sweep (`rotLimit`). A move that would leave it is refused with the reason. The head (A) test turns 180° by default (was 360°, which went past the ±200° cable sweep from anywhere but 0).
+- Go to zero needs a homed machine and asks first. It lowers the pins, then turns the head to A0 and the disc to Z0, one move at a time, and never moves the feed (X). It used to send all axes at once.
+
 ## After a power loss the part comes out; resume after Stop is checked (2026-12-21)
 - After a power loss or a closed app, Control no longer offers a resume program for the unfinished part. The card says to cut the half-made part off, home, trim the wire and make the part again from the start. Homing turns the disc and the head, and with the part still in the machine it could hit it; the old card said to home first while the resume program said never to home with the part in.
 - Resume after Stop (run screen › Resume, the machine still homed and the part in it) now takes a safe way to the chosen bend: pins down, then the head, then the disc, then the pins up at the start of that bend. Before, it raised the pins first and turned the disc and the head with the pins up, and none of these moves was simulated. The way is now simulated from where the machine stands against the part made so far (`WBSim.resumeMoves`); when it touches the machine there is no resume program. The G-code says what the check found ("; Way to bend 3 (pins down, head, disc, pins up): clears, closest 1.86 mm").

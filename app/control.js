@@ -1249,15 +1249,24 @@
     if (realtime(RT.CYCLE_START) === false) return;
     log('> ~  (cycle start)', 'tx');
   };
-  $('#aGoZero').onclick = () =>
-    send(
-      'G90 G0 ' +
-        axesOn()
-          .map((a) => a.k + '0')
-          .join(' '),
-    );
   /* only the feed (X) has a zero button: Y0 Z0 A0 are the bend zero (G54) the setup stored, which every program
      starts from, so they are set in Machine setup only (recordZero) */
+  /* the pins down first, then the head, then the disc, one at a time; never the feed (WBOperator.goToZeroLines) */
+  $('#aGoZero').onclick = async () => {
+    const w = Preflight.notHomedReason(G.settings || {}, !!G.homed);
+    if (w) return toast('Go to zero refused: ' + w);
+    const lines = OP.goToZeroLines(axesOn().map((a) => a.k));
+    if (!lines.length) return;
+    if (
+      !(await WBAsk({
+        title: 'Go to zero',
+        text: 'The pins go down, then the head turns to A0 and the disc to Z0. The wire does not move. Is the bending area clear, with no part sticking out of the nozzle?',
+        ok: 'Go',
+      }))
+    )
+      return;
+    for (const l of lines) if (!send(l)) break;
+  };
   $('#dro').addEventListener('click', (e) => {
     const b = e.target.closest('[data-zero]');
     if (b && b.dataset.zero === 'X') send('G10 L20 P0 X0');
