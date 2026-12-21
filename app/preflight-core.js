@@ -26,7 +26,14 @@
    * @property {any} plan Program's plan (errors, coll, warn, moves, T, P), null without one
    * @property {Record<string, number>} feedCalibration the $100 calibrated for each tooling set
    * @property {boolean} simulator the built-in simulator is connected
+   * @property {{Y: number, Z: number, A: number} | null} [workZero] the bend zero (G54) the setup stored, in
+   *   machine coordinates; null when this app never recorded one
+   * @property {number[] | null} [wco] the work offset the board last reported (WCO), null before the first one
    */
+
+  /* a work offset within this of the stored bend zero matches (mm on Y, degrees on Z and A) */
+  const ZERO_TOLERANCE = 0.01;
+  const ZERO_AXES = Object.freeze({ Y: 1, Z: 2, A: 3 });
 
   /**
    * A text's short hash (FNV-1a), for telling plans apart.
@@ -189,12 +196,67 @@
   }
 
   /**
+   * The bend zero (G54 Y0 Z0 A0) as the setup stored it, in machine coordinates (wirecam.g54), or null.
+   * Not part of the setup backup: it belongs to the board it was stored on.
+   * @param {unknown} v
+   * @returns {{Y: number, Z: number, A: number, t: number} | null}
+   */
+  function cleanWorkZero(v) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    const o = /** @type {Record<string, unknown>} */ (v);
+    const num = (/** @type {unknown} */ x) =>
+      typeof x === 'number' && Number.isFinite(x) && Math.abs(x) < 1e5 ? x : null;
+    const Y = num(o.Y),
+      Z = num(o.Z),
+      A = num(o.A);
+    if (Y == null || Z == null || A == null) return null;
+    return { Y, Z, A, t: num(o.t) || 0 };
+  }
+
+  /**
+   * The bend zero: every program starts from G54 Y0 Z0 A0, so the work offset must still be where the setup
+   * stored it. A zero changed since (a G10 or G92 from the console, a reset board) bends every part wrong.
+   * @param {PreflightFacts} facts
+   * @returns {Item | null} null when not connected
+   */
+  function zeroItem(facts) {
+    if (!facts.connected) return null;
+    const zero = facts.workZero;
+    if (!zero)
+      return {
+        status: STATUS.WARN,
+        text: 'The bend zero (G54) was not recorded by this app, so it is not checked. Store it again in Machine setup (pins straddling the wire, bend plane level).',
+      };
+    const wco = facts.wco;
+    if (!wco)
+      return {
+        status: STATUS.WARN,
+        text: 'The board has not reported its work offset yet. Press Check again in a moment.',
+      };
+    const moved = [];
+    for (const [axis, i] of Object.entries(ZERO_AXES)) {
+      const now = +wco[i],
+        want = /** @type {Record<string, number>} */ (zero)[axis];
+      if (!(Math.abs(now - want) <= ZERO_TOLERANCE))
+        moved.push(`${axis} ${isFinite(now) ? now.toFixed(2) : '?'} instead of ${want.toFixed(2)}`);
+    }
+    return moved.length
+      ? {
+          status: STATUS.BAD,
+          text: `The bend zero (G54) moved since the setup stored it: ${moved.join(', ')}. Every bend would land wrong. Store the zero again in Machine setup, or put it back.`,
+        }
+      : { status: STATUS.OK, text: 'Bend zero (G54) where the setup stored it' };
+  }
+
+  /**
    * The list the "Before starting" dialog shows.
    * @param {PreflightFacts} facts
    * @returns {Item[]}
    */
   function checkItems(facts) {
     const items = machineItems(facts);
+    const zero = zeroItem(facts);
+    if (zero) items.push(zero);
     const plan = facts.plan;
     if (!plan) return items;
     items.push(...planItems(plan, facts.settings));
@@ -242,6 +304,8 @@
     s100For,
     axisRanges,
     softLimitProblems,
+    cleanWorkZero,
+    zeroItem,
     checkItems,
     isBlocked,
     confirmations,

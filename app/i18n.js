@@ -218,7 +218,6 @@
     'Hold to jog': 'Halten zum Verfahren',
     Zero: 'Null',
     'Zero all': 'Alle nullen',
-    'Zero all axes': 'Alle Achsen nullen',
     'Go to zero': 'Nullpunkt anfahren',
     Actions: 'Aktionen',
     Hold: 'Halt',

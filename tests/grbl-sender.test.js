@@ -271,6 +271,15 @@ test('Pause holds, Resume continues, and an interlock refuses the Resume', async
   r.until(() => j.state === 'done');
 });
 
+test('the work offset counts as known once the board reports it, and is forgotten on reconnect', async () => {
+  const r = await connected();
+  r.until(() => r.G.wcoSeen === true, 5000);
+  assert.equal(r.G.wco.length >= 4, true);
+  await r.sender.close();
+  assert.equal(await r.sender.open(r.link, 115200), true);
+  assert.equal(r.G.wcoSeen, false);
+});
+
 test('Stop holds, resets once the board holds still, and drops what was buffered', async () => {
   const r = await connected();
   const j = start(r, moves(60));

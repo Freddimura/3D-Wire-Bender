@@ -39,6 +39,8 @@ test('every wirecam.* storage key in app/ is explicitly classified as durable or
     'wirecam.draft',
     'wirecam.errors',
     'wirecam.homeAt',
+    // the bend zero belongs to the board it was stored on (G54 lives in its EEPROM)
+    'wirecam.g54',
     'wirecam.lastA',
     'wirecam.mtest.rate',
     'wirecam.lastZ',
