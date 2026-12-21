@@ -6,60 +6,78 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## A running part keeps its plan (2026-12-21)
+
+- Changing the part in Design or a setting in Program while a part was running made Program plan again. Control then no longer recognised the running program as Program's plan, and silently turned off the off-plan hold (the check that the reported position matches the simulated move), the live view and the bend counter, and the resume program. Program now keeps the plan the part was sent from while it runs, is paused or is stopping, and says "A part is running: the change is simulated when it ends". The change is planned as soon as the part ends. Control follows the plan it loaded (`job.plan`), not the G-code text.
+- Found by the review of 2026-12-21 (N2).
+
 ## The machine limits can only be tightened (2026-12-21)
+
 - Program › Settings and a setup backup could set the disc travel, the head rotation limit and the pin lift travel to any number (a disc travel of ±400°, say), and the planner, the jogs and the machine tests then used it. Soft and hard limits are off on this machine, so these numbers are its only travel bounds. They are now capped at the hardware: disc ±155°, head ±200° (the cable sweep), pin lift 10 mm, and the clearance margin can't go below 0. Smaller values still work; a larger one is set to the cap with a note. A head with more travel is a code change (`HW_TRAVEL` in `sim.js`). Plans with the default profile are unchanged (golden files the same).
 - Found by the review of 2026-12-21 (N4).
 
 ## After GRBL refuses a line, Resume asks first (2026-12-21)
+
 - When GRBL refuses a line of a running part (an `error:`), the part is still held, but Resume no longer carries on silently without that line. The run screen, the safety bar and the Pause button first ask "Resume without the refused line?" and name it: a skipped line can be the one that lowers the pins before the head turns. "Resume without it" carries on and logs the confirmation; "Keep paused" leaves it held; Stop ends the part as before. A cycle start from the feed monitor's button or the console is refused until it is confirmed. Check mode (`$C`) is not affected. The decision is `WBGrblSender.refusedReason` (`grbl-sender.js`).
 - Found by the review of 2026-12-21 (N3).
 
 ## Control starts only simulated programs, inside the travel (2026-12-21)
+
 - A program starts only when Program simulated it: the plan open in Program, a resume program made from it, or a test the app writes itself (springback wizard, rod test). A G-code file opened or dropped in Control, a queued part that is not the plan open in Program, and a plan changed since its G-code was sent are shown but refused at Start, from the "Before starting" dialog, a batch and the queue alike ("this program was not simulated. Send it from Program"). Before, the dialog only warned.
 - Every program is also read before Start: a Y, Z or A target outside the travel (pin lift 0 to the profile's lift, the disc's ±travel, the head's ± cable sweep) blocks it, and so do moves the text can't be checked for (G91 or G92 on Y, Z or A, arcs, G10, G28, G30, G53, `$` commands). Soft and hard limits are off on this machine, so this check and the planner are the only bounds. The decisions are `WBPreflight.travelProblems` and `programReason` (`preflight-core.js`).
 - A queue of different parts now needs each part opened in Design and sent from Program before it runs: the queue keeps the G-code from when it was queued, and nothing simulated it with the current settings.
 - Found by the review of 2026-12-21 (N1).
 
 ## Electron 45 (2026-12-21)
+
 - The desktop app runs on Electron 45 (was 35, out of support since September 2025, so no more security fixes). Nothing changes on screen. Node.js 22.12 or later is needed to work on the app, and `npm install` no longer downloads the Electron binary: it is fetched the first time the app or the Electron tests start (`npx install-electron --no` fetches it ahead of time).
 
 ## Machine tests and Go to zero stay inside the travel (2026-12-21)
+
 - Machine tests › Steps/mm, Speed and Backlash check each move against the travel in work coordinates before they send it: pin lift 0 to the profile's lift, disc within its travel, head within the cable sweep (`rotLimit`). A move that would leave it is refused with the reason. The head (A) test turns 180° by default (was 360°, which went past the ±200° cable sweep from anywhere but 0).
 - Go to zero needs a homed machine and asks first. It lowers the pins, then turns the head to A0 and the disc to Z0, one move at a time, and never moves the feed (X). It used to send all axes at once.
 
 ## After a power loss the part comes out; resume after Stop is checked (2026-12-21)
+
 - After a power loss or a closed app, Control no longer offers a resume program for the unfinished part. The card says to cut the half-made part off, home, trim the wire and make the part again from the start. Homing turns the disc and the head, and with the part still in the machine it could hit it; the old card said to home first while the resume program said never to home with the part in.
 - Resume after Stop (run screen › Resume, the machine still homed and the part in it) now takes a safe way to the chosen bend: pins down, then the head, then the disc, then the pins up at the start of that bend. Before, it raised the pins first and turned the disc and the head with the pins up, and none of these moves was simulated. The way is now simulated from where the machine stands against the part made so far (`WBSim.resumeMoves`); when it touches the machine there is no resume program. The G-code says what the check found ("; Way to bend 3 (pins down, head, disc, pins up): clears, closest 1.86 mm").
 - Found by the audit of 2026-12-21 (S1).
 
 ## The real machine needs the feed monitor for a program (2026-12-21)
+
 - Only the feed monitor (Pico) watches the driver alarms, the lid and the hold and start buttons, so a program no longer starts or resumes on the real machine without it: Start, Resume, cycle start and the feed monitor's Continue are refused with "the feed monitor is not connected…", and the "Before starting" check shows it as a blocking item. Jogs, homing and the machine tests still work without it. On the built-in simulator it is a warning only. The decision is `WBFeedCore.monitorMissing` (`feed-core.js`), asked through `WBControl.machine.jobBlock`.
 - When the monitor drops out on the real machine, the feed card's way on is now "Jog without it" (jogs and homing only); a program waits for the monitor. On the simulator it stays "Run without it".
 - The "Before starting" check warns when the program was not simulated: a file opened in Control, or a plan changed since its G-code was sent.
 
 ## No Start or Resume on a machine that lost its home (2026-12-21)
+
 - A driver alarm forgets the home, but once the alarm cleared (driver power off and on), Resume carried on with that axis's position lost, and a batch then started its next part 2 s later. Now Start, Resume (run screen, safety bar, the cycle start button on the feed monitor) and the feed monitor's Continue are refused while homing is on and the machine is not homed: "the machine is not homed (since connecting, a driver alarm or the E-stop). Home ($H) first". Stop still works. The decision is `WBPreflight.notHomedReason` (`preflight-core.js`); the sender asks it through `env.jobBlock` before a cycle start on a loaded program.
 - The pre-flight check now shows the homing item even when the board settings were not read yet (before, "Not homed" was only checked once `$22` had been read). Only `$22=0` turns it into a warning.
 - Found by the audit of 2026-12-21 (S2, S9).
 
 ## The bend zero is protected (2026-12-21)
-- Every program starts from the bend zero (G54 Y0 Z0 A0) that the first setup stores with the pins straddling the wire and the bend plane level. The Zero buttons on Y, Z and A in the position card, *Zero all axes* and the default *Zero all* macro overwrote it with one click, and nothing noticed: every bend after that landed at the wrong angle and plane. They are gone; only the feed (X) keeps its Zero button. Saved macro lists lose the old *Zero all* (`G10 L20 P0 X0 Y0 Z0 A0`) when they load.
-- When the setup stores the zero (Machine setup › *Store G54 zero here*, or the automatic first setup), the app keeps where it sits in machine coordinates (`wirecam.g54`, not in the setup backup: it belongs to that board). The pre-flight check compares it with the work offset the board reports (`WCO`) and blocks Start when Y, Z or A moved by more than 0.01 ("The bend zero (G54) moved since the setup stored it: Z 40.00 instead of −14.20 …"). Without a recorded zero, or before the first `WCO`, it is a warning. `WBPreflight.zeroItem`, `cleanWorkZero`.
+
+- Every program starts from the bend zero (G54 Y0 Z0 A0) that the first setup stores with the pins straddling the wire and the bend plane level. The Zero buttons on Y, Z and A in the position card, _Zero all axes_ and the default _Zero all_ macro overwrote it with one click, and nothing noticed: every bend after that landed at the wrong angle and plane. They are gone; only the feed (X) keeps its Zero button. Saved macro lists lose the old _Zero all_ (`G10 L20 P0 X0 Y0 Z0 A0`) when they load.
+- When the setup stores the zero (Machine setup › _Store G54 zero here_, or the automatic first setup), the app keeps where it sits in machine coordinates (`wirecam.g54`, not in the setup backup: it belongs to that board). The pre-flight check compares it with the work offset the board reports (`WCO`) and blocks Start when Y, Z or A moved by more than 0.01 ("The bend zero (G54) moved since the setup stored it: Z 40.00 instead of −14.20 …"). Without a recorded zero, or before the first `WCO`, it is a warning. `WBPreflight.zeroItem`, `cleanWorkZero`.
 - Found by the audit of 2026-12-21 (S3).
 
 ## Faster collision check and Where next, identical results (2026-12-20)
+
 - The collision check skips whole groups of machine parts at once when none of them can come closer than what it has already found or shorten the next time step. It only skips what the part-by-part check would have skipped too, so every plan, G-code, collision, closest approach and cycle time is bit-for-bit the same as before (golden files untouched; checked at full precision over every example, both test wires, greedy, search, check and quick plans and 144 Where next candidates). Where next and checks run about 1.3 times faster.
 - Finished checks (the plans behind Where next, safe ranges and the geometry helper) are remembered for the same part, settings and machine, so Where next shows at once when you come back to a drawing plane or undo. Loading another machine model clears them.
 - Planning uses up to 8 workers on computers with more cores (was 6).
 
 ## Collision check of the first move of a part (2026-12-20)
+
 - The check of a move steps by how far the nearest machine part could come. With no wire out of the nozzle yet, nothing bounded that step and the check jumped straight to the end of the move. A coil's first move feeds the lead-in, turns the disc to the wire and lifts the pins at once, so the pin swept through the wire half way: the 3D view showed the collision while the plan said "Clears". Such a step now moves nothing more than 1 mm, so the planner sees the contact and lifts the pins in a move of their own. The examples' plans do not change.
 
 ## Program's 3D view is sharp again when it holds still (2026-12-20)
+
 - Fixed: after a few slow frames (playback or turning the view on slow graphics) Program's 3D view dropped to 1× or 0.75× pixels and stayed blurry for the rest of the session. Now only moving frames are drawn at the lower ratio, and the view is drawn again at full sharpness 0.25 s after it stops, as Design's view already did. Both views share the rule in `view-sharpness.js`.
 - The sharpness drops only when the frame rate is low (most frames slower than ~25 a second), and now also climbs back a step at a time while moving once nearly every frame is on time for about 1.5 s. A step up that turns out too slow waits twice as long before the next try, so the view does not flicker between sharp and soft.
 
 ## Plain bends follow the pin by the exact geometry (2026-12-20)
+
 - The disc turns about its own axis and the leg turns about the die, so the leg angle is not the disc angle less a constant lost motion. With the constant, the simulation bent a 90° leg of 2 mm wire with the pushing pin ending 1.1 mm inside the wire, and the disc command was about 2.7° too large (5.5° for 4 mm wire; the error grows past 90°, and below about 60° it goes the other way). The planner now finds the disc angle where the pin, on its circle, touches the leg leaving the die tangentially (`legAngle` and `discFor` in `sim-kinematics.js`). Disc commands for the examples: 90° with 2 mm mild steel 94.01° to 91.29°, with 4 mm stainless 94.52° to 89.06°, 45° with 2 mm 48.64° to 49.35°.
 - Release goes to the fork centred on the sprung-back leg (both pins equally clear), not to the bend angle. With the exact geometry the old release would have kept the pin pushing.
 - Springback learning reads measured bends through the same geometry: the calibration wizard, the parts' measurements, the rod test and the next calibration angles. Stored measurements are disc commands and measured angles, so they need no migration; the fitted springback changes a little when it is fitted again.
@@ -67,16 +85,19 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Step bends keep their own contact rule (the pusher on the curve made so far).
 
 ## Step bends: the pushing pin stays on the wire (2026-12-20)
+
 - On a coil or a long step-bent curve, the simulation bent the wire with the pushing pin several millimetres away from it. The planner only looked for the curve made so far within 60° of the pin circle and within 3 mm of the bend plane; a coil passes both (it reaches the pin circle at 60–75° and climbs out of the plane with its pitch), so the contact angle fell back to 0 and the disc command missed the contact travel. The pusher now looks for the wire anywhere around the pin circle within the pins' height (disc top to pin top), and takes the first point it would touch. A two-turn Ø 30 coil now keeps the pin within 0.3 mm of the wire on every step (it was up to 7 mm off on 66 of 80). The search starts where the wire comes within the pin's reach, not at the pin centre circle, so a steep coil whose head roll lifts the curve to the top of the pins is still found. Checked over 780 plans (every example and shape, wire 1–5 mm, six bend radii, 270 coils): no plan without errors has a step where the pin misses the wire.
 - A curve too small for the pins (a Ø 20 mm coil with the default pins 25 mm from the bend axis) is now an error: "the wire made so far doesn't reach the pins … or make the curve larger". Before, those steps were planned with the pin in the air.
 
 ## v5 machine model and tilting pin lift (2026-12-19)
+
 - The built-in machine is now the v5 "SIM lite" model (`machine/wb5.json` + `wb5.mesh.txt`, replacing `wb2`): the 41 visible parts of the v5 CAD (cabinet, side panels, front plate, A stage, head cover, nose, head plate, nozzle block, arm and disc), with nothing hidden inside the cover or cabinet. Collision boxes come from the voxel fill (about 2,000 boxes); the disc, pins and nozzle bushing are still drawn and checked from the profile and the tooling set.
 - `tools/build-machine.js` turns a STEP of the visible parts into those two files. Each part's group comes from its name (`head / …`, `lift / …`, `disc / …`, `fixed / …`); Program › Machine's STEP import reads the same names.
-- The pin lift tilts the arm about an axis parallel to Y through x −185, z −45 (Program › Machine: *Lift arm pivot X/Z*; pivot X 0 = the old straight lift). Y stays millimetres of travel at the pin centre (x 23.69, 208.69 mm from the pivot). The collision check, the 3D view and Design's machine sketches follow the tilt. With the pins down, a pin behind the disc axis is nearer the pivot and drops less (about 8.5 mm instead of 10), so the closest approach of the examples is now 1–1.9 mm to a pin instead of 2–3 mm.
-- Design › *How this machine collides* reads the v5 nose and head cover deck instead of the v2 cone and bend tower.
+- The pin lift tilts the arm about an axis parallel to Y through x −185, z −45 (Program › Machine: _Lift arm pivot X/Z_; pivot X 0 = the old straight lift). Y stays millimetres of travel at the pin centre (x 23.69, 208.69 mm from the pivot). The collision check, the 3D view and Design's machine sketches follow the tilt. With the pins down, a pin behind the disc axis is nearer the pivot and drops less (about 8.5 mm instead of 10), so the closest approach of the examples is now 1–1.9 mm to a pin instead of 2–3 mm.
+- Design › _How this machine collides_ reads the v5 nose and head cover deck instead of the v2 cone and bend tower.
 
 ## v5 motor swap: A on the 3.0 N·m motor and a 10:1 rotary stage (2026-12-19)
+
 - The v5 head turns on an HRP130 10:1 hollow rotary stage driven by the 3.0 N·m motor, with no belt. The feed now has the 1.2 N·m motor on the same 5:1 gearbox.
 - `$103` (A steps per degree) is now **44.444** (1600 × 10 / 360) instead of 177.778 (40:1). Control's setup wizard flags a board that still has the old value, and the first setup writes the new one. The GRBL simulator starts with it too.
 - X and A speeds and accelerations stay as they were (`$110` 5000 mm/min, `$113` 9000 °/min, `$120` 200 mm/s², `$123` 720 °/s²): the A motor now runs at a quarter of its old speed for the same head turn, and the feed motor at 4000 mm/min turns about 175 rpm, where the 1.2 N·m motor still gives close to full torque. The planner's cycle times do not change.
@@ -151,7 +172,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 
 - A toast moves up when it would cover Program's playback bar, Design's Bends bar or an open in-page dialog.
 - A message shown as a toast no longer repeats in the status line at the same time; it is still in the status line's history.
-- "New machine?" is no longer a toast: with a board that has no saved setup, the Connection card in Control offers *Start setup* or *Not now*.
+- "New machine?" is no longer a toast: with a board that has no saved setup, the Connection card in Control offers _Start setup_ or _Not now_.
 
 ## Clearer Design status and tour (2026-12-12)
 
@@ -163,7 +184,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 ## Safer operator controls in Control (2026-12-12)
 
 - A safety bar sits at the top of Control and stays in view while the columns scroll: Stop (filled red when there is something to stop), Hold/Resume, the machine state and the X, Y, Z and A positions. Stop and Hold are at the left end so a side panel on the right never covers them. The old Stop beside the main button moved into the bar.
-- Keys: Space holds and Escape stops while the machine moves (a program, homing, MDI); Escape during a jog cancels the jog, as before. When nothing moves the keys keep their usual meaning, and Escape closes the run screen only then (it used to close it mid-run). Arrow keys and Page Up/Down jog only with the new *Keyboard jog* switch on in the Jog card (off by default, `cfg.keyJog`); the bar shows "Keyboard jog on" while it is.
+- Keys: Space holds and Escape stops while the machine moves (a program, homing, MDI); Escape during a jog cancels the jog, as before. When nothing moves the keys keep their usual meaning, and Escape closes the run screen only then (it used to close it mid-run). Arrow keys and Page Up/Down jog only with the new _Keyboard jog_ switch on in the Jog card (off by default, `cfg.keyJog`); the bar shows "Keyboard jog on" while it is.
 - Jog buttons are greyed, with the reason under them, in alarm, while a program runs or is paused, and while the app homes. Before homing they stay on: the homing check by eye needs them.
 - The alarm box no longer repeats Home and Unlock: the main button does the next step, and Actions keeps both.
 - While the app homes, the header pill and the bar say Homing, the main button shows "Homing…" with the current step under it (Y, then each target, backing off, `$H`).
@@ -173,10 +194,10 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 
 ## Bring-up checklist for the first power-on (2026-12-12)
 
-- Control › *Bring-up checklist…* walks a newly built machine from "nothing powered" to the first real part in nine steps: before power-on (wiring, earth, DIP switches, clear bend zone, E-stop pressed), board talks, safety inputs (E-stop, lid, the four driver alarms, Power ON, buttons), feed monitor (encoder counts, LED), slow mode, first setup, wire sensor (`Pn:P`, `G38.5` tail catch), machine tests, and first bends (calibration bends, an air run and the first L bracket).
+- Control › _Bring-up checklist…_ walks a newly built machine from "nothing powered" to the first real part in nine steps: before power-on (wiring, earth, DIP switches, clear bend zone, E-stop pressed), board talks, safety inputs (E-stop, lid, the four driver alarms, Power ON, buttons), feed monitor (encoder counts, LED), slow mode, first setup, wire sensor (`Pn:P`, `G38.5` tail catch), machine tests, and first bends (calibration bends, an air run and the first L bracket).
 - The app ticks what it can see by itself: the connection, firmware and receive buffer; the E-stop, lid and each driver alarm seen both ways; encoder counts; the first setup saved and homing; the wire sensor both ways; steps/mm and homing repeatability from the machine tests; three calibration bends. The rest you tick as Pass, Fail or Skip. Later steps stay locked until the earlier ones are done or skipped; a failed step shows what to check.
 - Slow mode sets GRBL's feed override (default 25 %, 10–100 %) and rapid override (25, 50 or 100 %) for the first moves. GRBL does not slow jogs or homing with the overrides. A reset or an alarm puts them back to 100 %: the checklist shows a warning and a message.
-- Progress is kept in `wirecam.bringup` (included in the setup backup). *Save report…* writes a dated Markdown report with every check, the measured values and which "Not yet verified" items the bring-up answered.
+- Progress is kept in `wirecam.bringup` (included in the setup backup). _Save report…_ writes a dated Markdown report with every check, the measured values and which "Not yet verified" items the bring-up answered.
 - New read-only APIs for it: `WBControl.status()`, `WBFeed.inputs()`, `WBSetup.savedAt()`; `WBControl.applyOverrides()` sends override bytes 0x90–0x97 only. Nothing else in homing, streaming, the interlocks or the `$` settings changed.
 
 ## Undo past the first save (2026-12-11)
@@ -190,14 +211,14 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 
 ## Simulator closer to Rabbit GRBL (2026-12-11)
 
-- Control › *Try the simulator* now behaves like the board (Rabbit GRBL follows GRBL 1.1) in eight places: with homing on it starts locked in Alarm until Home or Unlock; a reset during homing gives ALARM:6; G38.5 with no wire at the inlet sensor gives ALARM:4; homing leaves X (the wire fed) where it was; a reset puts the G-code modes back to G0, F0 and G90; `$H`, `$C`, `$$`, `$I` and `$#` are refused while the machine moves; lines wait in a 128-byte receive buffer while the board is busy, and bytes sent past it are lost; comments may contain letters and numbers. With homing on it already reports Alarm before its start-up banner (it said Idle for a moment, so a quick Home skipped the unlock), and a jog while locked is error:8 as on the board.
-- So the Run screen now shows *Alarm* right after connecting to the simulator, as it will on the board, until the machine is homed.
+- Control › _Try the simulator_ now behaves like the board (Rabbit GRBL follows GRBL 1.1) in eight places: with homing on it starts locked in Alarm until Home or Unlock; a reset during homing gives ALARM:6; G38.5 with no wire at the inlet sensor gives ALARM:4; homing leaves X (the wire fed) where it was; a reset puts the G-code modes back to G0, F0 and G90; `$H`, `$C`, `$$`, `$I` and `$#` are refused while the machine moves; lines wait in a 128-byte receive buffer while the board is busy, and bytes sent past it are lost; comments may contain letters and numbers. With homing on it already reports Alarm before its start-up banner (it said Idle for a moment, so a quick Home skipped the unlock), and a jog while locked is error:8 as on the board.
+- So the Run screen now shows _Alarm_ right after connecting to the simulator, as it will on the board, until the machine is homed.
 
 ## Crash catcher and Save diagnostics (2026-12-11)
 
-- An error the app does not handle (a script error or a failed promise) no longer goes unnoticed: a message says something went wrong, with a *Save report* button. The last 30 errors are kept (`wirecam.errors`), so they survive a reload.
-- File › *Save diagnostics…* (the File button and the desktop File menu) saves one JSON file with the app version, the errors, crashes, the GRBL connection state, `$$` settings, the last 300 console lines and all settings. The parts library is not included.
-- Desktop app: when the window's page process crashes, the crash is written to `data/logs/crash.log` (kept under 256 KB) and a dialog offers *Reload* or *Close*. The feed hold and port closing on a crash are unchanged. Dead helper processes (GPU and others) and a window that stops responding are logged too.
+- An error the app does not handle (a script error or a failed promise) no longer goes unnoticed: a message says something went wrong, with a _Save report_ button. The last 30 errors are kept (`wirecam.errors`), so they survive a reload.
+- File › _Save diagnostics…_ (the File button and the desktop File menu) saves one JSON file with the app version, the errors, crashes, the GRBL connection state, `$$` settings, the last 300 console lines and all settings. The parts library is not included.
+- Desktop app: when the window's page process crashes, the crash is written to `data/logs/crash.log` (kept under 256 KB) and a dialog offers _Reload_ or _Close_. The feed hold and port closing on a crash are unchanged. Dead helper processes (GPU and others) and a window that stops responding are logged too.
 - Tested: `tests/diag.test.js` and `tests/electron/diagnostics.test.js` (an uncaught error, Save report, then a forced page crash, reload and the crash in the report).
 
 ## German interface: tested end to end, English kept as the key (2026-12-11)
@@ -254,7 +275,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 
 - `npm run web` serves `app/` at `http://localhost:8137` (`web/serve.js`, no dependencies), so the app opens in a browser tab. Design, Program and the GRBL and Pico simulators work as in the desktop app.
 - The browser version does not control the machine. `app/webhost.js` stands in for the Electron preload and has no serial, so in Control the "USB serial" choice is greyed out, "Connect to the bender" and the USB help are hidden, and the feed monitor uses the Pico simulator. A note says to use the desktop app at the bender. The saved connection choice is not changed.
-- In the browser, settings stay in the browser's storage, the parts library is kept in IndexedDB, saving a file downloads it, Ctrl/Cmd+S saves the part (there is no native File menu), and "Open data folder" is hidden. *Export the whole setup* / *Import a setup* move everything between the browser and the desktop app.
+- In the browser, settings stay in the browser's storage, the parts library is kept in IndexedDB, saving a file downloads it, Ctrl/Cmd+S saves the part (there is no native File menu), and "Open data folder" is hidden. _Export the whole setup_ / _Import a setup_ move everything between the browser and the desktop app.
 - Desktop app: no change in behaviour. The `app://` handler now reads files through `desktop/static.js`, shared with the web server.
 - Tested: `tests/web-server.test.js` (files, types, nothing outside `app/`), `tests/web/smoke.test.js` in Chromium (simulator-only Control, library survives a reload, download, and the full L bracket run on the simulator), and the Electron tests.
 
@@ -303,6 +324,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Fonts: Geist and Geist Mono (SIL OFL 1.1, `app/vendor/fonts/OFL-Geist.txt`) replace IBM Plex, with real 400–700 weights. Before this, the bundled Plex 500 and 600 pointed at the 400 file (synthesised bold), and Macs showed Helvetica Neue.
 - Motion: tokens `--m-fast` 90 ms, `--m` 160 ms, `--m-slow` 240 ms with one easing. Workspaces fade in, the step underline glides, buttons sink 1 px when pressed, menus unroll, dialogs rise in, `<details>` sections open to their height, status colours crossfade, toasts rise in, and the Design wire traces itself once when a different part is opened. The Control progress bars (`#rBar`, `#jBar`) scale instead of changing width, so updates skip page layout.
 - While a program runs (`body.running`), all of this is off; only progress bars and busy spinners move. Reduce motion (system or Settings) turns it all off.
+
 ## Faster Program and planner, part 2 (2026-12-11)
 
 Measured like the entry below (software rendering, medians of 4 launches), main → this change:
@@ -331,7 +353,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - The run screen gives the run time in the same m:ss form as Program (it used to round 11 s up to "about 1 min"), and the status line sits above the Start/Hold/Stop bar instead of on the feed buttons.
 - At widths up to 1360 px the header shows only the brand mark and marks unsaved changes with a dot, so the part name and Undo no longer overlap.
 - The desktop File menu has New Part (Ctrl/Cmd+N), Open from the Library (Ctrl/Cmd+O), Import a File (Ctrl/Cmd+I), Save Part (Ctrl/Cmd+S), Save as a Copy (Ctrl/Cmd+Shift+S), Export (Ctrl/Cmd+E), Export G-code (Ctrl/Cmd+G, opens Program's G-code tab) and the setup export and import. Installed builds leave Reload, Force Reload and DevTools out of the View menu.
-- The run screen shows a **Before you start** card while something blocks Start (the pre-flight's blocking items: not connected, GRBL not idle, interlock, not homed, plan errors or collisions). It offers the next step as a button: *Connect to the bender* or *Try the simulator* when offline, *Home* when homing is needed (through the usual head check). Start is dimmed and the state pill reads *Not ready* until the card clears.
+- The run screen shows a **Before you start** card while something blocks Start (the pre-flight's blocking items: not connected, GRBL not idle, interlock, not homed, plan errors or collisions). It offers the next step as a button: _Connect to the bender_ or _Try the simulator_ when offline, _Home_ when homing is needed (through the usual head check). Start is dimmed and the state pill reads _Not ready_ until the card clears.
 
 ## Homing for the CAD v3 point targets (2026-12-11)
 
@@ -364,9 +386,9 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 
 ## Program Plan tab tidy-up (2026-12-11)
 
-- The Plan tab shows the simulation status, closest approach, run time and *Send to Control* first, then **Warnings**, then the bend list. At about 1350×740 the sample part's four bends fit without scrolling.
-- Each warning, error and collision is one line that opens to the full text and its buttons. *Find a better plan* and *Change the part…* stay outside the fold (Expert, as before). Accuracy problems on critical dimensions keep their own line, which opens the accuracy table.
-- Routine notes (including *Calibrate*) are under **Notes**, and wire, tooling set, radius, springback, bending force and accuracy are under **Details**, both closed below the bend list. Tile text wraps instead of being cut off.
+- The Plan tab shows the simulation status, closest approach, run time and _Send to Control_ first, then **Warnings**, then the bend list. At about 1350×740 the sample part's four bends fit without scrolling.
+- Each warning, error and collision is one line that opens to the full text and its buttons. _Find a better plan_ and _Change the part…_ stay outside the fold (Expert, as before). Accuracy problems on critical dimensions keep their own line, which opens the accuracy table.
+- Routine notes (including _Calibrate_) are under **Notes**, and wire, tooling set, radius, springback, bending force and accuracy are under **Details**, both closed below the bend list. Tile text wraps instead of being cut off.
 
 ## Design Where next loading (2026-12-10)
 
@@ -430,18 +452,20 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - Fixed a duplicate element ID so the run screen displays the bend count.
 
 ## Round 30: tests in the repo, CI, agent guide (2026-12-10)
-- **GRBL simulator in its own file** (`grblsim.js`, `WBGrblSim.SimGrbl`), moved out of `control.js` unchanged except for an injectable clock, a `manual` mode without timers and an optional inlet-wire source, so it runs in Node. Control › *Try the simulator* uses it as before.
+
+- **GRBL simulator in its own file** (`grblsim.js`, `WBGrblSim.SimGrbl`), moved out of `control.js` unchanged except for an injectable clock, a `manual` mode without timers and an optional inlet-wire source, so it runs in Node. Control › _Try the simulator_ uses it as before.
 - **Node test suite** in `tests/` (`npm test`, no browser): golden snapshots of every Design example through `sim.js` (`tests/golden/`, 2 wires × first plan / whole-part search, search bounded by count so it is repeatable), the GRBL simulator's protocol (status, errors, hold/resume, M0, homing and ALARM:8, soft reset, G92, G38.5, buffer), the examples' G-code in check mode, DXF/LRA/STEP importers, and static checks on `index.html`.
 - **ESLint** (`npm run lint`, correctness rules only; `window.WB*` globals listed in `eslint.config.js`). It found duplicate keys in `i18n.js`: the earlier copies are removed (the later ones already won, so the German texts are unchanged).
 - **CI** (`.github/workflows/ci.yml`): lint and tests on Ubuntu and Windows for every push to `main` and every pull request.
 - `CLAUDE.md` / `AGENTS.md`: guide for AI coding agents (commands, safety rules, module map, conventions).
 
 ## Round 29: tours, consistent switches, quicker feel (2026-12-09)
-- **Tours per workspace** (`TOURS` in index.html): Help › *Tour of this workspace* starts the tour of the workspace you're in. Each has 4 steps (Design: drawing, click-to-edit dimensions, live check and fix suggestions, bend bar and History; Program: tiles, timeline and replay, Follow/Cabinet, Send; Control: connect and first setup, the big button, jog, queue). Steps whose element isn't on screen are skipped. Never automatic.
+
+- **Tours per workspace** (`TOURS` in index.html): Help › _Tour of this workspace_ starts the tour of the workspace you're in. Each has 4 steps (Design: drawing, click-to-edit dimensions, live check and fix suggestions, bend bar and History; Program: tiles, timeline and replay, Follow/Cabinet, Send; Control: connect and first setup, the big button, jog, queue). Steps whose element isn't on screen are skipped. Never automatic.
 - **Consistent switches** (`feel.js`):
   - Every `<select>` with exactly two options becomes a sliding pill (the select stays hidden as the source of truth; setting `.value` in code moves the pill; rebuilt option lists redo or remove it). Short labels come from the option text before ":", "(" or ","; the full text is the tooltip. Not used in tables or the port picker.
   - Every checkbox in a `label.chk` is a sliding switch (CSS only).
-  - On/off buttons Target (`#pGhost`) and *Show collision boxes* (`#mBoxes`) get a small switch; the machine-chip menu's helper items show switches, updated in place.
+  - On/off buttons Target (`#pGhost`) and _Show collision boxes_ (`#mBoxes`) get a small switch; the machine-chip menu's helper items show switches, updated in place.
 - **Quicker feel:**
   - `WBBusy`: a 3 px bar at the top of the window while anything simulates. It shows a % (Program plan, safe ranges) or moves (Design check, fix search).
   - Program keeps the previous plan visible, faded (`body.pstale`), while re-simulating, instead of replacing the tiles; it clears when the new plan arrives or fails.
@@ -449,6 +473,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - Test `t139.py`. 25/25 passed.
 
 ## Round 28: Design usability (2026-12-09)
+
 - **Labels make room** (`placeLabels`):
   - Each frame (only when something moved), labels are placed in priority order: issue badges, active labels, angles, lengths, point numbers.
   - Each tries its own spot, then rings of spots up to 84 px away, avoiding other labels and the point dots.
@@ -458,14 +483,15 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - **Click to edit:** one click on a length or angle label opens the number box in place. Enter applies, Esc cancels, Tab goes to the next one; clicking away applies a changed value. Double-click still works.
 - **Fix chip on the part:**
   - When the live check finds a hit or a bend that can't be made (and the drawing has no design errors), the geometry helper runs in the background (`fxAuto`, key `D:`+points).
-  - A chip appears next to the point that hits: "Looking for the smallest change that clears…", then "✓ Lengthen straight 2–3 from 80 to 105.8 mm · clears the machine" with **Apply** and *n more…* (opens the geometry helper).
+  - A chip appears next to the point that hits: "Looking for the smallest change that clears…", then "✓ Lengthen straight 2–3 from 80 to 105.8 mm · clears the machine" with **Apply** and _n more…_ (opens the geometry helper).
   - If nothing small clears, it says so and offers the helper (and the split suggestion).
   - × hides it for this geometry. It goes away on any change; Apply can be undone.
 - **History pictures:** each step in the History pop-up shows a 56 × 40 picture of the part, from the current view direction, with a green start dot. The current step is outlined in blue and forward steps are faded.
-- **Collision replay plays through the hit** (Program, red timeline mark → `replayHit`): ¼ speed from 1.5 s before the hit, a 0.7 s hold at the moment of contact (red *Contact* tag), then on to 1 s after; it ends held at the hit. Test `t138.py`.
+- **Collision replay plays through the hit** (Program, red timeline mark → `replayHit`): ¼ speed from 1.5 s before the hit, a 0.7 s hold at the moment of contact (red _Contact_ tag), then on to 1 s after; it ends held at the hit. Test `t138.py`.
 - Tests: `t135.py` (no overlaps on a dense zigzag, click edit, click-away apply), `t136.py` (fix chip on the closed rectangle, Apply clears), `t137.py` (thumbnails, jump back). 23/23 passed.
 
 ## Round 27: faster simulation and safe ranges; bigger sketch planes; plain wire colours (2026-12-09)
+
 - Design safe ranges show finite sampled bounds rounded inward, resume after a canceled search is re-enabled, and refresh the viewport at most once per frame as results arrive.
 - **Step budget:** each simulation step may use half of the clearance instead of a fixed share.
   - Feeds bound the pins against the wire on the axis by their own speed (pAx).
@@ -474,7 +500,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - **Quick yes/no check (`opt.quick`):** used only by safe-range probes. Steps go up to 0.1 mm short of contact.
   - It agreed with the full check on 136 of 136 test cases (0 missed hits) and runs about 29 % faster.
   - Near contact it uses the same small steps as the full check.
-- **Prefix cache (sim.js `PREFIX`):** the machine and wire at the start of bend *i* depend only on bends before it.
+- **Prefix cache (sim.js `PREFIX`):** the machine and wire at the start of bend _i_ depend only on bends before it.
   - After each bend the state is stored per worker (LRU, 600 entries).
   - The key covers the profile, wire, material, corrections, overrides, forced choices, head start angle, model and every earlier bend.
   - A later plan with a change further along starts from the longest stored prefix.
@@ -496,6 +522,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - **Simulation wire:** the glow is removed; the wire is plain green or red.
 
 ## Fix: pins rising into the straight wire (2026-12-08)
+
 - **Bug:** `clearance()` in sim.js skipped every wire segment on the axis (outside the nozzle) for all machine parts. A pin that came up, or turned, onto the straight wire was never seen.
 - **When it happens:** when the wire bends again just past the nozzle, the fork can't straddle both the axis wire and the next leg. `balanceFork` then sets the disc a few degrees off (e.g. −3.1°), and a pin rises into the axis wire (−0.8 mm).
 - **Fix:**
@@ -506,6 +533,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
   - The planner now avoids these sequences or reports them; plain parts are unchanged.
 
 ## Round 26: bend bar under the Design view (2026-12-08)
+
 - **What it shows:** the bends and straights moved from the left Browser into a bar along the bottom of the Design view (`#fbb`, `renderBendBar` in index.html), like Fusion 360's timeline.
   - It is always visible (Simple too) and lists them in wire order: straight pills with their length, bend chips with the angle and bend number.
   - Icons mark step bending and locks; the tooltips give full values.
@@ -517,7 +545,8 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - **Layout:** the view controls, hint text and insight bar sit above the bar; in Expert, the edit-history timeline sits above it too.
 
 ## Round 25: automatic first setup (2026-12-08)
-- **Where:** `setup.js`, opened with Control › **Automatic first setup…** (beside *Machine setup…*). The first time a board with no saved setup connects, a pop-up offers it.
+
+- **Where:** `setup.js`, opened with Control › **Automatic first setup…** (beside _Machine setup…_). The first time a board with no saved setup connects, a pop-up offers it.
 - **Steps.** It runs by itself and only asks where it needs eyes or hands.
   1. **Board:**
      - Reads `$I` and `$$`.
@@ -540,8 +569,8 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
   5. **Homing:** the v2.8 smart Home (jog active sensors clear, then `$H`).
   6. **Zero:** jog buttons (Z/A ±0.1°/±1°) until the pins straddle the wire and the bend plane is level, then `G10 L20 P1 Y0 Z0 A0`.
   7. **Done:** the full setup (date, firmware, every setting, sensor and direction results) is saved in `wirecam.setup`.
-- A failed step offers *Try again*, *Go on* or *Stop*.
-- **Restore:** when a connected board's settings differ from the saved setup in 3 or more places (reflashed, reset, new board), a pop-up offers *Put the setup back*. It writes the saved values and reads them back. The same is available in the dialog.
+- A failed step offers _Try again_, _Go on_ or _Stop_.
+- **Restore:** when a connected board's settings differ from the saved setup in 3 or more places (reflashed, reset, new board), a pop-up offers _Put the setup back_. It writes the saved values and reads them back. The same is available in the dialog.
 - **Simulator:** `$5` inverts the limit letters in `Pn`, `$6` the probe, and `_sim.estop` puts `X` in `Pn`.
 - `control.js` `_int` gained `expected`, `saveCfg`, `home` and `cwOpen`.
 - **Tests:** `t133.py` simulates a fresh board (wrong steps/mm, homing off, inverted inputs). Result: 21 settings written, `$5` flipped, E-stop and the 3 sensors seen, `$3` 0 → 2 after a reversed Y, homed, zero stored, setup saved, restore after a "reflash". 19/19 passed.
@@ -551,7 +580,8 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
   - whether `$54`/`$55` exist.
 
 ## Round 24: predicted accuracy, tolerance-aware start, calibration planner, rod nesting (2026-12-08)
-- **Predicted accuracy** (`tolPredict` in sim.js; *Accuracy* panel under Program's tiles):
+
+- **Predicted accuracy** (`tolPredict` in sim.js; _Accuracy_ panel under Program's tiles):
   - Monte Carlo, 400 rebuilds with a fixed seed. Each rebuild uses the part's corner legs, bend angles and bend-plane angles, transported in frames from the first leg and first bend plane as datum.
   - Random errors:
     - bend angle ±`sa`: the learned springback scatter once ≥ 4 bends are measured, otherwise 0.8°;
@@ -561,11 +591,11 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
     - the lead-in leg after the trim cut ±`leadSd` (0.2 mm).
   - It shows the 95 % half-width for:
     - every length and bend angle;
-    - end to end (*closing gap* for closed shapes);
+    - end to end (_closing gap_ for closed shapes);
     - the far end and the worst corner.
   - Each dimension is checked against `tolLen` (±1 mm, new setting) and `devAng` (±2°).
   - Critical dimensions (★, marked in Design) are listed first.
-  - Rows marked *cut off the rod* and *after the trim cut* show where each length comes from.
+  - Rows marked _cut off the rod_ and _after the trim cut_ show where each length comes from.
   - Each error source is run alone to show its share ("Mostly from: bend angle scatter 77 %, feed length 23 %"), with tips for what to improve.
   - Note: `part.tol` in Design is what the geometry helper may change, not a manufacturing tolerance, so the check uses the profile tolerances.
 - **Tolerance-aware start end:**
@@ -579,10 +609,10 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
   - Candidate test angles lie within 10° of a used angle and at least 15° apart. They are picked one at a time to shrink the fit uncertainty at the used angles, until it is within a third of the run tolerance (at most 4).
   - Plus one bend in an angle range whose measurements are off by more than a third of the tolerance.
   - Shown:
-    - in the springback wizard (*Suggested: …*, with the disc angles prefilled and *Use these*);
-    - in Tooling › *Learned springback* (*Next calibration bends … Bend them…*).
-  - The wizard now **adds** its pieces to the measured bends (current batch, recency weights) instead of replacing the calibration. The Measure tab's *Add to calibration* uses the same learning path.
-- **Rod nesting** (`nestRods`, `rodSim` in sim.js; Control › Job queue › *Plan rod use…*):
+    - in the springback wizard (_Suggested: …_, with the disc angles prefilled and _Use these_);
+    - in Tooling › _Learned springback_ (_Next calibration bends … Bend them…_).
+  - The wizard now **adds** its pieces to the measured bends (current batch, recency weights) instead of replacing the calibration. The Measure tab's _Add to calibration_ uses the same learning path.
+- **Rod nesting** (`nestRods`, `rodSim` in sim.js; Control › Job queue › _Plan rod use…_):
   - Rod R = feed monitor `rodLen` (minus `sensorToExit` if pushing is off).
   - A part may not cross a joint (the rest of the rod plus 3 mm becomes scrap).
   - 3D parts (any non-zero A in the G-code) may not start in the last `sensorToExit − toX1` = 419 mm of a rod, unless `tail3D` is on.
@@ -590,11 +620,12 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
     1. 3D parts, longest first, while they may still start.
     2. The rest with 2D parts, by a bounded knapsack on whole mm.
   - Shown: rods, scrap % and the order per rod, compared with the current order (also shown under the queue).
-  - *Use this order* rewrites the queue into runs (e.g. Bracket ×2 → Clip, repeated).
+  - _Use this order_ rewrites the queue into runs (e.g. Bracket ×2 → Clip, repeated).
   - Example: 6 × 330 mm 3D + 7 × 180 mm 2D on 1000 mm rods: 5 rods / 35 % scrap in queue order → 4 rods / 19 %.
 - Tests: `t132.py`. 18/18 passed.
 
 ## Round 23: faster bends, learned springback, shape recognition (2026-12-07)
+
 - **Bend speed per leg** (`swingF` in sim.js):
   - Each bend and release gets its own F from the leg that swings.
   - Model: the formed wire is treated as a cantilever of length L (its reach from the nozzle, plus 2 Rc + rn).
@@ -612,15 +643,15 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
   - Moves were already overlapped where safe (feed + head turn + disc, pins down during the feed).
   - The head turn doesn't swing the part (fixed wire, rotating head), so it keeps `rotF`.
 - **Learned springback** (`learnSb` in program.js; `sbWeights`, `sbConf` and a weighted `fitSpringback` in sim.js):
-  - Every measured single bend becomes a calibration point `[disc command, measured, time, batch]` in `P.cal[material|Ø]`, kept to the last 120. Sources: Measure › Apply, the first-part check and the run screen's *Add to calibration*.
+  - Every measured single bend becomes a calibration point `[disc command, measured, time, batch]` in `P.cal[material|Ø]`, kept to the last 120. Sources: Measure › Apply, the first-part check and the run screen's _Add to calibration_.
   - The fit weights the current wire batch fully, other batches 0.35, and fades points older than 60.
   - If all bends sit near one angle (spread < 20°), only the offset is fitted.
   - No double counting: the part's own correction gets the measured error minus what the springback change already fixes. The disc still moves by exactly the requested step; t127 now checks the disc change instead.
   - Confidence: the weighted RMS error of the model on the last 60 points, scaled by √(n/(n−2)). Shown as ±2σ:
     - in Program's details line (e.g. "springback 4.6 % + 9.2° ±0.6° (3 parts)");
-    - in Program › Tooling › *Learned springback*, with the mean error per angle range (0–45, 45–90, 90–135, 135–180°).
-  - *New wire batch* (`P.batch` = start time) makes older batches count less.
-  - Toggles: *Learn from measurements* (`learnSb`), *Skip the first-part check when known* (`fpAuto`).
+    - in Program › Tooling › _Learned springback_, with the mean error per angle range (0–45, 45–90, 90–135, 135–180°).
+  - _New wire batch_ (`P.batch` = start time) makes older batches count less.
+  - Toggles: _Learn from measurements_ (`learnSb`), _Skip the first-part check when known_ (`fpAuto`).
   - Batches skip the first-part check (`runStarted` in control.js) when all of these hold:
     - at least 6 bends from at least 3 parts of this batch;
     - ±2σ within the run tolerance `devAng` (default 2°).
@@ -638,6 +669,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - Tests: `t131.py` (shape label, speed note and F values, learning over 3 parts and confidence, proven), `speednode.js`, `learnnode.js`, `shapenode.js`. 17/17 passed (t95 and t127 are timing-sensitive under load and pass alone).
 
 ## Round 22: whole-part planning and automatic fixes (2026-12-07)
+
 - **Whole-part planning** (`planGen` in sim.js):
   - The greedy pass is unchanged: bend by bend, it takes the first choice that clears.
   - When that plan has a problem, a search follows. Problems are collisions, close calls, errors or a clearance under 3× the margin.
@@ -659,7 +691,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - **Find a better plan** also runs a deep whole-part search (15 s or 160 sequences). Picking that result keeps its sequence (`forceOpt`) while the part, settings, start end and sides stay the same.
 - **Automatic geometry fixes:**
   - When the best plan still collides or has bend errors, the geometry helper runs in the background (`fxAuto` in index.html). It does the same search as the dialog, but draws and changes nothing.
-  - Program › Issues then shows *Ways to make it bendable* (up to 3, smallest change first) with **Apply**. Apply changes the drawing and can be undone.
+  - Program › Issues then shows _Ways to make it bendable_ (up to 3, smallest change first) with **Apply**. Apply changes the drawing and can be undone.
   - If nothing small clears, it shows the split suggestion or how far the machine gets.
   - Fixed (critical) dimensions are never changed.
   - It is cancelled when the part changes. It can be turned off with `P.autoFix=false` (no setting in the interface yet).
@@ -671,6 +703,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - Tests: `t130.py` (search note, reasons, auto fixes, Apply), `optnode.js` / `optdeep.js` (Node). 16/16 passed (t95 is timing-sensitive under load and passes alone).
 
 ## Round 21: the CAD v2.8 items from the app plan (2026-12-07)
+
 - **Tooling sets T1–T5 replace the pin sets P1–P5** (`PIN_SETS` in sim.js):
   - Ranges: T1 0.5–1.0, T2 1.25–2.0, T3 2.25–3.0, T4 3.25–4.0, T5 4.25–5.0 mm.
   - Pin heads: Ø14, 13, 12, 11, 10.
@@ -679,10 +712,10 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
   - Bend limits are now computed from the geometry, marked "(from geometry)", because there is no CAD check of the v2.8 heads yet. Example: T5 direct 127.3°, with pin shift 164.6°.
 - **Tool table:**
   - Program › Tooling shows the tooling set, its range, the pin head and the feed steps (`$100`).
-  - A new *Tool table, every gauge* lists all 19 gauges: set, pin head, bushing, `$100`, R, direct limit and max drawn bend.
+  - A new _Tool table, every gauge_ lists all 19 gauges: set, pin head, bushing, `$100`, R, direct limit and max drawn bend.
   - All texts, the setup sheet and the G-code prompts now say "tooling set".
 - **`$100` per set before a run:**
-  - *Before starting* compares the board's `$100` with the set's value and offers a *Write $100=…* button.
+  - _Before starting_ compares the board's `$100` with the set's value and offers a _Write $100=…_ button.
   - On the real board a mismatch blocks the start. On the simulator it is only a warning.
   - Any other `$100` write (feed-monitor trend, counts-per-mm calibration, machine tests) is remembered for the current set in `wirecam.s100cal`. That calibrated value then wins over the CAD value for that set.
 - **Home button = the v2.8 procedure** (`smartHome()` in control.js; used by Home, the big button, the alarm box, alarm pop-ups and the setup wizard):
@@ -701,17 +734,18 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
   - The settings list now has `$21=0`, `$23=14`, `$24=60`, `$25=600`, `$26=250`, `$27=2`, `$54`/`$55=0`, and `$132`/`$133` ≥ 360.
   - `$100` follows the planned part's tooling set.
   - The homing page explains the sector switches and shows the current `Pn:`.
-  - New button *Store G54 zero here* (`G10 L20 P1 Y0 Z0 A0`).
+  - New button _Store G54 zero here_ (`G10 L20 P1 Y0 Z0 A0`).
 - **Simulator:**
   - Reports the Y/Z/A sector switches in `Pn:` (Z active below the pull-off, A in (−180°, 0°)).
   - `$H` with a switch already active gives `ALARM:8` and a reset banner, like GRBL.
   - Default settings now match the v2.8 values.
   - It keeps real time when the page is slow (larger time step cap).
-- The last two `confirm()` calls (Setup import, *Forget results*) now use `WBAsk`.
+- The last two `confirm()` calls (Setup import, _Forget results_) now use `WBAsk`.
 - **Tests:** new `t129.py` covers homing with all switches active, past-160° handling, wire zero, the tool table, the `$100` fix and calibration memory, and the wizard. `mockclaude.js` seeds a known last A so the other tests skip the eye check. 15/15 passed.
 
 ## Round 20: making parts right, production, machine tests (2026-12-07)
-- **Feed monitor** (`feed.js`, Control › *Feed monitor* card; see `feed-control.md`):
+
+- **Feed monitor** (`feed.js`, Control › _Feed monitor_ card; see `feed-control.md`):
   - The Pico (encoder, `E <counts>[ <wire>]` at 115200) connects on its own port. It uses the same transports as GRBL (desktop-app bridge, Web Serial) or a simulator.
   - The wire sensor is read from GRBL's `Pn:P` (v2.8, probe input) or from the Pico (v2.7), as set in the card's settings.
   - Closed loop:
@@ -719,23 +753,23 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
     - After the feed it compares the wheel with the command.
     - Slips of 0.1–2 mm get `G91 G1 X<e>`, `G90`, `G92 X<target>`.
     - Over-feeds are logged and flagged.
-    - More than 2 mm pauses the job with a *Feed stopped* dialog.
+    - More than 2 mm pauses the job with a _Feed stopped_ dialog.
     - Program X is tracked from `G92 X…` lines and our own feeds, because a status report's WCO can lag behind a G92.
   - Rod-to-rod pushing:
     - When the rod should end within the probe window (rod length − 40 mm), the feed is sent as `G38.5 X… F…` and the `[PRB:…:1]` gives the exact tail position.
-    - The *Change the rod* pause comes once the joint is past the rear rolls. A feed that would carry it further is split, so the pause lands at 62.5 mm. *Continue* waits until the sensor sees wire.
+    - The _Change the rod_ pause comes once the joint is past the rear rolls. A feed that would carry it further is split, so the pause lands at 62.5 mm. _Continue_ waits until the sensor sees wire.
     - Before a part that would cross the joint, or a 3D part (A moves) from the loose old rod, the app feeds the scrap out (joint + 3 mm) and asks you to cut it.
-  - The trend of the last 30 feeds suggests a new `$100` (button). *Calibrate counts per mm…* feeds a length you measure by hand.
+  - The trend of the last 30 feeds suggests a new `$100` (button). _Calibrate counts per mm…_ feeds a length you measure by hand.
   - Without the Pico, rod tracking still works from the sensor and the machine's X; only the length correction needs the wheel.
   - Hooks in control.js:
     - `WBFeedGate(job, cmd)` runs before each job line and returns `{hold}` or `{lines}` (injected first).
     - `WBFeedAck`, `WBFeedStatus` and `WBFeedPrb` receive acks, status reports and probe results.
     - `WBControl._int` holds the internals.
   - The simulator reports `Pn:P` and supports G38.5.
-- **First-part check** (run screen, *Check the first part before making the rest*, on by default):
+- **First-part check** (run screen, _Check the first part before making the rest_, on by default):
   - In a batch, the app holds after the first part and asks for the measured angle of each bend.
-  - *Looks right — make the rest* continues the batch.
-  - *Correct and make the next*:
+  - _Looks right — make the rest_ continues the batch.
+  - _Correct and make the next_:
     - It writes the differences into the part's per-bend corrections (`WBProgram.applyMeasured`, the same rule as Measure › Apply: full step the first time, then 60 %).
     - It re-plans at once and loads the corrected G-code.
     - It makes the next part, which is checked again until it looks right.
@@ -743,8 +777,8 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - **Production numbers** (run screen batch line): parts made of total, time per part, parts per hour, finish time, wire used, rod use, feed top-ups and stops.
 - **Live status**:
   - The computer at the machine writes db `live/bender` every 5 s while a job runs: `{state, name, i, n, made, bend, eta, st, t}`.
-  - Other devices (not connected) show it in Control as *On the machine*, with a note when there has been no update for over a minute.
-- **Machine tests** (`mtest.js`, Control › Actions › *Machine tests…*):
+  - Other devices (not connected) show it in Control as _On the machine_, with a note when there has been no update for over a minute.
+- **Machine tests** (`mtest.js`, Control › Actions › _Machine tests…_):
   - Steps/mm or steps/° per axis: move, measure (X uses the feed wheel when connected), then write `$100`–`$103`.
   - Backlash of Z and A: come to the same angle from both sides and read the difference. Advice only, no compensation.
   - Homing repeatability: home N times, go to a reference position, read a dial each time; the spread is shown.
@@ -759,6 +793,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - **Regression suite**: `runall.py` runs every browser test, 3 at a time, and checks the expected lines. (Not in this repo yet.)
 
 ## Round 19: the rest of the clarity list (2026-12-07)
+
 - **Type scale**: `--t-s` 12 px, `--t-m` 13 px, `--t-l` 15 px (body), `--t-h` 20 px (headings); every font size from 11 to 21 px was mapped onto them. Sizes under 11 px (3D labels) and display numbers from 22 px up stay as they were. Readout status text and tile captions are sans; mono stays for numbers and code.
 - **One line-icon set**: an SVG sprite at the top of `<body>` (`#i-x`, `chl`, `first`, `prev`, `next`, `last`, `more`, `up`, `folder`, `file`, `minus`, `plus`, `info`, `search`, `redo`), used as `<svg class="ic"><use href="#i-…"/></svg>`. It replaces ×, ✕, ⟨, ⏮◀▶⏭, …, ↑, −/+ and the 📁📄 emoji; every icon-only button has an `aria-label` and a tooltip.
 - **Control: one big button** (`#cBig`, `bigNext()` in control.js) does the next thing for the machine's state: Connect → Home (if `$22=1` and not homed since connecting) → Run… (opens the pre-flight check) → Pause → Resume; in alarm it offers Home (homing on) or Unlock. A red **Stop** sits beside it (controlled stop of the job, otherwise a feed hold). A one-line reason sits under it. It is hidden while disconnected (the Connect card handles that). The old Send/Pause/Stop buttons are Expert only. The readout is larger (32 px). Axis defaults: X Feed mm, Y Pin lift mm, **Z Bend °, A Rotate °**; saved settings from before (`axV` ≠ 2) are migrated (they showed Z/A in mm).
@@ -769,53 +804,62 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - **Phones (≤ 760 px)**: the Design / Program / Control steps become a fixed tab bar at the bottom with the status-filled numbers; the status line and pop-ups sit above it.
 
 ## Round 18: visual clarity (2026-12-07)
+
 - **Colour means status.** One accent for anything you can press or select: blue `--acc` light `#2f63d8`, dark `#3d76ea` (was orange in Design, blue in Program, green in Control). Green, amber and red are kept for clear, close and collision. Drawing guides and snaps use the accent; clean-angle labels and right-angle marks are neutral; "unsaved" is grey. The bend thumbnails draw the wire in blue and the pins in grey. The desktop app icon dot is blue.
-- **Calmer 3D.** A new `--wire` colour (light `#1c2327`, dark `#eef2f3`) makes the wire the strongest thing in both Design and Program; the Design grid is fainter. Program follows the light/dark theme (its view was forced light before). `LOOKS` in program.js holds a muted machine palette, solid faint floor lines (no dashes), fainter edges and a lighter cabinet. Collision marks are red and close calls amber (were yellow/orange). The target ghost is grey and the pin trail uses the accent. *(Since the wire-colour change: the simulated wire is green when the plan is fine and red when it has errors or a collision, with a halo.)*
+- **Calmer 3D.** A new `--wire` colour (light `#1c2327`, dark `#eef2f3`) makes the wire the strongest thing in both Design and Program; the Design grid is fainter. Program follows the light/dark theme (its view was forced light before). `LOOKS` in program.js holds a muted machine palette, solid faint floor lines (no dashes), fainter edges and a lighter cabinet. Collision marks are red and close calls amber (were yellow/orange). The target ghost is grey and the pin trail uses the accent. _(Since the wire-colour change: the simulated wire is green when the plan is fine and red when it has errors or a collision, with a halo.)_
 - **Step bar shows progress.** The number circle of Design / Program / Control is filled green, amber or red from that step's status (`WBStatus` sets `data-l` on the step), and grey with no status. The current step has the accent underline.
-- **Program timeline.** The bar under the 3D view has one block per bend: neutral when clear, amber when close, red on collision. The block you're in is outlined. Bend names under the bar ("1 · 90°") jump to that bend. Triangles above the bar mark close calls and collisions; a click goes to that exact moment. Drag anywhere on the bar to scrub. The range input stays for the keyboard, visually hidden. Previous/next *move* buttons are Expert only; previous/next *bend* and the speed menu stay. The Bends list in the side panel stays for the per-bend direction choices.
+- **Program timeline.** The bar under the 3D view has one block per bend: neutral when clear, amber when close, red on collision. The block you're in is outlined. Bend names under the bar ("1 · 90°") jump to that bend. Triangles above the bar mark close calls and collisions; a click goes to that exact moment. Drag anywhere on the bar to scrub. The range input stays for the keyboard, visually hidden. Previous/next _move_ buttons are Expert only; previous/next _bend_ and the speed menu stay. The Bends list in the side panel stays for the per-bend direction choices.
 
 ## Round 17: back to the built-in (simplified) machine for now
-- The shared pointer `machine/latest` was deleted (2026-12-06), so every device set to *Always the latest* falls back to the built-in machine (*Wire Bender v2 (CAD v2.1 head)*). The app now does this by itself: when no shared machine exists, a machine that came from the shared one is dropped (collision boxes and cached shapes) and the built-in one is used.
-- **Next**: a simplified final machine model will be added later. Publishing it (folder watch or *Load machine STEP…*) makes it the latest again on every device.
+
+- The shared pointer `machine/latest` was deleted (2026-12-06), so every device set to _Always the latest_ falls back to the built-in machine (_Wire Bender v2 (CAD v2.1 head)_). The app now does this by itself: when no shared machine exists, a machine that came from the shared one is dropped (collision boxes and cached shapes) and the built-in one is used.
+- **Next**: a simplified final machine model will be added later. Publishing it (folder watch or _Load machine STEP…_) makes it the latest again on every device.
 - **Findings for that import** (from converting the v2.4 STEP with the app's own reader):
   - occt-import-js gives multi-body parts (MGN rails/blocks, joint screws, bearings, pins, gearbox model, standoffs, idler bearings) as meshes **without names**. The app named them all after their sub-assembly ("Wire_Bender_v2_4_lite / bend_head"), so one group setting covered 47 different solids. They need their own names (e.g. "bend_head / solid k").
-  - The old group guess assumes a small head. On v2.4 the head hangs 366 mm below the wire, so the head plate, Y motor and covers were guessed *fixed*, and rotating quill parts (spacer, locknut, 72T pulley, cable drum, rear plug, home flag) were *fixed* too. Groups should come from the sub-assembly: *bend_head* = head, except the Y-lift parts (carriage, blocks, bend plate, joint screws, bearing housing + bearings, disc shaft, gearbox + adapter, bend motor, nut plate, Y nut) = lift, and pins/bushing = ignore. *rotation* = head for parts on the quill (flag in `rotation.py` = True), the rest fixed. *feed* and *frame* = fixed. *enclosure* = fixed and the only parts drawn see-through.
+  - The old group guess assumes a small head. On v2.4 the head hangs 366 mm below the wire, so the head plate, Y motor and covers were guessed _fixed_, and rotating quill parts (spacer, locknut, 72T pulley, cable drum, rear plug, home flag) were _fixed_ too. Groups should come from the sub-assembly: _bend_head_ = head, except the Y-lift parts (carriage, blocks, bend plate, joint screws, bearing housing + bearings, disc shaft, gearbox + adapter, bend motor, nut plate, Y nut) = lift, and pins/bushing = ignore. _rotation_ = head for parts on the quill (flag in `rotation.py` = True), the rest fixed. _feed_ and _frame_ = fixed. _enclosure_ = fixed and the only parts drawn see-through.
   - Group names saved in the db and in localStorage from the old guess win over new guesses, so a regroup needs a version bump.
 
 ## Round 16: choosing the CAD folder; the wire is never part of the machine
-- **Choose folder…** (Settings › Machine and tooling › Which machine): opens the system's own folder dialog (macOS `osascript choose folder`, Windows FolderBrowserDialog through PowerShell, Linux zenity/kdialog) through the desktop app's `childProcess.exec`. If that can't run, a folder browser inside the app opens instead: Home, Desktop, Documents, Downloads, Volumes/drives, ↑, a path box, and how many STEP files each folder holds. Picking a folder starts watching it at once. Typing a path is still possible under *Type the path instead*.
+
+- **Choose folder…** (Settings › Machine and tooling › Which machine): opens the system's own folder dialog (macOS `osascript choose folder`, Windows FolderBrowserDialog through PowerShell, Linux zenity/kdialog) through the desktop app's `childProcess.exec`. If that can't run, a folder browser inside the app opens instead: Home, Desktop, Documents, Downloads, Volumes/drives, ↑, a path box, and how many STEP files each folder holds. Picking a folder starts watching it at once. Typing a path is still possible under _Type the path instead_.
 - macOS privacy blocks (EPERM on Downloads/Desktop/Documents) now say what to allow (System Settings › Privacy & Security › Files and Folders) instead of a raw error.
-- **The wire is left out of every machine model** (`WBMach.isWire`): found by name (`REF_wire_5mm`, `REF_wire_feed`, `wire`, `Draht`, `wire_2mm`, names with ref/dummy/sample + wire; not *wire guide*, *Wire_Bender*…) or by shape (a straight rod ≤ 6.5 mm thick, ≥ 20 mm long and ≥ 4× its thickness, centred on the wire axis). It overrides any stored part group and is applied to new STEP imports, the shared machine, the shapes cached in the browser, the built-in machine and the saved collision boxes (`WBMach.dropWire`, run at start). The parts review shows it as "The wire — always left out".
+- **The wire is left out of every machine model** (`WBMach.isWire`): found by name (`REF_wire_5mm`, `REF_wire_feed`, `wire`, `Draht`, `wire_2mm`, names with ref/dummy/sample + wire; not _wire guide_, _Wire_Bender_…) or by shape (a straight rod ≤ 6.5 mm thick, ≥ 20 mm long and ≥ 4× its thickness, centred on the wire axis). It overrides any stored part group and is applied to new STEP imports, the shared machine, the shapes cached in the browser, the built-in machine and the saved collision boxes (`WBMach.dropWire`, run at start). The parts review shows it as "The wire — always left out".
 
 ## Round 15: decluttered Program workspace
-- **Three tiles**: simulation status (full width), closest approach and run time. Wire, bends, tooling set, radius, force % and springback sit in one *Details* line that opens to the old tiles; the bending-force tile moves up beside the others only when the force is high (amber/red).
-- **One View menu** (3D, Top, Front, Side, Operator) instead of five buttons, plus *Follow* and *Cabinet*. *Target* (the finished-part ghost) is Expert only.
-- **One main action**: *Send to Control*; the "…" menu holds *Add to the job queue*, *Download the G-code*, *Setup sheet* and *Simulate again* (keyboard: arrows, Esc).
-- **Tabs Plan, G-code, Measure**: the Tooling and Machine tabs show only in Expert; their settings (incl. *Which machine the simulation uses*) are in Settings › Machine and tooling. Reviewing the parts of a new machine STEP opens Settings at that section in Simple. *Calibrate* stays on the springback note in Issues.
+
+- **Three tiles**: simulation status (full width), closest approach and run time. Wire, bends, tooling set, radius, force % and springback sit in one _Details_ line that opens to the old tiles; the bending-force tile moves up beside the others only when the force is high (amber/red).
+- **One View menu** (3D, Top, Front, Side, Operator) instead of five buttons, plus _Follow_ and _Cabinet_. _Target_ (the finished-part ghost) is Expert only.
+- **One main action**: _Send to Control_; the "…" menu holds _Add to the job queue_, _Download the G-code_, _Setup sheet_ and _Simulate again_ (keyboard: arrows, Esc).
+- **Tabs Plan, G-code, Measure**: the Tooling and Machine tabs show only in Expert; their settings (incl. _Which machine the simulation uses_) are in Settings › Machine and tooling. Reviewing the parts of a new machine STEP opens Settings at that section in Simple. _Calibrate_ stays on the springback note in Issues.
 
 ## Round 14: decluttered interface
-- **Simple / Expert** (Settings › App › Interface, or *More tools* / *Fewer tools* at the right of the Design ribbon; default Simple, stored in `wirecam.app.expert`). Simple hides (class `adv`): the Constrain group, Measure, Drawing, Scale, To origin, the Import and Export ribbon groups (both stay in the File menu), the Design timeline (History stays in the header), the Dimensions/locks block, Program's Hardware insights and the JSON parts list. Control's extra tools show in Expert without pressing More.
-- **Slim ribbon** (Simple): Select, Line, Shapes ▾, Bend radius, Delete, Checks, Fix geometry, plus More tools / Browser / Inspector — 10 of 29 buttons. Secondary tools (class `sec`: Segment, Insert, Reverse, the five shapes and Examples) are in their group's ▾ menu; *Shapes ▾* opens the shapes menu.
-- **One side panel**: the left browser tree is hidden by default (Browser button brings it back); the workspace grid places columns explicitly so the 3D view takes the space. Library is opened from File › *Open from the library…* (its tab shows only while it is open). *Add a segment* shows only in Line mode, for an empty part, or in Expert.
+
+- **Simple / Expert** (Settings › App › Interface, or _More tools_ / _Fewer tools_ at the right of the Design ribbon; default Simple, stored in `wirecam.app.expert`). Simple hides (class `adv`): the Constrain group, Measure, Drawing, Scale, To origin, the Import and Export ribbon groups (both stay in the File menu), the Design timeline (History stays in the header), the Dimensions/locks block, Program's Hardware insights and the JSON parts list. Control's extra tools show in Expert without pressing More.
+- **Slim ribbon** (Simple): Select, Line, Shapes ▾, Bend radius, Delete, Checks, Fix geometry, plus More tools / Browser / Inspector — 10 of 29 buttons. Secondary tools (class `sec`: Segment, Insert, Reverse, the five shapes and Examples) are in their group's ▾ menu; _Shapes ▾_ opens the shapes menu.
+- **One side panel**: the left browser tree is hidden by default (Browser button brings it back); the workspace grid places columns explicitly so the 3D view takes the space. Library is opened from File › _Open from the library…_ (its tab shows only while it is open). _Add a segment_ shows only in Line mode, for an empty part, or in Expert.
 - **One place for each thing**: Design's Machine tab is gone; its limits sit in Settings › Machine and tooling.
-- **One machine chip** (status ▾) with a menu: result (closest approach to the machine, tooling excluded), *Fix the geometry…*, *Open the plan in Program*, the four helpers as check items, *How this machine collides*.
+- **One machine chip** (status ▾) with a menu: result (closest approach to the machine, tooling excluded), _Fix the geometry…_, _Open the plan in Program_, the four helpers as check items, _How this machine collides_.
 - **Helpers only when useful**: clear pieces stay steel, only amber (< 5 mm) and red (hits) are coloured; the bend strip appears only when a bend comes within 5 mm or hits; safe ranges show on the hovered label or the selected point's labels.
-- **Control follows the machine state**: not connected → Connect / Try the simulator card (with *Connection settings* and *Run history*), queue, recovery, job; connected → connection, machine state, job, jog, actions; console, firmware settings, run log, macros and overrides behind *More tools*.
+- **Control follows the machine state**: not connected → Connect / Try the simulator card (with _Connection settings_ and _Run history_), queue, recovery, job; connected → connection, machine state, job, jog, actions; console, firmware settings, run log, macros and overrides behind _More tools_.
 
 ## Round 13: the simulation always uses the latest machine
-- **Settings › Machine and tooling › Which machine the simulation uses** (Program › Machine in Expert): *Always the latest* (default), *Built-in*, or *This device only*.
+
+- **Settings › Machine and tooling › Which machine the simulation uses** (Program › Machine in Expert): _Always the latest_ (default), _Built-in_, or _This device only_.
 - **One shared machine** (Claude only): a STEP stored as an artifact asset, pointed to by db `machine/latest`; each device checks it at start and on focus, converts a new one, applies the stored part groups, caches it and switches.
-- **Publishing**: (1) desktop-app folder watch (newest `*.step/*.stp` in the CAD export folder); (2) *Load machine STEP…* by hand; (3) upload the STEP as a `text/plain` asset `WB-STEP-GZ1` + newline + base64(gzip(STEP)), then write `machines/<assetId>` and `machine/latest` = `{name, date (ms), stepId, bytes, groups: {<part name>: "head"|"lift"|"fixed"|"ignore"}, liftDown, source, mtime}`; or save the export into the watched folder.
-- Part groups kept by name between versions; *Earlier versions* lists the last 12 with *Make it the latest*.
+- **Publishing**: (1) desktop-app folder watch (newest `*.step/*.stp` in the CAD export folder); (2) _Load machine STEP…_ by hand; (3) upload the STEP as a `text/plain` asset `WB-STEP-GZ1` + newline + base64(gzip(STEP)), then write `machines/<assetId>` and `machine/latest` = `{name, date (ms), stepId, bytes, groups: {<part name>: "head"|"lift"|"fixed"|"ignore"}, liftDown, source, mtime}`; or save the export into the watched folder.
+- Part groups kept by name between versions; _Earlier versions_ lists the last 12 with _Make it the latest_.
 
 ## Rounds 10–12
+
 - Built-in CAD v2.1 head outline from the design doc (`head21.py`), pin-set limits from the CAD v2.1 table (replaced by the v2.8 tooling sets in Round 21), A axis 40:1 ($103 = 177.778), Y kept at 533.333 steps/mm. Doc inconsistencies: wire height above the table (375 vs 495 mm; app uses 495); head plate "102 × 400".
 - Understanding collisions: whole-part live check (`WBSim.insight`, `segClear`), clearance colours with hover sentences, the machine at a bend (`WBSim.m2d`/`snapshot`), safe ranges, bend strip, live check while dragging, Where next, How this machine collides (4 rules), Examples (12 starter parts).
 
 ## Round 9 and earlier
+
 - Next step button, File menu, one Settings window, notifications, inline dimension editing, drawing guides, multi-select, closest-moment preview, job queue, Control help when not connected (CP210x), run log charts, phone layouts, accessibility, German interface; workers with replay, geometry helper, photo measurement, learning corrections, rod test, pre-flight, lid and cutter, power-loss recovery, shop-floor mode, family table, self-test; faster cycles and hardware what-ifs; springback model, force check, Find a better plan, setup wizard (Rabbit GRBL masks X=1 Y=2 Z=4 A=8), resume, batch, run log; Fusion 360-style Design workspace; SHAPES ribbon and step-bent coil.
 
 ## Not yet verified on the real machine
+
 - Electron 45 (2026-12-21): the native serial port (`serialport` 12) and the feed monitor's port were tested on the simulators only. Before a release, connect the Rabbit board and the Pico on Windows and macOS with an installed build.
 - Plain-bend pin geometry (2026-12-20): the disc angle assumes the leg leaves the die tangentially and the pin touches the straight leg. Check on the machine with a few test bends (30°, 90°, 135°) before trusting springback learned before this change.
 - Operator keys and the safety bar (2026-12-12) were tested on the simulators only. On the Rabbit board, check that Space (feed hold) and Escape (Stop) reach the board quickly while it streams, and that Escape during a jog still cancels it.

@@ -220,11 +220,17 @@
     errorText: (c) => ERR[c],
     alarmText: (c) => ALM[c],
     on: {
-      job: () => renderJob(),
+      job: () => {
+        renderJob();
+        jobBusyChanged();
+      },
       state: () => renderDRO(),
       status: () => runStatus(),
       conn: () => renderConn(),
-      all: () => renderAll(),
+      all: () => {
+        renderAll();
+        jobBusyChanged();
+      },
       setting: () => {
         renderSettingsSoon();
         clearTimeout(cwSetT);
@@ -388,6 +394,7 @@
       check: false,
       meta: meta || {},
       text,
+      plan: planAtLoad(meta, text),
     };
     runLoaded();
     const long = cmds.filter((c) => c.t.length >= cfg.rx).length;
@@ -573,6 +580,8 @@
        program may not start or resume without it ('' = fine) */
     home: () => smartHome(),
     jobBlock: () => jobBlock(),
+    /* a part is running, paused or stopping: Program keeps its plan until it ends (the wb:job event) */
+    partRunning: () => jobActive(),
     /* the bend zero was stored here (setup.js): keep it for the pre-flight check */
     recordZero: () => recordZero(),
     /* the built-in simulator is connected, not a real board */
@@ -1780,17 +1789,37 @@
       ? m[1].trim().replace(/\bD(\d+(?:\.\d+)?) mm\b/g, 'Ø$1 mm')
       : 'The program paused (M0). Press Resume to carry on.';
   };
+  /* the loaded program is the plan Program simulated: the plan it was loaded from (job.plan, kept at load) is still
+     Program's plan. Program keeps that plan while a part runs (partRunning), so editing Design or Program then
+     doesn't turn off the off-plan hold, the live view or the resume program */
   const planOK = () => {
     const j = G.job;
     return !!(
       j &&
       j.meta &&
       j.meta.plan &&
+      j.plan &&
       window.WBProgram &&
-      WBProgram.plan() &&
-      WBProgram.gcode() === (j.meta.sig || j.text)
+      WBProgram.plan() === j.plan
     );
   };
+  /* the plan a program is loaded from: Program's plan when the program's G-code is that plan's, else null */
+  const planAtLoad = (meta, text) =>
+    meta &&
+    meta.plan &&
+    window.WBProgram &&
+    WBProgram.plan() &&
+    WBProgram.gcode() === (meta.sig || text)
+      ? WBProgram.plan()
+      : null;
+  /* tell Program when a part starts or stops running (it holds its plan meanwhile) */
+  let jobWasBusy = false;
+  function jobBusyChanged() {
+    const busy = jobActive();
+    if (busy === jobWasBusy) return;
+    jobWasBusy = busy;
+    window.dispatchEvent(new CustomEvent('wb:job', { detail: { busy } }));
+  }
   /* the line the machine is waiting on: real GRBL answers M0 only after Resume, so it is the oldest line still in flight */
   function promptLine() {
     const j = G.job;

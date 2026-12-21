@@ -162,16 +162,53 @@ test('Run-safety guards hold on the simulator', { timeout: 150_000 }, async () =
       (await sent(page)).filter((l) => !l.startsWith('rt:')),
       ['$G'],
     );
+    /* a Program change while the part runs keeps the plan it was sent from (the off-plan hold, the live view and
+       the resume program follow it); the change is planned once the part has ended */
+    const sentRev = await page.evaluate(() => {
+      window.sentPlan = window.WBProgram.plan();
+      return window.sentPlan.rev;
+    });
+    await page.evaluate((rev) => {
+      const select = document.querySelector('#pDir');
+      select.value = rev ? 'fwd' : 'rev';
+      select.dispatchEvent(new Event('change'));
+    }, sentRev);
+    await page.waitForTimeout(500);
+    assert.equal(
+      await page.evaluate(
+        () =>
+          window.WBProgram.plan() === window.sentPlan &&
+          window.WBControl._G.job.plan === window.sentPlan,
+      ),
+      true,
+      'the running part keeps its plan',
+    );
     await page.locator('#rResume').click();
     await page
       .locator('#rPText')
       .filter({ hasText: /Cut the part off/i })
       .waitFor();
+    assert.equal(
+      await page.evaluate(() => window.WBProgram.plan() === window.sentPlan),
+      true,
+      'still the sent plan at the last prompt',
+    );
     await page.locator('#rResume').click();
     await page
       .locator('#rState')
       .filter({ hasText: /^Done$/ })
       .waitFor();
+    /* the run screen covers the workspace buttons */
+    await page.evaluate(() => (window.location.hash = 'program'));
+    await page.waitForFunction(() => window.WBProgram.plan() !== window.sentPlan, null, {
+      timeout: 30_000,
+    });
+    assert.equal(
+      await page.evaluate(() => window.WBProgram.plan().rev),
+      !sentRev,
+      'the change is planned after the part',
+    );
+    await page.evaluate(() => (window.location.hash = 'control'));
 
     /* a program nobody simulated (a file opened in Control) is shown but never started */
     await page.evaluate(() => window.WBControl.load('file.nc', 'G21 G90\nG1 Z60 F300\n'));
