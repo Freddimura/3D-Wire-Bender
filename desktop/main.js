@@ -265,7 +265,9 @@ function windowBgFromAppValue(raw) {
     ) {
       return '#000000';
     }
-  } catch (_) {}
+  } catch (_) {
+    /* no settings yet, or damaged ones: the window opens in the light colour */
+  }
   return '#EFE9DC';
 }
 

@@ -241,6 +241,8 @@ test(
           (id) => checks[id] && checks[id].s === 'pass',
         );
       });
+      // the operator connects again and sees no restart (an ESP32 board can reset on connect)
+      await dialog.locator('[data-bu-pass="noReset"]').click();
       // the Pico is not connected in this test: skip the safety and feed monitor steps
       await dialog.locator('[data-bu-skipstep="safety"]').click();
       await dialog.locator('[data-bu-skipstep="pico"]').click();

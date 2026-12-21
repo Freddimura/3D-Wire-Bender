@@ -226,3 +226,16 @@ test('the home sensor fix gives a gap the inductive sensors can switch at (under
   assert.doesNotMatch(fix, /1\.5 mm/);
   assert.match(fix, /0\.3–0\.5 mm/);
 });
+
+test('an ESP32 board: the checklist asks about a restart on connect and where homing leaves machine zero', () => {
+  const step = (id) => B.STEPS.find((s) => s.id === id);
+  const check = (stepId, id) => step(stepId).checks.find((c) => c.id === id);
+  assert.equal(check('board', 'noReset').verifies, 'ESP32 reset on connect');
+  assert.equal(check('setup', 'homeZero').verifies, 'Machine zero after homing');
+  assert.ok(step('board').fixes.some((f) => /Grbl_Esp32/.test(f) && /127 bytes/.test(f)));
+  assert.ok(step('board').fixes.some((f) => /restarts each time it is connected/.test(f)));
+  assert.ok(step('setup').fixes.some((f) => /pull-off point/.test(f)));
+  /* manual checks: the app never ticks them by itself */
+  assert.equal(check('board', 'noReset').auto, undefined);
+  assert.equal(check('setup', 'homeZero').auto, undefined);
+});
