@@ -1,4 +1,4 @@
-/* global document, window, PointerEvent, localStorage */
+/* global document, window, PointerEvent, localStorage, Storage */
 /* Run-safety guards on the built-in simulators: bounded jogs, interlocks before a start, no manual commands
    inside a running program, and a feed hold when GRBL rejects a program line. */
 const test = require('node:test');
@@ -340,6 +340,28 @@ test(
       /* a program starts only on a homed machine */
       await homeFirst(page);
       await tap(page);
+
+      /* storage full: a machine record the next start relies on is not saved, and the Control log says so */
+      const storageFull = await page.evaluate(() => {
+        const setItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = () => {
+          throw new Error('QuotaExceededError');
+        };
+        try {
+          return {
+            set: window.WBU.LS.set('wirecam.test', 1),
+            zero: window.WBControl.machine.recordZero(),
+            log: document.querySelector('#clog').textContent,
+          };
+        } finally {
+          Storage.prototype.setItem = setItem;
+        }
+      });
+      assert.equal(storageFull.set, false, 'a failed write returns false');
+      assert.equal(storageFull.zero, true);
+      await page.waitForFunction(() =>
+        /Could not save wirecam\.g54/.test(document.querySelector('#clog').textContent),
+      );
 
       /* a program without M30: the last ok arrives while the disc is still turning */
       await page.evaluate(() =>

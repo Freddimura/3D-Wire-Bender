@@ -10,7 +10,8 @@
         /[&<>"']/g,
         (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
       ),
-    /* JSON in localStorage; a missing or damaged value reads as null, a failed write is ignored */
+    /* JSON in localStorage; a missing or damaged value reads as null. A failed write returns false and is reported
+       in the developer console: the value is kept for this session only */
     LS: {
       get(k) {
         try {
@@ -22,8 +23,10 @@
       set(k, v) {
         try {
           localStorage.setItem(k, JSON.stringify(v));
+          return true;
         } catch (e) {
-          /* storage full or blocked: the setting is kept for this session only */
+          console.warn(`Not saved: ${k} (${e && e.message ? e.message : e})`);
+          return false;
         }
       },
     },
