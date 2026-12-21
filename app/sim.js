@@ -155,6 +155,41 @@
     machine: null,
     rod: null,
   };
+  /* The machine's hardware travel (CAD v5). Soft and hard limits are off ($20=0, $21=0, the $13x only bound the
+     homing seek), so the profile is the only bound on Y, Z and A: Settings may tighten it, never widen it. A new
+     head with more travel is a code change. */
+  const HW_TRAVEL = Object.freeze({ zMax: 155, rotLimit: 200, lift: 10 });
+  /**
+   * Keep the profile's travel inside the hardware: disc ±zMax, head ±rotLimit (the cable sweep), pin lift 0 to
+   * lift, and a clearance margin of 0 or more. Changes p; returns what it changed, in words.
+   * @param {any} p
+   * @returns {string[]}
+   */
+  function clampTravel(p) {
+    const notes = [];
+    const fit = (k, lo, hi, what) => {
+      const v = +p[k];
+      const c = Math.min(hi, Math.max(lo, isFinite(v) ? v : PDEF[k]));
+      if (c !== v) notes.push(what(c));
+      p[k] = c;
+    };
+    fit('zMax', 0, HW_TRAVEL.zMax, (c) => `Disc travel is at most +${c}° (the machine's travel)`);
+    fit('zMin', -HW_TRAVEL.zMax, 0, (c) => `Disc travel is at most ${c}° (the machine's travel)`);
+    fit(
+      'rotLimit',
+      0,
+      HW_TRAVEL.rotLimit,
+      (c) => `Head rotation is at most ±${c}° (the cable sweep)`,
+    );
+    fit(
+      'lift',
+      0,
+      HW_TRAVEL.lift,
+      (c) => `Pin lift travel is at most ${c} mm (the machine's travel)`,
+    );
+    fit('margin', 0, Infinity, () => 'The clearance margin cannot be below 0 mm');
+    return notes;
+  }
   const DEFAULT_MODEL = [
     /* CAD v2.1 head outline (design doc, 6 Dec 2026) with simple blocks for the rotation module and cabinet */
     { n: 'Nozzle holder', g: 'head', t: 'cyl', ax: 0, c: [0, 0], r: 8, lo: -20, hi: -7, die: true },
@@ -297,6 +332,7 @@
     if (!o.geo21) {
       if (+o.bushOut === 12) p.bushOut = 7;
     }
+    clampTravel(p);
     p.machSource = ['latest', 'builtin', 'local'].includes(o.machSource) ? o.machSource : 'latest';
     if (o.machine && typeof o.machine === 'object' && p.model)
       p.machine = {
@@ -1837,6 +1873,8 @@
     return out;
   }
   const API = {
+    HW_TRAVEL,
+    clampTravel,
     toGroup,
     liftPose,
     liftToHead,

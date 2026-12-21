@@ -6,6 +6,10 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The machine limits can only be tightened (2026-12-21)
+- Program › Settings and a setup backup could set the disc travel, the head rotation limit and the pin lift travel to any number (a disc travel of ±400°, say), and the planner, the jogs and the machine tests then used it. Soft and hard limits are off on this machine, so these numbers are its only travel bounds. They are now capped at the hardware: disc ±155°, head ±200° (the cable sweep), pin lift 10 mm, and the clearance margin can't go below 0. Smaller values still work; a larger one is set to the cap with a note. A head with more travel is a code change (`HW_TRAVEL` in `sim.js`). Plans with the default profile are unchanged (golden files the same).
+- Found by the review of 2026-12-21 (N4).
+
 ## Electron 45 (2026-12-21)
 - The desktop app runs on Electron 45 (was 35, out of support since September 2025, so no more security fixes). Nothing changes on screen. Node.js 22.12 or later is needed to work on the app, and `npm install` no longer downloads the Electron binary: it is fetched the first time the app or the Electron tests start (`npx install-electron --no` fetches it ahead of time).
 
