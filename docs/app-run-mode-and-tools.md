@@ -6,6 +6,11 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## No silent failures when saving (2026-12-21)
+
+- When the browser storage was full or blocked, the run log, the recovery record and the machine records the next start relies on (the home position, the last disc and head angle, the bend zero) were dropped without a word. Control's log now says so: "Could not save wirecam.g54 (storage full or blocked): the next start may use an older record", once per record, and "Run log not saved … Export it as CSV to keep it". `WBU.LS.set` returns false on a failed write and reports it in the developer console. The last empty `catch` blocks (Control, the feed monitor, machine tests, the language setting, the desktop shell) now say why they carry on, and the lint baseline has no `no-empty` entries left.
+- Found by the review of 2026-12-21 (N8).
+
 ## G-code from a plan with problems is marked and asks first (2026-12-21)
 
 - Program's Download (the G-code tab and the ⋯ menu) saved the G-code of a plan with errors or collisions without a word, and the file's header listed collisions but not errors. Such a file now starts with "; NOT SAFE TO RUN: the simulation found …" and one "; ERROR:" line per error (up to 8), and Download first asks "Download G-code that is not safe to run?" (Download anyway / Cancel). Send to Control already asked, and Queue already refused such a plan. A clean plan's G-code is unchanged (golden files the same). `±` in G-code comments is now written `+/-` (was `?`).
