@@ -6,6 +6,9 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Electron 45 (2026-12-21)
+- The desktop app runs on Electron 45 (was 35, out of support since September 2025, so no more security fixes). Nothing changes on screen. Node.js 22.12 or later is needed to work on the app, and `npm install` no longer downloads the Electron binary: it is fetched the first time the app or the Electron tests start (`npx install-electron --no` fetches it ahead of time).
+
 ## Machine tests and Go to zero stay inside the travel (2026-12-21)
 - Machine tests › Steps/mm, Speed and Backlash check each move against the travel in work coordinates before they send it: pin lift 0 to the profile's lift, disc within its travel, head within the cable sweep (`rotLimit`). A move that would leave it is refused with the reason. The head (A) test turns 180° by default (was 360°, which went past the ±200° cable sweep from anywhere but 0).
 - Go to zero needs a homed machine and asks first. It lowers the pins, then turns the head to A0 and the disc to Z0, one move at a time, and never moves the feed (X). It used to send all axes at once.
@@ -799,6 +802,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - Next step button, File menu, one Settings window, notifications, inline dimension editing, drawing guides, multi-select, closest-moment preview, job queue, Control help when not connected (CP210x), run log charts, phone layouts, accessibility, German interface; workers with replay, geometry helper, photo measurement, learning corrections, rod test, pre-flight, lid and cutter, power-loss recovery, shop-floor mode, family table, self-test; faster cycles and hardware what-ifs; springback model, force check, Find a better plan, setup wizard (Rabbit GRBL masks X=1 Y=2 Z=4 A=8), resume, batch, run log; Fusion 360-style Design workspace; SHAPES ribbon and step-bent coil.
 
 ## Not yet verified on the real machine
+- Electron 45 (2026-12-21): the native serial port (`serialport` 12) and the feed monitor's port were tested on the simulators only. Before a release, connect the Rabbit board and the Pico on Windows and macOS with an installed build.
 - Plain-bend pin geometry (2026-12-20): the disc angle assumes the leg leaves the die tangentially and the pin touches the straight leg. Check on the machine with a few test bends (30°, 90°, 135°) before trusting springback learned before this change.
 - Operator keys and the safety bar (2026-12-12) were tested on the simulators only. On the Rabbit board, check that Space (feed hold) and Escape (Stop) reach the board quickly while it streams, and that Escape during a jog still cancels it.
 - CAD v3 homing (2026-12-11) was tested on the simulator only. Check on the machine: the real trigger window of each screw head (design estimate ±3–5° on Z and ±5–8° on A; the search steps need at least 4° and 8° in total), that each trigger is centred on the axis zero, that the Y sensor switches about 0.5 mm above the hard stop at Y0 (the Y search can overrun the trigger by up to 0.25 mm), that Rabbit GRBL bounds the homing seek by `$131`–`$133`, and that `$H` locates the + edge of each target repeatably (Machine tests › Homing repeatability).

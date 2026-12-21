@@ -124,6 +124,8 @@ with the Electron tests and a manual serial check on Windows and macOS before a 
 them current within a major version (weekly minor and patch updates); a new major version is done by hand
 as in this step. Fixes F15.
 
+Progress: Electron 35 to 45 done (2026-12-21, PR_NUMBER); `electron-builder` 26 and `serialport` 13 still to do.
+
 ## Order and effort
 
 Steps 1 to 5 are a day of small pull requests and remove about half of the baseline. Steps 6 to 9 are the
