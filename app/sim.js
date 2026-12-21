@@ -1535,6 +1535,7 @@
       .replace(/°/g, ' deg')
       .replace(/[−–—]/g, '-')
       .replace(/×/g, 'x')
+      .replace(/±/g, '+/-')
       .replace(/[“”]/g, '"')
       .replace(/[‘’]/g, "'")
       .replace(/[^\x20-\x7e]/g, '?');
@@ -1571,6 +1572,22 @@
     go(mvLift, 'Y', st.Y, R.P.liftF);
     return out;
   }
+  /* the header lines that mark G-code from a plan the simulation found problems in ([] for a clean plan) */
+  function unsafeLines(R) {
+    const errors = (R.errors || []).map((e) => (e && e.msg) || String(e)),
+      coll = R.coll || 0;
+    if (!errors.length && !coll) return [];
+    const found = [
+      coll ? `${coll} collision${coll > 1 ? 's' : ''}` : '',
+      errors.length ? `${errors.length} error${errors.length > 1 ? 's' : ''}` : '',
+    ].filter(Boolean);
+    const lines = [
+      `; NOT SAFE TO RUN: the simulation found ${found.join(' and ')}. Fix the part or the setup in Program first.`,
+    ];
+    for (const e of errors.slice(0, 8)) lines.push(`; ERROR: ${ascii(e)}`);
+    if (errors.length > 8) lines.push(`; ERROR: ... and ${errors.length - 8} more`);
+    return lines;
+  }
   function gcode(R, opt = {}) {
     const P = R.P,
       T = R.T,
@@ -1587,6 +1604,8 @@
       L.push(`M0 (${ascii(txt).replace(/[()]/g, '')})`);
     };
     L.push(`; ${R.part.name || 'Wire part'}  (Wire Bender v2, generated ${stamp})`);
+    /* a plan with errors or collisions can still be sent or downloaded (after a confirmation): say so at the top */
+    for (const line of unsafeLines(R)) L.push(line);
     L.push(
       `; Wire D${fx(R.part.wireD)} mm ${R.part.material || ''} | tooling set ${T.set || '?'} (pin head D${fx(T.head, 1)}, $100 ${T.s100 || '?'}) | nozzle bore ${fx(T.bore)} mm, exit R ${fx(T.rn)} | bend R ${fx(T.Rc)} (centreline)`,
     );

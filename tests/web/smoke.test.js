@@ -3,7 +3,7 @@
 /* global window, document */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { mkdir } = require('node:fs/promises');
+const { mkdir, readFile } = require('node:fs/promises');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
 const { createServer } = require('../../web/serve');
@@ -364,6 +364,56 @@ test(
         warnings.filter((text) => /built-in machine not loaded/.test(text)),
         [],
       );
+    } finally {
+      await close();
+    }
+  },
+);
+
+test(
+  'G-code from a plan with errors downloads only after a confirmation, marked NOT SAFE TO RUN',
+  { timeout: 90_000 },
+  async () => {
+    const { page, errors, url, close } = await open();
+    try {
+      await page.goto(url);
+      await skipTour(page);
+      await openExample(page, '3D corner');
+      await page.locator('[data-wsbtn="program"]').click();
+      await page.waitForFunction(() => window.WBProgram?.plan()?.part.name === '3D corner');
+      /* a head that turns ±5° cannot make the 3D corner */
+      const before = await page.evaluate(() => window.WBProgram.plan());
+      await page.evaluate(() => {
+        const input = document.querySelector('[data-pk="rotLimit"]');
+        input.value = '5';
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await page.waitForFunction(
+        (old) => {
+          const plan = window.WBProgram.plan();
+          return plan && plan.errors.length > 0 && plan.time !== old.time;
+        },
+        before,
+        { timeout: 30_000 },
+      );
+      /* Download asks first: Cancel saves nothing */
+      let downloads = 0;
+      page.on('download', () => downloads++);
+      await page.locator('#pMore').click();
+      await page.locator('[data-pm="pDl"]').click();
+      await page.locator('#askT').filter({ hasText: 'not safe to run' }).waitFor();
+      await page.locator('#askNo').click();
+      await page.waitForTimeout(500);
+      assert.equal(downloads, 0, 'Cancel downloads nothing');
+      await page.locator('#pMore').click();
+      await page.locator('[data-pm="pDl"]').click();
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.locator('#askOk').click(),
+      ]);
+      const text = await readFile(await download.path(), 'utf8');
+      assert.match(text.split('\n')[1], /^; NOT SAFE TO RUN: the simulation found/);
+      assert.deepEqual(errors, [], 'page errors');
     } finally {
       await close();
     }
