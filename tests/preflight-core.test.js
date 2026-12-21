@@ -25,6 +25,8 @@ const ready = (over = {}) => ({
   plan,
   feedCalibration: {},
   simulator: false,
+  workZero: { Y: 2.5, Z: -14.2, A: 3.75, t: 1 },
+  wco: [12, 2.5, -14.2, 3.75],
   ...over,
 });
 const statuses = (items) => items.map((x) => x.status);
@@ -121,4 +123,36 @@ test('the operator confirms the tooling, the wire and a clear area, and the lid 
     'Nothing loose in the bending area; hands clear',
   ]);
   assert.match(PF.hashText('G1 X10'), /^[0-9a-z]+$/);
+});
+
+test('the bend zero must still be where the setup stored it', () => {
+  const ok = PF.zeroItem(ready());
+  assert.equal(ok.status, PF.STATUS.OK);
+  /* X (the wire, zeroed with G92 at every part) is not part of the bend zero */
+  assert.equal(PF.zeroItem(ready({ wco: [0, 2.5, -14.2, 3.75] })).status, PF.STATUS.OK);
+  assert.equal(PF.zeroItem(ready({ wco: [12, 2.5, -14.205, 3.75] })).status, PF.STATUS.OK);
+  /* a DRO zero, a G10 or G92 from the console: Start is blocked and the axis is named */
+  const moved = PF.zeroItem(ready({ wco: [12, 2.5, 40, 3.75] }));
+  assert.equal(moved.status, PF.STATUS.BAD);
+  assert.match(moved.text, /Z 40\.00 instead of -14\.20/);
+  assert.equal(PF.isBlocked(PF.checkItems(ready({ wco: [12, 2.5, -14.2, 0] }))), true);
+  assert.equal(PF.zeroItem(ready({ wco: [12, NaN, -14.2, 3.75] })).status, PF.STATUS.BAD);
+  /* no recorded zero, or no WCO reported yet: a warning, not a block */
+  assert.equal(PF.zeroItem(ready({ workZero: null })).status, PF.STATUS.WARN);
+  assert.equal(PF.zeroItem(ready({ wco: null })).status, PF.STATUS.WARN);
+  assert.equal(PF.zeroItem(ready({ connected: false })), null);
+});
+
+test('the stored bend zero is read back only when it is whole', () => {
+  assert.deepEqual(PF.cleanWorkZero({ Y: 1, Z: -2, A: 3, t: 5 }), { Y: 1, Z: -2, A: 3, t: 5 });
+  assert.deepEqual(PF.cleanWorkZero({ Y: 1, Z: -2, A: 3 }), { Y: 1, Z: -2, A: 3, t: 0 });
+  for (const bad of [
+    null,
+    'x',
+    [],
+    { Y: 1, Z: 2 },
+    { Y: '1', Z: 2, A: 3 },
+    { Y: 1, Z: Infinity, A: 3 },
+  ])
+    assert.equal(PF.cleanWorkZero(bad), null, JSON.stringify(bad));
 });
