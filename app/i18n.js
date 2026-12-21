@@ -1,6 +1,7 @@
 /* Wire Bender: German interface (Settings › App › Language). Translates the fixed labels of the interface (buttons,
    tabs, headings, field names, tooltips) and shows decimal numbers with a comma. Longer messages written by the
-   planner and the helper stay in English. G-code, the console and exported files always keep the decimal point. */
+   planner and the helper stay in English; the safety text an operator reads at the machine is translated by
+   safety-de.js. G-code, the console and exported files always keep the decimal point. */
 (function () {
   'use strict';
   let A = {};
@@ -484,6 +485,8 @@
       'Genauigkeit: $1 von $2 kritischen Maßen außerhalb der Toleranz',
     ],
   ];
+  /* the safety text with numbers and names in it (safety-de.js): the pre-flight items, refusals, prompts, alarms */
+  const safety = (k) => (k && window.WBSafetyDE ? window.WBSafetyDE.translate(k) : null);
   /* never translated: code, G-code, the console, and anything marked with the standard translate="no" */
   const SKIP = 'script,style,textarea,code,pre,#clog,#pG,#cInfo,.gc,.raw,[translate="no"]';
   const dec = (s) => s.replace(/(?<![\d.\w])(\d+)\.(\d+)(?![.\d])/g, '$1,$2');
@@ -497,6 +500,10 @@
     else {
       const x = RX.find(([re]) => re.test(k));
       if (x) t = t.replace(k, k.replace(x[0], x[1]));
+      else {
+        const s = safety(k);
+        if (s) t = t.replace(k, s);
+      }
     }
     t = dec(t);
     if (t === o) return;
@@ -512,7 +519,8 @@
       const v = e.getAttribute(a);
       if (v) {
         const k = v.trim();
-        if (D[k]) e.setAttribute(a, D[k]);
+        const s = D[k] || safety(k);
+        if (s) e.setAttribute(a, s);
       }
     }
     if (e.tagName === 'OPTION') {

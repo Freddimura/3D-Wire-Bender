@@ -127,7 +127,8 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `next-step.js` | `WBNextStep` | The next-step button: which step comes next (draw, fix, plan, send, connect, start) and its words | **yes** |
 | `view-sharpness.js` | `WBViewSharpness` | The 3D views' pixel ratio: lowered for moving frames only when the frame rate is low, raised again when it recovers or the view holds still (Design and Program) | **yes** |
 | `design.js` | `WB`, `WBNotify`, `WBToast` | **Design** workspace (UI) | no |
-| `i18n.js` | `WBI18N` | German interface: rewrites the shown text from a table, keeps the English in `data-en` | no |
+| `safety-de.js` | `WBSafetyDE` | The safety text in German, whole sentences with their numbers: "Before starting" items and ticks, start and resume refusals, program prompts (M0), alarm explanations | **yes** |
+| `i18n.js` | `WBI18N` | German interface: rewrites the shown text from a table (and `safety-de.js`), keeps the English in `data-en` | no |
 | `grblsim.js` | `WBGrblSim` | Virtual GRBL 1.1, 4 axes (Control › *Try the simulator*) | **yes** |
 | `homing.js` | `WBHoming` | Bounded search for the screw-head home targets before `$H` | **yes** |
 | `grbl-sender.js` | `WBGrblSender` | GRBL sender: character-counting stream, ok/error matching, realtime bytes, status reports, alarms, resets, Pause and Stop of the job (protected) | **yes** |
@@ -168,7 +169,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `machine/wb5.json`, `wb5.mesh.txt` | – | Built-in machine (v5 visible parts) for the collision check and the 3D view; rebuild with `node tools/build-machine.js <step> app/machine/wb5` | data |
 
 Pure engine code (`sim.js` and its `sim-*.js` parts, `grblsim.js`, `homing.js`, `grbl-sender.js`, `feed-core.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
-`design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `design-library.js`, `next-step.js`, `view-sharpness.js`, `program-insights.js`, `program-calibration.js`, `program-measure.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`, `preflight-core.js`, `run-log-core.js`, `queue-core.js`, `run-screen-core.js`, `machine-settings.js`) uses a UMD footer
+`design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `design-library.js`, `next-step.js`, `view-sharpness.js`, `program-insights.js`, `program-calibration.js`, `program-measure.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`, `preflight-core.js`, `run-log-core.js`, `queue-core.js`, `run-screen-core.js`, `machine-settings.js`, `safety-de.js`) uses a UMD footer
 (`module.exports` in Node, `window.WB*` in the page) and must not touch the DOM: that is what makes it
 testable. Keep new engine logic there, not in the workspace files.
 

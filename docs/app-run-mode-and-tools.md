@@ -21,6 +21,11 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - When the browser storage was full or blocked, the run log, the recovery record and the machine records the next start relies on (the home position, the last disc and head angle, the bend zero) were dropped without a word. Control's log now says so: "Could not save wirecam.g54 (storage full or blocked): the next start may use an older record", once per record, and "Run log not saved … Export it as CSV to keep it". `WBU.LS.set` returns false on a failed write and reports it in the developer console. The last empty `catch` blocks (Control, the feed monitor, machine tests, the language setting, the desktop shell) now say why they carry on, and the lint baseline has no `no-empty` entries left.
 - Found by the review of 2026-12-21 (N8).
 
+## Safety text in German (2026-12-21)
+
+- In the German interface the text an operator reads at the machine stayed English: the "Before starting" items and the boxes ticked there, the reasons a start or resume is refused ("Start refused: …", "Interlock: …"), the program's prompts on the run screen (M0), the alarm explanations, and the dialogs before going on without a refused line or saving unsafe G-code. They are now German, whole sentence by whole sentence with their numbers and the wire material (new engine module `safety-de.js`, used by `i18n.js`). A sentence it does not know stays English. `tests/safety-de.test.js` builds every such sentence from the code that writes it, so a change to the English that the German no longer matches fails a test.
+- Found by the review of 2026-12-21 (N6).
+
 ## Bring-up checks for an ESP32 board (2026-12-21)
 
 - Rabbit GRBL is built on Grbl_Esp32. The bring-up checklist now asks two more things: that connecting again does not restart the board ("Board talks"), and that the machine position of Y, Z and A right after homing repeats ("First setup"). Its help says what a larger receive buffer and a reset on connect mean. Both are on the "Not yet verified" list below.
