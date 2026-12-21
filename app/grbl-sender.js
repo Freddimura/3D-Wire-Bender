@@ -80,6 +80,20 @@
   /** program lines are streaming or held: run, paused or stopping @param {string} state */
   const jobBusy = (state) => state === JOB.RUN || state === JOB.PAUSED || state === JOB.STOPPING;
 
+  /**
+   * Why a part may not carry on ('' = it may): GRBL refused one of its lines and skipped it, and the operator has
+   * not confirmed going on without it. A skipped line can be the one that lowers the pins before the head turns,
+   * so Resume asks first; Stop always works.
+   * @param {{refused?: {ln: number, line: string}[]} | null | undefined} job
+   * @returns {string}
+   */
+  function refusedReason(job) {
+    const refused = (job && job.refused) || [];
+    if (!refused.length) return '';
+    const r = refused[0];
+    return `GRBL refused line ${r.ln + 1} (${r.line}) and skipped it. Confirm on the run screen that the part may go on without it, or Stop`;
+  }
+
   /** @param {unknown} s */
   const asciiOnly = (s) =>
     String(s)
@@ -256,12 +270,14 @@
     rawWrite(bytes) {
       if (this.G.link) this.G.link.write(bytes);
     }
-    /** one realtime byte; Cycle start is refused while an interlock holds, and while a program is loaded and
-     * running or paused on a machine that lost its home (a driver alarm) @param {number} code */
+    /** one realtime byte; Cycle start is refused while an interlock holds, while a program is loaded and
+     * running or paused on a machine that lost its home (a driver alarm), and while GRBL refused one of its lines
+     * and the operator has not confirmed carrying on without it (confirmRefused) @param {number} code */
     realtime(code) {
       if (!this.G.connected) return;
       if (code === RT.CYCLE_START) {
-        const w = this.interlock() || (this.jobActive() && this.jobBlock());
+        const w =
+          this.interlock() || (this.jobActive() && (this.jobBlock() || refusedReason(this.G.job)));
         if (w) {
           this.toast('Resume refused: ' + w);
           this.log('Resume refused: ' + w + '.', 'err');
@@ -410,12 +426,16 @@
       j.done[it.ln] = ok ? 1 : 2;
       if (!ok) {
         j.errors++;
+        /* a part carries on past a refused line only once the operator has confirmed it (refusedReason) */
+        if (!j.check) j.refused = [...(j.refused || []), { ln: it.ln, line: it.line }];
         if (j.state === JOB.RUN) {
           this.jobEvent(j, 'hold');
           /* GRBL skipped that line but keeps running what is already in its buffer: hold the machine too */
           if (!j.check) this.realtime(RT.FEED_HOLD);
           this.log(
-            `Program paused at line ${it.ln + 1} because of the error${j.check ? '' : ' (feed hold)'}. GRBL skipped that line: Resume runs on without it, Stop ends the part.`,
+            j.check
+              ? `Program paused at line ${it.ln + 1} because of the error.`
+              : `Program paused at line ${it.ln + 1} because of the error (feed hold). GRBL skipped that line: Stop ends the part; Resume first asks you to confirm carrying on without it.`,
             'err',
           );
         }
@@ -804,6 +824,16 @@
       }
       this.emit('job');
     }
+    /** The operator confirmed carrying on without the lines GRBL refused: Resume may go on. */
+    confirmRefused() {
+      const j = this.G.job;
+      if (!j || !(j.refused || []).length) return;
+      this.log(
+        `Carrying on without ${j.refused.map((/** @type {any} */ r) => `line ${r.ln + 1} (${r.line})`).join(', ')}: confirmed by the operator.`,
+        'err',
+      );
+      j.refused = [];
+    }
     /* Stop: feed hold, then a soft reset once the board holds still (or after STOP_RESET_MS) */
     stopJob() {
       const G = this.G;
@@ -834,6 +864,7 @@
     JOB_EVENTS,
     nextJobState,
     jobBusy,
+    refusedReason,
     DROPPED,
     asciiOnly,
     movesAxis,
