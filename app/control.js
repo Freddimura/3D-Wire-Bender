@@ -1489,6 +1489,9 @@
          any other program the app itself writes */
       calibration: !!(j && j.meta && (j.meta.calibration || j.meta.appWritten)),
       travel: j ? Preflight.travelProblems(j.cmds, travel()) : [],
+      /* a resume program's way to the bend was planned from where the machine stood (rResGo) */
+      resumeMoved:
+        j && j.meta && j.meta.resumeAt ? Preflight.resumeMoved(j.meta.resumeAt, wpos()) : '',
     };
   }
   /* the pre-flight list (preflight-core.js decides); the one fix offered writes $100 */
@@ -1503,6 +1506,7 @@
       plan: program.plan,
       calibration: program.calibration,
       travel: program.travel,
+      resumeMoved: program.resumeMoved,
       feedCalibration: LS.get('wirecam.s100cal') || {},
       workZero: Preflight.cleanWorkZero(LS.get('wirecam.g54')),
       wco: G.wcoSeen ? G.wco : null,
@@ -2344,11 +2348,8 @@
     const dn = +$('#rResDn').value,
       kept = $('#rResKept').checked,
       w = wpos(),
-      r = WBProgram.resume(dn, kept && j.lastX != null ? j.lastX : undefined, {
-        Y: w[1],
-        Z: w[2],
-        A: w[3],
-      });
+      at = { Y: w[1], Z: w[2], A: w[3] },
+      r = WBProgram.resume(dn, kept && j.lastX != null ? j.lastX : undefined, at);
     if (!r) return;
     if (r.check && r.check.hit) {
       toast(
@@ -2361,6 +2362,7 @@
       k0: r.k0,
       lineOf: r.lineOf,
       resume: dn,
+      resumeAt: at,
     });
     RS.batch.n = 1;
     toast(`Resume program loaded: starts at bend ${dn}`);

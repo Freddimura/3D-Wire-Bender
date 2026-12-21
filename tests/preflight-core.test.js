@@ -261,3 +261,23 @@ test('a plan with errors or collisions never starts, whatever starts it', () => 
   assert.match(PF.programReason({ plan: { ...plan, coll: 2 } }), /errors or collisions/);
   assert.match(PF.programReason({ plan: { ...plan, errors: ['x'] } }), /errors or collisions/);
 });
+
+test('a resume program is refused once the machine moved from where it was made', () => {
+  const cleanPlan = { errors: [], coll: 0 };
+  const at = { Y: 0, Z: 12.5, A: -30 };
+  assert.equal(PF.resumeMoved(at, [55, 0, 12.5, -30]), '', 'X (the wire) may move');
+  assert.equal(PF.resumeMoved(at, [0, 0.03, 12.52, -30.04]), '', 'within 0.05');
+  assert.equal(PF.resumeMoved(at, [0, 0, 40, -30]), 'Z 12.50° → 40.00');
+  assert.equal(PF.resumeMoved(at, [0, 10, 12.5, 0]), 'Y 0.00 mm → 10.00, A -30.00° → 0.00');
+  assert.equal(PF.resumeMoved(null, [0, 0, 0, 0]), '', 'not a resume program');
+  const moved = PF.resumeMoved(at, [0, 0, 40, -30]);
+  assert.match(
+    PF.programReason({ plan: cleanPlan, resumeMoved: moved }),
+    /moved since the resume program was made \(Z 12\.50° → 40\.00\)/,
+  );
+  assert.equal(PF.programReason({ plan: cleanPlan, resumeMoved: '' }), '');
+  const item = PF.programItems({ plan: cleanPlan, resumeMoved: moved }).find((i) =>
+    /resume program/.test(i.text),
+  );
+  assert.equal(item && item.status, PF.STATUS.BAD);
+});
