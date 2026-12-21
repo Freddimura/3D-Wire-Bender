@@ -2014,9 +2014,30 @@
     c.className = 'pchip ' + cls;
     c.querySelector('span').textContent = text;
   }
+  /* while a part runs, the plan it was sent from stays: Control follows it for the off-plan hold, the live view and
+     the resume program. A change made meanwhile is planned when the part ends (wb:job) */
+  let heldForRun = false;
+  const partRunning = () =>
+    !!(window.WBControl && WBControl.machine && WBControl.machine.partRunning());
+  function holdForRun() {
+    heldForRun = true;
+    stale = true;
+    chip('run', 'A part is running: the change is simulated when it ends');
+  }
+  window.addEventListener('wb:job', (e) => {
+    if (e.detail && e.detail.busy) return;
+    if (!heldForRun) return;
+    heldForRun = false;
+    stale = true;
+    if (visible()) run();
+  });
   function run() {
     clearTimeout(runT);
     if (!window.WB) return;
+    if (R && partRunning()) {
+      holdForRun();
+      return;
+    }
     const part = curPart();
     if (JSON.stringify(part) !== lastSig && WB.fixCancel) WB.fixCancel();
     lastSig = JSON.stringify(part);
@@ -2193,6 +2214,11 @@
   }
   function finish(res) {
     planIdle();
+    /* a plan started before the part did: the running part keeps its plan, this change is planned when it ends */
+    if (R && partRunning()) {
+      holdForRun();
+      return;
+    }
     needShow = true;
     R = res;
     setTimeout(autoFix, 0);
