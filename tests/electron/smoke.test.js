@@ -262,10 +262,13 @@ test(
       });
       await page.locator('#bHelp').click();
       await page.getByRole('button', { name: 'Replay getting started tour' }).click();
-      await page
-        .locator('#toast')
-        .filter({ hasText: 'Disconnect in Control, then choose Help' })
-        .waitFor();
+      /* the message pops up for 4.2 s; on a slow runner the click can return after it has gone, so check that it
+         popped (the toast keeps its text) rather than that it is still on screen */
+      await page.waitForFunction(() =>
+        document
+          .querySelector('#toast')
+          .textContent.includes('Disconnect in Control, then choose Help'),
+      );
       assert.equal(await tour(page).isVisible(), false);
       assert.equal(await page.locator('.steps .on').getAttribute('data-wsbtn'), 'program');
       assert.equal(await page.evaluate(() => window.WBControl.connected), true);
