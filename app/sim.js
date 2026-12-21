@@ -1502,6 +1502,39 @@
       .replace(/[“”]/g, '"')
       .replace(/[‘’]/g, "'")
       .replace(/[^\x20-\x7e]/g, '?');
+  /* Resume at design bend `from` (a part stopped mid-way, still in the machine, Y/Z/A still homed): the moves
+   from where the machine stands now (`at`, work Y/Z/A; home when not given) to the start of that bend, in the
+   order the planner itself uses around a part: pins down, head, disc, then the pins up at the bend's start.
+   Each move is simulated against the part made so far; hit = any of them touches the machine. */
+  function resumeMoves(R, from, at) {
+    let k0 = R.moves.findIndex((m) => {
+      const b = R.bends.find((x) => x.i === m.bend);
+      return b ? b.dn >= from : m.tail;
+    });
+    if (k0 < 0) k0 = R.moves.length;
+    const st = R.moves[k0] ? R.moves[k0].start : R.final || R.moves[R.moves.length - 1].end,
+      pos = (k) => (at && isFinite(at[k]) ? +at[k] : 0),
+      ctx = { P: R.P, T: R.T, M: buildModel(R.P, R.T) },
+      out = { k0, st, moves: [], hit: false, min: Infinity, prim: null };
+    let S = { ...st, Y: pos('Y'), Z: pos('Z'), A: pos('A') };
+    const go = (build, ax, to, F) => {
+      if (Math.abs(to - S[ax]) < 1e-3) return;
+      const m = build(S, to, ctx),
+        r = simMove(m, ctx, false);
+      out.moves.push({ ax, to, F, min: r.min, hit: r.hit, prim: r.prim ? r.prim.n : null });
+      if (r.min < out.min) {
+        out.min = r.min;
+        out.prim = r.prim ? r.prim.n : null;
+      }
+      if (r.hit) out.hit = true;
+      S = m.end;
+    };
+    if (Math.abs(st.A - S.A) >= 1e-3 || Math.abs(st.Z - S.Z) >= 1e-3) go(mvLift, 'Y', 0, R.P.liftF);
+    go(mvRot, 'A', st.A, R.P.rotF);
+    go(mvDisc, 'Z', st.Z, R.P.discF);
+    go(mvLift, 'Y', st.Y, R.P.liftF);
+    return out;
+  }
   function gcode(R, opt = {}) {
     const P = R.P,
       T = R.T,
@@ -1535,30 +1568,28 @@
       '; Before running: home ($H) and check G54: Z0 = pins straddle the wire, A0 = bend plane horizontal.',
     );
     L.push('; X counts the wire fed from the tip at the nozzle exit (G92 X0 below).');
-    /* resume: start at the first move of design bend opt.from, with X set to where the wire really is */
+    /* resume: start at the first move of design bend opt.from, with X set to where the wire really is; the way
+       there from opt.at (pins down, head, disc, pins up) is simulated in resumeMoves */
     let k0 = 0;
     const resume = opt.from >= 1;
     if (resume) {
-      k0 = R.moves.findIndex((m) => {
-        const b = R.bends.find((x) => x.i === m.bend);
-        return b ? b.dn >= opt.from : m.tail;
-      });
-      if (k0 < 0) k0 = R.moves.length;
-    }
-    if (resume) {
-      const st = R.moves[k0] ? R.moves[k0].start : R.final || R.moves[R.moves.length - 1].end,
+      const rm = resumeMoves(R, opt.from, opt.at),
+        st = rm.st,
         x = isFinite(opt.x) ? opt.x : st.X;
+      k0 = rm.k0;
+      R.resume = { hit: rm.hit, min: rm.min, prim: rm.prim };
       L.push(
         `; RESUME at bend ${opt.from}: the wire is assumed ${isFinite(opt.x) ? 'where the machine last reported it' : opt.from > 1 ? 'not moved since bend ' + (opt.from - 1) + ' finished' : 'at the nozzle tip'} (X ${fx(x, 3)})`,
       );
+      L.push(
+        `; Way to bend ${opt.from} (pins down, head, disc, pins up): ${rm.hit ? 'COLLIDES' : 'clears'}, closest ${isFinite(rm.min) ? fx(rm.min) + ' mm' : '-'}${rm.prim ? ' (' + rm.prim + ')' : ''}`,
+      );
       L.push('G21 G90 G94');
       L.push(`G92 X${f3(x)}`);
-      L.push(`G1 Y${f3(st.Y)} F${P.liftF}`);
-      L.push(`G1 Z${f3(st.Z)} F${P.discF}`);
-      L.push(`G1 A${f3(st.A)} F${P.rotF}`);
+      for (const m of rm.moves) L.push(`G1 ${m.ax}${f3(m.to)} F${m.F}`);
       if (P.prompts)
         prompt(
-          `Resuming at bend ${opt.from}. The part made so far must still be in the machine, untouched. Y, Z and A must still know their position (no homing with the part in). Then press Resume.`,
+          `Resuming at bend ${opt.from}. The part made so far must still be in the machine, untouched, and Y, Z and A must still be homed (never home with a part in the machine). Then press Resume.`,
         );
     } else {
       L.push('G21 G90 G94');
@@ -1839,6 +1870,7 @@
     buildModel,
     plan,
     gcode,
+    resumeMoves,
     clearance,
     fx,
   };
