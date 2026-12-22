@@ -16,6 +16,11 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - The app's name is now the page's level-one heading, each workspace (Design, Program, Control) is the page's main landmark while it is shown, with a hidden level-two heading, and the progress bar sits in the page header. Program's bend buttons under the playback bar are named by the text they show ("Bend 3 · 90°"), so voice control can click them by what is on screen. axe-core finds no violations on the three workspaces at 1440×900 (it reported 7 before).
 - Found by the review of 2026-12-21 (N10).
 
+## Streaming never overfills the board's buffer (2026-12-22)
+
+- Setup › Receive buffer takes up to 4096 bytes, and the app streamed with that number whatever the board had. An overfilled buffer drops characters, and what is left of a line can still read as another move. Streaming now uses the smaller of Setup's number and what the board reports (`[OPT:]`), and 127 bytes until it has reported. The console says when Setup's number is not used.
+- Tested on the GRBL simulator: 80 moves with 4096 set lose no byte (`tests/grbl-sender.test.js`). Found by the audit of 2026-12-21 (S8).
+
 ## A damaged saved queue no longer breaks Control (2026-12-21)
 
 - The job queue (`wirecam.queue`) was read as stored. An entry without its details (from an older version or a hand-edited settings file) threw when it was drawn or started. It is now read through `WBQueue.cleanQueue`: entries without G-code are dropped, quantities are kept within 1 to 999, a missing id, name or details are filled in, and a bad wire size or length is left out.

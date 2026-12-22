@@ -21,6 +21,9 @@
 (function (root) {
   'use strict';
 
+  /* usable receive buffer of a stock GRBL 1.1 board (128 bytes) */
+  const RX_STOCK = 127;
+
   /* GRBL 1.1 realtime bytes */
   const RT = Object.freeze({
     FEED_HOLD: 0x21,
@@ -357,11 +360,22 @@
       j.idx++;
       return { line: c.t, src: 'job', ln: c.ln };
     }
+    /**
+     * The most bytes that may wait at the board (character counting): the receive buffer from Setup, but never more
+     * than the board reports ([OPT:]), or than a stock GRBL board has while it has not reported one. An overfilled
+     * buffer drops characters, and what is left of a line can still read as another move.
+     * @returns {number}
+     */
+    rxLimit() {
+      const reported = +String(this.G.opt || '').split(',')[2];
+      return Math.min(this.cfg().rx, reported > 1 ? reported - 1 : RX_STOCK);
+    }
     /* send queued lines while they fit in the board's receive buffer (character counting) */
     pump() {
       const G = this.G;
       if (!G.connected) return;
-      const c = this.cfg();
+      const c = this.cfg(),
+        limit = this.rxLimit();
       for (;;) {
         let it = G.queue[0];
         if (!it) {
@@ -371,7 +385,9 @@
         }
         const len = it.line.length + 1,
           used = G.inflight.reduce((/** @type {number} */ a, /** @type {any} */ b) => a + b.len, 0);
-        if (c.proto === 'ping' ? G.inflight.length > 0 : used + len > c.rx && G.inflight.length > 0)
+        if (
+          c.proto === 'ping' ? G.inflight.length > 0 : used + len > limit && G.inflight.length > 0
+        )
           break;
         G.queue.shift();
         G.inflight.push({ ...it, len });
@@ -603,11 +619,16 @@
       G.opt = opt;
       const p = opt.split(',');
       if (p[2] && +p[2] > 0 && !G.rxNoted) {
-        const rx = this.cfg().rx;
+        const rx = this.cfg().rx,
+          limit = this.rxLimit();
         G.rxNoted = true;
         this.log(
           `Firmware reports a ${p[2]}-byte receive buffer.` +
-            (+p[2] - 1 !== rx ? ` Streaming uses ${rx} bytes (Setup).` : ''),
+            (limit < rx
+              ? ` Streaming uses ${limit} bytes, not the ${rx} in Setup.`
+              : +p[2] - 1 !== rx
+                ? ` Streaming uses ${rx} bytes (Setup).`
+                : ''),
           'info',
         );
       }
