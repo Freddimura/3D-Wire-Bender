@@ -238,8 +238,8 @@
     for (const q of model || []) {
       if (q.t !== 'box' || q.gen) continue;
       const k = q.part != null ? 'p' + q.part : 'n' + q.n;
-      let g = by.get(k);
-      if (!g) by.set(k, (g = { n: q.n, min: q.min.slice(), max: q.max.slice() }));
+      const g = by.get(k);
+      if (!g) by.set(k, { n: q.n, min: q.min.slice(), max: q.max.slice() });
       else
         for (let i = 0; i < 3; i++) {
           g.min[i] = Math.min(g.min[i], q.min[i]);

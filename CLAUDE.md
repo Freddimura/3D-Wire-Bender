@@ -13,7 +13,7 @@ developed against built-in GRBL and Pico simulators.
 ## Commands
 
 ```sh
-npm install                 # Node 22.12+
+npm install                 # Node 22.13+
 npm start                   # run the desktop app (Electron)
 npm run web                 # serve the app for a browser tab at http://localhost:8137 (design + simulators only)
 npm run check               # lint + format check + type check + headless tests: run this before you call a change done

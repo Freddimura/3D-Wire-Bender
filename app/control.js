@@ -2792,7 +2792,7 @@
     ).join('');
     const b = $('#cwBody'),
       st = G.connected ? G.st : 'Disconnected';
-    let h = '';
+    let h;
     if (!G.connected)
       h = `<p>Connect to the board first (Connection card), then come back here.</p>`;
     else if (CW.step === 0) {

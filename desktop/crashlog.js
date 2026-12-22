@@ -39,7 +39,7 @@ function appendCrash(dataDir, entry, now = new Date()) {
 }
 
 function readCrashes(dataDir, max = 50) {
-  let text = '';
+  let text;
   try {
     text = fs.readFileSync(logFile(dataDir), 'utf8');
   } catch (_) {

@@ -63,6 +63,11 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - A queue of different parts now needs each part opened in Design and sent from Program before it runs: the queue keeps the G-code from when it was queued, and nothing simulated it with the current settings.
 - Found by the review of 2026-12-21 (N1).
 
+## Lint runs on ESLint 10 (2026-12-22)
+
+- ESLint 9 is out of support, so the lint setup moved to ESLint 10. Its three new rules found eight assignments nobody read; they are gone, nothing changes in the app. Working on the app needs Node.js 22.13 now (was 22.12).
+- Found by the audit of 2026-12-22.
+
 ## Electron 45 (2026-12-21)
 
 - The desktop app runs on Electron 45 (was 35, out of support since September 2025, so no more security fixes). Nothing changes on screen. Node.js 22.12 or later is needed to work on the app, and `npm install` no longer downloads the Electron binary: it is fetched the first time the app or the Electron tests start (`npx install-electron --no` fetches it ahead of time).

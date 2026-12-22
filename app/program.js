@@ -2932,7 +2932,7 @@
       me.jobs.add(job);
       me.run.set(job, 0);
       prog();
-      let r = null;
+      let r;
       try {
         r = await job;
       } catch (e) {

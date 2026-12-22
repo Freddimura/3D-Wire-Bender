@@ -342,8 +342,7 @@
     box.innerHTML = cs.length
       ? cs
           .map((c, j) => {
-            let what,
-              cur = '';
+            let what, cur;
             if (c.t === 'ang') {
               const i = ix.get(c.v);
               what = `Bend at point ${i}`;
@@ -6231,7 +6230,7 @@
     const t = async (name, fn) => {
       const a = performance.now();
       let ok = false,
-        d = '';
+        d;
       try {
         const r = await fn();
         ok = r !== false;
@@ -9312,7 +9311,7 @@
     const i = nearPt(mx, my, []),
       n = part.pts.length,
       isB = i > 0 && i < n - 1 && C.V[i] && C.V[i].theta > EPS;
-    let items = [];
+    let items;
     if (i >= 0) {
       select(i);
       const tl0 = tolOf();

@@ -112,15 +112,13 @@
       const g = pinGaps(xy, z, T, P);
       return g[0] - g[1];
     };
-    let flo = f(lo),
-      fhi = f(hi);
-    if (flo * fhi > 0) return z0;
+    let flo = f(lo);
+    if (flo * f(hi) > 0) return z0;
     for (let k = 0; k < 40; k++) {
       const m = (lo + hi) / 2,
         fm = f(m);
       if (fm * flo <= 0) {
         hi = m;
-        fhi = fm;
       } else {
         lo = m;
         flo = fm;
