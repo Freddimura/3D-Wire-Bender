@@ -446,6 +446,13 @@
       }
       return used === l.length ? w : null;
     }
+    /* $H found its targets: Y, Z and A stand at their home points, and machine zero is where opt.homeToTravel says */
+    atHome() {
+      for (const i of [1, 2, 3]) {
+        if (this.opt.homeToTravel) this.homeAt[i] = (+this.S[27] || 0) - (+this.S[130 + i] || 0);
+        this.pos[i] = this.homeAt[i];
+      }
+    }
     tick() {
       const now = this.now(),
         dt = Math.min(0.5, (now - this.last) / 1000);
@@ -473,10 +480,7 @@
           return;
         }
         if (now >= this.home.t) {
-          if (this.opt.homeToTravel)
-            for (const i of [1, 2, 3])
-              this.homeAt[i] = (+this.S[27] || 0) - (+this.S[130 + i] || 0);
-          this.pos = this.pos.map((v, i) => (i >= 1 && i <= 3 ? this.homeAt[i] : v));
+          this.atHome();
           this.home = null;
           this.st = 'Idle';
           this.say('ok');
