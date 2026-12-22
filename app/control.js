@@ -2963,15 +2963,34 @@
   renderAll();
   log('Control ready. Pick a connection and press Connect.', 'info');
   if (bridgeOK() && pickTransport() === 'bridge') refreshPorts();
+  /* nothing watches the machine once the page is gone: stop whatever moves (operator-core.js decides how) */
+  function stopForClose() {
+    const { FEED_HOLD, RESET, JOG_CANCEL } = WBOperator.STOP_ACTIONS;
+    const act = WBOperator.closingStop({
+      connected: G.connected,
+      state: G.st,
+      jobActive: jobActive() && !G.job.check,
+      lastMove: G.lastMove,
+      lastStatus: G.lastStatus,
+    });
+    const byte = {
+      [FEED_HOLD]: RT.FEED_HOLD,
+      [RESET]: RT.SOFT_RESET,
+      [JOG_CANCEL]: RT.JOG_CANCEL,
+    }[act];
+    if (byte) rawWrite(new Uint8Array([byte]));
+  }
   /* closing or reloading with a program running: desktop/main.js asks first; if the page does go, hold the machine */
   addEventListener('beforeunload', (e) => {
     if (G.connected && jobActive() && !G.job.check) {
       e.preventDefault();
       e.returnValue = '';
-    }
+      /* a jog or homing has no question: stop it here already, because on a reload the desktop shell closes the
+         port before pagehide */
+    } else stopForClose();
   });
   addEventListener('pagehide', () => {
-    if (G.connected && jobActive() && !G.job.check) rawWrite(new Uint8Array([RT.FEED_HOLD]));
+    stopForClose();
     if (G.link) G.link.close();
   });
 
