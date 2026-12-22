@@ -6,10 +6,14 @@ on:
       - 'v*'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -31,6 +35,10 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      # A tag can sit on a commit that CI never passed, so an installer is only built from code that passes the tests
+      - name: Test
+        run: npm test
 
       # Signing is optional: each platform is signed only when its secrets exist, otherwise the installer is
       # built unsigned as before. Which secrets to add, and where to get the certificates: docs/signing.md.

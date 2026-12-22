@@ -6,14 +6,19 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+# A new push to a pull request replaces its older run. Every commit on main keeps its own run, so a broken one shows.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
   check:
     name: Lint and test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -56,10 +61,11 @@ jobs:
         run: npm run typecheck
 
       - name: Test
+        if: matrix.os != 'ubuntu-latest'
         run: npm test
 
-      # The engine files (planner, simulators, importers, storage) must stay covered by the Node tests.
-      - name: Engine test coverage
+      # The same tests. The engine files (planner, simulators, importers, storage) must stay covered by them.
+      - name: Test with engine coverage
         if: matrix.os == 'ubuntu-latest'
         run: npm run test:coverage
 

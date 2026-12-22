@@ -2980,11 +2980,7 @@
   const QS = { on: false, k: 0, next: null, done: new Set() };
   const wireOf = Queue.wireOf;
   function qSave() {
-    try {
-      LS.set('wirecam.queue', QUEUE);
-    } catch (e) {
-      toast('Storage is full: the queue was not saved');
-    }
+    if (!LS.set('wirecam.queue', QUEUE)) toast('Storage is full: the queue was not saved');
     renderQueue();
   }
   const rodsText = (n) => `${n} rod${n === 1 ? '' : 's'}`;

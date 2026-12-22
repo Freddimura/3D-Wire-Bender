@@ -129,3 +129,10 @@ test('other workspaces reach the machine through WBControl.machine, with named r
   }
   assert.deepEqual(offenders, []);
 });
+
+test("the page's security policy runs no code from the page text or from strings", () => {
+  const policy = /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(html)[1];
+  const scripts = policy.split(';').find((part) => part.trim().startsWith('script-src'));
+  assert.ok(scripts, 'script-src is set');
+  assert.doesNotMatch(scripts, /'unsafe-inline'|'unsafe-eval'/);
+});

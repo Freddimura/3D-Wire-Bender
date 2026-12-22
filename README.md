@@ -74,14 +74,14 @@ GitHub Actions (`.github/workflows/build.yml`) also builds both the Windows `.ex
 
 The serial protocol is documented at the top of the file and in [docs/feed-control.md](docs/feed-control.md).
 
-## GRBL settings (machine v2.8)
+## GRBL settings (machine v5)
 
 | Axis | Function | Steps per unit |
 |---|---|---|
 | X | Wire feed (mm) | 64.81–69.84 per tooling set (`$100`) |
 | Y | Pin lift (mm, 0 = down, 10 = up) | 533.333 |
 | Z | Bend disc (°) | 88.89 |
-| A | Head rotation (°) | 177.78 |
+| A | Head rotation (°) | 44.444 |
 
 Homing: `$22=1`, `$23=14`, `$50=2`, `$51=4`, `$52=8`; hard limits off (`$21=0`). Control › *Automatic first setup…* writes and checks all of these. Details: [docs/app-plan.md](docs/app-plan.md#axis-map-g90-absolute-x-is-a-running-total-of-fed-length).
 

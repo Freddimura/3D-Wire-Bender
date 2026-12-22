@@ -17,7 +17,7 @@ npm install                 # Node 22.12+
 npm start                   # run the desktop app (Electron)
 npm run web                 # serve the app for a browser tab at http://localhost:8137 (design + simulators only)
 npm run check               # lint + format check + type check + headless tests: run this before you call a change done
-npm test                    # node --test "tests/*.test.js" (~25 s, no browser, no Electron)
+npm test                    # node --test "tests/*.test.js" (under a minute, no browser, no Electron)
 npm run test:coverage       # the same tests with the coverage floor for the engine files
 npm run test:e2e             # launch Electron and run an example on the built-in simulator
 npm run test:web             # the same run in Chromium against the browser version

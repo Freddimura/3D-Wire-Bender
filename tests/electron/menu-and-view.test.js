@@ -33,7 +33,11 @@ test(
         assert.ok(labels.includes(l), `File menu has ${l}`);
 
       // The starter part fits above the Bends bar: every bend dot is inside the free part of the view
-      await page.waitForTimeout(500);
+      await page.waitForFunction(() => {
+        const dots = [...document.querySelectorAll('#labels .lbl.ix')];
+        const top = document.getElementById('fbb').getBoundingClientRect().top;
+        return dots.length >= 5 && dots.every((e) => e.getBoundingClientRect().bottom <= top);
+      });
       const fit = await page.evaluate(() => {
         const bar = document.getElementById('fbb').getBoundingClientRect();
         const dots = [...document.querySelectorAll('#labels .lbl.ix')].map((e) =>

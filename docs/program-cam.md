@@ -43,7 +43,7 @@ The planner must try both for every bend (within the ±200° A range) and **pref
 - **Wire vs nose:** the bent wire clears the nose up to **168°** (v2.0: about 130°, so the v2.0 pin-shift range was not reachable by the wire). Max bend = min(pin limit, 168°).
 - **To do (v2.1):** the closed-form direct limit `180° − asin((noseR + headR)/25) − 18.66°` used a constant noseR = 9. The v2.1 nose is R8 at x = −7 growing to R9 at x = −36, so use the table above (or noseR ≈ 8.6, which reproduces P5 127.5°). Pin shift still adds 37.32°.
 - Lost motion and pin reach are unchanged (pins, pin radius 25 and pin offset 18.66° are the same).
-- **A axis:** 40:1 now (EG23-G10 + 4:1 belt). GRBL `$103 = 177.78` steps/°, `$113 = 9000` °/min, `$123 = 720` °/s². Head turns are slower (about 150°/s max), so the planner's time estimate should use these.
+- **A axis:** *(v5, 2026-12-19: 10:1 rotary stage, `$103 = 44.444`; the rest of this line is the older machine.)* 40:1 now (EG23-G10 + 4:1 belt). GRBL `$103 = 177.78` steps/°, `$113 = 9000` °/min, `$123 = 720` °/s². Head turns are slower (about 150°/s max), so the planner's time estimate should use these.
 - **A axis (v5, 2026-12-19):** 3.0 N·m motor on an HRP130 10:1 hollow rotary stage, no belt. `$103 = 44.444` steps/°; `$113` and `$123` unchanged (9000 °/min, 720 °/s²).
 
 ## Machine model (Program › Machine model, editable JSON)
