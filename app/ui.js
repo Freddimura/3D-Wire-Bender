@@ -214,10 +214,9 @@
           /[&<>"]/g,
           (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c],
         );
-      ov.innerHTML = `<div class="srchbox" style="width:min(460px,calc(100vw - 32px));z-index:90"><h3 id="askT">${e(o.title)}</h3><p style="white-space:pre-line">${e(o.text)}</p>${o.input != null ? `<input class="ti" id="askIn" inputmode="decimal" value="${e(o.input)}" style="width:100%">` : ''}
+      ov.innerHTML = `<div class="srchbox" style="width:min(460px,calc(100vw - 32px))"><h3 id="askT">${e(o.title)}</h3><p style="white-space:pre-line">${e(o.text)}</p>${o.input != null ? `<input class="ti" id="askIn" inputmode="decimal" value="${e(o.input)}" style="width:100%">` : ''}
     <div class="srchbtn" style="gap:8px">${o.cancel ? `<button class="btn" id="askNo">${e(o.cancel)}</button>` : ''}<button class="btn pri" id="askOk">${e(o.ok)}</button></div></div>`;
       ov.hidden = false;
-      ov.style.zIndex = 95;
       const done = (v) => {
           ov.hidden = true;
           res(v);
