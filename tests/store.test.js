@@ -66,7 +66,7 @@ test('DiskStore debounced KV flush writes settings to disk', async (t) => {
 
   store.setKV('wirecam.theme', 'dark');
   store.setKV('wirecam.theme', 'light');
-  await new Promise((resolve) => setTimeout(resolve, 260));
+  await saved(store);
 
   const reloaded = new DiskStore(dir);
   assert.equal(reloaded.getAllKV()['wirecam.theme'], 'light');
@@ -98,15 +98,21 @@ async function slowDisk(t, store) {
     await store._kvWrite;
   };
 }
+/* wait until the background writes are through: 150 ms after a change plus the write itself, which takes longer on
+   a slow disk than any fixed time allowed for it */
+async function saved(store) {
+  const until = Date.now() + 10_000;
+  while ((store._kvTimer || store._kvWrite) && Date.now() < until) await wait(10);
+}
 const onDisk = (store) => JSON.parse(fs.readFileSync(store.kvFile, 'utf8'));
 
 test('settings are saved in the background, without a synchronous write', async (t) => {
   const store = new DiskStore(makeTempDir(t));
   const calls = await syncCalls(t, async () => {
     store.setKV('wirecam.lastA', '1');
-    await wait(260);
+    await saved(store);
     store.setKV('wirecam.lastA', '2');
-    await wait(260);
+    await saved(store);
   });
   assert.deepEqual(calls, [0, 0]);
   assert.deepEqual(onDisk(store), { 'wirecam.lastA': '2' });
@@ -124,7 +130,7 @@ test('a change during a background write is saved by the next one', async (t) =>
   store.setKV('wirecam.lastA', '2');
   await goOn();
   assert.equal(store._kvDirty, true, 'the write held the older value');
-  await wait(260);
+  await saved(store);
   assert.deepEqual(onDisk(store), { 'wirecam.lastA': '2' });
 });
 
@@ -155,7 +161,7 @@ test('a failed background write is tried again with the next change', async (t) 
   assert.equal(store._kvDirty, true);
   open.mock.restore();
   store.setKV('wirecam.lang', 'de');
-  await wait(260);
+  await saved(store);
   assert.deepEqual(onDisk(store), { 'wirecam.lastA': '1', 'wirecam.lang': 'de' });
 });
 
