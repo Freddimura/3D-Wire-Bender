@@ -128,6 +128,24 @@ test('a written value that reads back different is caught', () => {
   assert.equal(MS.readBackWrong('4000', min), true);
 });
 
+test('a machine test write names what the board did not take', () => {
+  const sent = [
+    { k: 100, v: '72.123', ok: true },
+    { k: 111, v: '1500', ok: true },
+  ];
+  assert.deepEqual(MS.writeProblems(sent, { 100: '72.123', 111: '1500.000' }), []);
+  /* a small correction that did not arrive is far inside the 0.2 % of the setup check */
+  assert.deepEqual(MS.writeProblems(sent, { 100: '72.059', 111: '1500.000' }), [
+    '$100 reads back as 72.059, not 72.123.',
+  ]);
+  assert.deepEqual(MS.writeProblems([{ k: 100, v: '72.123', ok: false }], { 100: '71' }), [
+    '$100=72.123 was refused; the board has 71.',
+  ]);
+  assert.deepEqual(MS.writeProblems([{ k: 100, v: '72.123', ok: true }], {}), [
+    '$100=72.123 was accepted, but the board did not report it back.',
+  ]);
+});
+
 test('the direction mask flips the reversed axes, and the test jogs keep their feeds', () => {
   const axes = [
     { k: 'X', bit: 1 },

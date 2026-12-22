@@ -65,6 +65,12 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Program's Download (the G-code tab and the ⋯ menu) saved the G-code of a plan with errors or collisions without a word, and the file's header listed collisions but not errors. Such a file now starts with "; NOT SAFE TO RUN: the simulation found …" and one "; ERROR:" line per error (up to 8), and Download first asks "Download G-code that is not safe to run?" (Download anyway / Cancel). Send to Control already asked, and Queue already refused such a plan. A clean plan's G-code is unchanged (golden files the same). `±` in G-code comments is now written `+/-` (was `?`).
 - Found by the review of 2026-12-21 (N5).
 
+## Machine tests check what they wrote, and their question can be clicked (2026-12-22)
+
+- Control › Machine tests said "Settings written." without reading GRBL's answers. Each setting is now sent on its own, a refused one is named, and the board is read back (`$$`): "Settings not written. $101=538.72 was refused; the board has 533.333." The measurement stays in its field, so Write can be pressed again. The speed test stops when the board refuses the test speed; before, the axis ran at the old speed and the step passed. The decision is `WBMachineSettings.writeProblems`.
+- The question "Write these settings to the board?" opened behind the Machine tests window, so its buttons could not be clicked. `WBAsk` now opens above every other dialog.
+- Found by the audit of 2026-12-22 (S14). Tested on the GRBL simulator (`tests/electron/machine-tests.test.js`), not on the real board.
+
 ## A running part keeps its plan (2026-12-21)
 
 - Changing the part in Design or a setting in Program while a part was running made Program plan again. Control then no longer recognised the running program as Program's plan, and silently turned off the off-plan hold (the check that the reported position matches the simulated move), the live view and the bend counter, and the resume program. Program now keeps the plan the part was sent from while it runs, is paused or is stopping, and says "A part is running: the change is simulated when it ends". The change is planned as soon as the part ends. Control follows the plan it loaded (`job.plan`), not the G-code text.

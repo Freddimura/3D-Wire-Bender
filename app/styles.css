@@ -6493,6 +6493,10 @@ body.ctl-off.ctl-more #cTools {
   background: color-mix(in srgb, var(--bg) 55%, transparent);
   cursor: progress;
 }
+/* a question asked from another dialog (Machine tests, the first setup) sits above it */
+#askOv {
+  z-index: 2147483050;
+}
 .srchov[hidden] {
   display: none;
 }

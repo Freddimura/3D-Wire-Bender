@@ -204,6 +204,26 @@
   }
 
   /**
+   * What a machine test's write left wrong on the board: one sentence each, none when it took them all.
+   * The board reports three decimals, so a small correction that did not arrive is seen too.
+   * @param {{k: number, v: string, ok: boolean}[]} written setting, value as sent, whether GRBL accepted it
+   * @param {Record<string, string | null | undefined>} board the settings read back afterwards
+   * @returns {string[]}
+   */
+  function writeProblems(written, board) {
+    const out = [];
+    for (const { k, v, ok } of written) {
+      const now = board[k];
+      const holds = now != null && Math.abs(+now - +v) <= Math.max(1.5e-3, Math.abs(+v) * 1e-6);
+      if (!ok) out.push(`$${k}=${v} was refused; the board has ${now ?? 'not reported a value'}.`);
+      else if (now == null)
+        out.push(`$${k}=${v} was accepted, but the board did not report it back.`);
+      else if (!holds) out.push(`$${k} reads back as ${now}, not ${v}.`);
+    }
+    return out;
+  }
+
+  /**
    * The direction invert mask ($3) after the direction test: each axis answered 'rev' flips its bit.
    * @param {number} start the board's $3
    * @param {Record<string, string>} answers per axis letter: 'ok', 'rev' or 'none'
@@ -238,6 +258,7 @@
     fits,
     toWrite,
     readBackWrong,
+    writeProblems,
     directionMask,
     jogLine,
   };

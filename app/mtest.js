@@ -81,6 +81,11 @@
     BUSY = true;
     for (const l of lines) C.send(l, { quiet: true });
   }
+  /* send one line and wait for GRBL's answer: false when it was refused, dropped or not sent */
+  const sendLine = (line, opt = {}) =>
+    new Promise((resolve) => {
+      if (!I().send(line, { ...opt, cb: (ok) => resolve(!!ok) })) resolve(false);
+    });
   function ready() {
     const G = I() && I().state;
     if (BUSY || SP) {
@@ -122,10 +127,20 @@
       msg(e.message, { pop: 1 });
       return false;
     }
-    for (const [n, v] of pairs) I().send(`$${n}=${fx(v, 3)}`);
-    await idle();
-    I().send('$$', { quiet: true });
-    msg('Settings written.');
+    const written = [];
+    for (const [k, value] of pairs) {
+      const v = fx(value, 3);
+      written.push({ k, v, ok: await sendLine(`$${k}=${v}`) });
+    }
+    /* what counts is what the board holds now, so read it back: GRBL answers $$ after the last setting */
+    I().forgetSettings();
+    await sendLine('$$', { quiet: true });
+    const wrong = WBMachineSettings.writeProblems(written, I().state.settings);
+    if (wrong.length) {
+      msg('Settings not written. ' + wrong.join(' '), { pop: 1 });
+      return false;
+    }
+    msg('Settings written and read back.');
     return true;
   }
 
@@ -356,8 +371,15 @@
     const rate = s.steps[s.k],
       a = s.a,
       d = SPEED_SWING[a.k];
+    /* without the new rate the axis would run at the old one and the step would pass for nothing */
+    const took = await sendLine(`$${s.n}=${rate}`, { quiet: true });
+    if (SP !== s) return; /* closed meanwhile: the timer below puts the old rate back */
+    if (!took) {
+      SP = null;
+      msg(`The board refused $${s.n}=${rate}. The speed test stopped.`, { pop: 1 });
+      return;
+    }
     sendAll([
-      `$${s.n}=${rate}`,
       'G91',
       ...(a.k === 'X'
         ? [`G1X${d}F${rate}`]
