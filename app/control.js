@@ -196,7 +196,7 @@
   const jobBlock = () =>
     window.WBPreflight.notHomedReason(G.settings || {}, !!G.homed) ||
     window.WBFeedCore.monitorMissing({ simulator: onSimulator(), connected: feedMonitorOn() });
-  const { RT, JOB, jobBusy, asciiOnly, isMotion } = WBGrblSender;
+  const { RT, JOB, jobBusy, asciiOnly, isMotion, goesToStored } = WBGrblSender;
   const dur = WBGrblSender.formatDuration;
   /* the pre-flight check's decisions (preflight-core.js) */
   const Preflight = window.WBPreflight;
@@ -1148,9 +1148,9 @@
   /* a line that can turn the disc or the head is about to go out: mark that axis as moving at once, so a crash
      before the next status report can't leave a stale "stopped" position behind (the status poll lags by up to 0.7 s) */
   function markAMove(line) {
-    const home = /^\$H/i.test(line);
+    const all = /^\$H/i.test(line) || goesToStored(line);
     for (const k in KEEP) {
-      if (!home && !new RegExp(`^(?!\\$\\d)[^;(]*${k}[-+.\\d]`, 'i').test(line)) continue;
+      if (!all && !new RegExp(`^(?!\\$\\d)[^;(]*${k}[-+.\\d]`, 'i').test(line)) continue;
       const { i, key } = KEEP[k],
         o = LS.get(key),
         a =

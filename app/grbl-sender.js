@@ -104,10 +104,17 @@
       .replace(/°/g, ' deg')
       .replace(/[^\x20-\x7e]/g, '');
 
-  /** would this line move an axis? jogs, homing, and any line with an axis word that is not an offset (G92, G10)
+  /** G28 or G30: a rapid of every axis to a stored position, with or without axis words. G28.1 and G30.1 only store one
+   * @param {string} line */
+  const goesToStored = (line) =>
+    /^[^$;(]*G0*(28|30)(?!\d|\.0*[1-9])/.test(String(line).replace(/\s+/g, '').toUpperCase());
+
+  /** would this line move an axis? jogs, homing, a stored position (G28, G30), and any line with an axis word that is
+   * not an offset (G92, G10)
    * @param {string} line */
   const movesAxis = (line) => {
     const t = String(line).replace(/\s+/g, '').toUpperCase();
+    if (goesToStored(t)) return true;
     return /^\$(J=|H)/.test(t) || (/[XYZA][-+.\d]/.test(t) && !/^\$|G(92|10)(?!\d)/.test(t));
   };
 
@@ -889,6 +896,7 @@
     DROPPED,
     asciiOnly,
     movesAxis,
+    goesToStored,
     isMotion,
     formatDuration,
     parseProgram,
