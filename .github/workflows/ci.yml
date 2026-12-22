@@ -123,7 +123,8 @@ jobs:
   web-smoke:
     name: Browser simulator smoke test
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 4 to 7 minutes as a rule, but the Chromium download alone has taken 7
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
