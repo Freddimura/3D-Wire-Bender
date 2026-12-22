@@ -437,6 +437,8 @@ test(
         ['control', 'Control'],
       ]) {
         await page.locator(`[data-wsbtn="${ws}"]`).click();
+        /* the click sets location.hash and the workspace changes on the hashchange event, a moment later */
+        await page.locator(`[data-wsbtn="${ws}"].on`).waitFor();
         assert.equal(await page.getByRole('main').count(), 1, `${ws}: one main landmark`);
         assert.equal(
           await page.getByRole('main').getByRole('heading', { level: 2, name }).count(),
