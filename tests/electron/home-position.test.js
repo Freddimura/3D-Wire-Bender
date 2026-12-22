@@ -1,4 +1,4 @@
-/* global document, localStorage, window */
+/* global document, window */
 /* Stock GRBL 1.1 leaves machine zero at the far end of the travel after $H, so Y, Z and A stand at −10, −18 and −18
    there and not at 0. Whether the Rabbit board does the same is not known yet, so Control has to work with both:
    everything it bounds, checks and stores goes through the work zero (G54). */
@@ -82,7 +82,7 @@ test(
          position as stopped only a moment after the move, and only while homed, so wait for that first */
       await page.waitForFunction(() =>
         ['wirecam.lastZ', 'wirecam.lastA'].every((key, i) => {
-          const kept = JSON.parse(localStorage.getItem(key));
+          const kept = JSON.parse(window.localStorage.getItem(key));
           return kept && !kept.moving && kept.a === [42, 72][i];
         }),
       );
