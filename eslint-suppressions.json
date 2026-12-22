@@ -25,9 +25,6 @@
     },
     "max-lines-per-function": {
       "count": 1
-    },
-    "no-new-func": {
-      "count": 1
     }
   },
   "app/design-shapes.js": {

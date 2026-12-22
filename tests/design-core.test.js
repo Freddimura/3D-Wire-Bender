@@ -244,6 +244,11 @@ test('evalExpr: numbers and parameter expressions, nothing else', () => {
   assert.equal(D.evalExpr('-3e2', ps), -300);
   assert.equal(D.evalExpr('W/2+5', ps), 25);
   assert.equal(D.evalExpr('(W - H) * 2', ps), 60);
+  assert.equal(D.evalExpr('W - H - 5', ps), 25, 'left to right');
+  assert.equal(D.evalExpr('W / H / 2', ps), 2, 'left to right');
+  assert.equal(D.evalExpr('2 + H * 3', ps), 32, '* before +');
+  assert.equal(D.evalExpr('-W + 2 * -H', ps), -60);
+  assert.equal(D.evalExpr('.5 * W + 1e1', ps), 30);
   for (const bad of [
     '',
     'X+1',
@@ -254,8 +259,30 @@ test('evalExpr: numbers and parameter expressions, nothing else', () => {
     '"a"',
     'W.constructor',
     'this',
+    'W H',
+    '2W',
+    'W+',
+    '(W',
+    'W)',
+    '1.2.3',
+    'W**2',
+    'W//2',
   ])
     assert.ok(Number.isNaN(D.evalExpr(bad, ps)), bad);
+});
+
+test('evalExpr works where text may not run as code, as in the app (its security policy)', () => {
+  const real = globalThis.Function;
+  globalThis.Function = /** @type {any} */ (
+    () => {
+      throw new EvalError('blocked by the Content Security Policy');
+    }
+  );
+  try {
+    assert.equal(D.evalExpr('W*2', [{ n: 'W', v: 40 }]), 80);
+  } finally {
+    globalThis.Function = real;
+  }
 });
 
 test('consSolve: length, angle and axis locks move the far side of the part', () => {

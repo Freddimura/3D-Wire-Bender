@@ -395,12 +395,13 @@
       ps = part.params || [];
     if (t.dataset.ce != null) {
       const c = part.cons[+t.dataset.ce];
-      c.e = t.value.trim();
-      if (!isFinite(evalExpr(c.e))) {
+      const typed = t.value.trim();
+      if (!isFinite(evalExpr(typed))) {
         toast('Use a number or a parameter formula like W/2');
         renderCons();
         return;
       }
+      c.e = typed;
       const ix = part.pts.findIndex((p) => p.k === (c.v || c.a));
       consSolve(Math.max(0, ix));
       commit('Change lock');

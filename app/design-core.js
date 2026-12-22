@@ -538,20 +538,44 @@
       seen.add(p.k);
     }
   }
+  /**
+   * The value of a formula with + - * / and brackets over the part's parameters (W/2 + 5), or NaN when it is not
+   * one. It reads the text itself: the page's security policy does not let it run text as code (Function, eval).
+   * @param {unknown} e
+   * @param {{n: string, v: number}[]} [params]
+   * @returns {number}
+   */
   function evalExpr(e, params) {
-    const s = String(e == null ? '' : e).trim();
-    if (!s) return NaN;
-    if (/^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(s)) return +s;
-    if (!/^[\w\s.+\-*/()]+$/.test(s)) return NaN;
-    const ps = params || [],
-      names = ps.map((q) => q.n);
-    for (const w of s.match(/[A-Za-z_]\w*/g) || []) if (!names.includes(w)) return NaN;
-    try {
-      const v = Function(...names, '"use strict";return (' + s + ')')(...ps.map((q) => q.v));
-      return isFinite(v) ? +v : NaN;
-    } catch (err) {
-      return NaN;
-    }
+    const s = String(e == null ? '' : e);
+    const tokens = s.match(/\d+\.?\d*(?:e[-+]?\d+)?|\.\d+(?:e[-+]?\d+)?|[a-z_]\w*|\S/gi) || [];
+    const values = new Map((params || []).map((q) => [q.n, +q.v]));
+    let at = 0;
+    const atom = () => {
+      const t = tokens[at++];
+      if (t === '-') return -atom();
+      if (t === '+') return atom();
+      if (t === '(') {
+        const v = sum();
+        return tokens[at++] === ')' ? v : NaN;
+      }
+      if (t === undefined) return NaN;
+      if (/^[\d.]/.test(t)) return +t;
+      return values.has(t) ? values.get(t) : NaN;
+    };
+    const product = () => {
+      let v = atom();
+      while (tokens[at] === '*' || tokens[at] === '/')
+        v = tokens[at++] === '*' ? v * atom() : v / atom();
+      return v;
+    };
+    const sum = () => {
+      let v = product();
+      while (tokens[at] === '+' || tokens[at] === '-')
+        v = tokens[at++] === '+' ? v + product() : v - product();
+      return v;
+    };
+    const v = sum();
+    return at === tokens.length && isFinite(v) ? v : NaN;
   }
   function consResolve(part, tell) {
     const ix = new Map();
