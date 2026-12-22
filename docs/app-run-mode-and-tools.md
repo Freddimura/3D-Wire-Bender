@@ -162,6 +162,11 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Finished checks (the plans behind Where next, safe ranges and the geometry helper) are remembered for the same part, settings and machine, so Where next shows at once when you come back to a drawing plane or undo. Loading another machine model clears them.
 - Planning uses up to 8 workers on computers with more cores (was 6).
 
+## Lint runs on ESLint 10 (2026-12-22)
+
+- ESLint 9 is out of support, so the lint setup moved to ESLint 10. Its three new rules found eight assignments nobody read; they are gone, nothing changes in the app. Working on the app needs Node.js 22.13 now (was 22.12).
+- Found by the audit of 2026-12-22.
+
 ## Collision check of the first move of a part (2026-12-20)
 
 - The check of a move steps by how far the nearest machine part could come. With no wire out of the nozzle yet, nothing bounded that step and the check jumped straight to the end of the move. A coil's first move feeds the lead-in, turns the disc to the wire and lifts the pins at once, so the pin swept through the wire half way: the 3D view showed the collision while the plan said "Clears". Such a step now moves nothing more than 1 mm, so the planner sees the contact and lifts the pins in a move of their own. The examples' plans do not change.

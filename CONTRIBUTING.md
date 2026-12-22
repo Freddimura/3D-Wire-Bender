@@ -11,7 +11,7 @@ Thanks for helping. This is a DIY machine, so the most valuable contributions ar
 
 ## Working on the app
 
-The app (`app/`) is plain HTML and JavaScript with no build step. It runs inside the Electron shell in `desktop/`. You need Node.js 22.12+.
+The app (`app/`) is plain HTML and JavaScript with no build step. It runs inside the Electron shell in `desktop/`. You need Node.js 22.13+.
 
 ```sh
 npm install

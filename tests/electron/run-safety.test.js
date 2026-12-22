@@ -1,4 +1,4 @@
-/* global document, window, PointerEvent, localStorage, Storage */
+/* global document, window, PointerEvent */
 /* Run-safety guards on the built-in simulators: bounded jogs, interlocks before a start, no manual commands
    inside a running program, and a feed hold when GRBL rejects a program line. */
 const test = require('node:test');
