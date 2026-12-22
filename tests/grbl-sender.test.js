@@ -191,6 +191,10 @@ test('helpers: ASCII only, which lines move, durations and program parsing', () 
   assert.equal(movesAxis('G1 X5'), true);
   assert.equal(movesAxis('$J=G91 Y1 F100'), true);
   assert.equal(movesAxis('$H'), true);
+  for (const line of ['G28', 'g30', 'G28 X0', 'G91 G28', 'N5G30', 'G 28', 'G28.0'])
+    assert.equal(movesAxis(line), true, line);
+  for (const line of ['G28.1', 'G30.1', '$28=1', 'G4 P28', 'G2'])
+    assert.equal(movesAxis(line), false, line);
   assert.equal(movesAxis('G92 X0'), false);
   assert.equal(movesAxis('$100=70'), false);
   assert.equal(isMotion('N10G1X5'), true);
@@ -332,6 +336,19 @@ test('a part whose machine lost its home (driver alarm) cannot be resumed until 
   /* Stop still works */
   r.sender.stopJob();
   r.until(() => j.state === 'stopped');
+});
+
+test('a move to a stored position (G28, G30) obeys the interlock like any other move', async () => {
+  const r = await connected();
+  r.blocked = 'the lid is open';
+  r.clearWritten();
+  assert.equal(r.sender.send('G28'), false);
+  assert.equal(r.sender.send('G30'), false);
+  assert.deepEqual(r.written, [], 'nothing went to the board');
+  assert.ok(r.toasts.includes('Not moving: the lid is open'));
+  assert.equal(r.sender.send('G28.1'), true, 'storing a position moves nothing');
+  r.blocked = '';
+  assert.equal(r.sender.send('G28'), true);
 });
 
 test('cycle start without a program is not tied to homing', async () => {

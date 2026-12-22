@@ -31,6 +31,11 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - In the German interface the text an operator reads at the machine stayed English: the "Before starting" items and the boxes ticked there, the reasons a start or resume is refused ("Start refused: …", "Interlock: …"), the program's prompts on the run screen (M0), the alarm explanations, and the dialogs before going on without a refused line or saving unsafe G-code. They are now German, whole sentence by whole sentence with their numbers and the wire material (new engine module `safety-de.js`, used by `i18n.js`). A sentence it does not know stays English. `tests/safety-de.test.js` builds every such sentence from the code that writes it, so a change to the English that the German no longer matches fails a test.
 - Found by the review of 2026-12-21 (N6).
 
+## G28 and G30 obey the interlock (2026-12-22)
+
+- `G28` or `G30` typed in the console without axis letters moves every axis to a stored position, but the app did not count it as a move: it went out with the E-stop pressed, a driver alarm or the lid open. It is now refused like any other move, and the saved Z and A positions are marked as moving first. `G28.1` and `G30.1` only store a position and still pass.
+- Tested against the GRBL simulator (`tests/grbl-sender.test.js`). Found by the audit of 2026-12-21 (S12).
+
 ## Bring-up checks for an ESP32 board (2026-12-21)
 
 - Rabbit GRBL is built on Grbl_Esp32. The bring-up checklist now asks two more things: that connecting again does not restart the board ("Board talks"), and that the machine position of Y, Z and A right after homing repeats ("First setup"). Its help says what a larger receive buffer and a reset on connect mean. Both are on the "Not yet verified" list below.
