@@ -43,7 +43,7 @@ function rig(opt = {}) {
   const events = [];
   let peakInFlight = 0;
   const env = {
-    cfg: () => ({ proto: opt.proto || 'count', rx: RX, verbose: false }),
+    cfg: () => ({ proto: opt.proto || 'count', rx: opt.rx || RX, verbose: false }),
     log: (text, kind) => logs.push({ text, kind }),
     toast: (text) => toasts.push(text),
     interlock: () => r.blocked,
@@ -219,6 +219,35 @@ test('a long program streams to the end without overfilling the receive buffer',
   assert.equal(j.errors, 0);
   assert.deepEqual(r.events, ['finished', 'ended:done']);
   assert.ok(Math.abs(r.sim.pos[0] - 80) < 1e-6, 'the machine ends at the last line');
+});
+
+test('a receive buffer set larger than the board has does not overfill it', async () => {
+  const r = await connected({ rx: 4096 });
+  r.sender.send('$I', { quiet: true });
+  r.until(() => r.G.opt !== '');
+  assert.equal(r.sender.rxLimit(), 127, 'the simulator reports 128 bytes');
+  assert.ok(
+    r.logs.some((l) => /Streaming uses 127 bytes, not the 4096 in Setup/.test(l.text)),
+    'the console says so',
+  );
+  const j = start(r, moves(80));
+  r.until(() => j.state === 'done');
+  assert.equal(r.sim.rxLost, 0, 'no byte was dropped');
+  assert.ok(r.peakInFlight <= 127, `peak ${r.peakInFlight}`);
+  assert.equal(j.errors, 0);
+});
+
+test('the receive buffer limit: stock GRBL until the board reports, then the smaller of Setup and board', async () => {
+  const r = await connected({ rx: 4096 });
+  r.G.opt = '';
+  assert.equal(r.sender.rxLimit(), 127, 'not reported yet');
+  r.G.opt = 'V,15,256';
+  assert.equal(r.sender.rxLimit(), 255, 'a larger board');
+  r.G.opt = 'V';
+  assert.equal(r.sender.rxLimit(), 127, 'a report without the buffer');
+  const small = await connected({ rx: 64 });
+  small.G.opt = 'V,15,256';
+  assert.equal(small.sender.rxLimit(), 64, 'Setup can only make it smaller');
 });
 
 test("'ping' sends one line at a time", async () => {

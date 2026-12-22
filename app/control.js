@@ -397,7 +397,7 @@
       plan: planAtLoad(meta, text),
     };
     runLoaded();
-    const long = cmds.filter((c) => c.t.length >= cfg.rx).length;
+    const long = cmds.filter((c) => c.t.length >= sender.rxLimit()).length;
     log(
       `Loaded ${name}: ${cmds.length} commands from ${raw.length} lines.` +
         (long
