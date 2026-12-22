@@ -81,10 +81,22 @@ async function syncCalls(t, fn) {
   return calls;
 }
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-/* wait until a background write is under way (bounded, so a store without one fails instead of hanging) */
-async function writing(store) {
-  for (let i = 0; i < 200 && !store._kvWrite; i++) await wait(5);
-  assert.ok(store._kvWrite, 'a background write started');
+/* hold the next background write at its start, as a slow disk would: returns once it waits there, with the
+   function that lets it go on (a store that writes no such way fails here instead of hanging) */
+async function slowDisk(t, store) {
+  const { open } = fs.promises;
+  let release = () => {};
+  const mock = t.mock.method(fs.promises, 'open', async (...args) => {
+    await new Promise((resolve) => (release = () => resolve(undefined)));
+    return open(...args);
+  });
+  for (let i = 0; i < 100 && !mock.mock.callCount(); i++) await wait(10);
+  assert.equal(mock.mock.callCount(), 1, 'a background write started');
+  return async () => {
+    mock.mock.restore();
+    release();
+    await store._kvWrite;
+  };
 }
 const onDisk = (store) => JSON.parse(fs.readFileSync(store.kvFile, 'utf8'));
 
@@ -108,9 +120,9 @@ test('settings are saved in the background, without a synchronous write', async 
 test('a change during a background write is saved by the next one', async (t) => {
   const store = new DiskStore(makeTempDir(t));
   store.setKV('wirecam.lastA', '1');
-  await writing(store);
+  const goOn = await slowDisk(t, store);
   store.setKV('wirecam.lastA', '2');
-  await store._kvWrite;
+  await goOn();
   assert.equal(store._kvDirty, true, 'the write held the older value');
   await wait(260);
   assert.deepEqual(onDisk(store), { 'wirecam.lastA': '2' });
@@ -119,11 +131,11 @@ test('a change during a background write is saved by the next one', async (t) =>
 test('a flush on quit wins over a background write still under way', async (t) => {
   const store = new DiskStore(makeTempDir(t));
   store.setKV('wirecam.lastA', '1');
-  await writing(store);
+  const goOn = await slowDisk(t, store);
   store.setKV('wirecam.lastA', '2');
   store.flushSync();
   assert.deepEqual(onDisk(store), { 'wirecam.lastA': '2' });
-  await store._kvWrite;
+  await goOn();
   assert.deepEqual(onDisk(store), { 'wirecam.lastA': '2' }, 'the older copy did not replace it');
   assert.deepEqual(
     fs.readdirSync(store.dataDir).filter((name) => name.endsWith('.tmp')),
