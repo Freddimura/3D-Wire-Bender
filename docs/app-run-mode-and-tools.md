@@ -84,6 +84,11 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - When the monitor drops out on the real machine, the feed card's way on is now "Jog without it" (jogs and homing only); a program waits for the monitor. On the simulator it stays "Run without it".
 - The "Before starting" check warns when the program was not simulated: a file opened in Control, or a plan changed since its G-code was sent.
 
+## Settings are saved without holding up the machine's serial port (2026-12-22)
+
+- The desktop app wrote `settings.json` with a synchronous write and disk flush, up to every 150 ms while a value kept changing (the saved Z and A positions during a move). The same process passes the serial bytes to the board, so a slow disk could hold up the G-code stream and a feed hold. The settings are now written in the background, one write at a time. Quitting still waits for the last write, and also saves what the page stores while it closes. A failed write is tried again with the next change.
+- Found by the audit of 2026-12-22 (S10).
+
 ## No Start or Resume on a machine that lost its home (2026-12-21)
 
 - A driver alarm forgets the home, but once the alarm cleared (driver power off and on), Resume carried on with that axis's position lost, and a batch then started its next part 2 s later. Now Start, Resume (run screen, safety bar, the cycle start button on the feed monitor) and the feed monitor's Continue are refused while homing is on and the machine is not homed: "the machine is not homed (since connecting, a driver alarm or the E-stop). Home ($H) first". Stop still works. The decision is `WBPreflight.notHomedReason` (`preflight-core.js`); the sender asks it through `env.jobBlock` before a cycle start on a loaded program.
