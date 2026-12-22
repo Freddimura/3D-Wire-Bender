@@ -443,6 +443,8 @@ test(
         ['control', 'Control'],
       ]) {
         await page.locator(`[data-wsbtn="${ws}"]`).click();
+        /* the click sets location.hash and the workspace changes on the hashchange event, a moment later */
+        await page.locator(`[data-wsbtn="${ws}"].on`).waitFor();
         assert.equal(await page.getByRole('main').count(), 1, `${ws}: one main landmark`);
         assert.equal(
           await page.getByRole('main').getByRole('heading', { level: 2, name }).count(),
@@ -545,6 +547,66 @@ test(
         ),
       );
       assert.equal(await page.evaluate(() => window.WBControl._sim.st), 'Idle');
+      assert.deepEqual(errors, [], 'page errors');
+    } finally {
+      await close();
+    }
+  },
+);
+
+test(
+  'Design: a dimension lock follows a typed parameter formula, and keeps its value when one is refused',
+  { timeout: 60_000 },
+  async () => {
+    const { context, page, errors, url, close } = await open();
+    try {
+      /* seeded before the page starts; typed with the keyboard, because code Playwright runs in the page with
+         evaluate() is not held to the page's security policy */
+      await context.addInitScript(() => {
+        window.localStorage.setItem('wirecam.app', JSON.stringify({ expert: true }));
+        window.localStorage.setItem(
+          'wirecam.draft',
+          JSON.stringify({
+            name: 'Formula part',
+            material: 'steel',
+            wireD: 3,
+            pts: [
+              { x: 0, y: 0, z: 0, r: 0 },
+              { x: 60, y: 0, z: 0, r: 6 },
+              { x: 60, y: 50, z: 0, r: 0 },
+            ],
+            params: [{ n: 'W', v: 40 }],
+          }),
+        );
+      });
+      await page.goto(url);
+      await skipTour(page);
+      await page.locator('#ptab [data-row="1"]').first().click();
+      await page.locator('#cLen').click();
+      const lock = page.locator('#consList [data-ce]').first();
+      const length = () =>
+        page.evaluate(() => {
+          const [a, b] = window.WB.part().pts;
+          return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+        });
+      await lock.fill('W*2');
+      await lock.press('Enter');
+      await page.waitForFunction(() => window.WB.part().cons[0].e === 'W*2');
+      assert.equal(await length(), 80);
+
+      /* changing the parameter moves the part */
+      const width = page.locator('#parList [data-pv]').first();
+      await width.fill('45');
+      await width.press('Enter');
+      await page.waitForFunction(() => window.WB.part().params[0].v === 45);
+      assert.equal(await length(), 90);
+
+      await lock.fill('W*');
+      await lock.press('Enter');
+      await page.getByText('Use a number or a parameter formula like W/2').first().waitFor();
+      assert.equal(await page.evaluate(() => window.WB.part().cons[0].e), 'W*2');
+      assert.equal(await lock.inputValue(), 'W*2');
+      assert.equal(await length(), 90);
       assert.deepEqual(errors, [], 'page errors');
     } finally {
       await close();
