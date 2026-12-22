@@ -157,17 +157,8 @@
     }
   },
   "app/sim-distance.js": {
-    "complexity": {
-      "count": 2
-    },
-    "max-depth": {
-      "count": 18
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "max-params": {
-      "count": 3
+      "count": 2
     }
   },
   "app/sim-nest.js": {
