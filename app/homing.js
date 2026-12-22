@@ -3,8 +3,10 @@
      Y (pin lift): M6 screw head on the Igus nut block pointing down at an M8 sensor; it switches about 0.5 mm above
        Y0 and stays on below. The nut block lands on a hard stop at Y0, so the Y search uses short, slow steps.
      Z (bend disc, ±155°): M3 screw head in the disc rim, radial sensor; on about ±3–5° around Z0 (once per turn).
-     A (head, ±200° cable sweep set in the app): M5 screw head on the 72T pulley at r45, M8 sensor; on about ±5–8°
-       around A0, once per turn, so A0 is the only trigger within the sweep.
+     A (head, ±200° cable sweep set in the app): one screw head that turns with the head, M8 sensor; on once per
+       turn, so A0 is the only trigger within the sweep. Up to v4 it sat on the 72T pulley at r45 and was on for about
+       ±5–8°. v5 has no pulley (the head turns on a rotary stage), and where its target sits is not recorded yet:
+       measure how wide its zone is. The A step below needs a zone of more than 8° in total.
    A point target can only be found by moving toward it, so before $H the app finds each target itself with short,
    bounded jogs: Y down first (pins away from the wire), then Z and A toward their target from the saved position.
    It then backs each axis just off the + side of its target, so $H (homing toward −, $23=14) only has a few
