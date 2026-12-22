@@ -63,11 +63,6 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - A queue of different parts now needs each part opened in Design and sent from Program before it runs: the queue keeps the G-code from when it was queued, and nothing simulated it with the current settings.
 - Found by the review of 2026-12-21 (N1).
 
-## Lint runs on ESLint 10 (2026-12-22)
-
-- ESLint 9 is out of support, so the lint setup moved to ESLint 10. Its three new rules found eight assignments nobody read; they are gone, nothing changes in the app. Working on the app needs Node.js 22.13 now (was 22.12).
-- Found by the audit of 2026-12-22.
-
 ## Electron 45 (2026-12-21)
 
 - The desktop app runs on Electron 45 (was 35, out of support since September 2025, so no more security fixes). Nothing changes on screen. Node.js 22.12 or later is needed to work on the app, and `npm install` no longer downloads the Electron binary: it is fetched the first time the app or the Electron tests start (`npx install-electron --no` fetches it ahead of time).
@@ -106,6 +101,11 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - The collision check skips whole groups of machine parts at once when none of them can come closer than what it has already found or shorten the next time step. It only skips what the part-by-part check would have skipped too, so every plan, G-code, collision, closest approach and cycle time is bit-for-bit the same as before (golden files untouched; checked at full precision over every example, both test wires, greedy, search, check and quick plans and 144 Where next candidates). Where next and checks run about 1.3 times faster.
 - Finished checks (the plans behind Where next, safe ranges and the geometry helper) are remembered for the same part, settings and machine, so Where next shows at once when you come back to a drawing plane or undo. Loading another machine model clears them.
 - Planning uses up to 8 workers on computers with more cores (was 6).
+
+## Lint runs on ESLint 10 (2026-12-22)
+
+- ESLint 9 is out of support, so the lint setup moved to ESLint 10. Its three new rules found eight assignments nobody read; they are gone, nothing changes in the app. Working on the app needs Node.js 22.13 now (was 22.12).
+- Found by the audit of 2026-12-22.
 
 ## Collision check of the first move of a part (2026-12-20)
 
