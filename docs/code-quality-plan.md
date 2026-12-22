@@ -113,7 +113,7 @@ No behaviour change. From here on, new code cannot add to F3, F4, F9 or F12.
 | Step | Work | Fixes | Notes |
 |---|---|---|---|
 | 18 | A small element helper (`h('button', {class, text, onclick})`) and tagged template that escapes by default. Use it for new markup, convert a file when it is split | F10 | No library, no build. |
-| 19 | Move inline styles to classes, then remove `'unsafe-inline'` from the script CSP and try it for styles | F10, F14 | The page has no inline script today, so the script half should be a one-line change with a test. |
+| 19 | **Script half done (2026-12-22):** the script CSP no longer has `'unsafe-inline'`. Left: move inline styles to classes, then remove `'unsafe-inline'` for styles | F10, F14 | The page has no inline script today, so the script half should be a one-line change with a test. |
 | 20 | Split `styles.css` per workspace (plain `<link>` tags) and check every colour comes from a custom property (48 distinct hex colours today) | F4 | |
 | 21 | Rename the short module-level names when a file is split (`G` to `grbl`, `j` to `job`, `R` to `plan`) | F7 | Never mixed into a behaviour change. |
 

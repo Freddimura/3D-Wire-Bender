@@ -31,7 +31,7 @@
   "warn": 6
 }
 --- G-code ---
-; Long frame with gap  (Wire Bender v2)
+; Long frame with gap  (Wire Bender)
 ; Wire D4 mm Stainless steel | tooling set T4 (pin head D11, $100 68.51) | nozzle bore 4.1 mm, exit R 2 | bend R 4 (centreline)
 ; Springback 1.36 % + 2.09 deg (physics) | lost motion 1.2 deg | developed length 324.8 mm
 ; Simulated: no collisions, closest 0.91 mm (Pin +Y); shape within 0.01 mm of the design

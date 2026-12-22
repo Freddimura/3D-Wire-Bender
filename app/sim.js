@@ -1,4 +1,4 @@
-/* Wire Bender v2: CAM planner and full bending simulation (no DOM, also runs in Node for tests).
+/* Wire Bender: CAM planner and full bending simulation (no DOM, also runs in Node for tests).
    Machine frame: +X = feed direction, nozzle exit face at X = 0, wire on the X axis,
    Z = bend axis at A = 0 (A0 = bend plane horizontal). Head parts turn with A about X;
    the lift group moves with Y (v5: tilts about the lift pivot, see liftPose); the disc group also turns with Z.
@@ -1603,7 +1603,7 @@
       R.prompts.push({ line: L.length, text: txt });
       L.push(`M0 (${ascii(txt).replace(/[()]/g, '')})`);
     };
-    L.push(`; ${R.part.name || 'Wire part'}  (Wire Bender v2, generated ${stamp})`);
+    L.push(`; ${R.part.name || 'Wire part'}  (Wire Bender, generated ${stamp})`);
     /* a plan with errors or collisions can still be sent or downloaded (after a confirmation): say so at the top */
     for (const line of unsafeLines(R)) L.push(line);
     L.push(

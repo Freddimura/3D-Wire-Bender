@@ -12,11 +12,17 @@ const { INPUTS, prepare, scenario, lidNotFitted } = require('../interlock-scenar
 async function open() {
   const server = createServer();
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const browser = await chromium.launch({
-    ...(process.env.WB_CHROMIUM ? { executablePath: process.env.WB_CHROMIUM } : {}),
-    // CI has no hardware GPU. Select ANGLE's software renderer explicitly.
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-  });
+  const browser = await chromium
+    .launch({
+      ...(process.env.WB_CHROMIUM ? { executablePath: process.env.WB_CHROMIUM } : {}),
+      // CI has no hardware GPU. Select ANGLE's software renderer explicitly.
+      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    })
+    .catch((error) => {
+      // no browser: a server left open would keep the test run from ever ending
+      server.close();
+      throw error;
+    });
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     acceptDownloads: true,

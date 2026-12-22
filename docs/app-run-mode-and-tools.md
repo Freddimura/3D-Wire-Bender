@@ -11,6 +11,14 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - A resume program plans its way to the bend (pins down, head, disc, pins up) from where the machine stands when "Load the resume program" is pressed. A jog after that left its targets right but the order of those moves decided for another position. Start, the "Before starting" list, a batch and the queue now refuse it when Y, Z or A moved more than 0.05 since it was made ("The machine moved since the resume program was made (Z 12.50° → 40.00)… Make the resume program again"). X (the wire) may move. The decision is `WBPreflight.resumeMoved` (`preflight-core.js`).
 - Found by the review of 2026-12-21 (N7).
 
+## Queue warning and page policy (2026-12-22)
+
+- When the storage is full, Control now says "Storage is full: the queue was not saved". The message was there but could never show.
+- The page's security policy no longer allows scripts written into the page itself (`'unsafe-inline'` for scripts is gone; the page never used one).
+- G-code files and the printed setup sheet say "Wire Bender" instead of "Wire Bender v2". Only that comment line changed in the golden files.
+- The installer workflow had never run and failed on its first try: electron-builder wanted to publish a release and found no token. It only builds now, and the installers are attached to the run.
+- Found by the audit of 2026-12-22.
+
 ## Screen readers find the workspaces and the bend buttons (2026-12-21)
 
 - The app's name is now the page's level-one heading, each workspace (Design, Program, Control) is the page's main landmark while it is shown, with a hidden level-two heading, and the progress bar sits in the page header. Program's bend buttons under the playback bar are named by the text they show ("Bend 3 · 90°"), so voice control can click them by what is on screen. axe-core finds no violations on the three workspaces at 1440×900 (it reported 7 before).

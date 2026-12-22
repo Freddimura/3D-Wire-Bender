@@ -4,7 +4,7 @@ Thanks for helping. This is a DIY machine, so the most valuable contributions ar
 
 ## Ways to help
 
-- **Report a bug or a machine result:** open an issue with the template. Include the browser, the part (File › Export library) and, for machine problems, the console log from Control.
+- **Report a bug or a machine result:** open an issue with the template. Include your OS, desktop app or browser version, the part (File › Export library) and, for machine problems, the console log from Control.
 - **Test on hardware:** the items under "Not yet verified on the real machine" in [docs/app-run-mode-and-tools.md](docs/app-run-mode-and-tools.md#not-yet-verified-on-the-real-machine) are the open list.
 - **Code:** fixes and features in `app/` or `firmware/`.
 - **Docs:** corrections, photos, build notes.
@@ -39,6 +39,8 @@ Where things live (in `app/` unless noted):
 | `host.js` | Mirrors settings to disk through the desktop shell |
 | `index.html`, `styles.css` | Page markup and styles |
 | `design.js`, `design-examples.js` | **Design** workspace and starter parts |
+| `design-core.js` | Design's part logic: part records, live check, parameter formulas, dimension locks (no DOM, also runs in Node) |
+| `design-shapes.js` | Design › Shapes: the parametric shapes (no DOM, also runs in Node) |
 | `design-sketches.js` | Design's small SVG drawings: machine silhouettes, collision rule facts, example thumbnails (no DOM, also runs in Node) |
 | `design-explain.js` | What Design's background simulation found, in words (no DOM, also runs in Node) |
 | `design-library.js` | The parts library's decisions: search, sort, records, versions, import (no DOM, also runs in Node) |
@@ -70,10 +72,16 @@ Where things live (in `app/` unless noted):
 | `operator-core.js` | Operator controls: which key presses hold, stop or jog, the safety bar and the run screen buttons per state (no DOM) |
 | `bringup-core.js`, `bringup.js` | Bring-up checklist for the first power-on (steps, automatic checks and report in the core file, no DOM) |
 | `stepwire.js`, `importers.js` | STEP / DXF / SVG / LRA import |
+| `stepexport.js` | Wire part to a STEP solid (no DOM, also runs in Node) |
 | `drawing.js` | 2D drawings (SVG/PDF) |
 | `machproc.js`, `machworker.js` | Machine STEP import (uses occt-import-js) |
 | `machine/` | Built-in machine model for the collision check |
 | `ui.js`, `feel.js`, `i18n.js` | Messages, switches, German translation |
+| `decimal-input.js` | Decimal comma in number fields |
+| `filedrop.js` | Dropping a file anywhere on the window |
+| `spotlight.js` | First-run tour |
+| `diag.js` | Crash catcher and the diagnostics report (the report also runs in Node) |
+| `setup-backup.js` | What a setup backup holds and how each setting is checked on import (no DOM, also runs in Node) |
 
 Before you open a pull request:
 

@@ -16,7 +16,7 @@ labels: bug
 
 **Setup**
 - Workspace: Design / Program / Control
-- Browser and OS:
+- Desktop app or browser version (which browser), and OS:
 - Connected to: simulator / real Rabbit board (`$I` output:)
 - Part file (File › Export library) or G-code, if relevant: attach it
 
