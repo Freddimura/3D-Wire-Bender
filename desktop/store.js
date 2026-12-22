@@ -34,6 +34,37 @@ function atomicWriteSync(filePath, content) {
   }
 }
 
+/* The same write without holding up the main process, which also carries the serial bytes to the board: an fsync
+   on a slow disk takes tens of milliseconds. Its temporary file has its own name, so a flushSync() on quit can
+   write the file while this one is still under way. stillWanted() is asked right before the rename. */
+async function atomicWrite(filePath, content, stillWanted) {
+  const tmp = `${filePath}.${process.pid}.async.tmp`;
+  const file = await fs.promises.open(tmp, 'w');
+  try {
+    await file.writeFile(content, 'utf8');
+    try {
+      await file.sync();
+    } catch (_) {
+      // Best effort: a file system without fsync still gets the write and the rename
+    }
+  } finally {
+    await file.close();
+  }
+  if (!stillWanted()) {
+    await fs.promises.unlink(tmp);
+    return false;
+  }
+  try {
+    /* synchronous, so nothing can come between the question above and the rename */
+    fs.renameSync(tmp, filePath);
+  } catch (err) {
+    // Windows fallback when destination is briefly locked by AV/indexer
+    fs.copyFileSync(tmp, filePath);
+    fs.unlinkSync(tmp);
+  }
+  return true;
+}
+
 function safeId(id) {
   const raw = String(id || '');
   let cleaned = raw.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
@@ -60,6 +91,10 @@ class DiskStore {
     this.kv = this._loadJson(this.kvFile, {}, { keepDamaged: true });
     this._kvDirty = false;
     this._kvTimer = null;
+    /* counts the changes, so a write knows whether it still holds the newest settings */
+    this._kvVersion = 0;
+    /* the background write under way, or null */
+    this._kvWrite = null;
 
     this._winDelayMs = Number.isFinite(opts.windowSaveDelayMs)
       ? Math.max(0, opts.windowSaveDelayMs)
@@ -111,13 +146,41 @@ class DiskStore {
 
   _scheduleFlush() {
     this._kvDirty = true;
-    if (this._kvTimer) return;
+    this._kvVersion++;
+    this._armFlush();
+  }
+
+  _armFlush() {
+    /* one write at a time: a change during a write is saved by the next one */
+    if (this._kvTimer || this._kvWrite) return;
     this._kvTimer = setTimeout(() => {
       this._kvTimer = null;
-      this.flushSync();
+      this._kvWrite = this._flushKV().finally(() => {
+        this._kvWrite = null;
+        if (this._kvDirty && !this._kvFailed) this._armFlush();
+      });
     }, 150);
   }
 
+  /** Write the settings in the background. A failed write is tried again with the next change, and on quit. */
+  async _flushKV() {
+    const version = this._kvVersion;
+    this._kvFailed = false;
+    try {
+      /* flushSync() saved these settings meanwhile (the app quits): the older copy must not replace them */
+      const wrote = await atomicWrite(
+        this.kvFile,
+        JSON.stringify(this.kv, null, 2) + '\n',
+        () => this._kvDirty,
+      );
+      if (wrote && version === this._kvVersion) this._kvDirty = false;
+    } catch (err) {
+      this._kvFailed = true;
+      console.error('[store] Failed to write settings.json:', err);
+    }
+  }
+
+  /** Write everything that is pending now and wait for it: for quitting, where nothing runs afterwards. */
   flushSync() {
     if (this._kvTimer) {
       clearTimeout(this._kvTimer);

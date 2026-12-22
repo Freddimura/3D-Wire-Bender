@@ -439,5 +439,7 @@ app.on('before-quit', () => {
 
 // After the windows have closed (a window with a running program can cancel the quit), not before
 app.on('will-quit', () => {
+  // The page saves its last settings while it closes, after before-quit
+  if (store) store.flushSync();
   serial.closeAll().catch(() => {});
 });

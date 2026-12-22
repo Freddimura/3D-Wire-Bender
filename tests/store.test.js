@@ -72,6 +72,93 @@ test('DiskStore debounced KV flush writes settings to disk', async (t) => {
   assert.equal(reloaded.getAllKV()['wirecam.theme'], 'light');
 });
 
+/* count the synchronous disk calls while fn runs: they hold up the process that feeds the serial port */
+async function syncCalls(t, fn) {
+  const mocks = [t.mock.method(fs, 'writeFileSync'), t.mock.method(fs, 'fsyncSync')];
+  await fn();
+  const calls = mocks.map((m) => m.mock.callCount());
+  t.mock.restoreAll();
+  return calls;
+}
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/* hold the next background write at its start, as a slow disk would: returns once it waits there, with the
+   function that lets it go on (a store that writes no such way fails here instead of hanging) */
+async function slowDisk(t, store) {
+  const { open } = fs.promises;
+  let release = () => {};
+  const mock = t.mock.method(fs.promises, 'open', async (...args) => {
+    await new Promise((resolve) => (release = () => resolve(undefined)));
+    return open(...args);
+  });
+  for (let i = 0; i < 100 && !mock.mock.callCount(); i++) await wait(10);
+  assert.equal(mock.mock.callCount(), 1, 'a background write started');
+  return async () => {
+    mock.mock.restore();
+    release();
+    await store._kvWrite;
+  };
+}
+const onDisk = (store) => JSON.parse(fs.readFileSync(store.kvFile, 'utf8'));
+
+test('settings are saved in the background, without a synchronous write', async (t) => {
+  const store = new DiskStore(makeTempDir(t));
+  const calls = await syncCalls(t, async () => {
+    store.setKV('wirecam.lastA', '1');
+    await wait(260);
+    store.setKV('wirecam.lastA', '2');
+    await wait(260);
+  });
+  assert.deepEqual(calls, [0, 0]);
+  assert.deepEqual(onDisk(store), { 'wirecam.lastA': '2' });
+  assert.equal(store._kvDirty, false);
+  assert.deepEqual(
+    fs.readdirSync(store.dataDir).filter((name) => name.endsWith('.tmp')),
+    [],
+  );
+});
+
+test('a change during a background write is saved by the next one', async (t) => {
+  const store = new DiskStore(makeTempDir(t));
+  store.setKV('wirecam.lastA', '1');
+  const goOn = await slowDisk(t, store);
+  store.setKV('wirecam.lastA', '2');
+  await goOn();
+  assert.equal(store._kvDirty, true, 'the write held the older value');
+  await wait(260);
+  assert.deepEqual(onDisk(store), { 'wirecam.lastA': '2' });
+});
+
+test('a flush on quit wins over a background write still under way', async (t) => {
+  const store = new DiskStore(makeTempDir(t));
+  store.setKV('wirecam.lastA', '1');
+  const goOn = await slowDisk(t, store);
+  store.setKV('wirecam.lastA', '2');
+  store.flushSync();
+  assert.deepEqual(onDisk(store), { 'wirecam.lastA': '2' });
+  await goOn();
+  assert.deepEqual(onDisk(store), { 'wirecam.lastA': '2' }, 'the older copy did not replace it');
+  assert.deepEqual(
+    fs.readdirSync(store.dataDir).filter((name) => name.endsWith('.tmp')),
+    [],
+  );
+});
+
+test('a failed background write is tried again with the next change', async (t) => {
+  const store = new DiskStore(makeTempDir(t));
+  const errors = t.mock.method(console, 'error', () => {});
+  const open = t.mock.method(fs.promises, 'open', async () => {
+    throw new Error('disk full');
+  });
+  store.setKV('wirecam.lastA', '1');
+  await wait(400);
+  assert.equal(errors.mock.callCount(), 1, 'one message, not one every 150 ms');
+  assert.equal(store._kvDirty, true);
+  open.mock.restore();
+  store.setKV('wirecam.lang', 'de');
+  await wait(260);
+  assert.deepEqual(onDisk(store), { 'wirecam.lastA': '1', 'wirecam.lang': 'de' });
+});
+
 test('DiskStore parts library supports CRUD, versioning/updates, sorting, and safe IDs', (t) => {
   const dir = makeTempDir(t);
   const store = new DiskStore(dir);
