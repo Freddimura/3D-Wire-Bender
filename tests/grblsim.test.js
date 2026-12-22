@@ -152,6 +152,24 @@ test('$H homes Y, Z and A to 0 after the homing time (seek distance at $25 inclu
   assert.equal(b.state(), 'Idle');
 });
 
+test('homeToTravel: $H leaves machine zero at the end of the travel, as stock GRBL 1.1 does', () => {
+  const b = board({ homeToTravel: true });
+  b.send('$131=12\n$132=20\n$133=20\nG1 X4 Y3 Z10 A20 F3000\n').run(2000).take();
+  for (const round of ['first', 'second']) {
+    b.send('$H\n').run(6000);
+    assert.deepEqual(b.take(), ['ok'], `${round} home`);
+    assert.deepEqual(b.mpos(), [4, -10, -18, -18], `${round} home: $27 = 2 less the max travel`);
+    assert.doesNotMatch(b.status(), /Pn:P?[YZA]/, 'every target just clear, 2 past its edge');
+  }
+  /* the targets stay where they are on the machine */
+  b.send('G1 Z-23 F3000\n').run(1000);
+  assert.match(
+    b.status(),
+    /Pn:P?Z/,
+    '5 below the home point the Z target is in front of its sensor',
+  );
+});
+
 test('point targets: Y below its home point, Z just below Z0, A once per turn', () => {
   const b = board();
   const pn = (y, z, a) => {

@@ -2,7 +2,9 @@
    Used by Control › Try the simulator and by tests/grblsim.test.js. Keep it behaving like Rabbit GRBL:
    the app's homing, streaming, feed hold and probe logic are tested against it.
    new SimGrbl(out, {now, manual, wire}): out(text) receives everything the board sends;
-   manual = no timers (call tick() yourself, boot banner sent at once); now() = clock in ms; wire() = inlet sensor. */
+   manual = no timers (call tick() yourself, boot banner sent at once); now() = clock in ms; wire() = inlet sensor;
+   homeToTravel = $H leaves machine zero where stock GRBL 1.1 does, at the far end of the travel: an axis homed
+   toward − then stands at $27 − its max travel ($131–$133), not at 0 (builds with HOMING_FORCE_SET_ORIGIN). */
 (function (root) {
   'use strict';
   const AXK = ['X', 'Y', 'Z', 'A', 'B', 'C'],
@@ -14,6 +16,8 @@
       this.now = opt.now || (() => performance.now());
       this.n = 4;
       this.pos = [0, 0, 0, 0, 0, 0];
+      /* machine position of the home points: 0 until a $H with homeToTravel moves machine zero */
+      this.homeAt = [0, 0, 0, 0, 0, 0];
       this.g54 = [0, 0, 0, 0, 0, 0];
       this.g92 = [0, 0, 0, 0, 0, 0];
       this.wcoNow = true;
@@ -177,14 +181,14 @@
       if (this.st === 'Alarm') this.say("[MSG:'$H'|'$X' to unlock]");
     }
     /* CAD v3 sensors: wire on the probe input; Y/Z/A point targets (screw heads) read by inductive sensors.
-       In machine coordinates the home point sits $27 (pull-off) on the + side of each target's edge:
+       The home point sits $27 (pull-off) on the + side of each target's edge:
        Y active from there down (end of travel), Z over the zone width below it, A the same once per turn.
        Zone widths in degrees: opt.zones = {Z, A} (defaults: the narrow end of the design estimates, ±3° and ±5°). */
     zones() {
       return { Z: 6, A: 10, ...(this.opt.zones || {}) };
     }
     sw() {
-      const p = this.pos,
+      const p = this.pos.map((v, i) => v - this.homeAt[i]),
         o = +this.S[27] || 0,
         z = this.zones(),
         e = 1e-3,
@@ -197,7 +201,7 @@
     }
     /* how far a homing seek toward − travels before axis i reaches its target (Infinity = never) */
     seekDist(i) {
-      const p = this.pos[i],
+      const p = this.pos[i] - this.homeAt[i],
         o = +this.S[27] || 0,
         z = this.zones();
       if (i === 1) return Math.max(0, p + o);
@@ -442,6 +446,13 @@
       }
       return used === l.length ? w : null;
     }
+    /* $H found its targets: Y, Z and A stand at their home points, and machine zero is where opt.homeToTravel says */
+    atHome() {
+      for (const i of [1, 2, 3]) {
+        if (this.opt.homeToTravel) this.homeAt[i] = (+this.S[27] || 0) - (+this.S[130 + i] || 0);
+        this.pos[i] = this.homeAt[i];
+      }
+    }
     tick() {
       const now = this.now(),
         dt = Math.min(0.5, (now - this.last) / 1000);
@@ -469,7 +480,7 @@
           return;
         }
         if (now >= this.home.t) {
-          this.pos = [this.pos[0], 0, 0, 0, this.pos[4], this.pos[5]];
+          this.atHome();
           this.home = null;
           this.st = 'Idle';
           this.say('ok');
