@@ -118,6 +118,11 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Resume after Stop (run screen › Resume, the machine still homed and the part in it) now takes a safe way to the chosen bend: pins down, then the head, then the disc, then the pins up at the start of that bend. Before, it raised the pins first and turned the disc and the head with the pins up, and none of these moves was simulated. The way is now simulated from where the machine stands against the part made so far (`WBSim.resumeMoves`); when it touches the machine there is no resume program. The G-code says what the check found ("; Way to bend 3 (pins down, head, disc, pins up): clears, closest 1.86 mm").
 - Found by the audit of 2026-12-21 (S1).
 
+## The feed monitor restarts itself when it hangs (2026-12-22)
+
+- The Pico firmware (now 1.2) had no watchdog: when its script hung or stopped with an error, the driver alarms, the lid and the buttons stayed unwatched until somebody unplugged it. A watchdog now restarts the Pico after 5 s without a pass of its main loop. The restart drops the USB port, so the app sees the monitor disconnect and holds the run, as when it is unplugged. In service mode (hold button pressed at power-up) there is no watchdog, so an update is not cut off. Copy `firmware/pico/main.py` to the Pico again to get it.
+- Found by the audit of 2026-12-22 (F1).
+
 ## The real machine needs the feed monitor for a program (2026-12-21)
 
 - Only the feed monitor (Pico) watches the driver alarms, the lid and the hold and start buttons, so a program no longer starts or resumes on the real machine without it: Start, Resume, cycle start and the feed monitor's Continue are refused with "the feed monitor is not connected…", and the "Before starting" check shows it as a blocking item. Jogs, homing and the machine tests still work without it. On the built-in simulator it is a warning only. The decision is `WBFeedCore.monitorMissing` (`feed-core.js`), asked through `WBControl.machine.jobBlock`.
@@ -975,6 +980,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - The crash dialog and crash log were tested on Linux only (Electron test); not yet on Windows or macOS.
 
 - STEP export was checked with OpenCascade only, not yet opened in Fusion, SolidWorks or FreeCAD.
+- The feed monitor's watchdog (firmware 1.2, 2026-12-22) was tested with stand-ins for MicroPython only. Check on a Pico: it runs for an hour with the app connected and with the port open but unread without restarting, and in service mode Thonny can copy a new file without a restart.
 - Feed monitor firmware 1.1 has not run on a Pico. Check there: a 0x03 byte no longer stops it, and holding the feed hold button at power-up lets Thonny stop it.
 - Bring-up checklist (2026-12-12) tested on the GRBL simulator only (without the Pico simulator): that the Rabbit board reports `Ov:` and honours the override bytes, and that the checklist sees the real E-stop, lid and driver alarm inputs.
 - Round 21 homing assumes:

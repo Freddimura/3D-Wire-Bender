@@ -3,11 +3,13 @@ machine, rp2 and time.ticks_* so its driver alarm, lid and button reporting can 
 Run by tests/firmware.test.js; also runs on its own: python3 -B tests/firmware/pico_test.py"""
 
 import importlib.util
+import io
 import os
 import sys
 import time
 import types
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 FIRMWARE = os.path.join(os.path.dirname(__file__), "..", "..", "firmware", "pico", "main.py")
@@ -60,12 +62,27 @@ class FakePIO:
         pass
 
 
+class FakeWDT:
+    """The watchdog: keeps every one that was started, with its timeout and how often it was fed."""
+
+    started = []
+
+    def __init__(self, id=0, timeout=5000):
+        self.timeout = timeout
+        self.feeds = 0
+        FakeWDT.started.append(self)
+
+    def feed(self):
+        self.feeds += 1
+
+
 CLOCK = [0]
 
 
 def install_stubs():
     machine = types.ModuleType("machine")
     machine.Pin = FakePin
+    machine.WDT = FakeWDT
     machine.freq = lambda: 125_000_000
     rp2 = types.ModuleType("rp2")
     rp2.PIO = FakePIO
@@ -245,6 +262,60 @@ class Buttons(unittest.TestCase):
             rig.mon.command(ch)
         self.assertEqual(rig.out, [])
         self.assertEqual(rig.state(), before)
+
+
+class PowerOff(Exception):
+    pass
+
+
+class Watchdog(unittest.TestCase):
+    PASSES = 40
+
+    def run_main(self, hold_pressed=False, step=None):
+        """Run the real main() for some passes of its loop, then stop it; returns the watchdogs it started."""
+        FakePin.levels = {FW.BTN_HOLD: 0} if hold_pressed else {}
+        FakeWDT.started = []
+        CLOCK[0] = 0
+
+        def sleep_ms(ms):
+            CLOCK[0] += ms
+            if CLOCK[0] >= self.PASSES:
+                raise PowerOff
+
+        no_input = types.SimpleNamespace(register=lambda *_a: None, poll=lambda _ms: [])
+        stand_ins = [
+            mock.patch.object(FW.select, "poll", lambda: no_input, create=True),
+            mock.patch.object(FW.select, "POLLIN", 1, create=True),
+            mock.patch.object(time, "sleep_ms", sleep_ms),
+            mock.patch.object(sys, "stdout", io.StringIO()),
+        ]
+        if step is not None:
+            stand_ins.append(mock.patch.object(FW.Monitor, "step", step))
+        for s in stand_ins:
+            s.start()
+        try:
+            FW.main()
+        except PowerOff:
+            pass
+        finally:
+            for s in reversed(stand_ins):
+                s.stop()
+        return FakeWDT.started
+
+    def test_every_pass_feeds_it(self):
+        (wdt,) = self.run_main()
+        self.assertEqual(wdt.feeds, self.PASSES)
+        self.assertLessEqual(wdt.timeout, 8388, "the RP2040 can't count longer")
+
+    def test_a_monitor_that_stops_running_is_not_fed(self):
+        def broken(_mon, _now):
+            raise PowerOff
+
+        (wdt,) = self.run_main(step=broken)
+        self.assertEqual(wdt.feeds, 0)
+
+    def test_service_mode_has_none_so_an_update_is_not_cut_off(self):
+        self.assertEqual(self.run_main(hold_pressed=True), [])
 
 
 if __name__ == "__main__":

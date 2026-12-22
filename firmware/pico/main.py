@@ -11,6 +11,10 @@
 # it and leave the driver alarms, the lid and the buttons unwatched. To stop it for an update with
 # Thonny or mpremote, hold the feed hold button while you plug the Pico in: Ctrl-C then works as usual.
 #
+# A watchdog restarts the Pico when the monitor stops running (a hang or an error in this script), so it
+# doesn't stay silent until somebody unplugs it. The restart drops the USB port: the app sees the monitor
+# disconnect and holds the run. It is off in the service mode above.
+#
 # Serial protocol (USB, any baud; text lines end with \n)
 #   Pico -> app
 #     E <counts>            encoder count, 50 times a second and on "?"
@@ -30,9 +34,9 @@ import sys
 import time
 import select
 import rp2
-from machine import Pin, freq
+from machine import Pin, WDT, freq
 
-VERSION = "1.1"
+VERSION = "1.2"
 
 # ---------------------------------------------------------------- settings (match the wiring page)
 ENC_A = 2                  # encoder channel A (green). Channel B (white) must be on ENC_A + 1.
@@ -46,6 +50,9 @@ LED_PIN = 16               # gate of the status LED MOSFET (None if not fitted)
 WIRE_PIN = None            # v2.7 only: wire sensor on the Pico (high = wire present)
 STREAM_HZ = 50             # E lines per second
 DEBOUNCE_MS = 20
+WATCHDOG_MS = 5000         # restart after this long without a pass of the main loop (the RP2040 allows
+                           # 8388 at most). A pass takes about 1 ms, or some seconds at worst when
+                           # the PC has the port open but doesn't read it: each write then waits.
 
 
 # ---------------------------------------------------------------- encoder: PIO quadrature counter
@@ -273,6 +280,9 @@ def main():
     mon = Monitor(out.write)
     poll = select.poll()
     poll.register(sys.stdin, select.POLLIN)
+    # started last, and never in service mode: once started it can't be stopped, and it would restart
+    # the Pico in the middle of an update
+    watchdog = None if service else WDT(timeout=WATCHDOG_MS)
     while True:
         while poll.poll(0):
             ch = sys.stdin.read(1)
@@ -281,6 +291,8 @@ def main():
             else:
                 break
         mon.step(time.ticks_ms())
+        if watchdog is not None:
+            watchdog.feed()
         time.sleep_ms(1)
 
 
