@@ -145,6 +145,11 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Fixed: the Machine tab read the built-in machine's parts before its mesh had loaded, so it said "Loading the built-in machine…" and logged "built-in machine not loaded".
 - Known and harmless: when a part cannot be bent without a collision, the search may now pick a different, equally colliding sequence than before (the closest approach is equal to within 1e-8 mm).
 
+## serialport 13 (2026-12-22)
+
+- The desktop app's native serial port library moved from `serialport` 12 to 13. Its own change log lists no change besides the lowest Node.js version. Opening, 200 lines out and back, a single realtime byte, closing and a missing port behave the same in Electron 45 on Linux with a pseudo terminal in place of the board. It has not talked to the Rabbit board or the Pico yet (see "Not yet verified").
+- Found by the audit of 2026-12-22.
+
 ## UI hierarchy and workspace polish (2026-12-17)
 
 - Visual hierarchy (v1.4): editable fields use the pale `--field` surface with softer resting borders, read-only status pills use semantic tinted fills, top-bar utility icon buttons use quiet `--hair` borders at rest, and disabled buttons use dashed borders so interactive controls, inputs, and status badges read distinctly at a glance. The Points table keeps its flat borderless cell layout.
@@ -896,7 +901,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 ## Not yet verified on the real machine
 
 - Rabbit GRBL is built on Grbl_Esp32 (2026-12-21, review N11). Check on the first connection: the receive buffer that `[OPT:…]` reports (the app streams 127 bytes until a long program has run cleanly), whether connecting the USB port restarts the ESP32 (DTR/RTS; then a USB glitch mid-part restarts it and loses the position), and where `$H` leaves machine zero for Y, Z and A (the switch or the pull-off point; it must repeat). The bring-up checklist asks for each.
-- Electron 45 (2026-12-21): the native serial port (`serialport` 12) and the feed monitor's port were tested on the simulators only. Before a release, connect the Rabbit board and the Pico on Windows and macOS with an installed build.
+- Electron 45 (2026-12-21): the native serial port (`serialport` 13 since 2026-12-22) and the feed monitor's port were tested on the simulators only. Before a release, connect the Rabbit board and the Pico on Windows and macOS with an installed build.
 - Plain-bend pin geometry (2026-12-20): the disc angle assumes the leg leaves the die tangentially and the pin touches the straight leg. Check on the machine with a few test bends (30°, 90°, 135°) before trusting springback learned before this change.
 - Operator keys and the safety bar (2026-12-12) were tested on the simulators only. On the Rabbit board, check that Space (feed hold) and Escape (Stop) reach the board quickly while it streams, and that Escape during a jog still cancels it.
 - CAD v3 homing (2026-12-11) was tested on the simulator only. Check on the machine: the real trigger window of each screw head (design estimate ±3–5° on Z and ±5–8° on A; the search steps need at least 4° and 8° in total), that each trigger is centred on the axis zero, that the Y sensor switches about 0.5 mm above the hard stop at Y0 (the Y search can overrun the trigger by up to 0.25 mm), that Rabbit GRBL bounds the homing seek by `$131`–`$133`, and that `$H` locates the + edge of each target repeatably (Machine tests › Homing repeatability).
