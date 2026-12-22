@@ -41,6 +41,11 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Program's Download (the G-code tab and the ⋯ menu) saved the G-code of a plan with errors or collisions without a word, and the file's header listed collisions but not errors. Such a file now starts with "; NOT SAFE TO RUN: the simulation found …" and one "; ERROR:" line per error (up to 8), and Download first asks "Download G-code that is not safe to run?" (Download anyway / Cancel). Send to Control already asked, and Queue already refused such a plan. A clean plan's G-code is unchanged (golden files the same). `±` in G-code comments is now written `+/-` (was `?`).
 - Found by the review of 2026-12-21 (N5).
 
+## Realtime characters never slip through in a line (2026-12-22)
+
+- GRBL acts on `~` (cycle start), `!` (feed hold), `?` (status) and 0x18 (soft reset) wherever they stand, inside a comment too. A comment that was not closed kept its text in the program line, so a `~` there could resume a held machine past the interlock. A typed console line could carry them as well. These characters are now taken out of every line before it goes out, and Control's log counts the program lines it changed. Typing `~`, `!` or `?` alone in the console still works and still asks the interlock.
+- Tested against the GRBL simulator (`tests/grbl-sender.test.js`). Found by the audit of 2026-12-21 (S13).
+
 ## A running part keeps its plan (2026-12-21)
 
 - Changing the part in Design or a setting in Program while a part was running made Program plan again. Control then no longer recognised the running program as Program's plan, and silently turned off the off-plan hold (the check that the reported position matches the simulated move), the live view and the bend counter, and the resume program. Program now keeps the plan the part was sent from while it runs, is paused or is stopping, and says "A part is running: the change is simulated when it ends". The change is planned as soon as the part ends. Control follows the plan it loaded (`job.plan`), not the G-code text.

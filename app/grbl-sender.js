@@ -101,6 +101,10 @@
       .replace(/°/g, ' deg')
       .replace(/[^\x20-\x7e]/g, '');
 
+  /** a line as it may go to the board: ASCII without the bytes GRBL acts on wherever they stand, inside a comment too
+   * (~ cycle start, ! feed hold, ? status) @param {unknown} s */
+  const lineOnly = (s) => asciiOnly(s).replace(/[~!?]/g, '');
+
   /** would this line move an axis? jogs, homing, and any line with an axis word that is not an offset (G92, G10)
    * @param {string} line */
   const movesAxis = (line) => {
@@ -138,10 +142,11 @@
         .replace(/\(.*?\)/g, '')
         .replace(/;.*$/, '')
         .trim();
-      // eslint-disable-next-line no-control-regex -- the range is the check: anything outside ASCII goes
-      if (/[^\x00-\x7f]/.test(t)) {
+      /* anything but printable ASCII and tabs (a soft reset is 0x18), and ~ ! ?: a comment that is not closed keeps
+         its text in the line */
+      if (/[^\x20-\x7e\t]|[~!?]/.test(t)) {
         nonAscii++;
-        t = asciiOnly(t);
+        t = lineOnly(t).trim();
       }
       if (/^%/.test(t)) t = '';
       if (strip) t = t.replace(/\s+/g, '');
@@ -298,7 +303,7 @@
         this.toast('Not connected');
         return false;
       }
-      line = asciiOnly(line).trim();
+      line = lineOnly(line).trim();
       if (!line) return false;
       /* nothing typed, clicked or jogged may slip in between the lines of a running program: only read-only reports */
       if (this.jobActive() && !o.job && !/^\$[$IG#]$/i.test(line.replace(/\s+/g, ''))) {
@@ -867,6 +872,7 @@
     refusedReason,
     DROPPED,
     asciiOnly,
+    lineOnly,
     movesAxis,
     isMotion,
     formatDuration,

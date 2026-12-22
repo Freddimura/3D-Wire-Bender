@@ -208,6 +208,35 @@ test('helpers: ASCII only, which lines move, durations and program parsing', () 
   assert.equal(p.nonAscii, 1);
 });
 
+test('realtime characters in a comment that is not closed never reach the board', async () => {
+  const text = 'G21 G90 G94\nG1 X30 F600\nG4 P0.1 (ready? go! ~ on\nG1\tX31\u0018';
+  const p = parseProgram(text, false);
+  assert.deepEqual(
+    p.cmds.map((c) => c.t),
+    ['G21 G90 G94', 'G1 X30 F600', 'G4 P0.1 (READY GO  ON', 'G1X31'],
+  );
+  assert.equal(p.nonAscii, 2, 'both lines are reported');
+  assert.equal(parseProgram('G1 X5 (all right? yes!)\nG1\tX6', false).nonAscii, 0);
+
+  /* a held part stays held: the ~ in a line streamed after it would have been a cycle start */
+  const r = await connected();
+  r.clearWritten();
+  const j = start(r, text);
+  r.until(() => j.idx === j.cmds.length);
+  assert.equal(r.rt(RT.CYCLE_START), false);
+  assert.equal(r.rt(RT.FEED_HOLD), false);
+  assert.equal(r.rt(RT.SOFT_RESET), false);
+});
+
+test('a typed line cannot carry a cycle start past the interlock', async () => {
+  const r = await connected();
+  r.blocked = 'the lid is open';
+  r.clearWritten();
+  r.sender.send('G4 P0 ~');
+  r.sender.send('~');
+  assert.equal(r.rt(RT.CYCLE_START), false);
+});
+
 test('a long program streams to the end without overfilling the receive buffer', async () => {
   const r = await connected();
   const j = start(r, moves(80));
