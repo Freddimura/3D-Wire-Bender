@@ -181,7 +181,8 @@
     'error',
     (ev) => {
       // a missing image or other resource fires 'error' on the element, not a script error: skip it
-      if (ev && ev.target && ev.target !== root && ev.target.tagName) return;
+      const target = /** @type {any} */ (ev && ev.target);
+      if (target && target !== root && target.tagName) return;
       record(ev);
     },
     true,

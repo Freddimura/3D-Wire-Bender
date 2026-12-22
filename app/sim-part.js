@@ -9,7 +9,8 @@
 
   /* ---------------- part geometry -> bend list ---------------- */
   function prepPart(part) {
-    const P = [],
+    /* the points, with their index in the part (idx) and their bend radius (rad) */
+    const P = /** @type {any[] & {idx?: number[], rad?: number[]}} */ ([]),
       idx = [],
       rad = [];
     ((part && part.pts) || []).forEach((q, k) => {
@@ -50,7 +51,7 @@
     return { N, d, dev: dR * (1 / Math.cos(d / 2) - 1), feed: 2 * dR * Math.tan(d / 2) };
   }
   function expandSteps(Pts, T, P) {
-    const out = [Pts[0]],
+    const out = /** @type {any[] & {idx?: any[], step?: any[], info?: any[]}} */ ([Pts[0]]),
       idx = [Pts.idx[0]],
       step = [null],
       info = [];

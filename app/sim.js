@@ -788,19 +788,20 @@
   /* a rod factor from the test bend of the wire rod in use scales springback for that wire and material */
   function tooling(P, wireD, material) {
     const g = geomOf(P, wireD);
+    /** @type {ReturnType<typeof springback> & {rodF?: number}} */
     let sb = springback(P, material, wireD, g);
     if (P.rod && P.rod.key === calKey(material, wireD) && isFinite(P.rod.f))
       sb = { ...sb, k: sb.k * P.rod.f, c: sb.c * P.rod.f, rodF: P.rod.f };
     const maxCmd = P.allowShift ? g.shift : g.direct;
 
     const mp = matProps(P, material),
-      T = {
+      T = /** @type {any} */ ({
         ...g,
         sb,
         mp,
         force: force(P, mp, wireD, g),
         maxDesign: Math.max(0, (legAngle(maxCmd, g, P) - sb.c) / (1 + sb.k / 100)),
-      };
+      });
     T.crack = mp && g.rn < mp.minIR * wireD - 1e-9 ? { rn: g.rn, need: mp.minIR * wireD } : null;
     /* bar wave speed sqrt(E/ρ) in m/s, for the leg-whip speed limit */
     const rho = /copper/i.test(material)

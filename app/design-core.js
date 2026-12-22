@@ -289,6 +289,8 @@
       maxCum = Math.max(maxCum, Math.abs(cum));
       m = tg.clone();
     }
+    /* cont: between two step-bent curves; eff: the straight plus what the steps on each side feed */
+    /** @type {{len: number, straight: number, lvl: string | null, cont?: boolean, eff?: number}[]} */
     const S = segs.map((s, i) => ({
       len: s.len,
       straight: s.len - V[i].t - V[i + 1].t,
