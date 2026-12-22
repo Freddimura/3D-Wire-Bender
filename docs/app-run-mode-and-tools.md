@@ -67,6 +67,11 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 
 - The desktop app runs on Electron 45 (was 35, out of support since September 2025, so no more security fixes). Nothing changes on screen. Node.js 22.12 or later is needed to work on the app, and `npm install` no longer downloads the Electron binary: it is fetched the first time the app or the Electron tests start (`npx install-electron --no` fetches it ahead of time).
 
+## Homing texts no longer name the old head pulley (2026-12-22)
+
+- Machine setup, the automatic first setup and `homing.js` still said the head's home target is a screw head on the 72T pulley. The v5 head turns on a rotary stage and has no pulley. They now say "the screw head that turns with the head". Nothing about the homing moves changed. Where the v5 target sits and how wide its trigger zone is has to come from the machine (see "Not yet verified").
+- Found by the audit of 2026-12-22 (S7).
+
 ## Machine tests and Go to zero stay inside the travel (2026-12-21)
 
 - Machine tests › Steps/mm, Speed and Backlash check each move against the travel in work coordinates before they send it: pin lift 0 to the profile's lift, disc within its travel, head within the cable sweep (`rotLimit`). A move that would leave it is refused with the reason. The head (A) test turns 180° by default (was 360°, which went past the ±200° cable sweep from anywhere but 0).
@@ -899,6 +904,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - Electron 45 (2026-12-21): the native serial port (`serialport` 12) and the feed monitor's port were tested on the simulators only. Before a release, connect the Rabbit board and the Pico on Windows and macOS with an installed build.
 - Plain-bend pin geometry (2026-12-20): the disc angle assumes the leg leaves the die tangentially and the pin touches the straight leg. Check on the machine with a few test bends (30°, 90°, 135°) before trusting springback learned before this change.
 - Operator keys and the safety bar (2026-12-12) were tested on the simulators only. On the Rabbit board, check that Space (feed hold) and Escape (Stop) reach the board quickly while it streams, and that Escape during a jog still cancels it.
+- The head's (A) home target on v5 (2026-12-22): the design notes describe the v4 one, on the 72T pulley. Note where the v5 screw head sits and over how many degrees its sensor stays on. The search turns the head in 4° steps, so the zone has to be wider than 8°; a narrower one needs a smaller step in `homing.js`.
 - CAD v3 homing (2026-12-11) was tested on the simulator only. Check on the machine: the real trigger window of each screw head (design estimate ±3–5° on Z and ±5–8° on A; the search steps need at least 4° and 8° in total), that each trigger is centred on the axis zero, that the Y sensor switches about 0.5 mm above the hard stop at Y0 (the Y search can overrun the trigger by up to 0.25 mm), that Rabbit GRBL bounds the homing seek by `$131`–`$133`, and that `$H` locates the + edge of each target repeatably (Machine tests › Homing repeatability).
 - Run safety guards (2026-12-11) were tested on the simulators only. On the Rabbit board, check two things: the feed hold sent on close reaches the board before the port closes, and the homed jog bounds match the real travel.
 - Deviation tolerances, prompt timing and WCO latency on the Rabbit board.

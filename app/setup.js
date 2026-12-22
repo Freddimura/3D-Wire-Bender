@@ -346,7 +346,7 @@
       const name = {
         Y: 'Y (pin lift, M8 under the nut plate)',
         Z: 'Z (bend disc, M5 in the bend plate)',
-        A: 'A (head, M8 at the 72T pulley)',
+        A: 'A (head, M8 at the screw head that turns with it)',
       }[k];
       const now = (await fresh()).includes(k);
       const a = await ask(
