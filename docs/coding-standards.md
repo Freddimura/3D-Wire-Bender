@@ -132,6 +132,10 @@ file and rule in `eslint-suppressions.json`. So:
   the smaller file.
 - When you move code between files (a file split), run `npm run lint:rebaseline` and say so in the pull
   request. CI checks that no rule's total went up (`tools/lint-baseline.js`).
+- **Code that is already over a size limit may not grow.** The baseline only counts findings, so CI also
+  compares their sizes with the base branch (`npm run lint:size`, `tools/size-check.js`). One pull request may
+  add 3 to a function's complexity, 15 lines to a function and 40 to a file that is over the limit. That is
+  room for a fix. Anything larger goes into a function or module of its own.
 - **Never use `lint:rebaseline` to get new code through.** Fix the finding.
 - When a rule is wrong for one line, switch it off there and say why:
   `// eslint-disable-next-line complexity -- one switch over all GRBL error codes`.

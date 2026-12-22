@@ -22,6 +22,7 @@ npm run test:coverage       # the same tests with the coverage floor for the eng
 npm run test:e2e             # launch Electron and run an example on the built-in simulator
 npm run test:web             # the same run in Chromium against the browser version
 npm run lint                # ESLint: mistakes plus size limits; old findings are in eslint-suppressions.json
+npm run lint:size           # functions and files over the size limits may not grow (compares with origin/main)
 npm run lint:prune          # after fixing old findings: drop their entries from the baseline
 npm run typecheck           # tsc on the files in tsconfig.json (JSDoc types, nothing is compiled)
 npm run format              # Prettier (.prettierrc.json); CI checks it, so run it before you commit
@@ -91,7 +92,7 @@ step there when you finish one. The rules that matter most:
 | `web/` | `serve.js`: local static server for the browser version (`npm run web`). No serial, so no machine control. CommonJS. |
 | `app/` | The whole UI and engine, loaded by `app/index.html`. |
 | `tests/` | Node tests and planner snapshots in `tests/golden/`. The Playwright Electron smoke test lives in `tests/electron/`, the browser one in `tests/web/`. |
-| `tools/` | Repository checks run by CI (`lint-baseline.js`) and `build-machine.js` (the built-in machine from a STEP of the visible parts). CommonJS. |
+| `tools/` | Repository checks run by CI (`lint-baseline.js`, `size-check.js`) and `build-machine.js` (the built-in machine from a STEP of the visible parts). CommonJS. |
 | `types/` | Type declarations for the type check only (`app-globals.d.ts`). Not loaded by the app. |
 | `firmware/pico/main.py` | MicroPython feed monitor (encoder counts, buttons, driver alarms, lid). |
 | `docs/` | Design notes, dated. **Later notes win where they disagree with earlier ones** (e.g. `app-plan.md` sections for CAD v1.5 are history; "CAD v2.8 status" wins). |

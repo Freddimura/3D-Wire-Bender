@@ -17,6 +17,7 @@
     "lint:prune": "eslint . --prune-suppressions",
     "lint:rebaseline": "eslint . --suppress-all --pass-on-unpruned-suppressions && eslint . --prune-suppressions",
     "lint:baseline": "node tools/lint-baseline.js",
+    "lint:size": "node tools/size-check.js",
     "typecheck": "tsc -p tsconfig.json",
     "format": "prettier --write \"**/*.js\"",
     "format:check": "prettier --check \"**/*.js\"",
