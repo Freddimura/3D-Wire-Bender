@@ -108,7 +108,7 @@ class SerialManager {
       port.open((err) => {
         if (err) return reject(err);
         // Set DTR/RTS explicitly: ESP32 needs DTR=false/RTS=false (no reset), Pico USB CDC needs DTR=true
-        port.set({ dtr, rts }, () => resolve());
+        port.set({ dtr, rts }, () => resolve(undefined));
       });
     });
 
@@ -182,10 +182,10 @@ class SerialManager {
       /* let a last realtime byte (feed hold) reach the board before the port goes away */
       if (typeof entry.port.drain === 'function')
         await Promise.race([
-          new Promise((resolve) => entry.port.drain(() => resolve())),
+          new Promise((resolve) => entry.port.drain(() => resolve(undefined))),
           new Promise((resolve) => setTimeout(resolve, 300)),
         ]);
-      await new Promise((resolve) => entry.port.close(() => resolve()));
+      await new Promise((resolve) => entry.port.close(() => resolve(undefined)));
     }
   }
 

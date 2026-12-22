@@ -144,7 +144,7 @@ function menuCmd(cmd) {
 
 function buildMenu() {
   const isMac = process.platform === 'darwin';
-  const template = [
+  const template = /** @type {import('electron').MenuItemConstructorOptions[]} */ ([
     ...(isMac
       ? [
           {
@@ -230,7 +230,7 @@ function buildMenu() {
         ...(isMac ? [{ type: 'separator' }, { role: 'front' }] : [{ role: 'close' }]),
       ],
     },
-  ];
+  ]);
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 

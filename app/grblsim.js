@@ -18,6 +18,8 @@
       this.g92 = [0, 0, 0, 0, 0, 0];
       this.wcoNow = true;
       this.waitM0 = false;
+      /* the E-stop on LIM X, pressed or released from outside (the tests, the feed monitor's simulator) */
+      this.estop = false;
       this.abs = true;
       this.mode = 0;
       this.feed = 0;

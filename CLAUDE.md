@@ -92,7 +92,7 @@ step there when you finish one. The rules that matter most:
 | `app/` | The whole UI and engine, loaded by `app/index.html`. |
 | `tests/` | Node tests and planner snapshots in `tests/golden/`. The Playwright Electron smoke test lives in `tests/electron/`, the browser one in `tests/web/`. |
 | `tools/` | Repository checks run by CI (`lint-baseline.js`) and `build-machine.js` (the built-in machine from a STEP of the visible parts). CommonJS. |
-| `types/` | Type declarations for the type check only (`app-globals.d.ts`). Not loaded by the app. |
+| `types/` | Type declarations for the type check only (`app-globals.d.ts`; `app/vendor/three/three.min.d.ts` is another one). Not loaded by the app. |
 | `firmware/pico/main.py` | MicroPython feed monitor (encoder counts, buttons, driver alarms, lid). |
 | `docs/` | Design notes, dated. **Later notes win where they disagree with earlier ones** (e.g. `app-plan.md` sections for CAD v1.5 are history; "CAD v2.8 status" wins). |
 | `cad/` | Machine CAD, not added yet. |
