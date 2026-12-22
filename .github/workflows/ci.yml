@@ -72,7 +72,8 @@ jobs:
   electron-smoke:
     name: Electron simulator smoke test
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # the whole set takes 12 to 14 minutes here
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -96,6 +97,28 @@ jobs:
           name: electron-smoke-trace
           path: test-results/
           if-no-files-found: ignore
+
+  # Most users run the app on Windows, so the main run (plan, home and bend the L bracket) and the crash report are
+  # tested there too. The whole set stays on Ubuntu only: it is long and does not depend on the platform.
+  electron-windows:
+    name: Electron smoke test (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies with Electron
+        run: npm ci
+
+      - name: Run the Electron smoke test
+        run: node --test --test-concurrency=1 tests/electron/smoke.test.js tests/electron/diagnostics.test.js
 
   web-smoke:
     name: Browser simulator smoke test

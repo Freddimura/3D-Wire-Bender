@@ -31,8 +31,8 @@ npm run dist:win            # build the installer (dist:mac on a Mac)
 
 CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck` and `test` on Ubuntu and Windows for every push to
 `main` and every pull request, plus the engine coverage floor and, on pull requests, the check that the lint
-baseline did not grow. The Electron smoke test runs in a separate Ubuntu job using Xvfb, and the
-browser smoke test in another.
+baseline did not grow. The Electron smoke test runs in a separate Ubuntu job using Xvfb (its
+main run on Windows too), and the browser smoke test in another.
 `build.yml` builds installers on `v*` tags only, and signs each platform when its secrets exist (`docs/signing.md`).
 
 Since Electron 42 the binary is not downloaded by `npm install`: it downloads on first use (`npm start`,
