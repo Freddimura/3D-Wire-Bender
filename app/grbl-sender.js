@@ -101,10 +101,6 @@
       .replace(/°/g, ' deg')
       .replace(/[^\x20-\x7e]/g, '');
 
-  /** a line as it may go to the board: ASCII without the bytes GRBL acts on wherever they stand, inside a comment too
-   * (~ cycle start, ! feed hold, ? status) @param {unknown} s */
-  const lineOnly = (s) => asciiOnly(s).replace(/[~!?]/g, '');
-
   /** would this line move an axis? jogs, homing, and any line with an axis word that is not an offset (G92, G10)
    * @param {string} line */
   const movesAxis = (line) => {
@@ -124,6 +120,10 @@
       x = s % 60;
     return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0');
   };
+
+  /** a line as it may go to the board: ASCII without the bytes GRBL acts on wherever they stand, inside a comment too
+   * (~ cycle start, ! feed hold, ? status) @param {unknown} s */
+  const lineOnly = (s) => asciiOnly(s).replace(/[~!?]/g, '');
 
   /**
    * Split a G-code file into the commands that go to the board: comments and % lines removed, upper case,
