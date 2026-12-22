@@ -120,6 +120,11 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - When the setup stores the zero (Machine setup › _Store G54 zero here_, or the automatic first setup), the app keeps where it sits in machine coordinates (`wirecam.g54`, not in the setup backup: it belongs to that board). The pre-flight check compares it with the work offset the board reports (`WCO`) and blocks Start when Y, Z or A moved by more than 0.01 ("The bend zero (G54) moved since the setup stored it: Z 40.00 instead of −14.20 …"). Without a recorded zero, or before the first `WCO`, it is a warning. `WBPreflight.zeroItem`, `cleanWorkZero`.
 - Found by the audit of 2026-12-21 (S3).
 
+## Realtime characters never slip through in a line (2026-12-22)
+
+- GRBL acts on `~` (cycle start), `!` (feed hold), `?` (status) and 0x18 (soft reset) wherever they stand, inside a comment too. A comment that was not closed kept its text in the program line, so a `~` there could resume a held machine past the interlock. A typed console line could carry them as well. These characters are now taken out of every line before it goes out, and Control's log counts the program lines it changed. Typing `~`, `!` or `?` alone in the console still works and still asks the interlock.
+- Tested against the GRBL simulator (`tests/grbl-sender.test.js`). Found by the audit of 2026-12-21 (S13).
+
 ## Faster collision check and Where next, identical results (2026-12-20)
 
 - The collision check skips whole groups of machine parts at once when none of them can come closer than what it has already found or shorten the next time step. It only skips what the part-by-part check would have skipped too, so every plan, G-code, collision, closest approach and cycle time is bit-for-bit the same as before (golden files untouched; checked at full precision over every example, both test wires, greedy, search, check and quick plans and 144 Where next candidates). Where next and checks run about 1.3 times faster.
