@@ -44,13 +44,14 @@ jobs:
         run: npm run lint
 
       # eslint-suppressions.json lists the findings that were already in the code. It may shrink, not grow.
-      - name: Lint baseline may only shrink
+      - name: Lint baseline may only shrink, code over the size limits may not grow
         if: github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest'
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
           git fetch --no-tags --depth=1 origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
           node tools/lint-baseline.js "origin/${BASE_REF}"
+          node tools/size-check.js "origin/${BASE_REF}"
 
       # Prettier decides the layout, so a review is about the code. Line endings are left to git (endOfLine: auto).
       - name: Format check

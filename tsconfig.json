@@ -49,6 +49,7 @@
     "desktop/static.js",
     "desktop/store.js",
     "tools/lint-baseline.js",
+    "tools/size-check.js",
     "web/serve.js",
     "tests/helpers.js"
   ]
