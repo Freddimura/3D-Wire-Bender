@@ -90,6 +90,11 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - The pre-flight check now shows the homing item even when the board settings were not read yet (before, "Not homed" was only checked once `$22` had been read). Only `$22=0` turns it into a warning.
 - Found by the audit of 2026-12-21 (S2, S9).
 
+## The simulator can home the way stock GRBL does (2026-12-22)
+
+- After `$H` the simulator put Y, Z and A at machine position 0. Stock GRBL 1.1 leaves them at the pull-off less the max travel (Y −10, Z −18, A −18 with this machine's settings), and which of the two the Rabbit board does is not known yet. The simulator has both now (`homeToTravel` in `grblsim.js`; the app's demo keeps 0). A new Electron test runs Control on the stock variant: homing twice, storing the bend zero, a program, the pre-flight check and a jog to the end of the travel. All of them already worked, because they go through the bend zero (G54).
+- Found by the audit of 2026-12-22 (S11).
+
 ## The bend zero is protected (2026-12-21)
 
 - Every program starts from the bend zero (G54 Y0 Z0 A0) that the first setup stores with the pins straddling the wire and the bend plane level. The Zero buttons on Y, Z and A in the position card, _Zero all axes_ and the default _Zero all_ macro overwrote it with one click, and nothing noticed: every bend after that landed at the wrong angle and plane. They are gone; only the feed (X) keeps its Zero button. Saved macro lists lose the old _Zero all_ (`G10 L20 P0 X0 Y0 Z0 A0`) when they load.
