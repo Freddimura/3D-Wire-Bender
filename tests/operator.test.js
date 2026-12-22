@@ -223,6 +223,23 @@ test('an interlock right after a move was sent acts on that move, before the sta
   );
 });
 
+test('closing the window holds a program, resets homing and cancels a jog', () => {
+  const S = O.STOP_ACTIONS;
+  const close = (state, extra = {}) =>
+    O.closingStop({ connected: true, state, lastStatus: 10_000, ...extra });
+  assert.equal(close('Run', { jobActive: true }), S.FEED_HOLD);
+  assert.equal(close('Idle', { jobActive: true }), S.FEED_HOLD, 'a paused program too');
+  assert.equal(close('Home'), S.RESET);
+  assert.equal(close('Jog'), S.FEED_HOLD);
+  assert.equal(close('Idle'), null);
+  assert.equal(close('Alarm'), null);
+  assert.equal(O.closingStop({ connected: false, state: 'Jog' }), null);
+  /* sent just now, not in a status report yet */
+  const sent = (line) => close('Idle', { lastMove: { line, t: 10_100 } });
+  assert.equal(sent('$J=G91G21Z60F300'), S.JOG_CANCEL);
+  assert.equal(sent('$H'), S.RESET);
+});
+
 test('the safety bar names an active interlock and offers no resume while it lasts', () => {
   const base = { connected: true, axes: [], interlock: 'driver alarm on Z bend' };
   const paused = O.safetyBar({ ...base, state: 'Hold:0', jobState: 'paused' });

@@ -448,3 +448,60 @@ test(
     }
   },
 );
+
+test('closing the page stops a jog and homing', { timeout: 90_000 }, async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'wire-bender-closing-'));
+  let app;
+  try {
+    app = await launch(profile);
+    const page = await app.firstWindow({ timeout: 20_000 });
+    page.setDefaultTimeout(15_000);
+    await page.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => document.querySelector('#hSim').click());
+    });
+    /* connected to the simulator, unlocked; the bytes go to sessionStorage, which outlives the page */
+    const ready = async () => {
+      await page.waitForFunction(
+        () => window.WBControl?.connected && window.WBControl._G.st === 'Alarm',
+      );
+      await page.evaluate(() => window.WBControl.machine.send('$X'));
+      await page.waitForFunction(() => window.WBControl._G.st === 'Idle');
+      await page.evaluate(() => {
+        window.sessionStorage.setItem('bytes', '');
+        const link = window.WBControl._G.link;
+        const write = link.write.bind(link);
+        link.write = (bytes) => {
+          if (bytes.length === 1 && bytes[0] !== 0x3f)
+            window.sessionStorage.setItem(
+              'bytes',
+              window.sessionStorage.getItem('bytes') + bytes[0] + ' ',
+            );
+          write(bytes);
+        };
+      });
+    };
+    const bytes = async () =>
+      (await page.evaluate(() => window.sessionStorage.getItem('bytes'))).trim().split(' ');
+    await page.reload();
+    await ready();
+
+    await page.evaluate(() => window.WBControl.machine.send('$J=G91G21Z40F300'));
+    await page.waitForFunction(() => window.WBControl._G.st === 'Jog');
+    await page.reload();
+    assert.equal((await bytes())[0], String(0x21), 'the jog is held');
+
+    await ready();
+    await page.evaluate(() => window.WBControl.machine.send('$H'));
+    await page.waitForFunction(() => window.WBControl._G.st === 'Home');
+    await page.reload();
+    assert.equal((await bytes())[0], String(0x18), 'homing is reset');
+
+    /* nothing moves: nothing is sent */
+    await ready();
+    await page.reload();
+    assert.deepEqual(await bytes(), ['']);
+  } finally {
+    await app?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+});

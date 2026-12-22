@@ -63,6 +63,11 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - A queue of different parts now needs each part opened in Design and sent from Program before it runs: the queue keeps the G-code from when it was queued, and nothing simulated it with the current settings.
 - Found by the review of 2026-12-21 (N1).
 
+## Closing the app stops a jog and homing (2026-12-22)
+
+- Closing the window or reloading sent a feed hold only while a program ran, so a jog or homing carried on with nothing watching it. Now a jog or any other move is held or cancelled, and homing is reset (GRBL can't hold a homing cycle), before the connection closes. A program still asks first and is held.
+- The decision is `WBOperator.closingStop` (`operator-core.js`). Tested on the simulator by closing the page during a jog and during `$H` (`tests/electron/run-safety.test.js`). Found by the audit of 2026-12-21 (S15).
+
 ## Electron 45 (2026-12-21)
 
 - The desktop app runs on Electron 45 (was 35, out of support since September 2025, so no more security fixes). Nothing changes on screen. Node.js 22.12 or later is needed to work on the app, and `npm install` no longer downloads the Electron binary: it is fetched the first time the app or the Electron tests start (`npx install-electron --no` fetches it ahead of time).
@@ -896,6 +901,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 ## Not yet verified on the real machine
 
 - Rabbit GRBL is built on Grbl_Esp32 (2026-12-21, review N11). Check on the first connection: the receive buffer that `[OPT:…]` reports (the app streams 127 bytes until a long program has run cleanly), whether connecting the USB port restarts the ESP32 (DTR/RTS; then a USB glitch mid-part restarts it and loses the position), and where `$H` leaves machine zero for Y, Z and A (the switch or the pull-off point; it must repeat). The bring-up checklist asks for each.
+- Closing the app during a jog or homing (2026-12-22) was tested on the simulator only. On the Rabbit board, check that the jog stops and that `$H` ends in alarm when the window closes.
 - Electron 45 (2026-12-21): the native serial port (`serialport` 12) and the feed monitor's port were tested on the simulators only. Before a release, connect the Rabbit board and the Pico on Windows and macOS with an installed build.
 - Plain-bend pin geometry (2026-12-20): the disc angle assumes the leg leaves the die tangentially and the pin touches the straight leg. Check on the machine with a few test bends (30°, 90°, 135°) before trusting springback learned before this change.
 - Operator keys and the safety bar (2026-12-12) were tested on the simulators only. On the Rabbit board, check that Space (feed hold) and Escape (Stop) reach the board quickly while it streams, and that Escape during a jog still cancels it.

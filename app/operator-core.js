@@ -4,7 +4,8 @@
      keyboard jog is switched on), so a stray key never moves the machine;
    - safetyBar(): the always-visible bar with the state, the axis positions and the Hold and Stop buttons;
    - runButtons(): which of Start, Hold and Stop the run screen shows and enables;
-   - interlockStop(): how to stop motion when a driver alarm, the lid or the feed hold button trips.
+   - interlockStop(): how to stop motion when a driver alarm, the lid or the feed hold button trips;
+   - closingStop(): how to stop motion when the window closes or the page reloads.
    Nothing here sends bytes to the machine: it returns named actions, and control.js runs them through the
    handlers that already exist (feed hold, cycle start, job pause and job stop). */
 (function (root) {
@@ -296,6 +297,19 @@
   }
 
   /**
+   * How to stop motion when the page goes away (the window closes, a reload): nothing sends lines or watches the
+   * machine after that. A program is held, homing is reset, a jog is cancelled, any other move is held.
+   * @param {{connected: boolean, state?: string, jobActive?: boolean,
+   *   lastMove?: {line: string, t: number} | null, lastStatus?: number}} s
+   *   jobActive: program lines are streaming or held (not a check run); the rest as for interlockStop
+   * @returns {string | null} STOP_ACTIONS.FEED_HOLD, RESET or JOG_CANCEL, or null when nothing moves
+   */
+  function closingStop(s) {
+    if (s && s.connected && s.jobActive) return STOP_ACTIONS.FEED_HOLD;
+    return interlockStop({ ...s, jobState: undefined });
+  }
+
+  /**
    * May a test move of `delta` on `axis`, from work position `pos`, run? Soft and hard limits are off on this
    * machine, so the app keeps Y, Z and A inside their travel itself: the pins 0 (down) to lift, the disc ±zTravel,
    * the head ±rotLimit (its cables; 0 = endless). The feed (X) has no end.
@@ -355,6 +369,7 @@
     safetyBar,
     runButtons,
     interlockStop,
+    closingStop,
     testMoveRoom,
     goToZeroLines,
   };
