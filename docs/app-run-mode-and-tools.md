@@ -210,6 +210,11 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Fixed: the Machine tab read the built-in machine's parts before its mesh had loaded, so it said "Loading the built-in machine…" and logged "built-in machine not loaded".
 - Known and harmless: when a part cannot be bent without a collision, the search may now pick a different, equally colliding sequence than before (the closest approach is equal to within 1e-8 mm).
 
+## serialport 13 (2026-12-22)
+
+- The desktop app's native serial port library moved from `serialport` 12 to 13. Its own change log lists no change besides the lowest Node.js version. Opening, 200 lines out and back, a single realtime byte, closing and a missing port behave the same in Electron 45 on Linux with a pseudo terminal in place of the board. It has not talked to the Rabbit board or the Pico yet (see "Not yet verified").
+- Found by the audit of 2026-12-22.
+
 ## UI hierarchy and workspace polish (2026-12-17)
 
 - Visual hierarchy (v1.4): editable fields use the pale `--field` surface with softer resting borders, read-only status pills use semantic tinted fills, top-bar utility icon buttons use quiet `--hair` borders at rest, and disabled buttons use dashed borders so interactive controls, inputs, and status badges read distinctly at a glance. The Points table keeps its flat borderless cell layout.
@@ -968,6 +973,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - The head's (A) home target on v5 (2026-12-22): the design notes describe the v4 one, on the 72T pulley. Note where the v5 screw head sits and over how many degrees its sensor stays on. The search turns the head in 4° steps, so the zone has to be wider than 8°; a narrower one needs a smaller step in `homing.js`.
 - CAD v3 homing (2026-12-11) was tested on the simulator only. Check on the machine: the real trigger window of each screw head (design estimate ±3–5° on Z and ±5–8° on A; the search steps need at least 4° and 8° in total), that each trigger is centred on the axis zero, that the Y sensor switches about 0.5 mm above the hard stop at Y0 (the Y search can overrun the trigger by up to 0.25 mm), that Rabbit GRBL bounds the homing seek by `$131`–`$133`, and that `$H` locates the + edge of each target repeatably (Machine tests › Homing repeatability).
 - Run safety guards (2026-12-11) were tested on the simulators only. On the Rabbit board, check two things: the feed hold sent on close reaches the board before the port closes, and the homed jog bounds match the real travel.
+- `serialport` 13 (2026-12-22) ran on a pseudo terminal only. Before a release, connect the Rabbit board and the Pico over USB on Windows and macOS with an installed build.
 - Deviation tolerances, prompt timing and WCO latency on the Rabbit board.
 - Springback and force estimates until calibrated; the resume program (after Stop only) assumes Y/Z/A kept their position. After a power loss the part is taken out (2026-12-21).
 - Coils: whether the coil holds its Ø when the pins push far back along a small coil.
