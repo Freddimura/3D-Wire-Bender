@@ -16,6 +16,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - When the storage is full, Control now says "Storage is full: the queue was not saved". The message was there but could never show.
 - The page's security policy no longer allows scripts written into the page itself (`'unsafe-inline'` for scripts is gone; the page never used one).
 - G-code files and the printed setup sheet say "Wire Bender" instead of "Wire Bender v2". Only that comment line changed in the golden files.
+- The installer workflow had never run and failed on its first try: electron-builder wanted to publish a release and found no token. It only builds now, and the installers are attached to the run.
 - Found by the audit of 2026-12-22.
 
 ## Screen readers find the workspaces and the bend buttons (2026-12-21)

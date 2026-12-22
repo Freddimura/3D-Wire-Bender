@@ -86,7 +86,9 @@ jobs:
             echo "$RUNNER_OS: no signing secrets, building unsigned"
           fi
           echo "WB_SIGNED=$signed" >> "$GITHUB_ENV"
-          npm run ${{ matrix.script }} -- "${args[@]}"
+          # On CI electron-builder publishes a release by default and fails without a token. The installers are
+          # uploaded as artifacts below instead.
+          npm run ${{ matrix.script }} -- --publish never "${args[@]}"
 
       - name: Check signatures
         shell: bash
