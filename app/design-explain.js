@@ -1,6 +1,7 @@
 /* Wire Bender: how Design says what the background simulation found, in words (no DOM; also runs in Node for
-   the tests): how close each straight and bend comes to the machine and when, the machine part it meets, and
-   the safe range of a dimension. design.js shows these in the hover tip, the bend bar and the dimension labels.
+   the tests): how close each straight and bend comes to the machine and when, the machine part it meets, the
+   safe range of a dimension, and the entry for Design's issue list. design.js shows these in the hover tip, the
+   bend bar, the dimension labels and Checks.
 
    A clearance record (from Program's check, per straight 's<i>' or bend 'p<i>'): {c, prim, kind, bend, tail,
    where}; c is the closest distance in mm (negative = into the part). */
@@ -106,6 +107,71 @@
     return `${name}: ${rangeText(range)}. Estimated from sampled simulations with everything after this dimension moving along.`;
   }
 
+  /** @param {number} n 1 → '1st' */
+  const ordinal = (n) =>
+    n + (['th', 'st', 'nd', 'rd'][n % 10 > 3 || [11, 12, 13].includes(n % 100) ? 0 : n % 10] || '');
+
+  /**
+   * A bend by its point in the drawing, with its place in the bending order when that is known.
+   * @param {number | null | undefined} point
+   * @param {number | null | undefined} order
+   */
+  const bendText = (point, order) =>
+    point == null
+      ? 'A bend'
+      : `The bend at point ${point}${order ? ` (${ordinal(order)} in the bending order)` : ''}`;
+
+  /**
+   * The simulation's result for the part as it is now (WBProgram.inspect).
+   * @typedef {object} MachineCheck
+   * @property {number} coll moves that hit the machine
+   * @property {number} [warn] close calls
+   * @property {string[]} errors why the part can't be bent
+   * @property {{pt: number | null, dn: number | null, prim: string} | null} [hit] the first hit
+   * @property {{pt: number, dn: number} | null} [errAt] the first bend that can't be made
+   */
+
+  /**
+   * What the simulation adds to the drawing's own issues in Design's issue list: the first hit, or why the part
+   * can't be bent. The second is left out when the drawing has errors, because those are its cause.
+   * @param {MachineCheck | null} check null while there is no result for the part as it is now
+   * @param {{lvl: string}[]} drawingIssues
+   * @returns {{lvl: string, msg: string, v?: number, helper: boolean}[]}
+   */
+  function machineIssues(check, drawingIssues) {
+    if (!check) return [];
+    const entry = (/** @type {string} */ msg, /** @type {number | null | undefined} */ point) => [
+      {
+        lvl: LEVEL.ERR,
+        msg,
+        ...(point == null ? {} : { v: point }),
+        helper: true,
+      },
+    ];
+    if (check.errors.length) {
+      if (drawingIssues.some((issue) => issue.lvl === LEVEL.ERR)) return [];
+      return entry(check.errors[0], check.errAt && check.errAt.pt);
+    }
+    if (!check.coll) return [];
+    const { pt = null, dn = null, prim = 'machine' } = check.hit || {};
+    return entry(
+      `${pt == null ? 'The wire' : `${bendText(pt, dn)}: the wire`} hits the ${prim}`,
+      pt,
+    );
+  }
+
+  /**
+   * What Checks says when the issue list is empty. Only a finished simulation without close calls means "no issues".
+   * @param {MachineCheck | null} check
+   * @param {boolean} running
+   */
+  function noIssuesText(check, running) {
+    if (running) return 'No issues in the drawing. The check on the machine is still running.';
+    if (!check) return 'No issues in the drawing. It was not checked on the machine.';
+    if (check.warn) return `No collisions, ${check.warn} close call${check.warn > 1 ? 's' : ''}.`;
+    return 'No issues found for this machine.';
+  }
+
   const API = {
     NEAR_MM,
     LEVEL,
@@ -115,6 +181,9 @@
     clearanceText,
     rangeText,
     rangeTip,
+    bendText,
+    machineIssues,
+    noIssuesText,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBDesignExplain = API;

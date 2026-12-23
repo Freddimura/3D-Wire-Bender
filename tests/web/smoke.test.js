@@ -579,6 +579,10 @@ test(
           .map((button) => button.textContent.trim() || 'close'),
       );
       assert.deepEqual(squeezed, [], 'buttons cut off in the fix card');
+      const [card, triangle] = await Promise.all(
+        ['.fixchip', '#dWarnBtn'].map((part) => page.locator(part).boundingBox()),
+      );
+      assert.ok(card.x + card.width <= triangle.x, 'the card is not under the warning triangle');
       assert.match(
         await page.locator('.fixchip .fct small').textContent(),
         /^kollidiert nicht mit der Maschine/,
@@ -637,6 +641,69 @@ test(
         .filter({ hasText: 'Eine Hand am Not-Halt lassen.' })
         .first()
         .waitFor();
+      assert.deepEqual(errors, [], 'page errors');
+    } finally {
+      await close();
+    }
+  },
+);
+
+test(
+  'Checks lists the hit that the machine chip shows, and drops it when the part changes',
+  { timeout: 120_000 },
+  async () => {
+    const { page, errors, url, close } = await open();
+    try {
+      await page.goto(url);
+      await skipTour(page);
+      await openExample(page, 'Long frame with gap');
+      await page.locator('#dMach.err').waitFor({ timeout: 30_000 });
+      const shown = () =>
+        page.evaluate(() => ({
+          list: [...document.querySelectorAll('#iss .dwarn-msg')].map((li) => li.textContent),
+          foot: document.querySelector('#foot').textContent,
+          tab: document.querySelector('[data-wsbtn="design"]').textContent,
+        }));
+      const bad = await shown();
+      assert.equal(bad.list.length, 1);
+      assert.match(
+        bad.list[0],
+        /^The bend at point 1 \(3rd in the bending order\): the wire hits the head/,
+      );
+      assert.match(bad.foot, /1 error/);
+      assert.match(bad.tab, /1 error/);
+      await page.locator('#rChk').click();
+      await page.locator('#dWarnPop').waitFor();
+      await page.locator('#iss [data-focus]').click();
+      assert.equal(await page.locator('#ptab tr.sel td.ix').textContent(), '1');
+
+      /* 200 mm on the side beside the wire clears: the old result must not stay in the list */
+      await page.evaluate(() =>
+        window.WB.setPts(
+          [
+            [0, 0],
+            [60, 0],
+            [60, 200],
+            [0, 200],
+            [0, 110],
+          ].map(([x, y]) => ({ x, y, z: 0, r: 2.5 })),
+        ),
+      );
+      assert.deepEqual((await shown()).list, []);
+      await page.locator('#dMach.ok, #dMach.warn').waitFor({ timeout: 30_000 });
+      const good = await shown();
+      assert.deepEqual(good.list, []);
+      assert.match(good.foot, /No errors/);
+      assert.match(good.tab, /ready/);
+
+      /* back to the part that hits: the button in the list opens the geometry helper */
+      await page.locator('#bUndo').click();
+      await page.locator('#dMach.err').waitFor({ timeout: 30_000 });
+      await page.locator('#rChk').click();
+      await page.locator('#iss [data-helper]').click();
+      await page.waitForFunction(() =>
+        /the wire hits the/.test(document.querySelector('.fxs.err')?.textContent || ''),
+      );
       assert.deepEqual(errors, [], 'page errors');
     } finally {
       await close();

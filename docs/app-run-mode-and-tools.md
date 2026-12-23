@@ -17,6 +17,12 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Tests: `tests/text-de-tables.test.js` checks every row of every table: it is German, comes out as written through the whole lookup, its English is still what the app's code writes (so a sentence that changes without its German fails), and no row fits German text. `tests/i18n.test.js` runs `i18n.js` on a stand-in page. `tests/web/smoke.test.js` reads Control's state, board settings, bring-up checklist and first setup in German on the simulator. The German Electron run of the L bracket is unchanged and passes.
 - Not changed: homing, streaming, the `$` settings and their expected values, alarms and interlocks. Their English text is only read, as the key of the German rows.
 
+## Checks lists hits on the machine (2026-12-23)
+
+- Design › Checks said "No issues found for this machine" while the machine chip showed a collision: Checks, its warning triangle, the footer ("No errors") and the Design tab ("ready") only counted the issues of the drawing. They now also count what the background simulation found: the first hit, or the bend that can't be made, with Focus and a button that opens the geometry helper.
+- With an empty list, Checks says when the simulation is still running, did not run, or found close calls. "No issues found for this machine" now means that the part was simulated and clears.
+- After a change to the part, the next-step button no longer shows the result of the shape before it.
+
 ## The normal job reads German (2026-12-23)
 
 - With the German interface on, the text that changes with the part and the machine stayed English: the next-step button's hint, Design's check and its recommendations, the machine chip, the geometry helper's changes, Program's tiles, notes, warnings, bend list and accuracy, Control's status lines, the homing dialog and the run screen. `i18n.js` translates fixed labels from a table, and these sentences carry numbers and names.
