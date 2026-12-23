@@ -312,16 +312,14 @@
   /**
    * May a test move of `delta` on `axis`, from work position `pos`, run? Soft and hard limits are off on this
    * machine, so the app keeps Y, Z and A inside their travel itself: the pins 0 (down) to lift, the disc ±zTravel,
-   * the head ±rotLimit (its cables; 0 = endless). That needs a homed machine: before homing the board counts
-   * from wherever each axis stood at power-on. The feed (X) has no end and no home.
+   * the head ±rotLimit (its cables; 0 = endless). The feed (X) has no end.
    * @param {string} axis X, Y, Z or A
    * @param {number} pos work position now (mm or degrees)
    * @param {number} delta the move (mm or degrees)
    * @param {{lift?: number, zTravel?: number, rotLimit?: number}} [limits]
-   * @param {boolean} [homed] the machine is homed; not given counts as not homed
    * @returns {string} '' when it fits, else why not in words
    */
-  function testMoveRoom(axis, pos, delta, limits = {}, homed = false) {
+  function testMoveRoom(axis, pos, delta, limits = {}) {
     if (axis === 'X') return '';
     const num = (/** @type {unknown} */ v, /** @type {number} */ d) =>
       typeof v === 'number' && isFinite(v) ? v : d;
@@ -334,14 +332,27 @@
     if (!range) return 'Unknown axis ' + axis;
     if (!isFinite(pos))
       return `The position of ${range[3]} is not known yet. Connect and home first.`;
-    if (!homed)
-      return `The machine is not homed, so the app does not know where ${range[3]} stands and can't keep this move inside its travel. Home first.`;
     const to = pos + delta,
       [lo, hi, unit, name] = range,
       f = (/** @type {number} */ v) =>
         String(Math.round(v * 100) / 100) + (unit === '°' ? '°' : ' mm');
     if (to >= lo - 0.01 && to <= hi + 0.01 && pos >= lo - 0.01 && pos <= hi + 0.01) return '';
     return `That move would take ${name} from ${f(pos)} to ${f(to)}, outside ${f(lo)} to ${f(hi)}. Move it towards 0 first or use a shorter move.`;
+  }
+
+  /**
+   * Why a machine test may not move `axis` by `delta` ('' = it may). Y, Z and A need a homed machine: before
+   * homing the board counts from wherever each axis stood at power-on, so the travel check (testMoveRoom) would
+   * pass on a made-up position. The feed (X) has no end and no home.
+   * @param {{axis: string, pos: number, delta: number, homed: boolean,
+   *   limits?: {lift?: number, zTravel?: number, rotLimit?: number}}} move
+   *   pos: work position now; delta: the move (mm or degrees); homed: the machine is homed
+   * @returns {string} '' when the move may run, else why not in words
+   */
+  function testMoveRefusal(move) {
+    if (move.axis !== 'X' && !move.homed)
+      return `The machine is not homed, so the app does not know where ${move.axis} stands and can't keep this move inside its travel. Home first.`;
+    return testMoveRoom(move.axis, move.pos, move.delta, move.limits);
   }
 
   /**
@@ -375,6 +386,7 @@
     interlockStop,
     closingStop,
     testMoveRoom,
+    testMoveRefusal,
     goToZeroLines,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

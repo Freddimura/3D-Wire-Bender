@@ -16,7 +16,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 
 - Machine tests › Steps/mm, Backlash and Speed check each move against the travel, but they did so on a machine that was only unlocked too. Before homing the board counts from wherever each axis stood at power-on, so the check passed on a made-up position: with the disc standing at 150° and reported as 0°, the 90° steps test would have run it to 240°. Now a test move on Y, Z or A is refused until the machine is homed, with the reason. The feed (X) test is unchanged: the feed has no end and no home.
 - The bring-up checklist already homes ("First setup") before "Machine tests". The homing repeatability test homes by itself, as before.
-- The decision is `WBOperator.testMoveRoom` (`operator-core.js`), which now takes the homed state. Tested on the simulator, unlocked and not homed (`tests/electron/machine-tests.test.js`). Found by the audit of 2026-12-22 (M1).
+- The decision is `WBOperator.testMoveRefusal` (`operator-core.js`): a homed machine first, then the travel check (`testMoveRoom`, unchanged). Tested on the simulator, unlocked and not homed (`tests/electron/machine-tests.test.js`). Found by the audit of 2026-12-22 (M1).
 
 ## A resume program is refused once the machine moved (2026-12-21)
 
