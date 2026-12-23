@@ -52,6 +52,9 @@ the token is plugged into: build with `npm run dist:win` there and sign the `.ex
 
 ## Not done
 
-- No auto-update. Signing is the prerequisite for it on macOS.
+- On the Mac the app downloads a new version but cannot install it by itself: macOS allows that only for an app
+  signed with an Apple certificate. Once the Mac secrets above exist, add a `zip` target for the Mac in
+  `package.json` and let `desktop/update-source.js` use electron-updater there as on Windows. See
+  [releases.md](releases.md).
 - Neither signing route has been tried yet, because no certificate exists. Run the workflow once after adding
   the secrets and check the summary.

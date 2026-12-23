@@ -4841,6 +4841,17 @@ textarea {
   stroke-linecap: square;
   stroke-linejoin: miter;
 }
+/* a new version of the app is downloaded: a mark on the Settings button */
+#bSet.hasupdate::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+}
 .btn.ib b {
   font-size: var(--t-l);
   font-weight: 500;

@@ -7,6 +7,7 @@
 | [three.js](https://threejs.org/) 0.147.0 | `app/vendor/three/` | MIT, see `app/vendor/three/LICENSE` |
 | [Geist and Geist Mono](https://github.com/vercel/geist-font) fonts | `app/vendor/fonts/` | SIL Open Font License 1.1 (`OFL-Geist.txt`) |
 | [Electron](https://www.electronjs.org/) | desktop runtime (`package.json`) | MIT |
+| [electron-updater](https://www.electron.build/auto-update) | looking for and installing new versions (`package.json`) | MIT |
 | [Node SerialPort](https://serialport.io/) | native USB serial (`package.json`) | MIT |
 | Quadrature encoder PIO program, adapted from the Raspberry Pi [pico-examples](https://github.com/raspberrypi/pico-examples) | `firmware/pico/main.py` | BSD-3-Clause (original) |
 

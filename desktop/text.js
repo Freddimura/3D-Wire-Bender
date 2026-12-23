@@ -36,6 +36,7 @@ const EN = {
     seti: 'Import a Setup…',
     dataDir: 'Open Data Folder',
     diag: 'Save Diagnostics…',
+    update: 'Look for a New Version…',
   },
   roles: {},
   fileTypes: {
@@ -87,6 +88,7 @@ const DE = {
     seti: 'Eine Einrichtung importieren…',
     dataDir: 'Datenordner öffnen',
     diag: 'Diagnose speichern…',
+    update: 'Nach neuer Version suchen…',
   },
   roles: {
     about: 'Über Wire Bender',
@@ -145,23 +147,39 @@ const DE = {
 };
 
 /**
- * The interface language from the stored app settings.
+ * The stored app settings as an object.
  * @param {unknown} appValue the value of wirecam.app: its JSON text or the object
- * @returns {'de' | 'en'} German only when the setting says so; anything unreadable is English
+ * @returns {{ lang?: unknown, updates?: unknown }}
  */
-function languageOf(appValue) {
+function settingsOf(appValue) {
   let settings = appValue;
   if (typeof appValue === 'string') {
     try {
       settings = JSON.parse(appValue);
     } catch (_) {
-      /* a damaged setting: the page stays English too (app/i18n.js) */
-      return 'en';
+      /* a damaged setting: the page starts with its defaults too (app/i18n.js, design.js) */
+      return {};
     }
   }
-  return settings && typeof settings === 'object' && /** @type {any} */ (settings).lang === 'de'
-    ? 'de'
-    : 'en';
+  return settings && typeof settings === 'object' ? settings : {};
+}
+
+/**
+ * The interface language from the stored app settings.
+ * @param {unknown} appValue the value of wirecam.app: its JSON text or the object
+ * @returns {'de' | 'en'} German only when the setting says so; anything unreadable is English
+ */
+function languageOf(appValue) {
+  return settingsOf(appValue).lang === 'de' ? 'de' : 'en';
+}
+
+/**
+ * Whether the app looks for new versions by itself (Settings › App), from the stored app settings.
+ * @param {unknown} appValue the value of wirecam.app
+ * @returns {boolean} on unless it was switched off
+ */
+function looksForUpdates(appValue) {
+  return settingsOf(appValue).updates !== false;
 }
 
 /**
@@ -173,4 +191,4 @@ function shellText(language) {
   return language === 'de' ? DE : EN;
 }
 
-module.exports = { EN, DE, languageOf, shellText };
+module.exports = { EN, DE, languageOf, looksForUpdates, shellText };

@@ -17,14 +17,14 @@ A DIY CNC 3D wire bending machine and the software to drive it: draw a wire part
 |---|---|---|
 | [`desktop/`](desktop) | Standalone Electron desktop shell (native USB serial, disk storage, file dialogs) | GPL-3.0-or-later |
 | [`web/`](web) | Local server that opens the same app in a browser tab (design and simulation only) | GPL-3.0-or-later |
-| [`app/`](app) | The Wire Bender UI, 3D CAD, CAM simulator, and GRBL controller (100% offline, vendored Three.js & fonts) | GPL-3.0-or-later |
+| [`app/`](app) | The Wire Bender UI, 3D CAD, CAM simulator, and GRBL controller (runs offline, vendored Three.js & fonts) | GPL-3.0-or-later |
 | [`firmware/pico/`](firmware/pico) | MicroPython feed-monitor firmware for the Raspberry Pi Pico | GPL-3.0-or-later |
 | [`docs/`](docs) | Design notes: machine, CAM, feed control, wiring, straightener, references | CERN-OHL-S-2.0 |
 | [`cad/`](cad) | Machine CAD (CadQuery scripts, STEP). *Coming later.* | CERN-OHL-S-2.0 |
 
 ## Run the desktop app
 
-Wire Bender is a standalone desktop application for **Windows** and **macOS** (100% offline — Three.js, OpenCascade WASM, and the Geist fonts are bundled locally).
+Wire Bender is a standalone desktop application for **Windows** and **macOS** that works offline: Three.js, OpenCascade WASM, and the Geist fonts are bundled locally. The installed app uses the internet for one thing, looking for a new version of itself on GitHub, which can be switched off in **Settings › App**.
 
 ### From source (development)
 
@@ -60,7 +60,7 @@ npm run dist:win
 npm run dist:mac
 ```
 
-GitHub Actions (`.github/workflows/build.yml`) also builds both the Windows `.exe` and macOS `.dmg` automatically on `v*` release tags or manual workflow runs. They are unsigned until certificate secrets are added; see [docs/signing.md](docs/signing.md).
+GitHub Actions (`.github/workflows/build.yml`) also builds both the Windows `.exe` and macOS `.dmg` automatically on `v*` release tags or manual workflow runs. They are unsigned until certificate secrets are added; see [docs/signing.md](docs/signing.md). A release tag also publishes them as a GitHub release, which installed apps find and download by themselves; see [docs/releases.md](docs/releases.md).
 
 - **Try it without hardware:** Control › *Try the simulator* runs the built-in 4-axis GRBL simulator and Pico feed-monitor simulator.
 - **Connect the real machine:** Control › *Connect* uses native USB serial (115200 baud, with DTR/RTS control so the ESP32 Rabbit Board does not reset and the Pico USB CDC streams cleanly).

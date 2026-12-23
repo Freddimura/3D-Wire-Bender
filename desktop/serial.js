@@ -60,6 +60,11 @@ class SerialManager {
     this.nextId = 1;
   }
 
+  /** @returns {boolean} a port is open: the machine or the feed monitor is connected */
+  hasOpenPort() {
+    return this.ports.size > 0;
+  }
+
   async list() {
     const raw = await SerialPort.list();
     const seen = new Set();

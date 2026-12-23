@@ -40,6 +40,17 @@ jobs:
       - name: Test
         run: npm test
 
+      # The app compares its version with the release's, so a release under the wrong number would never arrive
+      - name: The tag is the version in package.json
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but package.json says $version"
+            exit 1
+          fi
+
       # Signing is optional: each platform is signed only when its secrets exist, otherwise the installer is
       # built unsigned as before. Which secrets to add, and where to get the certificates: docs/signing.md.
       - name: Build installer
@@ -91,8 +102,8 @@ jobs:
             echo "$RUNNER_OS: no signing secrets, building without a certificate"
           fi
           echo "WB_SIGNED=$signed" >> "$GITHUB_ENV"
-          # On CI electron-builder publishes a release by default and fails without a token. The installers are
-          # uploaded as artifacts below instead.
+          # electron-builder does not publish: the installers are uploaded as artifacts below, and the release job
+          # publishes both platforms together.
           npm run ${{ matrix.script }} -- --publish never "${args[@]}"
 
       - name: Check signatures
@@ -150,4 +161,41 @@ jobs:
             dist/*.exe
             dist/*.dmg
             dist/*.zip
+            dist/*.blockmap
+            dist/latest*.yml
           if-no-files-found: error
+
+  # A version tag publishes the installers as a GitHub release. Installed apps find it there (desktop/updater.js):
+  # latest.yml and latest-mac.yml name the version and the checksums. Both platforms together or not at all.
+  release:
+    name: Publish the release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download the installers of this run
+        run: gh run download "$GITHUB_RUN_ID" --dir installers
+
+      - name: Every file the app asks for is there
+        run: |
+          mkdir release
+          find installers -type f -exec mv -t release {} +
+          ls -l release
+          for name in $(sed -n 's/^ *-\? *url: *//p' release/latest.yml release/latest-mac.yml); do
+            test -f "release/$name" || { echo "::error::$name is missing"; exit 1; }
+          done
+
+      # The files are uploaded to a draft that is then published, so an app never finds half a release. A version
+      # such as v0.3.0-beta.1 is marked as a test version, which installed apps skip.
+      - name: Publish
+        run: |
+          args=(--verify-tag --title "Wire Bender ${GITHUB_REF_NAME#v}" --generate-notes)
+          case "$GITHUB_REF_NAME" in *-*) args+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" "${args[@]}" release/*
