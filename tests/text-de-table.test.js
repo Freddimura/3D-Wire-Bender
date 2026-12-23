@@ -15,6 +15,10 @@ const table = make([
   ['{} is not connected', '{1} ist nicht verbunden'],
   ['The feed monitor is not connected', 'Der Vorschubwächter ist nicht verbunden'],
   ['Moved {} to {}', '{2} hat jetzt {1}'],
+  ['{n} close call{s}', '{1} {2:Engstelle|Engstellen}'],
+  ['{n} part{s} planned', '{1} {1:Teil|Teile} geplant'],
+  ['Stopped{?}', 'Angehalten{1}'],
+  ['Trying: {l}', 'Versuch: {1}'],
 ]);
 
 test('a whole piece is found whatever the white space around and inside it', () => {
@@ -61,4 +65,35 @@ test('sample fills a row the way the tests of each table check it', () => {
     english: 'Opened “A”',
     german: '„A“ geöffnet',
   });
+});
+
+test('a plural s, a word picked by a count, and text that may be missing', () => {
+  assert.equal(table.translate('1 close call'), '1 Engstelle');
+  assert.equal(table.translate('3 close calls'), '3 Engstellen');
+  assert.equal(table.translate('1 part planned'), '1 Teil geplant');
+  assert.equal(table.translate('2 parts planned'), '2 Teile geplant');
+  assert.equal(table.translate('Stopped'), 'Angehalten');
+  assert.equal(table.translate('Stopped (lid)'), 'Angehalten (lid)');
+  assert.deepEqual(
+    sample(['{n} close call{s}', '{1} {2:Engstelle|Engstellen}'], { number: '1', plural: false }),
+    {
+      english: '1 close call',
+      german: '1 Engstelle',
+    },
+  );
+});
+
+test('a list slot looks up each item between the commas', () => {
+  assert.equal(
+    table.translate('Trying: Idle, Save part, something else'),
+    'Versuch: Bereit, Teil speichern, something else',
+  );
+});
+
+test('a {t} slot may also be a name that another table knows', () => {
+  const other = make([['Bent {t} wire', '{1}-Draht gebogen']], (name) =>
+    name === 'Brass' ? 'Messing' : null,
+  );
+  assert.equal(other.translate('Bent Brass wire'), 'Messing-Draht gebogen');
+  assert.equal(other.translate('Bent Copper wire'), 'Copper-Draht gebogen');
 });

@@ -808,8 +808,9 @@
     ],
     [new RegExp(`^Calibrate Ø(${N}) (.+)$`), (_, d, mat) => `Ø${d} ${material(mat)} kalibrieren`],
     [
-      new RegExp(`^Ø(${N}) (.+)$`),
-      (_, d, mat) => (material(mat) === mat.trim() ? null : `Ø${d} ${material(mat)}`),
+      new RegExp(`^Ø(${N})( mm| ·)? (.+)$`),
+      (_, d, unit, mat) =>
+        material(mat) === mat.trim() ? null : `Ø${d}${unit || ''} ${material(mat)}`,
     ],
     [
       new RegExp(

@@ -491,7 +491,7 @@
   /* the changing text of a normal job (text-de.js): checks, the next step, plan notes, bend list, run screen */
   const job = (k) => (k && window.WBTextDE ? window.WBTextDE.translate(k) : null);
   /* everything else, one table per part of the app (text-de-*.js): the page's own text and hover help, … */
-  const TABLES = ['WBTextDEPage'];
+  const TABLES = ['WBTextDEPage', 'WBTextDEProgram', 'WBTextDEControl', 'WBTextDESetup'];
   const rest = (k) => {
     for (const name of TABLES) {
       const s = k && window[name] ? window[name].translate(k) : null;
@@ -509,7 +509,11 @@
     const o = n.nodeValue;
     let t = o;
     const k = t.trim();
-    if (k && D[k]) t = t.replace(k, D[k]);
+    /* a word that means something else in this place (Run on the state pill is the machine's state, on a button
+       it starts something): the element names the place in data-de, and a table has the row "place: word" */
+    const placed = k && pe.dataset.de ? rest(`${pe.dataset.de}: ${k}`) : null;
+    if (placed) t = t.replace(k, placed);
+    else if (k && D[k]) t = t.replace(k, D[k]);
     else {
       const x = RX.find(([re]) => re.test(k));
       if (x) t = t.replace(k, k.replace(x[0], x[1]));

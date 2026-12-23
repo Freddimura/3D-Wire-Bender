@@ -5360,7 +5360,7 @@
       const d = document.createElement('section');
       d.className = 'setsec';
       d.id = 'set-' + k;
-      d.innerHTML = `<h3>${esc(t.toUpperCase())}</h3>`;
+      d.innerHTML = `<h3>${esc(t)}</h3>`;
       main.appendChild(d);
       for (const b of B[k] || []) {
         const ph = document.createComment('set');

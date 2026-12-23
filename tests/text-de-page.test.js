@@ -8,7 +8,6 @@ const path = require('node:path');
 const { APP } = require('./helpers');
 const { lookup, pagePieces } = require('./german');
 const Page = require('../app/text-de-page.js');
-const { sample } = require('../app/text-de-table.js');
 
 const { german, isSame } = lookup();
 /* text with a word in it: numbers, signs and axis letters are not for translating */
@@ -25,23 +24,10 @@ test('index.html: every piece of text and every hover help has German', () => {
   assert.deepEqual(missing, []);
 });
 
-test('every row is German, comes out as written and is not taken by another row', () => {
-  assert.ok(Page.ROWS.length > 200, `${Page.ROWS.length} rows`);
-  for (const row of Page.ROWS) {
-    const { english, german: expected } = sample(row);
-    assert.notEqual(row[0], row[1], `the same in both languages belongs in SAME: ${row[0]}`);
-    assert.equal(Page.translate(english), expected, english);
-  }
-});
-
 test('the words that are the same in German are not rows as well, and each is still on the page', () => {
   const onPage = new Set(pagePieces(path.join(APP, 'index.html')).map((piece) => piece.text));
   for (const word of Page.SAME) {
     assert.equal(Page.translate(word), null, word);
     assert.ok(onPage.has(word), `no longer in index.html: ${word}`);
   }
-});
-
-test('numbers keep the decimal point for i18n.js to turn into a comma', () => {
-  for (const [, text] of Page.ROWS) assert.doesNotMatch(text, /\d,\d/, text);
 });

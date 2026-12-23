@@ -297,6 +297,8 @@ test('Program: tiles, readout, bend list, details and accuracy', () => {
     ['plane -90° · X 88.9', 'Ebene -90° · X 88.9'],
     ['plane 0° · X 59.9 · corr +0.5°', 'Ebene 0° · X 59.9 · Korr. +0.5°'],
     ['Ø2 Spring steel', 'Ø2 Federstahl'],
+    ['Ø2 mm Spring steel', 'Ø2 mm Federstahl'],
+    ['Ø2 · Spring steel', 'Ø2 · Federstahl'],
     ['Calibrate Ø2 Spring steel', 'Ø2 Federstahl kalibrieren'],
     ['6 % of 38 N·m · gearbox nominal 30', '6 % von 38 N·m · Getriebe-Nennmoment 30'],
     ['Length 0–1', 'Länge 0–1'],

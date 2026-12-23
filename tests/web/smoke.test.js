@@ -591,6 +591,60 @@ test(
 );
 
 test(
+  'in German Control names the machine state, the board settings, the bring-up checklist and the first setup in German',
+  { timeout: 120_000 },
+  async () => {
+    const { context, page, errors, url, close } = await open();
+    try {
+      await context.addInitScript(() => {
+        if (!window.localStorage.getItem('wirecam.app'))
+          window.localStorage.setItem('wirecam.app', JSON.stringify({ lang: 'de', expert: true }));
+      });
+      await page.goto(url);
+      await skipTour(page);
+      await page.locator('[data-wsbtn="control"]').click();
+      await page.getByRole('button', { name: 'Simulator ausprobieren', exact: true }).click();
+      await page.waitForFunction(() => window.WBControl.connected);
+      /* GRBL's state word on the pills: a row "state: Idle" of text-de-control.js, asked for the place the pill names */
+      await page
+        .locator('#cBig')
+        .filter({ hasText: /^Referenzfahrt$/ })
+        .click();
+      await page.getByRole('button', { name: 'Innerhalb von 30°: Referenzfahrt' }).click();
+      await page.waitForFunction(
+        () => window.WBControl._G.homed && window.WBControl._G.st === 'Idle',
+        null,
+        { timeout: 60_000 },
+      );
+      await page.waitForFunction(() => document.querySelector('#sbState').textContent === 'Bereit');
+      assert.equal(await page.locator('#hdrConn').textContent(), 'Bereit');
+      /* the board's settings, described in German (text-de-setup.js) */
+      await page.locator('[data-ctab="fw"]').click();
+      await page.locator('#fsRead').click();
+      await page.locator('#fsTab').filter({ hasText: 'Dauer des Schrittimpulses' }).waitFor();
+      assert.doesNotMatch(await page.locator('#fsTab').innerText(), /Step pulse|Homing|max rate/);
+      /* the bring-up checklist and the first setup */
+      await page.locator('#cBringup').click();
+      await page.locator('#buOv0').filter({ hasText: 'Vor dem Einschalten' }).waitFor();
+      assert.doesNotMatch(
+        await page.locator('#buOv0').innerText(),
+        /Before power-on|Safety inputs|First bends/,
+      );
+      await page.keyboard.press('Escape');
+      await page.locator('#cAuto').click();
+      await page
+        .locator('.modal, [role="dialog"]')
+        .filter({ hasText: 'Eine Hand am Not-Halt lassen.' })
+        .first()
+        .waitFor();
+      assert.deepEqual(errors, [], 'page errors');
+    } finally {
+      await close();
+    }
+  },
+);
+
+test(
   'each workspace has one main landmark and the heading levels, and the bend buttons are named by their text',
   { timeout: 90_000 },
   async () => {
