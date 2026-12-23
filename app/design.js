@@ -5387,7 +5387,7 @@
       const d = document.createElement('section');
       d.className = 'setsec';
       d.id = 'set-' + k;
-      d.innerHTML = `<h3>${esc(t.toUpperCase())}</h3>`;
+      d.innerHTML = `<h3>${esc(t)}</h3>`;
       main.appendChild(d);
       for (const b of B[k] || []) {
         const ph = document.createComment('set');
@@ -8033,7 +8033,7 @@
     const r = window.WBDraw.build(drawingSpec(drwOpt));
     openModal(
       '2D drawing',
-      `<div class="drwprev">${r.svg}</div>
+      `<div class="drwprev" translate="no">${r.svg}</div>
     <div class="grid2" style="margin-top:10px"><label class="f">Length tolerance ± (mm)<input class="ti" id="drTL" type="number" step="0.05" value="${drwOpt.tolL}"></label><label class="f">Angle tolerance ± (°)<input class="ti" id="drTA" type="number" step="0.1" value="${drwOpt.tolA}"></label>
     <label class="f">Drawn by<input class="ti" id="drBy" value="${esc(drwOpt.by)}" maxlength="40"></label><label class="f">Note on the sheet<input class="ti" id="drNo" value="${esc(drwOpt.notes)}" maxlength="160"></label></div>
     <p class="hint">A4 landscape, first-angle projection (ISO E). Scale ${r.scale[0]}:${r.scale[1]} for the three views; the isometric view is not to scale. Coordinates are the bend points (where the straights would meet).</p>

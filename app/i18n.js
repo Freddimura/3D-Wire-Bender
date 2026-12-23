@@ -494,6 +494,22 @@
   const safety = (k) => (k && window.WBSafetyDE ? window.WBSafetyDE.translate(k) : null);
   /* the changing text of a normal job (text-de.js): checks, the next step, plan notes, bend list, run screen */
   const job = (k) => (k && window.WBTextDE ? window.WBTextDE.translate(k) : null);
+  /* everything else, one table per part of the app (text-de-*.js): the page's own text and hover help, … */
+  const TABLES = [
+    'WBTextDEPage',
+    'WBTextDEProgram',
+    'WBTextDEControl',
+    'WBTextDESetup',
+    'WBTextDEDesign',
+  ];
+  const rest = (k) => {
+    for (const name of TABLES) {
+      const s = k && window[name] ? window[name].translate(k) : null;
+      if (s) return s;
+    }
+    return null;
+  };
+  const others = (k) => safety(k) || job(k) || rest(k);
   /* never translated: code, G-code, the console, and anything marked with the standard translate="no" */
   const SKIP = 'script,style,textarea,code,pre,#clog,#pG,#cInfo,.gc,.raw,[translate="no"]';
   const dec = (s) => s.replace(/(?<![\d.\w])(\d+)\.(\d+)(?![.\d])/g, '$1,$2');
@@ -503,12 +519,16 @@
     const o = n.nodeValue;
     let t = o;
     const k = t.trim();
-    if (k && D[k]) t = t.replace(k, D[k]);
+    /* a word that means something else in this place (Run on the state pill is the machine's state, on a button
+       it starts something): the element names the place in data-de, and a table has the row "place: word" */
+    const placed = k && pe.dataset.de ? rest(`${pe.dataset.de}: ${k}`) : null;
+    if (placed) t = t.replace(k, placed);
+    else if (k && D[k]) t = t.replace(k, D[k]);
     else {
       const x = RX.find(([re]) => re.test(k));
       if (x) t = t.replace(k, k.replace(x[0], x[1]));
       else {
-        const s = safety(k) || job(k);
+        const s = others(k);
         if (s) t = t.replace(k, s);
       }
     }
@@ -521,18 +541,22 @@
     }
     n.nodeValue = t;
   }
+  /* hover help and the names screen readers say */
+  const HELP = ['title', 'aria-label', 'placeholder', 'data-tip'];
   function fixEl(e) {
-    for (const a of ['title', 'aria-label', 'placeholder', 'data-tip']) {
+    for (const a of HELP) {
       const v = e.getAttribute(a);
       if (v) {
         const k = v.trim();
-        const s = D[k] || safety(k);
-        if (s) e.setAttribute(a, s);
+        const s = D[k] || others(k);
+        if (s) e.setAttribute(a, dec(s));
       }
     }
     if (e.tagName === 'OPTION') {
       const k = e.textContent.trim();
-      if (D[k]) e.textContent = D[k];
+      /* an option without a value of its own is its text: only the table's short labels are safe there */
+      const s = D[k] || (e.hasAttribute('value') ? others(k) : null);
+      if (s) e.textContent = D[k] ? s : dec(s);
     }
   }
   function walk(r) {
@@ -547,18 +571,30 @@
   let busy = false;
   function start() {
     walk(document.body);
-    new MutationObserver((ms) => {
+    const observer = new MutationObserver((ms) => {
       if (busy) return;
       busy = true;
       try {
         for (const m of ms) {
           if (m.type === 'characterData') fixText(m.target);
+          else if (m.type === 'attributes') fixEl(m.target);
           else m.addedNodes.forEach(walk);
         }
       } finally {
         busy = false;
+        /* what was just written is German: it must not come back here as if the page had written it, or a row
+           that happens to fit German text would be applied to its own result, again and again */
+        observer.takeRecords();
       }
-    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      /* hover help that the page changes later, such as a button's reason for being off */
+      attributes: true,
+      attributeFilter: HELP,
+    });
   }
   // deferred script (index.html): DOMContentLoaded is still to come, though readyState already says 'interactive'
   document.addEventListener('DOMContentLoaded', start);

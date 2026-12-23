@@ -83,7 +83,7 @@
           ><svg viewBox="0 0 10 16" aria-hidden="true">
             <path d="M2 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1" /></svg
         ></button>
-        <span class="pill off cz" id="hdrConn">Offline</span>
+        <span class="pill off cz" id="hdrConn" data-de="state">Offline</span>
         <div class="pn dz"
           ><input id="pname" data-nodecimal aria-label="Part name" value="Sample bracket" /><span id="dirty"></span
         ></div>
@@ -1193,7 +1193,7 @@
             disabled
             data-tip="Holds the motion (feed hold), or resumes it. Key: Space while moving"
             >Hold</button
-          ><span class="pill off" id="sbState" role="status">Disconnected</span
+          ><span class="pill off" id="sbState" role="status" data-de="state">Disconnected</span
           ><span class="sbwhy" id="sbWhy" role="alert" hidden></span
           ><div class="sbaxes mono" id="sbAxes"></div
           ><span class="hint sbkeys" id="sbKeys" hidden>Keyboard jog on</span></div
@@ -2094,6 +2094,12 @@
     <script defer src="design.js"></script>
     <script defer src="safety-de.js"></script>
     <script defer src="text-de.js"></script>
+    <script defer src="text-de-table.js"></script>
+    <script defer src="text-de-page.js"></script>
+    <script defer src="text-de-program.js"></script>
+    <script defer src="text-de-control.js"></script>
+    <script defer src="text-de-setup.js"></script>
+    <script defer src="text-de-design.js"></script>
     <script defer src="i18n.js"></script>
     <script defer src="grblsim.js"></script>
     <script defer src="homing.js"></script>
