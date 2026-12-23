@@ -6,6 +6,14 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Pin lift, head limit and head homing match the v5 machine (2026-12-22)
+
+- `$101` (pin lift) is 230.006 steps/mm instead of 533.333. The old value was for the straight lift. The v5 screw pushes the tilting arm 90 mm from its pivot and the pins sit at 208.69 mm, so Y10 would have lifted the pins about 23 mm. Control › Machine setup shows a board that still has the old value; write the settings again there.
+- The head turns at most ±180° (was ±200°): that is what the v5 cables allow. A saved larger limit is reduced when it is read, and Start refuses a G-code file that goes further.
+- Homing looks for the head's screw in 1° steps (was 4°) once it is within 15° of where the target should be, and all the way when the position is unknown. On v5 the screw sits 111.8 mm from the head's axis, so the sensor sees it over fewer degrees than on the v4 pulley. Homing with an unknown head position takes longer.
+- The simulator has the new `$101` and a head target 5° wide.
+- Machine tests › Steps/mm says to measure the pin lift at a pin.
+
 ## Dimension formulas work again (2026-12-22)
 
 - Design › Dimensions refused every formula with a parameter (`W/2`, `W*2 + 5`) with "Use a number or a parameter formula like W/2": they were run as code, which the page's security policy blocks. Design now reads the formula itself (`WBDesignCore.evalExpr`: `+ - * /`, brackets, numbers and parameter names).
@@ -970,8 +978,8 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - Electron 45 (2026-12-21): the native serial port (`serialport` 12) and the feed monitor's port were tested on the simulators only. Before a release, connect the Rabbit board and the Pico on Windows and macOS with an installed build.
 - Plain-bend pin geometry (2026-12-20): the disc angle assumes the leg leaves the die tangentially and the pin touches the straight leg. Check on the machine with a few test bends (30°, 90°, 135°) before trusting springback learned before this change.
 - Operator keys and the safety bar (2026-12-12) were tested on the simulators only. On the Rabbit board, check that Space (feed hold) and Escape (Stop) reach the board quickly while it streams, and that Escape during a jog still cancels it.
-- The head's (A) home target on v5 (2026-12-22): the design notes describe the v4 one, on the 72T pulley. Note where the v5 screw head sits and over how many degrees its sensor stays on. The search turns the head in 4° steps, so the zone has to be wider than 8°; a narrower one needs a smaller step in `homing.js`.
-- CAD v3 homing (2026-12-11) was tested on the simulator only. Check on the machine: the real trigger window of each screw head (design estimate ±3–5° on Z and ±5–8° on A; the search steps need at least 4° and 8° in total), that each trigger is centred on the axis zero, that the Y sensor switches about 0.5 mm above the hard stop at Y0 (the Y search can overrun the trigger by up to 0.25 mm), that Rabbit GRBL bounds the homing seek by `$131`–`$133`, and that `$H` locates the + edge of each target repeatably (Machine tests › Homing repeatability).
+- v5 pin lift, head limit and head homing (2026-12-22) were worked out from the v5 model and tested on the simulator only. On the machine, check that Y10 lifts the pins 10 mm (`$101` = 230.006; start with a small move), that the cables are free at A ±180°, and over how many degrees the A sensor stays on: jog A past the screw in small steps and note where `A` appears and disappears under Inputs in Control. The estimate is 5–8°; the 1° search steps need at least 2°.
+- CAD v3 homing (2026-12-11) was tested on the simulator only. Check on the machine: the real trigger window of each screw head (design estimate ±3–5° on Z; the search steps need at least 4° in total; A: see above), that each trigger is centred on the axis zero, that the Y sensor switches about 0.5 mm above the hard stop at Y0 (the Y search can overrun the trigger by up to 0.25 mm), that Rabbit GRBL bounds the homing seek by `$131`–`$133`, and that `$H` locates the + edge of each target repeatably (Machine tests › Homing repeatability).
 - Run safety guards (2026-12-11) were tested on the simulators only. On the Rabbit board, check two things: the feed hold sent on close reaches the board before the port closes, and the homed jog bounds match the real travel.
 - `serialport` 13 (2026-12-22) ran on a pseudo terminal only. Before a release, connect the Rabbit board and the Pico over USB on Windows and macOS with an installed build.
 - Deviation tolerances, prompt timing and WCO latency on the Rabbit board.

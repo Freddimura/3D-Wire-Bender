@@ -212,8 +212,8 @@ const LIMITS = PF.travelLimits(P);
 const travelOf = (text) => PF.travelProblems(GS.parseProgram(text, false).cmds, LIMITS);
 
 test('the travel limits come from the profile, with the CAD travel when a value is missing', () => {
-  assert.deepEqual(PF.travelLimits(P), { Y: [0, 10], Z: [-155, 155], A: [-200, 200] });
-  assert.deepEqual(PF.travelLimits(null), { Y: [0, 10], Z: [-155, 155], A: [-200, 200] });
+  assert.deepEqual(PF.travelLimits(P), { Y: [0, 10], Z: [-155, 155], A: [-180, 180] });
+  assert.deepEqual(PF.travelLimits(null), { Y: [0, 10], Z: [-155, 155], A: [-180, 180] });
   assert.deepEqual(PF.travelLimits({ zMin: -120, zMax: 130, rotLimit: 90, lift: 8 }), {
     Y: [0, 8],
     Z: [-120, 130],
@@ -228,11 +228,11 @@ test('every Y, Z and A target of the plan stays inside the travel', () => {
 
 test('a target past the travel, or a move the text cannot be checked for, blocks the start', () => {
   const bad = travelOf(
-    'G21 G90\nG1 Y0 Z150 A-190\nG1 Z167.164 F7200 ; bend\nG1 A-200.5\nG1 Y10.5\nG92 X0\nG92 Z0\nG91\nG1 X5\nG1 A5\nG90',
+    'G21 G90\nG1 Y0 Z150 A-170\nG1 Z167.164 F7200 ; bend\nG1 A-180.5\nG1 Y10.5\nG92 X0\nG92 Z0\nG91\nG1 X5\nG1 A5\nG90',
   );
   assert.deepEqual(bad, [
     'line 3: Z167.164 is outside Z -155 to 155°',
-    'line 4: A-200.5 is outside A -200 to 200°',
+    'line 4: A-180.5 is outside A -180 to 180°',
     'line 5: Y10.5 is outside Y 0 to 10 mm',
     'line 7: G92 shifts Z',
     'line 10: a relative move (G91) on A',
@@ -246,7 +246,7 @@ test('a target past the travel, or a move the text cannot be checked for, blocks
     '…',
   ]);
   /* written with 3 decimals: a hair past the limit is the limit */
-  assert.deepEqual(travelOf('G1 Z155.0004 A-200.0004 Y10.0004'), []);
+  assert.deepEqual(travelOf('G1 Z155.0004 A-180.0004 Y10.0004'), []);
   const items = PF.checkItems(ready({ travel: bad }));
   assert.equal(PF.isBlocked(items), true);
   assert.match(items.find((x) => /leaves the travel/.test(x.text)).text, /Z167\.164/);

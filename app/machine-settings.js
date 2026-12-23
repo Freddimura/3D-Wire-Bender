@@ -61,7 +61,14 @@
           ? `tooling set ${tooling.set} for Ø${tooling.wireD} wire (5:1 gearbox, V-groove rolls)`
           : 'T5 set, 5:1 gearbox',
       ],
-      [101, 'Y steps per mm (pin lift)', 533.333, KIND.EQUAL, 'TR12×3 screw, 1600 pulses/rev'],
+      /* Y is mm at the pin centre: the nut sits 90 mm from the arm's pivot, the pins 208.69 mm (CAD v5) */
+      [
+        101,
+        'Y steps per mm (pin lift)',
+        230.006,
+        KIND.EQUAL,
+        'TR12×3 screw, 1600 pulses/rev, on the tilting arm: 3 mm of screw lift the pins 6.96 mm (CAD v5)',
+      ],
       [102, 'Z steps per degree (bend disc)', 88.889, KIND.EQUAL, '20:1 gearbox'],
       [
         103,
