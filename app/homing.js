@@ -3,10 +3,10 @@
      Y (pin lift): M6 screw head on the Igus nut block pointing down at an M8 sensor; it switches about 0.5 mm above
        Y0 and stays on below. The nut block lands on a hard stop at Y0, so the Y search uses short, slow steps.
      Z (bend disc, ±155°): M3 screw head in the disc rim, radial sensor; on about ±3–5° around Z0 (once per turn).
-     A (head, ±200° cable sweep set in the app): one screw head that turns with the head, M8 sensor; on once per
-       turn, so A0 is the only trigger within the sweep. Up to v4 it sat on the 72T pulley at r45 and was on for about
-       ±5–8°. v5 has no pulley (the head turns on a rotary stage), and where its target sits is not recorded yet:
-       measure how wide its zone is. The A step below needs a zone of more than 8° in total.
+     A (head, ±180° cable sweep set in the app): one screw head that turns with the head; on once per
+       turn, so A0 is the only trigger within the sweep. On v5 it is an M12 sensor (LJ12A3-4) in the front plate
+       facing a screw head in head plate HD-01, 111.8 mm from the head's axis (measured in the v5 model): estimated
+       to be on for 5–8° in total, 11° at the very most, less with a wider gap.
    A point target can only be found by moving toward it, so before $H the app finds each target itself with short,
    bounded jogs: Y down first (pins away from the wire), then Z and A toward their target from the saved position.
    It then backs each axis just off the + side of its target, so $H (homing toward −, $23=14) only has a few
@@ -23,28 +23,32 @@
    opt.last = {Z: v|null, A: v|null}: saved positions relative to the home point (null = unknown). */
 (function (root) {
   'use strict';
-  /* step must stay below half the narrowest trigger zone, so a step can never jump over the target */
+  /* step must stay below half the narrowest trigger zone, so a step can never jump over the target.
+     far: from a known position, longer steps as long as the target is still more than margin away */
   const AXES = {
     Y: { unit: 'mm', step: 0.25, F: 150, search: 14, clear: 6, extra: 1 }, // ≤ half the 0.5 mm from trigger to hard stop
     Z: { unit: '°', step: 2, F: 900, margin: 15, clear: 30, extra: 3, travel: 155 },
-    A: { unit: '°', step: 4, F: 1800, margin: 15, clear: 40, extra: 3, travel: 200 },
+    A: { unit: '°', step: 1, far: 4, F: 1800, margin: 15, clear: 40, extra: 3, travel: 180 },
   };
   const NEAR = 30; // an unknown axis is brought this close to its target by eye
   const fx = (v) => String(Math.round(v * 10) / 10);
   const on = (pn, k) => String(pn || '').includes(k);
 
-  /* where to look for the target of axis k (Z or A): a list of {dir, max} legs, run in order.
+  /* where to look for the target of axis k (Z or A): a list of {dir, max, far} legs, run in order; far = how much of
+     the leg may be done in the axis's longer steps (none on an axis without them).
      Known position v: straight toward 0, |v| + margin. Unknown: −(near+margin), then back up to +(near+margin). */
   function legs(k, v, near = NEAR) {
     const a = AXES[k];
     if (v != null && isFinite(v)) {
       const dir = v >= 0 ? -1 : 1; // the home point is just on the + side of the target
-      return [{ dir, max: Math.abs(v) + a.margin }];
+      return [
+        { dir, max: Math.abs(v) + a.margin, far: a.far ? Math.max(0, Math.abs(v) - a.margin) : 0 },
+      ];
     }
     const r = near + a.margin;
     return [
-      { dir: -1, max: r },
-      { dir: 1, max: 2 * r },
+      { dir: -1, max: r, far: 0 },
+      { dir: 1, max: 2 * r, far: 0 },
     ];
   }
 
@@ -64,11 +68,11 @@
         stop(`The ${k} jog was refused or did not finish`);
       moved[k] += d;
     };
-    /* step in dir until the sensor of k reads active; false if max is used up */
-    const seek = async (k, dir, max) => {
+    /* step in dir until the sensor of k reads active; false if max is used up. The first far of it goes in long steps */
+    const seek = async (k, dir, max, far = 0) => {
       const a = AXES[k];
       for (let go = 0; go < max - 1e-6;) {
-        const s = Math.min(a.step, max - go);
+        const s = go < far - 1e-6 ? Math.min(a.far, far - go) : Math.min(a.step, max - go);
         await jog(k, dir * s);
         go += s;
         if (on(await io.pins(), k)) return true;
@@ -104,7 +108,7 @@
         ls = legs(k, last[k], near);
       io.say && io.say(`Homing: looking for the ${k} target…`);
       let found = false;
-      for (const l of ls) if ((found = await seek(k, l.dir, l.max))) break;
+      for (const l of ls) if ((found = await seek(k, l.dir, l.max, l.far))) break;
       if (!found)
         stop(
           last[k] != null

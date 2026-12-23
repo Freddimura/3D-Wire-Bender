@@ -17,7 +17,7 @@ Updated 2026-12-06 for machine CAD v2.1/v2.2 (cone nose + round bend tower; v2.2
 - Wire bends around the nozzle exit edge: arc centre at (−rn, ±Rc) in the head frame, **Rc = exit radius + wire/2** (the only radius the machine makes; Design radii are overridden, bend points kept). Tangent point at X = −rn, so feed X for bend i = (material to the end of arc i) − rn.
 - Wire follows the pushing pin after the lost motion; springback = k % × bend + c, per material (presets are guesses; calibration table + test-bend G-code in Tooling). Disc command = bend + springback + lost motion.
 - **Per-bend sequence (pins are only up while bending):** feed (pins down) → turn head → [pin shift: disc ∓37.32° with pins down] → pins up (Y10) → bend → release to the middle of the free window (disc = drawn angle) → pins down (Y0) → disc to 0. Reason: with a fork, the leading pin would push the fresh leg back if the disc returned with the pins up.
-- Planner per bend tries: bend side ±, head angle wraps within ±200°, rotate with pins down or pins up first, pin shift when the disc angle is within 5° of the direct limit; keeps the first plan that clears the margin, otherwise the least bad. Tries the whole part from the other end if the first direction collides. Tries other part rolls only when a fixed part (table, cabinet) is involved.
+- Planner per bend tries: bend side ±, head angle wraps within ±180°, rotate with pins down or pins up first, pin shift when the disc angle is within 5° of the direct limit; keeps the first plan that clears the margin, otherwise the least bad. Tries the whole part from the other end if the first direction collides. Tries other part rolls only when a fixed part (table, cabinet) is involved.
 - Exempt designed contacts: wire on the axis (inside the bore/fork), the arc against the bushing face, the straddled leg vs the pins while they are up.
 
 ## Head-flip rule (v2.1)
@@ -25,9 +25,9 @@ Every bend can be made in two head orientations that give the same bend in space
 1. head at A, bending with one pin (drive side below the bend plane in the head frame), or
 2. head at **A + 180°**, bending with the **other pin** and the opposite disc direction (drive side on the other side of the bend plane).
 
-The planner must try both for every bend (within the ±200° A range) and **prefer the orientation that keeps the already-formed legs on the pin side** (away from the bend tower), then run the collision check. The CAD ray study shows why: for a 300 mm leg starting 50 mm ahead of the nozzle, the v2.1 head blocks 20 % of directions in one orientation but **0 %** when both orientations are allowed (v2.0 head: 27 % → 8 %). Near the bend point (20 mm ahead) about 38 % is blocked in one orientation, 2 % with the flip.
+The planner must try both for every bend (within the ±180° A range) and **prefer the orientation that keeps the already-formed legs on the pin side** (away from the bend tower), then run the collision check. The CAD ray study shows why: for a 300 mm leg starting 50 mm ahead of the nozzle, the v2.1 head blocks 20 % of directions in one orientation but **0 %** when both orientations are allowed (v2.0 head: 27 % → 8 %). Near the bend point (20 mm ahead) about 38 % is blocked in one orientation, 2 % with the flip.
 - The existing "bend side ±" loop already contains the flip when it pairs the side with A + 180°. Make this explicit, and score orientations by leg clearance first (pin side preferred) instead of taking the first plan that clears.
-- When choosing which way to turn A between bends (+ or −, within ±200°), check the head's sweep against the formed legs; the round tower does not help during A moves, only during bends.
+- When choosing which way to turn A between bends (+ or −, within ±180°), check the head's sweep against the formed legs; the round tower does not help during A moves, only during bends.
 
 ## Limits for machine CAD v2.1/v2.2
 - **Pin limits** (CAD `limits21.py`, cone nose, 0.5° steps):

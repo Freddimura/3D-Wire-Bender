@@ -122,7 +122,7 @@
     feedSd0: 0.1,
     feedSdPct: 0.2,
     rollSd: 0.3,
-    rotLimit: 200,
+    rotLimit: 180,
     zMin: -155,
     zMax: 155,
     z155: true,
@@ -158,7 +158,7 @@
   /* The machine's hardware travel (CAD v5). Soft and hard limits are off ($20=0, $21=0, the $13x only bound the
      homing seek), so the profile is the only bound on Y, Z and A: Settings may tighten it, never widen it. A new
      head with more travel is a code change. */
-  const HW_TRAVEL = Object.freeze({ zMax: 155, rotLimit: 200, lift: 10 });
+  const HW_TRAVEL = Object.freeze({ zMax: 155, rotLimit: 180, lift: 10 });
   /**
    * Keep the profile's travel inside the hardware: disc ±zMax, head ±rotLimit (the cable sweep), pin lift 0 to
    * lift, and a clearance margin of 0 or more. Changes p; returns what it changed, in words.

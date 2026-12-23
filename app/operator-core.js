@@ -392,7 +392,7 @@
     if (axis === 'X') return '';
     const num = (/** @type {unknown} */ v, /** @type {number} */ d) =>
       typeof v === 'number' && isFinite(v) ? v : d;
-    const rot = num(limits.rotLimit, 200);
+    const rot = num(limits.rotLimit, 180);
     const range = /** @type {Record<string, [number, number, string, string]>} */ ({
       Y: [0, num(limits.lift, 10), 'mm', 'the pin lift'],
       Z: [-num(limits.zTravel, 155), num(limits.zTravel, 155), '°', 'the bend disc'],

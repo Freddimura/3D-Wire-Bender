@@ -79,7 +79,7 @@ The serial protocol is documented at the top of the file and in [docs/feed-contr
 | Axis | Function | Steps per unit |
 |---|---|---|
 | X | Wire feed (mm) | 64.81–69.84 per tooling set (`$100`) |
-| Y | Pin lift (mm, 0 = down, 10 = up) | 533.333 |
+| Y | Pin lift (mm, 0 = down, 10 = up) | 230.006 |
 | Z | Bend disc (°) | 88.89 |
 | A | Head rotation (°) | 44.444 |
 

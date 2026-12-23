@@ -12,7 +12,7 @@ The sections further down were written for CAD v1.5 and are kept for history; wh
   - All three sensors: LJ8A3-1-Z/AX (M8, NPN NC, Sn 1 mm).
   - Y: M6 screw head on the Igus nut block, pointing down at the sensor face (0.3 mm gap at Y0, adjustable, Loctite). Switches at about Y +0.5 and stays active below. Hard stop at Y0 (nut block on the BK10 block).
   - Z: M3 screw head radial in the aluminium disc rim, head 1 mm proud of the rim, sensor at 200° from +X on the bend carriage (works at any Y), 0.4 mm gap. Active about ±3–5° around Z0. No hard stop past ±155°: only software limits and the pins or wire.
-  - A (up to v4; v5 has no pulley and its target is not recorded here yet): M5 screw head on the 72T pulley at r45, 0.5 mm gap. Active about ±5–8° around A0, once per turn. No hard stop; the ±200° sweep is the app's rotLimit. The head sweep is ±200°, so the target is unique within it. **The app saves the last Z and A after every move** and asks for an eye check when either is unknown.
+  - A (v5): M12 NPN NC sensor (LJ12A3-4) in the front plate RO-01, facing a screw head in head plate HD-01 at r 111.8 mm (in the v5 model at Y 50, Z −100, a D5 hole, so an M6 thread). Gap set at assembly. Estimated active over 5–8° in total, 11° at the very most, so the search takes 1° steps near it. Once per turn; no hard stop. The head sweep is ±180° (the cables; the app's rotLimit), so the target is unique within it. Up to v4: M5 screw head on the 72T pulley at r45, ±5–8°. **The app saves the last Z and A after every move** and asks for an eye check when either is unknown.
   - GRBL: `$21=0` (hard limits off: Z and A pass their targets in normal moves), `$22=1`, `$23=14` (Y, Z, A home negative), `$24=60`, `$25=600`, `$26=250`, `$27=2`, `$50=2`, `$51=4`, `$52=8`, `$53–$55=0`, `$131=12`, `$132=20`, `$133=20` (soft limits are off, so these only bound the `$H` seek to 1.5 × max travel). Check the mask format against the Rabbit GRBL wiki.
   - **Home button procedure** (`app/homing.js`): `$X`; lower the pins in 0.25 mm steps until Y fires; turn Z, then A, in small steps toward the target from the saved side (saved distance + 15°, or ±45° after an eye check); back each off on the + side (Z, A, then Y); then `$H`. Zero stored once with `G10 L20 P1 Y0 Z0 A0`.
 - **X has no switch.** Wire zero = trim cut at the nozzle + `G92 X0`. The inlet wire sensor is on the Rabbit **probe input** (`Pn:P` = wire present); the rod tail is caught exactly with `G38.5` (see `feed-control.md`). The Pico only reads the encoder.
@@ -97,7 +97,7 @@ The full mechanical design doc ("Wire Bender v2: Mechanical Design") and the par
 - Limits from `check_pinsets.py` (exact geometry). Lost motion up to ~1.4° before the pin touches the wire; the CAM adds it from wire Ø and head Ø (done in Program). With the v2.8 heads (Ø10–14, 0.5 mm gap at d_max) the limits shift slightly; re-run the pin-set check before using them in the CAM.
 - **Still open for the gauge range:** 19 nozzle bushings (bore 0.6–5.1) have different ODs (6/8/10 mm by bore), so the nozzle holder needs a keyed cartridge per OD (not modelled yet; the current holder takes OD 10 and is held by a set screw only, which can let the exit radii rotate). *(v2.8 added guide tubes per set and V-groove rolls per set; the bushing OD problem remains.)*
 - **CAD vs parts list:** `bend_head.py` still models 2× 6205 on the bend shaft; the parts list recommends a preloaded 30205 pair (same bore/OD, 16.25 wide, needs a KM5 locknut thread on the shaft). Not yet changed in CAD.
-- **Y lift moves the whole bend unit** 10 mm, driven by a TR12×3 screw (self-locking): **533.333 steps/mm**. No thrust bearing for the screw is modelled; the parts list adds a BK10 fixed support (to check).
+- **Y lift moves the whole bend unit** 10 mm, driven by a TR12×3 screw (self-locking): 533.333 steps/mm up to v4. **v5: 230.006 steps/mm**, because the nut pushes the tilting arm 90 mm from its pivot and the pins sit at 208.69 mm. No thrust bearing for the screw is modelled; the parts list adds a BK10 fixed support (to check).
 - Head plate v1.3: 210 × 222 (Y ±105, Z −177..45) with an 80 mm notch for the bend motor; Ø40 spigot recess and 6×M6 on PCD 66 for the quill flange. Carriage legs 64 × 150 × 12 at X −24..−12; bend plate X −24..45.
 - Mass: bend head 9.8 kg (was 8.5); lift moving mass 6.1 kg (was 5.1).
 - **Simulation finding (2026-12-05):** the head plate (210 wide, roughly 43 mm behind the nozzle in the simplified model) stops legs that fold back past the nozzle face: e.g. a 150° bend with a 70 mm return leg, closed rectangles. Worth checking against the real CAD; a longer nose or a narrower/chamfered plate would widen the part range.
@@ -106,7 +106,7 @@ The full mechanical design doc ("Wire Bender v2: Mechanical Design") and the par
 - **Quill:** hollow steel, 56/50 OD, 38 bore, Ø80 flange. Runs in 2× 6010 bearings. *(v2.6: printed housing with an aluminium insert. v2.8: M50×1.5 thread + SKF KMFE 10 lock nut, Ø18 drilled cable holes.)*
 - **A drive:** 1.2 N·m → gearbox → HTD-5M 18T:72T, 25 mm wide (4:1). v1.5 used EG23-G5-D8 (20:1, 88.89 steps/°); since v2.1 EG23-G10-D8 (**40:1**). Belt 475-5M-25, C = 117 mm. *(v2.8: the 72T pulley is printed and clamped by a Ruland FHT-MCL-50-F.)*
 - **Torque:** needed ≈ 11 N·m at v1.5 (≈ 22.5 N·m with the heavier v2.1 head, hence 40:1).
-- **Cables** run through the quill bore onto a rear cable drum (Ø140 flanges, printed since v2.8), ±200°. Home: see the v2.8 section.
+- **Cables** run through the quill bore onto a rear cable drum (Ø140 flanges, printed since v2.8), ±200° (v5: ±180°). Home: see the v2.8 section.
 
 ## Feed unit
 - **Main plate:** 15 mm, bolted to the inner face of the −Y rail; stands on the deck.
@@ -118,7 +118,7 @@ The full mechanical design doc ("Wire Bender v2: Mechanical Design") and the par
 | Function | Axis | Unit | Start steps/unit | Homing (CAD v2.8) |
 |---|---|---|---|---|
 | Wire feed | X | mm | 69.84 (T5; per tooling set, see `feed-control.md`) | none; wire zero = trim cut + `G92 X0`; rod tail caught with `G38.5` on the probe input |
-| Pin lift (Y0 = pins down, Y10 = up) | Y | mm | 533.333 (TR12×3) | 1st, at the bottom (M8 NPN NC under an M6 screw-head flag) |
+| Pin lift (Y0 = pins down, Y10 = up) | Y | mm | 230.006 (TR12×3 on the tilting arm; 533.333 up to v4) | 1st, at the bottom (M8 NPN NC under an M6 screw-head flag) |
 | Bend disc (Z0 = pins straddle wire, ± = side) | Z | deg | 88.89 (20:1) | 2nd, at Z0 (half-ring sector + M5 NPN NC; active ⇔ Z < 0) |
 | Head rotation (A0 = bend plane horizontal) | A | deg | 177.78 (40:1 since v2.1) | 3rd, at A0 (180° band on the pulley + M8 NPN NC; active ⇔ A in (−180°, 0°); ambiguous for \|A\| > 160°, so the app keeps the last A) |
 

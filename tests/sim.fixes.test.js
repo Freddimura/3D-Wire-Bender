@@ -54,11 +54,12 @@ test('the G-code writes 0, never -0', () => {
   }
 });
 
-test('the profile never widens the travel past the machine: disc ±155°, head ±200°, pins 10 mm', () => {
+test('the profile never widens the travel past the machine: disc ±155°, head ±180°, pins 10 mm', () => {
   const wide = S.cleanProfile({ zMax: 400, zMin: -400, rotLimit: 1000, lift: 50, margin: -2 });
   assert.equal(wide.zMax, 155);
   assert.equal(wide.zMin, -155);
-  assert.equal(wide.rotLimit, 200);
+  assert.equal(wide.rotLimit, 180);
+  assert.equal(S.cleanProfile({ rotLimit: 200 }).rotLimit, 180, 'a saved ±200° from before CAD v5');
   assert.equal(wide.lift, 10);
   assert.equal(wide.margin, 0);
   /* tighter values stay as they are */
@@ -71,7 +72,7 @@ test('the profile never widens the travel past the machine: disc ±155°, head �
   const P = { ...S.cleanProfile(null), zMax: 170, rotLimit: 360 };
   assert.deepEqual(S.clampTravel(P), [
     "Disc travel is at most +155° (the machine's travel)",
-    'Head rotation is at most ±200° (the cable sweep)',
+    'Head rotation is at most ±180° (the cable sweep)',
   ]);
   assert.deepEqual(S.clampTravel(S.cleanProfile(null)), []);
 });
