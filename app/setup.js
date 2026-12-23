@@ -219,11 +219,22 @@
     const inf = await readInfo();
     await readAll();
     ST.res.ver = inf.ver;
+    /* the settings just read say whether this is Rabbit GRBL: its version line names no firmware */
+    const order = Settings.hasHomingOrder({
+      settings: settings(),
+      ver: inf.ver,
+      welcome: I().state.welcome,
+    });
     log(
       `Firmware: ${inf.ver || '(no version line)'}${inf.opt ? ` · options ${inf.opt}` : ''}.`,
-      /rabbit|esp/i.test(inf.ver) ? '' : 'warn',
+      order ? '' : 'warn',
     );
-    if (!/rabbit|esp/i.test(inf.ver))
+    if (order === false)
+      log(
+        "This doesn't look like Rabbit GRBL: the board lists no homing order settings ($50–$55).",
+        'warn',
+      );
+    else if (order == null)
       log("This doesn't look like Rabbit GRBL: the homing order ($50–$55) may be missing.", 'warn');
     const o = String(inf.opt || '').split(','),
       rx = +o[2];

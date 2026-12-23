@@ -173,3 +173,19 @@ test('the direction mask flips the reversed axes, and the test jogs keep their f
     ],
   );
 });
+
+test('the homing order settings the board lists say whether it is Rabbit GRBL, not its version line', () => {
+  /* Rabbit GRBL 1.6.2 answers $I with [VER:1.1h.20260322]: no firmware name. The old check looked for
+     "rabbit" or "esp" there and warned on the right board */
+  const rabbit = { 22: '1', 50: '2', 51: '4', 52: '8', 53: '0', 54: '0', 55: '0' };
+  assert.equal(MS.hasHomingOrder({ ver: '1.1h.20260322', settings: rabbit }), true);
+  /* stock GRBL lists no $50, whatever a line of it says */
+  const stock = { 22: '1', 23: '14', 27: '2.000' };
+  assert.equal(MS.hasHomingOrder({ ver: '1.1h.20190830', settings: stock }), false);
+  assert.equal(MS.hasHomingOrder({ welcome: 'Rabbit GRBL v0.9', settings: stock }), false);
+  /* before the settings are read, the names are all there is */
+  assert.equal(MS.hasHomingOrder({ welcome: 'Rabbit GRBL v1.6.2 Build 20260322' }), true);
+  assert.equal(MS.hasHomingOrder({ ver: 'Grbl_Esp32 build', settings: {} }), true);
+  assert.equal(MS.hasHomingOrder({ ver: '1.1h.20260322', settings: {} }), null);
+  assert.equal(MS.hasHomingOrder({}), null);
+});
