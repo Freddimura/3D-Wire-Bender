@@ -3593,12 +3593,13 @@
     }
     if (dWarnClose) dWarnClose.hidden = !(show && dWarnPinned);
   }
+  /* the drawing's issues, then what the simulation on the machine found. C.iss alone is the drawing only */
+  const allIssues = () => [...C.iss, ...Explain.machineIssues(machNow().result, C.iss)];
   function openIssuesPopover(opt = {}) {
-    if (!C || !C.iss || !C.iss.length) {
+    if (!allIssues().length) {
       dWarnSet(false, false);
-      const tr = (s) =>
-        window.WBI18N && typeof window.WBI18N.t === 'function' ? window.WBI18N.t(s) : s;
-      toast(tr('No issues found for this machine.'));
+      const { result, running } = machNow();
+      toast(Explain.noIssuesText(result, running));
       return;
     }
     if (opt.toggle && dWarnPinned && dWarnPop && !dWarnPop.hidden) {
@@ -3648,7 +3649,7 @@
   }
 
   function renderChecks() {
-    const { iss } = C,
+    const iss = allIssues(),
       n = iss.length,
       tr = (s) => (window.WBI18N && typeof window.WBI18N.t === 'function' ? window.WBI18N.t(s) : s);
     if (dWarnEl) dWarnEl.hidden = n === 0;
@@ -3680,7 +3681,9 @@
                 : '';
               const fixOneBtn = x.fix
                 ? `<button class="btn sm" type="button" data-fix="${j}">${esc(tr(x.fixLbl || 'Fix'))}</button>`
-                : '';
+                : x.helper
+                  ? `<button class="btn sm" type="button" data-helper>${esc(tr('Fix the geometry…'))}</button>`
+                  : '';
               const recHtml = x.rec
                 ? `<div class="rec"><span>${esc(x.rec)}</span><span class="rec-btns">${focusBtn}${fixOneBtn}</span></div>`
                 : focusBtn || fixOneBtn
@@ -3701,10 +3704,16 @@
         fixOne(+fb.dataset.fix);
         return;
       }
+      if (e.target.closest('[data-helper]')) {
+        e.stopPropagation();
+        dWarnSet(false, false);
+        fxOpen();
+        return;
+      }
       const foc = e.target.closest('[data-focus]');
       const li = foc ? foc.closest('[data-j]') : e.target.closest('[data-j]');
       if (!li) return;
-      const x = C.iss[+li.dataset.j];
+      const x = allIssues()[+li.dataset.j];
       const i = x.v != null ? x.v : x.s != null ? x.s : -1;
       if (i >= 0) {
         select(i);
@@ -3713,11 +3722,41 @@
     });
   }
 
-  function renderFoot() {
-    const ne = C.iss.filter((x) => x.lvl === 'err').length,
-      nw = C.iss.filter((x) => x.lvl === 'warn').length;
+  /* everything that counts the issues: the list and its triangle, the footer and the workspace tab */
+  function renderIssues() {
+    renderChecks();
+    renderFootLine();
+    renderTabStatus();
+  }
+  function issueCounts() {
+    const iss = allIssues();
+    return {
+      ne: iss.filter((x) => x.lvl === 'err').length,
+      nw: iss.filter((x) => x.lvl === 'warn').length,
+    };
+  }
+  function renderTabStatus() {
+    if (!window.WBStatus) return;
+    const { ne, nw } = issueCounts();
+    WBStatus.set(
+      'design',
+      C.n < 2
+        ? 'No part yet'
+        : ne
+          ? `${ne} error${ne > 1 ? 's' : ''}`
+          : nw
+            ? `${nw} warning${nw > 1 ? 's' : ''}`
+            : `${C.bends} bend${C.bends === 1 ? '' : 's'} · ready`,
+      C.n < 2 ? '' : ne ? 'err' : nw ? 'warn' : 'ok',
+    );
+  }
+  function renderFootLine() {
+    const { ne, nw } = issueCounts();
     $('#foot').innerHTML =
       `<span>Developed <b>${fmt(C.dev, 1)} mm</b></span><span>Bends <b>${C.bends}</b></span><span>Points <b>${C.n}</b></span><span>${ne ? `<b style="color:var(--err)">${ne} error${ne > 1 ? 's' : ''}</b>` : 'No errors'}${nw ? ` · <b style="color:var(--warn)">${nw} warning${nw > 1 ? 's' : ''}</b>` : ''}</span><span>Units: mm, degrees</span>`;
+  }
+  function renderFoot() {
+    renderFootLine();
     $('#bUndo').disabled = !hist.length;
     $('#bRedo').disabled = !fut.length;
     $('#bUndo').title = hist.length ? `Undo: ${curLabel} (Ctrl+Z)` : 'Nothing to undo';
@@ -3786,6 +3825,11 @@
     mcJob = null,
     mcRes = null,
     mcSig = '';
+  /* the check on the machine for the part as it is now: the result for an earlier shape does not count */
+  function machNow() {
+    const result = mcRes && mcSig === curSig() ? mcRes : null;
+    return { result, running: !result && (mcT !== null || !!mcJob) };
+  }
   function machCheckSoon() {
     clearTimeout(mcT);
     mcT = setTimeout(() => {
@@ -3859,6 +3903,7 @@
         mcRes = r;
         mcSig = sig;
         machShow();
+        renderIssues();
         rebuild3D();
         renderBendBar();
         rngStart();
@@ -4810,21 +4855,7 @@
     renderTree();
     renderTimeline();
     if (BE) drawHandle();
-    if (window.WBStatus) {
-      const ne = C.iss.filter((x) => x.lvl === 'err').length,
-        nw = C.iss.filter((x) => x.lvl === 'warn').length;
-      WBStatus.set(
-        'design',
-        C.n < 2
-          ? 'No part yet'
-          : ne
-            ? `${ne} error${ne > 1 ? 's' : ''}`
-            : nw
-              ? `${nw} warning${nw > 1 ? 's' : ''}`
-              : `${C.bends} bend${C.bends === 1 ? '' : 's'} · ready`,
-        C.n < 2 ? '' : ne ? 'err' : nw ? 'warn' : 'ok',
-      );
-    }
+    renderTabStatus();
     if (!live) hudIdle();
     clearTimeout(draftT);
     draftT = setTimeout(() => LS.set('wirecam.draft', part), 400);
@@ -5670,6 +5701,7 @@
     },
   };
   function nextState() {
+    const check = machNow();
     const G = G2(),
       j = G.job,
       R = window.WBProgram ? WBProgram.plan() : null,
@@ -5682,8 +5714,8 @@
       jobState: j ? j.state : null,
       points: part.pts.length,
       drawingErrors: C.iss.filter((x) => x.lvl === 'err').length,
-      machineCheckRunning: !!mcJob,
-      machineCheck: mcRes,
+      machineCheckRunning: check.running,
+      machineCheck: check.result,
       workspace: ws,
       plan: R,
       /* getters: read only when the decision gets this far */
@@ -6943,8 +6975,15 @@
       y = s.y + 18;
     if (x + cw > w - 8) x = s.x - cw - 22;
     if (y + ch > h - 60) y = s.y - ch - 18;
-    x = Math.max(8, x);
     y = Math.max(8, y);
+    /* the warning triangle is there too when the part hits: the card stays left of it */
+    if (!dWarnEl.hidden) {
+      const box = vp.getBoundingClientRect(),
+        tri = dWarnBtn.getBoundingClientRect(),
+        left = tri.left - box.left;
+      if (y < tri.bottom - box.top && y + ch > tri.top - box.top) x = Math.min(x, left - cw - 8);
+    }
+    x = Math.max(8, x);
     fixChip.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
   }
   fixChip.addEventListener('click', (e) => {
@@ -7486,10 +7525,7 @@
         `<div class="fxs ok"><b>${FX.fixed ? 'The part now bends without collisions' : 'This part already bends without collisions'}</b>${fxOutcome(o.clear)}</div><p class="hint" style="margin:0">Program uses the same plan.</p>`;
       return;
     }
-    const bn =
-      P0 && P0.pb != null
-        ? `The bend at point ${P0.pb}${P0.dn ? ` (${P0.dn}${['th', 'st', 'nd', 'rd'][P0.dn % 10 > 3 || [11, 12, 13].includes(P0.dn % 100) ? 0 : P0.dn % 10]} in the bending order)` : ''}`
-        : 'A bend';
+    const bn = Explain.bendText(P0 && P0.pb, P0 && P0.dn);
     const prob = P0
       ? `<div class="fxs err"><b>${P0.err ? `${bn} can't be made` : `${bn}: the wire hits the ${esc(P0.prim)}`}</b><span class="mute">${P0.err ? esc(P0.err) : P0.tool ? 'The bend tooling needs more straight wire here.' : P0.seg != null ? `It's ${segName(P0.seg)} (shown in red) that ${P0.kind === 'bend' || P0.kind === 'release' ? 'swings into it while bending' : 'touches it'}.` : 'Shown in red.'}</span></div>`
       : '';

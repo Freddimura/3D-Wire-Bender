@@ -336,6 +336,9 @@ test('Design: tab status, machine chip, footer and messages', () => {
       'Maschine: frei · 0:11 · sichere Bereiche werden gesucht 78 %',
     ],
     ['Opened “L bracket”', '„L bracket“ geöffnet'],
+    ['The wire hits the bend tower', 'Der Draht kollidiert mit „bend tower“'],
+    ['No collisions, 1 close call.', 'Keine Kollision, 1 Engstelle.'],
+    ['No collisions, 2 close calls.', 'Keine Kollision, 2 Engstellen.'],
     ['Fix all (2)', 'Alle korrigieren (2)'],
     ['clears the machine · 2 close calls', 'kollidiert nicht mit der Maschine · 2 Engstellen'],
     [

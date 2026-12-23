@@ -452,6 +452,10 @@
     'Design issues': 'Entwurfsprobleme',
     'Close issues': 'Probleme schließen',
     'No issues found for this machine.': 'Keine Probleme für diese Maschine gefunden.',
+    'No issues in the drawing. The check on the machine is still running.':
+      'Keine Probleme in der Zeichnung. Die Prüfung auf der Maschine läuft noch.',
+    'No issues in the drawing. It was not checked on the machine.':
+      'Keine Probleme in der Zeichnung. Auf der Maschine wurde sie nicht geprüft.',
     ISSUES: 'PROBLEME',
     Error: 'Fehler',
     Warning: 'Warnung',
