@@ -220,12 +220,17 @@ test(
   async () => {
     const profile = await mkdtemp(join(tmpdir(), 'wire-bender-smoke-'));
     let app;
+    let page;
     let tracing = false;
     try {
       app = await launch(profile);
-      const page = await app.firstWindow({ timeout: 20_000 });
-      await app.context().tracing.start({ screenshots: true, snapshots: true, sources: true });
-      tracing = true;
+      page = await app.firstWindow({ timeout: 20_000 });
+      /* recording every step overloads a slow runner while the 3D view plays: clicks time out, and saving the
+         recording takes minutes. So only on request (WB_TRACE=1; on GitHub: re-run the job with debug logging) */
+      if (process.env.WB_TRACE) {
+        await app.context().tracing.start({ screenshots: true, snapshots: true, sources: true });
+        tracing = true;
+      }
       page.setDefaultTimeout(15_000);
       const errors = [];
       page.on('pageerror', (error) => errors.push(error.message));
@@ -331,8 +336,14 @@ test(
       assert.equal(await page.evaluate(() => window.WBControl._G.job.errors), 0);
       assert.deepEqual(errors, [], 'renderer errors');
     } catch (error) {
+      await mkdir(join(__dirname, '../../test-results'), { recursive: true });
+      await page
+        ?.screenshot({
+          path: join(__dirname, '../../test-results/electron-smoke.png'),
+          timeout: 10_000,
+        })
+        .catch(() => {});
       if (tracing) {
-        await mkdir(join(__dirname, '../../test-results'), { recursive: true });
         await app
           .context()
           .tracing.stop({
