@@ -3,6 +3,7 @@
      {}   any text, kept as it is (a name, a file, a number with its unit)
      {n}  one number
      {t}  text that is itself looked up in the table (a state, a material)
+     {T}  the same, but the row only applies when that text has German (for a row that is nearly all slots)
      {l}  a list with commas, each item looked up in the table
      {s}  the plural s, there or not
      {?}  text that may be missing
@@ -16,11 +17,12 @@
 (function (root) {
   'use strict';
   const NUMBER = String.raw`[+−-]?\d+(?:\.\d+)?`;
-  const SLOT = /\{(n|t|l|s|\?)?\}/g;
+  const SLOT = /\{(n|t|T|l|s|\?)?\}/g;
   const KINDS = {
     '': '(.+?)',
     n: `(${NUMBER})`,
     t: '(.+?)',
+    T: '(.+?)',
     l: '(.+?)',
     s: '(s?)',
     '?': '(.*?)',
@@ -75,7 +77,7 @@
         return single ? one : many;
       }
       if (!inner) return value;
-      if (kind === 't') return inner(value) || value;
+      if (kind === 't' || kind === 'T') return inner(value) || value;
       if (kind === 'l')
         return value
           .split(', ')
@@ -114,6 +116,8 @@
         const found = row.re.exec(key);
         if (!found) continue;
         const values = found.slice(1).map((value) => (value == null ? '' : value));
+        /* a {T} slot holds text that has German itself: without it the row is not meant for this text */
+        if (row.kinds.some((kind, index) => kind === 'T' && !inner(values[index]))) continue;
         const out = fill(row.de, values, row.kinds, inner);
         return out === key ? null : out;
       }
@@ -125,10 +129,12 @@
   /**
    * A row's English with its slots filled, and the German that must come out: what the tests check each row with.
    * @param {[string, string]} row
-   * @param {{ text?: string, number?: string, plural?: boolean }} [values]
+   * @param {{ text?: string, number?: string, plural?: boolean, known?: [string, string] }} [values] known: a
+   *   piece of text with its German, for a {T} slot
    */
   function sample([en, de], values) {
     const text = (values && values.text) || 'Xq7';
+    const known = (values && values.known) || [text, text];
     const number = (values && values.number) || '12.5';
     const plural = !values || values.plural !== false;
     /** @type {string[]} */
@@ -137,8 +143,10 @@
     const kinds = [];
     const english = clean(en).replace(SLOT, (_, kind) => {
       kinds.push(kind || '');
-      filled.push(kind === 'n' ? number : kind === 's' ? (plural ? 's' : '') : text);
-      return filled[filled.length - 1];
+      filled.push(
+        kind === 'n' ? number : kind === 's' ? (plural ? 's' : '') : kind === 'T' ? known[1] : text,
+      );
+      return kind === 'T' ? known[0] : filled[filled.length - 1];
     });
     return { english, german: fill(de, filled, kinds) };
   }

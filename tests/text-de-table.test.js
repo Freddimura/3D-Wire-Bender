@@ -48,6 +48,24 @@ test('a {t} slot is itself looked up, and stays as it is when the table does not
   assert.equal(table.translate('State: Alarm'), 'Zustand: Alarm');
 });
 
+/* a row that is nearly all slots would also fit German text, and i18n.js meets its own German again when the page
+   changes: "$100=66 schreiben" was taken for a setting with the label "schreiben", colon after colon */
+test('a {T} slot must have German: without it the row does not apply', () => {
+  const settings = make([
+    ['Idle', 'Bereit'],
+    ['${}={} {T}', '${1}={2} {3}'],
+    ['${}={} {T} (was {})', '${1}={2} {3} (war {4})'],
+  ]);
+  assert.equal(settings.translate('$100=66.2 Idle'), '$100=66.2 Bereit');
+  assert.equal(settings.translate('$100=66.2  Idle (was 80)'), '$100=66.2 Bereit (war 80)');
+  assert.equal(settings.translate('$100=66.2 Bereit'), null);
+  assert.equal(settings.translate('$100=66 schreiben'), null);
+  assert.deepEqual(sample(['${}={} {T}', '${1}={2} {3}'], { known: ['Idle', 'Bereit'] }), {
+    english: '$Xq7=Xq7 Idle',
+    german: '$Xq7=Xq7 Bereit',
+  });
+});
+
 test('the row with more fixed text wins over a general one', () => {
   assert.equal(
     table.translate('The feed monitor is not connected'),

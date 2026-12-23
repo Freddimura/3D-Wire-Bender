@@ -79,7 +79,6 @@
       'Planen Sie einige Teile. Die App merkt sich, was der Draht bei jedem trifft; so sehen Sie, welches Maschinenteil am häufigsten im Weg ist, und können hier Änderungen daran ausprobieren.',
     ],
     ['{n} part{s} planned recently ·', '{1} {1:Teil|Teile} zuletzt geplant ·'],
-    ['bend without collisions', 'ohne Kollision biegbar'],
     [
       'Try machine changes on {n} recent part{s}',
       'Maschinenänderungen an {1} {1:letzten Teil|letzten Teilen} ausprobieren',
@@ -93,7 +92,6 @@
     ['Forget', 'Vergessen'],
     ['start at the last point', 'Start am letzten Punkt'],
     ['start at the first point', 'Start am ersten Punkt'],
-    ['bend {} from the {} side', 'Biegung {1} von der {2}-Seite'],
     ['part rolled {}° in the head', 'Teil um {1}° im Kopf gedreht'],
     ['pin shift on', 'Stiftwechsel an'],
     ['two-sided bending on', 'zweiseitiges Biegen an'],
@@ -589,7 +587,6 @@
       'Noch nicht kalibriert; die App verwendet {1} ({2} % + {3}°). Sie brauchen etwa {4} mm Draht.',
     ],
     ['a starting guess', 'eine Startschätzung'],
-    ['a per-material value', 'einen Wert je Werkstoff'],
     ['no correction', 'keine Korrektur'],
     [
       'of each bend. Largest difference between a piece and the fit: {n}°. More pieces give a better fit.',
@@ -735,6 +732,37 @@
       '{n} parts · {n} collision boxes. Visible parts of the v5 CAD ({}): cabinet, side panels, front plate, A stage, head cover, nose, head plate, nozzle block, arm and disc. Parts hidden inside the cover and cabinet are left out. The disc, pins and nozzle bushing follow the wire size; the pin lift tilts the arm about its pivot.',
       '{1} Teile · {2} Kollisionsboxen. Sichtbare Teile des CAD v5 ({3}): Schrank, Seitenwände, Frontplatte, A-Drehtisch, Kopfabdeckung, Nase, Kopfplatte, Düsenblock, Arm und Scheibe. Teile, die in der Abdeckung und im Schrank verborgen sind, fehlen. Biegescheibe, Stifte und Düsenbuchse folgen der Drahtstärke; der Stifthub kippt den Arm um seinen Drehpunkt.',
     ],
+    ['· bend {} · {t}', '· Biegung {1} · {2}'],
+    ['· tail · {t}', '· Ende · {1}'],
+    ['hits the {t}', 'trifft: {1}'],
+    ['{n} mm to the {t}', '{1} mm bis: {2}'],
+    ['No small change to the part clears it.', 'Keine kleine Änderung am Teil läuft frei.'],
+    ['no tooling set', 'kein Werkzeugsatz'],
+    ['{t} · {n} part{s} measured', '{1} · {2} {2:Teil|Teile} gemessen'],
+    ["Bends that can't be made.", 'Biegungen, die nicht herstellbar sind.'],
+    ['Searching…', 'Sucht…'],
+    ['· breaks {}', '· verschlechtert {1}'],
+    ['Your values (edit)', 'Ihre Werte (bearbeiten)'],
+    ['Back to catalogue values', 'Zurück zu den Katalogwerten'],
+    [
+      'Typical catalogue values. Use the supplier certificate if you have it.',
+      'Typische Katalogwerte. Das Werkszeugnis des Lieferanten verwenden, wenn vorhanden.',
+    ],
+    [
+      'Over what the bend drive can give: expect stalls or a driver alarm. Use a thinner wire or a softer material. Pins: hardened 1.2210 takes well over 1000 MPa.',
+      'Mehr, als der Biegeantrieb leisten kann: mit Stehenbleiben oder einem Treiberalarm rechnen. Einen dünneren Draht oder einen weicheren Werkstoff verwenden. Stifte: gehärteter 1.2210 verträgt weit über 1000 MPa.',
+    ],
+    [
+      'Over the gearbox nominal rating or close to the motor limit. Fine for a few parts; slow the bend down for series. Pins: hardened 1.2210 takes well over 1000 MPa.',
+      'Über dem Nennmoment des Getriebes oder nahe an der Motorgrenze. Für wenige Teile in Ordnung; für Serien langsamer biegen. Stifte: gehärteter 1.2210 verträgt weit über 1000 MPa.',
+    ],
+    [
+      'Inside angle between the legs (180° − bend)',
+      'Innenwinkel zwischen den Schenkeln (180° − Biegung)',
+    ],
+    ['{n} of {n} critical out of tolerance', '{1} von {2} kritischen außerhalb der Toleranz'],
+    ['{n} critical within tolerance', '{1} kritische innerhalb der Toleranz'],
+    ['Last errors: {}', 'Letzte Abweichungen: {1}'],
   ];
 
   /* the same in German */

@@ -10,6 +10,16 @@ const { lookup } = require('./german');
 const { sample } = require('../app/text-de-table.js');
 
 const { tables, german } = lookup();
+/* a piece of text with its German from the row's own table, for a {T} slot: it only takes text that table knows */
+const knownOf = new Map(
+  tables.flatMap((table) => {
+    const known = table.ROWS.find(([english]) => !/\{/.test(english));
+    return table.ROWS.map((row) => [row, known]);
+  }),
+);
+/** @param {[string, string]} row @param {boolean} [plural] */
+const filled = (row, plural) =>
+  sample(row, { plural, number: plural === false ? '1' : '12.5', known: knownOf.get(row) });
 const rows = tables.flatMap((table) => table.ROWS);
 
 /* the English the app writes: its scripts, its page and the note of the built-in machine, without the German
@@ -27,7 +37,7 @@ const written = fs
 /* the fixed words of a row, cut where the code may have put a value or joined two pieces */
 const fixedParts = (english) =>
   english
-    .split(/\{(?:n|t|l|s|\?)?\}/)
+    .split(/\{(?:n|t|T|l|s|\?)?\}/)
     .flatMap((part) => part.split(/[.;:,()…·] /))
     .map((part) => part.replace(/^[\s.;:,()…·]+|[\s.;:,()…·]+$/g, ''))
     .filter((part) => part.split(' ').length >= 3);
@@ -42,10 +52,7 @@ test('every row is German, comes out as written and is not taken by another row 
     for (const row of table.ROWS) {
       assert.notEqual(row[0], row[1], `the same in both languages belongs in SAME: ${row[0]}`);
       for (const plural of [true, false]) {
-        const { english, german: expected } = sample(row, {
-          plural,
-          number: plural ? '12.5' : '1',
-        });
+        const { english, german: expected } = filled(row, plural);
         assert.equal(table.translate(english), expected, english);
       }
     }
@@ -53,8 +60,27 @@ test('every row is German, comes out as written and is not taken by another row 
 
 test('the page finds every row: no earlier table or label takes its text and gives other German', () => {
   for (const row of rows) {
-    const { english, german: expected } = sample(row);
+    const { english, german: expected } = filled(row);
     assert.equal(german(english), expected, english);
+  }
+});
+
+/* i18n.js looks at the text again when the page changes it: German that a row fits would be rewritten then, and a
+   row that fits its own result would grow without end (the page froze on "$100=66: schreiben") */
+test('German text is left alone: no row fits the German of a row, of a label or of the job and safety text', () => {
+  const safety = require('../app/safety-de.js');
+  const job = require('../app/text-de.js');
+  const fromRows = rows.flatMap((row) => [true, false].map((plural) => filled(row, plural).german));
+  const fixed = [safety.EXACT, safety.REASON, safety.ALARM, job.EXACT]
+    .flatMap((part) => Object.values(part || {}))
+    .filter((text) => typeof text === 'string');
+  assert.ok(
+    fromRows.length > 3000 && fixed.length > 100,
+    `${fromRows.length} and ${fixed.length} texts`,
+  );
+  for (const text of [...fromRows, ...fixed]) {
+    const again = german(text);
+    assert.ok(again == null || again === text, `translated a second time: ${text}  →  ${again}`);
   }
 });
 
@@ -94,7 +120,7 @@ test('numbers keep the decimal point for i18n.js to turn into a comma', () => {
 
 test('the German keeps every slot of the English', () => {
   for (const [english, text] of rows) {
-    const slots = [...english.matchAll(/\{(n|t|l|s|\?)?\}/g)];
+    const slots = [...english.matchAll(/\{(n|t|T|l|s|\?)?\}/g)];
     slots.forEach((slot, index) => {
       /* a plural s has no place of its own in the German: the word it belongs to is picked by a count */
       if (slot[1] === 's') return;

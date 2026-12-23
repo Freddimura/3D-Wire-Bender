@@ -491,7 +491,13 @@
   /* the changing text of a normal job (text-de.js): checks, the next step, plan notes, bend list, run screen */
   const job = (k) => (k && window.WBTextDE ? window.WBTextDE.translate(k) : null);
   /* everything else, one table per part of the app (text-de-*.js): the page's own text and hover help, … */
-  const TABLES = ['WBTextDEPage', 'WBTextDEProgram', 'WBTextDEControl', 'WBTextDESetup'];
+  const TABLES = [
+    'WBTextDEPage',
+    'WBTextDEProgram',
+    'WBTextDEControl',
+    'WBTextDESetup',
+    'WBTextDEDesign',
+  ];
   const rest = (k) => {
     for (const name of TABLES) {
       const s = k && window[name] ? window[name].translate(k) : null;
@@ -561,7 +567,7 @@
   let busy = false;
   function start() {
     walk(document.body);
-    new MutationObserver((ms) => {
+    const observer = new MutationObserver((ms) => {
       if (busy) return;
       busy = true;
       try {
@@ -572,8 +578,12 @@
         }
       } finally {
         busy = false;
+        /* what was just written is German: it must not come back here as if the page had written it, or a row
+           that happens to fit German text would be applied to its own result, again and again */
+        observer.takeRecords();
       }
-    }).observe(document.body, {
+    });
+    observer.observe(document.body, {
       subtree: true,
       childList: true,
       characterData: true,

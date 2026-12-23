@@ -181,7 +181,6 @@
     ['Automatic first setup', 'Automatische Ersteinrichtung'],
     ['No saved setup.', 'Keine gespeicherte Einrichtung.'],
     ['Connect the bender first.', 'Zuerst die Biegemaschine verbinden.'],
-    ['saved value', 'gespeicherter Wert'],
     [
       'The board already has the saved setup.',
       'Die Platine hat die gespeicherte Einrichtung schon.',
@@ -207,8 +206,10 @@
       'Writes every GRBL setting, checks inputs, directions and homing',
       'Schreibt jede GRBL-Einstellung, prüft Eingänge, Richtungen und Referenzfahrt',
     ],
-    ['${}={} {t} (was {})', '${1}={2}: {3} (war {4})'],
-    ['${}={} {t}', '${1}={2}: {3}'],
+    ['${}={} {T} (was {})', '${1}={2} {3} (war {4})'],
+    ['${}={} {T}', '${1}={2} {3}'],
+    ['saved value', 'gespeicherter Wert'],
+    ['Arc tolerance (mm)', 'Bogentoleranz (mm)'],
     ['Firmware: (no version line).', 'Firmware: (keine Versionszeile).'],
     ['Firmware: {} · options {}.', 'Firmware: {1} · Optionen {2}.'],
     [
@@ -608,15 +609,15 @@
     ['First bends', 'Erste Biegungen'],
     [
       'Load wire. In Program › Tooling, use Calibrate… to make single 90° bends and type in what you measure. Then load the L bracket, run it once without wire (air run), and once with wire.',
-      'Draht einlegen. In Programm › Werkzeug mit Kalibrieren… einzelne 90°-Biegungen machen und eintippen, was gemessen wird. Dann den L-Winkel laden, einmal ohne Draht laufen lassen (Leerlauf) und einmal mit Draht.',
+      'Draht einlegen. In Programm › Werkzeug mit Kalibrieren… einzelne 90°-Biegungen machen und eintippen, was gemessen wird. Dann das Beispiel „L bracket“ laden, einmal ohne Draht laufen lassen (Leerlauf) und einmal mit Draht.',
     ],
     ['At least {} calibration bends measured', 'Mindestens {1} Kalibrierbiegungen gemessen'],
     ['Springback calibration', 'Kalibrierung der Rückfederung'],
     [
       'L bracket air run (no wire) finished without collision or alarm',
-      'Leerlauf des L-Winkels (ohne Draht) ohne Kollision oder Alarm beendet',
+      'Leerlauf des „L bracket“ (ohne Draht) ohne Kollision oder Alarm beendet',
     ],
-    ['First real L bracket bent and measured', 'Erster echter L-Winkel gebogen und gemessen'],
+    ['First real L bracket bent and measured', 'Erstes echtes „L bracket“ gebogen und gemessen'],
     [
       'The wire slips in the feed: check the feed roll pressure, then the steps per mm on X.',
       'Der Draht rutscht im Vorschub: den Druck der Vorschubrollen prüfen, dann die Schritte pro mm an X.',
@@ -773,6 +774,7 @@
     ['Homing order, step 4', 'Reihenfolge der Referenzfahrt, Schritt 4'],
     ['Homing order, step 5', 'Reihenfolge der Referenzfahrt, Schritt 5'],
     ['Homing order, step 6', 'Reihenfolge der Referenzfahrt, Schritt 6'],
+    ['{} steps per unit', '{1} Schritte pro Einheit'],
     ['{} max rate', '{1} Höchstgeschwindigkeit'],
     ['{} acceleration', '{1} Beschleunigung'],
     ['{} max travel', '{1} Verfahrweg'],
@@ -782,7 +784,6 @@
     ['unit/min', 'Einheit/min'],
     ['unit/s²', 'Einheit/s²'],
     ['unit', 'Einheit'],
-    ['${} value', 'Wert von ${1}'],
     /* control-charts.js */
     ['Not enough points yet.', 'Noch nicht genug Punkte.'],
     ['measured − wanted, mean per part', 'gemessen − gewünscht, Mittel je Teil'],
@@ -829,7 +830,6 @@
     ['disc return {}', 'Scheibenrücklauf {1}'],
     ['A max rate (°/min)', 'A Höchstgeschwindigkeit (°/min)'],
     ['head turn {}', 'Kopfdrehung {1}'],
-    ['design doc start value', 'Startwert aus dem Konstruktionsdokument'],
     ['Step idle delay (ms)', 'Verzögerung bis Schritt-Leerlauf (ms)'],
     [
       'keeps the motors powered so the wire and the pins hold still',

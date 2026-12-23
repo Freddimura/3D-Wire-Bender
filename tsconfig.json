@@ -33,6 +33,7 @@
     "app/text-de.js",
     "app/text-de-table.js",
     "app/text-de-page.js",
+    "app/text-de-design.js",
     "app/text-de-setup.js",
     "app/text-de-control.js",
     "app/text-de-program.js",

@@ -54,6 +54,7 @@ const APP_GLOBALS = Object.fromEntries(
     'WBTextDE',
     'WBTextTable',
     'WBTextDEPage',
+    'WBTextDEDesign',
     'WBTextDESetup',
     'WBTextDEControl',
     'WBTextDEProgram',

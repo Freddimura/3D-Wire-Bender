@@ -23,6 +23,7 @@ interface Window {
   WBTextDE: unknown;
   WBTextTable: unknown;
   WBTextDEPage: unknown;
+  WBTextDEDesign: unknown;
   WBTextDESetup: unknown;
   WBTextDEControl: unknown;
   WBTextDEProgram: unknown;

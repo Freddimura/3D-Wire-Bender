@@ -116,10 +116,6 @@
       'Connect and press Read settings to load them from the board.',
       'Verbinden und „Einstellungen lesen“ drücken, um sie von der Platine zu laden.',
     ],
-    [
-      'Could not save {} (storage full or blocked): the next start may use an older record.',
-      '{1} konnte nicht gespeichert werden (Speicher voll oder gesperrt): Der nächste Start nutzt vielleicht einen älteren Stand.',
-    ],
     ['Homing is already running', 'Die Referenzfahrt läuft schon'],
     [
       'Homing is off on the board ($22=0). Turn it on in Machine setup › Settings.',
@@ -134,7 +130,6 @@
       'Homing is not available (homing.js did not load)',
       'Die Referenzfahrt ist nicht verfügbar (homing.js wurde nicht geladen)',
     ],
-    ['bend disc (Z)', 'Biegescheibe (Z)'],
     ['Unlock ($X) was refused', 'Entsperren ($X) wurde abgelehnt'],
     [
       'Homing not accepted: {}. Clear it, then home again.',
@@ -425,7 +420,7 @@
       'Alarm {1}: Eine Bewegung würde die Software-Endlagen überschreiten. Prüfen, ob die Achse frei ist, dann Referenzfahrt.',
     ],
     ['Alarm {}: see the console.', 'Alarm {1}: siehe Konsole.'],
-    ['Alarm {}: {t}.', 'Alarm {1} – {2}.'],
+    ['Alarm {}: {T}.', 'Alarm {1}: {2}.'],
     [
       '{n} line is longer than the receive buffer and will fail.',
       '{1} Zeile ist länger als der Empfangspuffer und wird scheitern.',
@@ -452,7 +447,10 @@
       'No resume program: the way from here to bend {} hits {t}. Stop, take the part out and start a new one.',
       'Kein Programm zum Fortsetzen: Der Weg von hier zu Biegung {1} trifft {2}. Stoppen, das Teil herausnehmen und ein neues beginnen.',
     ],
-    ['the machine', 'die Maschine'],
+    [
+      'No resume program: the way from here to bend {} hits the machine. Stop, take the part out and start a new one.',
+      'Kein Programm zum Fortsetzen: Der Weg von hier zu Biegung {1} trifft die Maschine. Stoppen, das Teil herausnehmen und ein neues beginnen.',
+    ],
     ['Batch: part {} of {} starts in 2 s.', 'Serie: Teil {1} von {2} beginnt in 2 s.'],
     [
       'Batch: part {} of {} starts in 2 s (load a new rod at the prompt).',
@@ -653,11 +651,13 @@
     ['Joint has passed the nozzle', 'Der Stoß hat die Düse passiert'],
     ['Set $100 to {}', '$100 auf {1} setzen'],
     [
-      'Last {} feeds: the wheel measured {} % {t} than commanded.{?}',
-      'Letzte {1} Vorschübe: Das Messrad hat {2} % {3} gemessen als befohlen.{4}',
+      'Last {} feeds: the wheel measured {} % more than commanded.',
+      'Letzte {1} Vorschübe: Das Messrad hat {2} % mehr gemessen als befohlen.',
     ],
-    ['more', 'mehr'],
-    ['less', 'weniger'],
+    [
+      'Last {} feeds: the wheel measured {} % less than commanded.',
+      'Letzte {1} Vorschübe: Das Messrad hat {2} % weniger gemessen als befohlen.',
+    ],
     ['Driver alarm: {}', 'Treiberalarm: {1}'],
     ['Drivers OK', 'Treiber OK'],
     ['Lid open', 'Deckel offen'],
@@ -934,8 +934,18 @@
       'Ein Raspberry Pi Pico liest das Messrad zwischen den Rollenpaaren und den Drahtsensor am Einlauf. Die App misst jeden Vorschub, fördert bei Schlupf nach, stoppt bei Klemmern und pausiert für Stangenwechsel, wenn Stangen einander durchschieben.',
     ],
     ['Macro name', 'Name des Makros'],
-    ['{} name', 'Name von {1}'],
-    ['{} unit', 'Einheit von {1}'],
+    ['X name', 'Name von X'],
+    ['Y name', 'Name von Y'],
+    ['Z name', 'Name von Z'],
+    ['A name', 'Name von A'],
+    ['B name', 'Name von B'],
+    ['C name', 'Name von C'],
+    ['X unit', 'Einheit von X'],
+    ['Y unit', 'Einheit von Y'],
+    ['Z unit', 'Einheit von Z'],
+    ['A unit', 'Einheit von A'],
+    ['B unit', 'Einheit von B'],
+    ['C unit', 'Einheit von C'],
     ['e.g. Feed', 'z. B. Vorschub'],
     ['Jog {} minus', '{1} in Minus-Richtung verfahren'],
     ['Jog {} plus', '{1} in Plus-Richtung verfahren'],
@@ -967,6 +977,8 @@
     'Batch: part {} of {} starts in 2 s (load a new rod at the prompt).',
     ', {} % scrap (this order: {n} rod{s}, {} %). Rod {} mm.',
     ', {} % scrap (this order: {n} rod{s}, {} %). Rod {} mm; 3D parts start before the last {} mm, where the old rod is only pushed.',
+    'Last {} feeds: the wheel measured {} % more than commanded.',
+    'Last {} feeds: the wheel measured {} % less than commanded.',
   ];
 
   const { translate } = table.make(ROWS, table.known);
