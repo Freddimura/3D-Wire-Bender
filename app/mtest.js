@@ -180,17 +180,19 @@
     renderSteps();
   }
   /* soft and hard limits are off: a test move must stay inside the pin lift (0 = down), the disc's ±155° and the
-     head's cable sweep (rotLimit), in work coordinates like the jog bounds (WBOperator.testMoveRoom decides) */
+     head's cable sweep (rotLimit), in work coordinates like the jog bounds, and Y, Z and A need a homed machine
+     for that (WBOperator.testMoveRoom decides) */
   function fits(k, d) {
     const G = I().state,
       i = { X: 0, Y: 1, Z: 2, A: 3 }[k],
       pos = (G.mpos[i] ?? NaN) - (G.wco[i] || 0),
       P = (window.WBProgram && WBProgram.profile && WBProgram.profile()) || {},
-      why = WBOperator.testMoveRoom(k, pos, d, {
+      limits = {
         lift: +P.lift,
         zTravel: Math.min(Math.abs(+P.zMin || 155), Math.abs(+P.zMax || 155)),
         rotLimit: +P.rotLimit,
-      });
+      },
+      why = WBOperator.testMoveRoom(k, pos, d, limits, !!G.homed);
     if (why) msg(why, { pop: 1 });
     return !why;
   }

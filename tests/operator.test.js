@@ -269,25 +269,48 @@ test('the run screen greys Resume while an interlock is active, but keeps Stop',
   );
 });
 
+test('a test move on Y, Z or A needs a homed machine', () => {
+  const L = { lift: 10, zTravel: 155, rotLimit: 200 };
+  /* before homing the board counts from wherever the axis stood at power-on: "Z 0" can be the disc at 150°,
+     and a 90° test move from there used to pass the travel check */
+  assert.match(O.testMoveRoom('Z', 0, 90, L, false), /not homed.*the bend disc.*Home first/);
+  assert.match(O.testMoveRoom('Y', 0, 8, L, false), /not homed.*the pin lift/);
+  assert.match(
+    O.testMoveRoom('A', 0, 180, L),
+    /not homed.*the head/,
+    'not known counts as not homed',
+  );
+  assert.equal(O.testMoveRoom('Z', 0, 90, L, true), '');
+  /* the feed has no end and no home */
+  assert.equal(O.testMoveRoom('X', 0, 50, L, false), '');
+});
+
 test('a test move stays inside the pin lift, the disc travel and the head cable sweep', () => {
   const L = { lift: 10, zTravel: 155, rotLimit: 200 };
   /* the head: the old 360° steps test from A0 ran past the ±200° cables */
-  assert.match(O.testMoveRoom('A', 0, 360, L), /the head from 0° to 360°, outside -200° to 200°/);
-  assert.equal(O.testMoveRoom('A', 0, 180, L), '');
-  assert.equal(O.testMoveRoom('A', -150, 180, L), '');
-  assert.notEqual(O.testMoveRoom('A', 150, 180, L), '');
-  assert.equal(O.testMoveRoom('A', 0, 720, { ...L, rotLimit: 0 }), '', 'rotLimit 0 = endless');
+  assert.match(
+    O.testMoveRoom('A', 0, 360, L, true),
+    /the head from 0° to 360°, outside -200° to 200°/,
+  );
+  assert.equal(O.testMoveRoom('A', 0, 180, L, true), '');
+  assert.equal(O.testMoveRoom('A', -150, 180, L, true), '');
+  assert.notEqual(O.testMoveRoom('A', 150, 180, L, true), '');
+  assert.equal(
+    O.testMoveRoom('A', 0, 720, { ...L, rotLimit: 0 }, true),
+    '',
+    'rotLimit 0 = endless',
+  );
   /* the disc and the pins */
-  assert.notEqual(O.testMoveRoom('Z', 100, 90, L), '');
-  assert.equal(O.testMoveRoom('Z', -60, 90, L), '');
-  assert.equal(O.testMoveRoom('Y', 0, 10, L), '');
-  assert.match(O.testMoveRoom('Y', 2, 10, L), /pin lift from 2 mm to 12 mm/);
-  assert.notEqual(O.testMoveRoom('Y', 0, -1, L), '');
+  assert.notEqual(O.testMoveRoom('Z', 100, 90, L, true), '');
+  assert.equal(O.testMoveRoom('Z', -60, 90, L, true), '');
+  assert.equal(O.testMoveRoom('Y', 0, 10, L, true), '');
+  assert.match(O.testMoveRoom('Y', 2, 10, L, true), /pin lift from 2 mm to 12 mm/);
+  assert.notEqual(O.testMoveRoom('Y', 0, -1, L, true), '');
   /* the feed has no end; an unknown position refuses */
   assert.equal(O.testMoveRoom('X', 0, 5000, L), '');
-  assert.match(O.testMoveRoom('A', NaN, 10, L), /not known/);
+  assert.match(O.testMoveRoom('A', NaN, 10, L, true), /not known/);
   /* defaults when Program has no profile yet */
-  assert.notEqual(O.testMoveRoom('A', 0, 360), '');
+  assert.notEqual(O.testMoveRoom('A', 0, 360, undefined, true), '');
 });
 
 test('Go to zero lowers the pins first, then turns the head and the disc, and never moves the feed', () => {
