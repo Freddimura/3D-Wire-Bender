@@ -2386,6 +2386,14 @@ body:has(#run.shop:not([hidden])) #sline {
   color: var(--ink);
   animation: fcin 0.2s ease-out;
 }
+/* the buttons keep their width and the sentence wraps beside them; German needs more room for both */
+.fixchip .btn,
+.fixchip .fcx {
+  flex: none;
+}
+:root:lang(de) .fixchip {
+  max-width: 420px;
+}
 .fixchip.busy {
   border-left-color: var(--ink);
   color: var(--mute);
