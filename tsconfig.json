@@ -30,6 +30,7 @@
     "app/run-log-core.js",
     "app/queue-core.js",
     "app/safety-de.js",
+    "app/text-de.js",
     "app/run-screen-core.js",
     "app/view-sharpness.js",
     "app/machine-settings.js",

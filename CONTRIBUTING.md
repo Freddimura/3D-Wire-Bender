@@ -61,6 +61,7 @@ Where things live (in `app/` unless noted):
 | `run-log-core.js` | Control's run log entries, CSV and batch figures (no DOM, also runs in Node) |
 | `queue-core.js` | Control's job queue: wire changes, totals, run button words, rod use and nesting (no DOM, also runs in Node) |
 | `safety-de.js` | The safety text in German: "Before starting" items, refusals, program prompts and alarms (no DOM, also runs in Node) |
+| `text-de.js` | The changing text of a normal job in German: Design's checks, the next step, the geometry helper, Program's notes and bend list, Control's status and run screen (no DOM, also runs in Node) |
 | `run-screen-core.js` | What Control's run screen shows: state pill, progress, bends list, status line (no DOM, also runs in Node) |
 | `machine-settings.js` | The GRBL `$` settings this machine expects, their match rule, the direction mask and test jogs (protected; no DOM, also runs in Node) |
 | `control.js` | **Control** workspace (connection, jog, homing, run screen; streams through `grbl-sender.js`) |
