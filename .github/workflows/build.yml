@@ -11,7 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6]
+        n: [1, 2]
+        mode: [all, none, noshots, nosnaps]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -25,7 +26,8 @@ jobs:
         continue-on-error: true
         env:
           DEBUG: pw:api
+          TT_MODE: ${{ matrix.mode }}
         run: |
-          for i in 1 2 3 4 5 6 7 8; do
-            node --test --test-name-pattern "designs, plans and runs" tests/electron/smoke.test.js > run.log 2>&1 && echo "OK $(grep -m1 duration_ms run.log)" || { echo "FAILED"; cut -c1-260 run.log | tail -120; }
+          for i in 1 2 3 4 5 6 7 8 9; do
+            node --test --test-name-pattern "designs, plans and runs" tests/electron/smoke.test.js > run.log 2>&1 && echo "OK $TT_MODE $(grep -m1 duration_ms run.log)" || { echo "FAILED $TT_MODE"; cut -c1-260 run.log | grep 'failed$\|tracing.stop\|duration\|error:'; }
           done

@@ -224,8 +224,11 @@ test(
     try {
       app = await launch(profile);
       const page = await app.firstWindow({ timeout: 20_000 });
-      await app.context().tracing.start({ screenshots: true, snapshots: true, sources: true });
-      tracing = true;
+      const mode = process.env.TT_MODE;
+      if (mode !== 'none') {
+        await app.context().tracing.start({ screenshots: mode !== 'noshots', snapshots: mode !== 'nosnaps', sources: true });
+        tracing = true;
+      }
       page.setDefaultTimeout(15_000);
       const errors = [];
       page.on('pageerror', (error) => errors.push(error.message));
