@@ -107,3 +107,23 @@ test('a fast view never drops, and a 1× screen does not climb past 1', () => {
   r = moveFor(sharp, r.now, 300, 16);
   assert.equal(r.ratio, 1);
 });
+
+test('frames that take seconds: the view rests as long as each one took, and moving frames go to 0.75×', () => {
+  const sharp = VS.create(2);
+  assert.equal(VS.restAfter(sharp, 2800), 0, 'one long frame can be a hitch');
+  assert.equal(VS.restAfter(sharp, 1200), 1200);
+  assert.equal(
+    VS.restAfter(sharp, 60_000),
+    3000,
+    'a hidden window does not make it rest for a minute',
+  );
+  assert.equal(VS.frameRatio(sharp, 10_000, true), 0.75);
+  /* such frames stay slow however long the gap between them is */
+  assert.equal(moveFor(sharp, 10_000, 400, 2400).ratio, 0.75);
+});
+
+test('a machine that keeps up never rests', () => {
+  const sharp = VS.create(2);
+  for (const took of [16, 40, 200, 900, 16, 900]) assert.equal(VS.restAfter(sharp, took), 0);
+  assert.equal(VS.frameRatio(sharp, 1000, true), 2);
+});

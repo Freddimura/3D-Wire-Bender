@@ -6,6 +6,13 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The run screen rests while the machine stands still (2026-12-23)
+
+- Control's run screen drew its 3D view again for every status report, several times a second, also at a prompt where nothing moves. It draws only when the machine has moved now.
+- It mattered on a computer without a graphics card, where one picture takes seconds: the screen fell behind and did not catch up while the program waited. The buttons were not affected: measured on the simulator in that state, Resume and Stop reacted within 3 ms.
+- On such a computer Program's 3D view (also the one on the run screen) now rests after each picture as long as the picture took, at most 3 s, and draws moving pictures at the lowest sharpness (`restAfter` in `view-sharpness.js`). Only two pictures in a row that take over 0.25 s switch this on, so a computer with a graphics card sees no change.
+- Found through the Windows smoke test, which waits for the screen before it clicks and once timed out on Resume.
+
 ## The Mac app is no longer called damaged (2026-12-24)
 
 - The Mac installer from GitHub had an incomplete signature, which an Apple silicon Mac reports as a damaged app. Without an Apple certificate it now gets a complete ad-hoc signature, so macOS shows its normal question for an unknown developer (`docs/signing.md` has the steps). The build checks the signature and starts the app from the finished installer.
@@ -1087,7 +1094,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - STEP export was checked with OpenCascade only, not yet opened in Fusion, SolidWorks or FreeCAD.
 - The feed monitor's watchdog (firmware 1.2, 2026-12-22) was tested with stand-ins for MicroPython only. Check on a Pico: it runs for an hour with the app connected and with the port open but unread without restarting, and in service mode Thonny can copy a new file without a restart.
 - Feed monitor firmware 1.1 has not run on a Pico. Check there: a 0x03 byte no longer stops it, and holding the feed hold button at power-up lets Thonny stop it.
-- Mac installer (2026-12-24): the signature check and the start of the app ran on GitHub's Mac only, on a file that was never downloaded. That macOS offers *Open Anyway* for the downloaded app is not tried on a real Mac yet.
+- Mac installer (2026-12-24): the signature check and the start of the app ran on GitHub's Mac only, on a file that was never downloaded. That macOS offers _Open Anyway_ for the downloaded app is not tried on a real Mac yet.
 - Bring-up checklist (2026-12-12) tested on the GRBL simulator only (without the Pico simulator): that the Rabbit board reports `Ov:` and honours the override bytes, and that the checklist sees the real E-stop, lid and driver alarm inputs.
 - Round 21 homing assumes:
   - Rabbit GRBL reports limit pins as letters `Y`, `Z`, `A` in `Pn:`.
