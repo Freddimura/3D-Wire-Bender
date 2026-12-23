@@ -270,9 +270,9 @@ test('the run screen greys Resume while an interlock is active, but keeps Stop',
 });
 
 test('a test move stays inside the pin lift, the disc travel and the head cable sweep', () => {
-  const L = { lift: 10, zTravel: 155, rotLimit: 200 };
-  /* the head: the old 360° steps test from A0 ran past the ±200° cables */
-  assert.match(O.testMoveRoom('A', 0, 360, L), /the head from 0° to 360°, outside -200° to 200°/);
+  const L = { lift: 10, zTravel: 155, rotLimit: 180 };
+  /* the head: the old 360° steps test from A0 ran past the ±180° cables */
+  assert.match(O.testMoveRoom('A', 0, 360, L), /the head from 0° to 360°, outside -180° to 180°/);
   assert.equal(O.testMoveRoom('A', 0, 180, L), '');
   assert.equal(O.testMoveRoom('A', -150, 180, L), '');
   assert.notEqual(O.testMoveRoom('A', 150, 180, L), '');

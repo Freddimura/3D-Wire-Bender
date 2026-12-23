@@ -297,7 +297,7 @@
     const p = P || {},
       num = (/** @type {unknown} */ v, /** @type {number} */ d) =>
         isFinite(Number(v)) ? Number(v) : d,
-      rot = num(p.rotLimit, 200);
+      rot = num(p.rotLimit, 180);
     return {
       Y: [0, num(p.lift, 10)],
       Z: [num(p.zMin, -155), num(p.zMax, 155)],
