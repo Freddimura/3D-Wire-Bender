@@ -843,6 +843,56 @@ test(
 );
 
 test(
+  'a disc move is not saved as finished before the board reported it',
+  { timeout: 60_000 },
+  async () => {
+    const { page, errors, url, close } = await open();
+    try {
+      await page.goto(url);
+      await skipTour(page);
+      await page.locator('[data-wsbtn="control"]').click();
+      await page.getByRole('button', { name: 'Try the simulator', exact: true }).click();
+      await page.waitForFunction(() => window.WBControl.connected);
+      await page
+        .locator('#cBig')
+        .filter({ hasText: /^Home$/ })
+        .click();
+      await page.getByRole('button', { name: 'Within 30°: home' }).click();
+      const saved = (moving, a) =>
+        page.waitForFunction(
+          ([wantMoving, wantA]) => {
+            const last = JSON.parse(window.localStorage.getItem('wirecam.lastZ') || '{}');
+            return last.moving === wantMoving && Math.abs(last.a - wantA) < 0.01;
+          },
+          [moving, a],
+          { timeout: 40_000 },
+        );
+      await saved(false, 0);
+
+      /* the board moves, but no report comes through, as when the app freezes right after it sent the move */
+      const seen = await page.evaluate(async () => {
+        const sim = window.WBControl._sim;
+        const saves = [];
+        sim.report = () => {};
+        window.WBControl.machine.send('$J=G91G21Z5F600');
+        const end = Date.now() + 3000;
+        while (Date.now() < end) {
+          saves.push(JSON.parse(window.localStorage.getItem('wirecam.lastZ')).moving);
+          await new Promise((done) => setTimeout(done, 50));
+        }
+        delete sim.report;
+        return { atRest: saves.includes(false), state: window.WBControl._G.st };
+      });
+      assert.deepEqual(seen, { atRest: false, state: 'Idle' });
+      await saved(false, 5);
+      assert.deepEqual(errors, [], 'page errors');
+    } finally {
+      await close();
+    }
+  },
+);
+
+test(
   'a resume program is refused at Start once the machine was jogged after it was made',
   { timeout: 120_000 },
   async () => {

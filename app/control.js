@@ -1158,6 +1158,7 @@
   }
   /* axes whose position is kept across power cycles: their home target sits mid-travel (Z) or repeats every turn (A) */
   const KEEP = { Z: { i: 2, key: 'wirecam.lastZ' }, A: { i: 3, key: 'wirecam.lastA' } };
+  const rest = window.WBHoming ? WBHoming.restWatch() : { moved() {}, moving: () => true };
   /* a line that can turn the disc or the head is about to go out: mark that axis as moving at once, so a crash
      before the next status report can't leave a stale "stopped" position behind (the status poll lags by up to 0.7 s) */
   function markAMove(line) {
@@ -1172,13 +1173,13 @@
             : o && isFinite(o.a)
               ? o.a
               : null;
-      G.aMarkT = Date.now();
+      rest.moved(G.lastStatus);
       if (a != null) keep(key, { a, moving: true, t: Date.now() });
     }
   }
   function saveLastA() {
     if (!G.connected || !G.homed || !Array.isArray(G.mpos)) return;
-    const moving = /^(Run|Jog|Hold|Home)/.test(G.st || '') || Date.now() - (G.aMarkT || 0) < 1500;
+    const moving = rest.moving(G.st, G.lastStatus);
     for (const k in KEEP) {
       const { i, key } = KEEP[k];
       if (!isFinite(G.mpos[i])) continue;
