@@ -43,6 +43,12 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - A formula that is refused no longer stays on the lock: the lock keeps its last value.
 - Found by the audit of 2026-12-22. The unit tests missed it because Node has no such policy; `tests/web/smoke.test.js` now types a formula in the page.
 
+## Machine tests on Y, Z and A need a homed machine (2026-12-23)
+
+- Machine tests › Steps/mm, Backlash and Speed check each move against the travel, but they did so on a machine that was only unlocked too. Before homing the board counts from wherever each axis stood at power-on, so the check passed on a made-up position: with the disc standing at 150° and reported as 0°, the 90° steps test would have run it to 240°. Now a test move on Y, Z or A is refused until the machine is homed, with the reason. The feed (X) test is unchanged: the feed has no end and no home.
+- The bring-up checklist already homes ("First setup") before "Machine tests". The homing repeatability test homes by itself, as before.
+- The decision is `WBOperator.testMoveRefusal` (`operator-core.js`): a homed machine first, then the travel check (`testMoveRoom`, unchanged). Tested on the simulator, unlocked and not homed (`tests/electron/machine-tests.test.js`). Found by the audit of 2026-12-22 (M1).
+
 ## A resume program is refused once the machine moved (2026-12-21)
 
 - A resume program plans its way to the bend (pins down, head, disc, pins up) from where the machine stands when "Load the resume program" is pressed. A jog after that left its targets right but the order of those moves decided for another position. Start, the "Before starting" list, a batch and the queue now refuse it when Y, Z or A moved more than 0.05 since it was made ("The machine moved since the resume program was made (Z 12.50° → 40.00)… Make the resume program again"). X (the wire) may move. The decision is `WBPreflight.resumeMoved` (`preflight-core.js`).

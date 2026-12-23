@@ -410,6 +410,21 @@
   }
 
   /**
+   * Why a machine test may not move `axis` by `delta` ('' = it may). Y, Z and A need a homed machine: before
+   * homing the board counts from wherever each axis stood at power-on, so the travel check (testMoveRoom) would
+   * pass on a made-up position. The feed (X) has no end and no home.
+   * @param {{axis: string, pos: number, delta: number, homed: boolean,
+   *   limits?: {lift?: number, zTravel?: number, rotLimit?: number}}} move
+   *   pos: work position now; delta: the move (mm or degrees); homed: the machine is homed
+   * @returns {string} '' when the move may run, else why not in words
+   */
+  function testMoveRefusal(move) {
+    if (move.axis !== 'X' && !move.homed)
+      return `The machine is not homed, so the app does not know where ${move.axis} stands and can't keep this move inside its travel. Home first.`;
+    return testMoveRoom(move.axis, move.pos, move.delta, move.limits);
+  }
+
+  /**
    * Go to zero: the pins down first, then the head, then the disc, one axis at a time and never the feed, so
    * nothing swings through the wire with the pins up and the wire is never pulled back.
    * @param {string[]} axes the axis letters shown in Control
@@ -445,6 +460,7 @@
     interlockStop,
     closingStop,
     testMoveRoom,
+    testMoveRefusal,
     goToZeroLines,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
