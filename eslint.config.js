@@ -52,6 +52,8 @@ const APP_GLOBALS = Object.fromEntries(
     'WBI18N',
     'WBSafetyDE',
     'WBTextDE',
+    'WBTextTable',
+    'WBTextDEPage',
     'WBImp',
     'WBMach',
     'WBMsg',

@@ -130,7 +130,9 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `design.js` | `WB`, `WBNotify`, `WBToast` | **Design** workspace (UI) | no |
 | `safety-de.js` | `WBSafetyDE` | The safety text in German, whole sentences with their numbers: "Before starting" items and ticks, start and resume refusals, program prompts (M0), alarm explanations | **yes** |
 | `text-de.js` | `WBTextDE` | The changing text of a normal job in German, whole pieces with their numbers and names: Design's checks and fixes, the machine chip, the next step, the geometry helper, Program's tiles, notes, bend list and accuracy, Control's status and run screen | **yes** |
-| `i18n.js` | `WBI18N` | German interface: rewrites the shown text from a table (and `safety-de.js`, `text-de.js`), keeps the English in `data-en` | no |
+| `text-de-table.js` | `WBTextTable` | The table format of the `text-de-*.js` modules: rows of English and German, with slots (`{}`, `{n}`, `{t}`) for what changes | **yes** |
+| `text-de-page.js` | `WBTextDEPage` | The page's own text in German: what `index.html` holds beyond the labels, above all hover help, names for screen readers, list options and explanations (a test reads `index.html` and fails on a piece without German) | **yes** |
+| `i18n.js` | `WBI18N` | German interface: rewrites the shown text and the hover help from a table (and `safety-de.js`, `text-de.js`, the `text-de-*.js` tables in its list `TABLES`), keeps the English in `data-en` | no |
 | `grblsim.js` | `WBGrblSim` | Virtual GRBL 1.1, 4 axes (Control › *Try the simulator*); option `rabbit` answers the way the Rabbit GRBL 1.6.2 source does | **yes** |
 | `homing.js` | `WBHoming` | Bounded search for the screw-head home targets before `$H` | **yes** |
 | `grbl-sender.js` | `WBGrblSender` | GRBL sender: character-counting stream, ok/error matching, realtime bytes, status reports, alarms, resets, Pause and Stop of the job (protected) | **yes** |
@@ -171,7 +173,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `machine/wb5.json`, `wb5.mesh.txt` | – | Built-in machine (v5 visible parts) for the collision check and the 3D view; rebuild with `node tools/build-machine.js <step> app/machine/wb5` | data |
 
 Pure engine code (`sim.js` and its `sim-*.js` parts, `grblsim.js`, `homing.js`, `grbl-sender.js`, `feed-core.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
-`design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `design-library.js`, `next-step.js`, `view-sharpness.js`, `program-insights.js`, `program-calibration.js`, `program-measure.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`, `preflight-core.js`, `run-log-core.js`, `queue-core.js`, `run-screen-core.js`, `machine-settings.js`, `safety-de.js`, `text-de.js`) uses a UMD footer
+`design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `design-library.js`, `next-step.js`, `view-sharpness.js`, `program-insights.js`, `program-calibration.js`, `program-measure.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`, `preflight-core.js`, `run-log-core.js`, `queue-core.js`, `run-screen-core.js`, `machine-settings.js`, `safety-de.js`, `text-de.js`, `text-de-table.js`, `text-de-page.js`) uses a UMD footer
 (`module.exports` in Node, `window.WB*` in the page) and must not touch the DOM: that is what makes it
 testable. Keep new engine logic there, not in the workspace files.
 

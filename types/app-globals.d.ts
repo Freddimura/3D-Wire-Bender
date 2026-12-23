@@ -21,6 +21,8 @@ interface Window {
   WBQueue: unknown;
   WBSafetyDE: unknown;
   WBTextDE: unknown;
+  WBTextTable: unknown;
+  WBTextDEPage: unknown;
   WBRunScreen: unknown;
   WBMachineSettings: unknown;
   WBImp: unknown;

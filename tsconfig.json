@@ -31,6 +31,8 @@
     "app/queue-core.js",
     "app/safety-de.js",
     "app/text-de.js",
+    "app/text-de-table.js",
+    "app/text-de-page.js",
     "app/run-screen-core.js",
     "app/view-sharpness.js",
     "app/machine-settings.js",
