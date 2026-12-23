@@ -125,7 +125,33 @@
     return { ok: true, moved };
   }
 
-  const API = { AXES, NEAR, legs, run, HomeError };
+  /* a new report at this many runs of the save timer (every 0.5 s) must follow a move: 1.5 to 2 s */
+  const REST_REPORTS = 4;
+  /**
+   * Whether the last reported position may be saved as "at rest". After a move was sent the state can still read Idle
+   * from before it, so rest needs new reports. Runs that saw a new report are counted, not seconds: while the app is
+   * frozen time passes, but no report is read.
+   * @returns {{moved: (reportAt: number) => void, moving: (state: string | undefined, reportAt: number) => boolean}}
+   *   moved: a line that turns the disc or the head goes out; moving: asked at each run of the save timer.
+   *   reportAt is when the last status report arrived (ms)
+   */
+  function restWatch() {
+    let missing = 0,
+      seen = 0;
+    return {
+      moved(reportAt) {
+        missing = REST_REPORTS;
+        seen = reportAt;
+      },
+      moving(state, reportAt) {
+        if (missing && reportAt !== seen) missing--;
+        seen = reportAt;
+        return state !== 'Idle' || missing > 0;
+      },
+    };
+  }
+
+  const API = { AXES, NEAR, legs, run, restWatch, HomeError };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBHoming = API;
 })(typeof window !== 'undefined' ? window : globalThis);

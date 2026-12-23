@@ -22,6 +22,12 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - On such a computer Program's 3D view (also the one on the run screen) now rests after each picture as long as the picture took, at most 3 s, and draws moving pictures at the lowest sharpness (`restAfter` in `view-sharpness.js`). Only two pictures in a row that take over 0.25 s switch this on, so a computer with a graphics card sees no change.
 - Found through the Windows smoke test, which waits for the screen before it clicks and once timed out on Resume.
 
+## A frozen app no longer saves a moving disc or head as at rest (2026-12-24)
+
+- Control saves the last disc and head position, so that Home knows on which side of its target each axis is. When the app froze for 1.5 s or more right after a move was sent (a slow 3D drawing, for example), it saved the old position as "at rest" while the axis was moving. After a Stop or a crash in that moment, Home trusted that position and did not ask to check the axes by eye.
+- A position now counts as at rest only after new reports from the board, read after the move was sent, say Idle. A board that stopped answering, or an open lid, counts as moving too, so Home asks once more in those cases.
+- Found by a browser test that failed now and then on GitHub. Tested on the GRBL simulator only.
+
 ## The Mac app is no longer called damaged (2026-12-24)
 
 - The Mac installer from GitHub had an incomplete signature, which an Apple silicon Mac reports as a damaged app. Without an Apple certificate it now gets a complete ad-hoc signature, so macOS shows its normal question for an unknown developer (`docs/signing.md` has the steps). The build checks the signature and starts the app from the finished installer.
