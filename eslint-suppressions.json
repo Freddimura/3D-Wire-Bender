@@ -34,7 +34,7 @@
   },
   "app/design.js": {
     "complexity": {
-      "count": 21
+      "count": 20
     },
     "max-depth": {
       "count": 1

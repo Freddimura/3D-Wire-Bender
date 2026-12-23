@@ -21,6 +21,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 
 - Design › Checks said "No issues found for this machine" while the machine chip showed a collision: Checks, its warning triangle, the footer ("No errors") and the Design tab ("ready") only counted the issues of the drawing. They now also count what the background simulation found: the first hit, or the bend that can't be made, with Focus and a button that opens the geometry helper.
 - With an empty list, Checks says when the simulation is still running, did not run, or found close calls. "No issues found for this machine" now means that the part was simulated and clears.
+- The machine chip, the tag at a dragged point and the example cards named a bend by its place in the bending order ("bend 3") where the next-step button named its point ("point 1"). All now use the same words with the point: "Bend at point 1 hits the …".
 - After a change to the part, the next-step button no longer shows the result of the shape before it.
 
 ## The normal job reads German (2026-12-23)

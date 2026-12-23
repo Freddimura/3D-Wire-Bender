@@ -44,11 +44,11 @@ test('the machine check: wait for it, then fix what hits', () => {
   assert.deepEqual([hit.text, hit.action], ['Bend at point 3 hits the pin', ACTION.OPEN_FIX]);
   assert.equal(
     nextStep(ready({ machineCheck: { coll: true, errors: [] } })).text,
-    'Bend at point undefined hits the machine',
+    'The wire hits the machine',
   );
   assert.equal(
     nextStep(ready({ machineCheck: { coll: false, errors: ['x'] } })).text,
-    "A bend can't be made",
+    "The part can't be bent",
   );
 });
 
