@@ -26,7 +26,7 @@
       u: 'mm',
       name: 'Pin lift',
       dist: 10,
-      what: 'how far the pins rose (calipers on the carriage or a pin)',
+      what: 'how far the pins rose (calipers at a pin: the arm tilts, so other places on it move less)',
     },
     {
       k: 'Z',
@@ -41,7 +41,7 @@
       i: 3,
       u: '°',
       name: 'Head rotation',
-      /* half a turn: from A0 it stays inside the ±200° cable sweep (rotLimit) */
+      /* half a turn: from A0 it stays inside the ±180° cable sweep (rotLimit) */
       dist: 180,
       what: 'how far the head really turned (mark the quill and the housing; 180 is half a turn)',
     },

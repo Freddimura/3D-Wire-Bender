@@ -61,7 +61,14 @@
           ? `tooling set ${tooling.set} for Ø${tooling.wireD} wire (5:1 gearbox, V-groove rolls)`
           : 'T5 set, 5:1 gearbox',
       ],
-      [101, 'Y steps per mm (pin lift)', 533.333, KIND.EQUAL, 'TR12×3 screw, 1600 pulses/rev'],
+      /* Y is mm at the pin centre: the nut sits 90 mm from the arm's pivot, the pins 208.69 mm (CAD v5) */
+      [
+        101,
+        'Y steps per mm (pin lift)',
+        230.006,
+        KIND.EQUAL,
+        'TR12×3 screw, 1600 pulses/rev, on the tilting arm: 3 mm of screw lift the pins 6.96 mm (CAD v5)',
+      ],
       [102, 'Z steps per degree (bend disc)', 88.889, KIND.EQUAL, '20:1 gearbox'],
       [
         103,
@@ -246,6 +253,21 @@
     return `$J=G91G21${axis}${distance}F${JOG_FEED[axis] || JOG_FEED.Z}`;
   }
 
+  /**
+   * Does the board have the homing order settings ($50–$55) this machine's homing needs? Only Rabbit GRBL and the
+   * Grbl_Esp32 builds it comes from have them. The settings the board lists decide. Its names decide only before
+   * they are read: Rabbit GRBL 1.6.2 answers $I with [VER:1.1h.20260322], which names no firmware, and says
+   * "Rabbit GRBL" in its welcome line alone, which the app sees only when the board starts while connected.
+   * @param {{settings?: Record<string, unknown>, ver?: string, welcome?: string}} board
+   *   settings: the $ settings read from the board; ver: its [VER:] text; welcome: its welcome line
+   * @returns {boolean | null} null: not known yet (no settings read, no firmware name seen)
+   */
+  function hasHomingOrder(board) {
+    const listed = Object.keys(board.settings || {});
+    if (listed.length) return listed.includes('50');
+    return /rabbit|esp/i.test(`${board.welcome || ''} ${board.ver || ''}`) ? true : null;
+  }
+
   const API = {
     KIND,
     DEFAULT_RATES,
@@ -261,6 +283,7 @@
     writeProblems,
     directionMask,
     jogLine,
+    hasHomingOrder,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBMachineSettings = API;

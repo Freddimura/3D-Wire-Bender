@@ -225,7 +225,10 @@
         jobBusyChanged();
       },
       state: () => renderDRO(),
-      status: () => runStatus(),
+      status: () => {
+        jogsSettled();
+        runStatus();
+      },
       conn: () => renderConn(),
       all: () => {
         renderAll();
@@ -324,6 +327,16 @@
         });
     }
     if (window.WBNotify) WBNotify('Machine alarm', `ALARM:${a} ${ALM[a] || ''}`, { bad: true });
+  }
+
+  /* the setup wizard's first step: is this the firmware the machine needs? The settings the board lists say
+     so (machine-settings.js hasHomingOrder): Rabbit GRBL's version line names no firmware */
+  function cwFirmwareHint() {
+    const order = Settings.hasHomingOrder({ settings: G.settings, ver: G.ver, welcome: G.welcome });
+    if (order) return 'Rabbit GRBL found: the board lists the homing order settings ($50–$55).';
+    return order === false
+      ? 'The board lists no homing order settings ($50–$55). They only exist on Rabbit GRBL and Grbl_Esp32 builds.'
+      : 'Reading the board’s settings to see whether it is Rabbit GRBL…';
   }
 
   /* ---------- connection ---------- */
@@ -1347,18 +1360,16 @@
     renderSafeBar();
   };
   let contJog = null;
-  /* soft and hard limits are off on this machine ($20=0, $21=0), so the app bounds every jog itself.
-     Homed: Y, Z and A stay inside the CAM travel (work coordinates). Not homed, and always for the feed:
-     one jog moves at most JOG_BLIND, so a lost button release can't run an axis into its end or wind the head. */
-  const JOG_BLIND = { X: 100, Y: 5, Z: 45, A: 90 };
-  function jogRoom(k, dir) {
-    const blind = JOG_BLIND[k] || 10,
-      i = { X: 0, Y: 1, Z: 2, A: 3 }[k];
-    if (k === 'X' || !G.homed || i == null) return blind;
-    const w = wpos()[i];
-    if (!isFinite(w)) return blind;
-    const lim = travel()[k];
-    return Math.max(0, dir > 0 ? lim[1] - w : w - lim[0]);
+  /* soft and hard limits are off on this machine ($20=0, $21=0), so the app bounds every jog itself
+     (operator-core.js jogRoom). GRBL queues jogs and its position report lags, so the jogs sent and not seen
+     finished count too: jogSpans holds them per axis until a status report shows the machine at rest. */
+  const JOG_AXIS = { X: 0, Y: 1, Z: 2, A: 3 };
+  const jogSpans = {};
+  function jogsSettled() {
+    for (const k of Object.keys(jogSpans)) {
+      jogSpans[k] = OP.jogSettled(jogSpans[k], G.st);
+      if (!jogSpans[k]) delete jogSpans[k];
+    }
   }
   function jog(k, dir, cont) {
     if (!G.connected) return toast('Connect first');
@@ -1367,13 +1378,27 @@
       const w = interlock();
       if (w) return toast('Jog refused: ' + w);
     }
-    const room = jogRoom(k, dir);
+    const pos = wpos()[JOG_AXIS[k]],
+      bounded = k !== 'X' && G.homed && isFinite(pos),
+      at = { axis: k, dir, pos, homed: !!G.homed, limits: travel()[k] },
+      room = OP.jogRoom({ ...at, span: jogSpans[k] });
     let d = cont ? room : Math.min(cfg.steps[cfg.stepI], room);
     d = Math.floor(d * 1e4) / 1e4;
-    if (!(d > 0.0005)) return toast(`${k} is at the end of its travel`);
-    if (cont) {
-      if (send(`$J=G91G21${k}${dir * d}F${cfg.jogFeed}`, { quiet: true })) contJog = k;
-    } else send(`$J=G91G21${k}${dir * d}F${cfg.jogFeed}`);
+    if (!(d > 0.0005))
+      return toast(
+        OP.jogRoom(at) > 0.0005
+          ? `${k}: the jogs already sent reach the end of its travel`
+          : `${k} is at the end of its travel`,
+      );
+    const before = jogSpans[k] || null,
+      cb = () => {
+        if (jogSpans[k]) jogSpans[k] = OP.jogAnswered(jogSpans[k]);
+      };
+    if (bounded) jogSpans[k] = OP.jogSent(before, pos, dir * d);
+    if (send(`$J=G91G21${k}${dir * d}F${cfg.jogFeed}`, { quiet: cont, cb })) {
+      if (cont) contJog = k;
+    } else if (before) jogSpans[k] = before;
+    else delete jogSpans[k];
   }
   $('#jogAxes').addEventListener('pointerdown', (e) => {
     const b = e.target.closest('[data-jog]');
@@ -2798,7 +2823,7 @@
     else if (CW.step === 0) {
       const o = (G.opt || '').split(',');
       h = `<div class="pkv"><div><span>Firmware</span><b>${esc(G.ver || 'asking…')}</b></div><div><span>Options</span><b>${esc(G.opt || '—')}</b></div><div><span>Planner blocks</span><b>${esc(o[1] || '—')}</b></div><div><span>Receive buffer</span><b>${o[2] ? esc(o[2]) + ' bytes' : '—'}${o[2] && +o[2] - 1 !== cfg.rx ? ` <button class="btn sm" id="cwRx">Use ${+o[2] - 1}</button>` : ''}</b></div><div><span>State</span><b>${esc(st)}</b></div></div>
-    <p class="hint">${/rabbit|esp/i.test(G.ver) ? 'Rabbit GRBL found.' : "The version line doesn't say Rabbit GRBL. Settings $50–$55 (homing order) only exist on Rabbit GRBL and Grbl_Esp32 builds."} The board's G-code dwell (G4 P) counts milliseconds.</p>`;
+    <p class="hint">${esc(cwFirmwareHint())} The board's G-code dwell (G4 P) counts milliseconds.</p>`;
     } else if (CW.step === 1) {
       const E = expected(),
         have = Object.keys(G.settings).length;

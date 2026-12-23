@@ -12,7 +12,7 @@ const table = (list) => list.map(([k, , v, t]) => [k, v, t]);
 test('the expected settings are pinned, value by value', () => {
   assert.deepEqual(table(MS.expected(null, null, null)), [
     [100, 69.84, EQUAL],
-    [101, 533.333, EQUAL],
+    [101, 230.006, EQUAL],
     [102, 88.889, EQUAL],
     [103, 44.444, EQUAL],
     [110, 5000, MIN],
@@ -79,7 +79,7 @@ test('a board value fits within 0.2 % (0.001 at least); a minimum fits from ther
   assert.equal(MS.fits('5000', 5000, MIN), true);
   assert.equal(MS.fits('4999', 5000, MIN), false);
   assert.equal(MS.fits('1', 720, SUGGESTED), true);
-  assert.equal(MS.same('533.3', 533.333), true);
+  assert.equal(MS.same('230.0', 230.006), true);
 });
 
 test('the first setup writes only what the board lacks; suggestions only the first time', () => {
@@ -172,4 +172,20 @@ test('the direction mask flips the reversed axes, and the test jogs keep their f
       '$J=G91G21A-10F1800',
     ],
   );
+});
+
+test('the homing order settings the board lists say whether it is Rabbit GRBL, not its version line', () => {
+  /* Rabbit GRBL 1.6.2 answers $I with [VER:1.1h.20260322]: no firmware name. The old check looked for
+     "rabbit" or "esp" there and warned on the right board */
+  const rabbit = { 22: '1', 50: '2', 51: '4', 52: '8', 53: '0', 54: '0', 55: '0' };
+  assert.equal(MS.hasHomingOrder({ ver: '1.1h.20260322', settings: rabbit }), true);
+  /* stock GRBL lists no $50, whatever a line of it says */
+  const stock = { 22: '1', 23: '14', 27: '2.000' };
+  assert.equal(MS.hasHomingOrder({ ver: '1.1h.20190830', settings: stock }), false);
+  assert.equal(MS.hasHomingOrder({ welcome: 'Rabbit GRBL v0.9', settings: stock }), false);
+  /* before the settings are read, the names are all there is */
+  assert.equal(MS.hasHomingOrder({ welcome: 'Rabbit GRBL v1.6.2 Build 20260322' }), true);
+  assert.equal(MS.hasHomingOrder({ ver: 'Grbl_Esp32 build', settings: {} }), true);
+  assert.equal(MS.hasHomingOrder({ ver: '1.1h.20260322', settings: {} }), null);
+  assert.equal(MS.hasHomingOrder({}), null);
 });

@@ -270,9 +270,9 @@ test('the run screen greys Resume while an interlock is active, but keeps Stop',
 });
 
 test('a test move stays inside the pin lift, the disc travel and the head cable sweep', () => {
-  const L = { lift: 10, zTravel: 155, rotLimit: 200 };
-  /* the head: the old 360° steps test from A0 ran past the ±200° cables */
-  assert.match(O.testMoveRoom('A', 0, 360, L), /the head from 0° to 360°, outside -200° to 200°/);
+  const L = { lift: 10, zTravel: 155, rotLimit: 180 };
+  /* the head: the old 360° steps test from A0 ran past the ±180° cables */
+  assert.match(O.testMoveRoom('A', 0, 360, L), /the head from 0° to 360°, outside -180° to 180°/);
   assert.equal(O.testMoveRoom('A', 0, 180, L), '');
   assert.equal(O.testMoveRoom('A', -150, 180, L), '');
   assert.notEqual(O.testMoveRoom('A', 150, 180, L), '');
@@ -288,6 +288,60 @@ test('a test move stays inside the pin lift, the disc travel and the head cable 
   assert.match(O.testMoveRoom('A', NaN, 10, L), /not known/);
   /* defaults when Program has no profile yet */
   assert.notEqual(O.testMoveRoom('A', 0, 360), '');
+});
+
+test('quick jog clicks add up, but never past the travel', () => {
+  /* GRBL queues jogs and the reported position lags: four clicks of 100° on a homed disc at 0° used to send
+     400° on a ±155° axis, because each click measured its room from the position last reported */
+  const limits = /** @type {[number, number]} */ ([-155, 155]);
+  let span = null,
+    sent = 0;
+  for (let click = 0; click < 4; click++) {
+    const room = O.jogRoom({ axis: 'Z', dir: 1, pos: 0, homed: true, limits, span }),
+      step = Math.min(100, room);
+    if (!(step > 0)) continue;
+    span = O.jogSent(span, 0, step);
+    sent += step;
+  }
+  assert.equal(sent, 155);
+  assert.equal(O.jogRoom({ axis: 'Z', dir: 1, pos: 0, homed: true, limits, span }), 0);
+});
+
+test('the room of a jog counts every place the queued jogs can stop', () => {
+  const limits = /** @type {[number, number]} */ ([-155, 155]);
+  /* at -150° a jog of +100° is on its way (to -50°). Cancelled at once it stops near -150°, so a jog back has
+     5° of room, not the 105° measured from where the first jog would have ended */
+  const span = O.jogSent(null, -150, 100);
+  assert.equal(O.jogRoom({ axis: 'Z', dir: -1, pos: -148, homed: true, limits, span }), 5);
+  assert.equal(O.jogRoom({ axis: 'Z', dir: 1, pos: -148, homed: true, limits, span }), 205);
+  /* there and back: the far point still counts */
+  const back = O.jogSent(span, -100, -50);
+  assert.deepEqual(back, { lo: -150, hi: -50, end: -100, open: 2 });
+  /* a reported position outside the span (the machine was moved by something else) counts too */
+  assert.equal(O.jogRoom({ axis: 'Z', dir: 1, pos: 0, homed: true, limits, span }), 155);
+});
+
+test('queued jogs are forgotten once every line is answered and the machine is seen at rest', () => {
+  let span = O.jogSent(O.jogSent(null, 0, 10), 0, 10);
+  assert.equal(span.open, 2);
+  assert.equal(O.jogSettled(span, 'Idle'), span, 'an Idle report from before the jog was read');
+  span = O.jogAnswered(O.jogAnswered(span));
+  assert.equal(span.open, 0);
+  for (const state of ['Jog', 'Hold:0', 'Door:1'])
+    assert.equal(O.jogSettled(span, state), span, state);
+  for (const state of ['Idle', 'Alarm', 'Check'])
+    assert.equal(O.jogSettled(span, state), null, state);
+  assert.equal(O.jogSettled(null, 'Idle'), null);
+  assert.equal(O.jogAnswered(null), null);
+});
+
+test('a jog without a known travel moves a fixed distance at most', () => {
+  const limits = /** @type {[number, number]} */ ([-155, 155]);
+  assert.equal(O.jogRoom({ axis: 'Z', dir: 1, pos: 150, homed: false, limits }), O.JOG_BLIND.Z);
+  assert.equal(O.jogRoom({ axis: 'X', dir: 1, pos: 0, homed: true }), O.JOG_BLIND.X);
+  assert.equal(O.jogRoom({ axis: 'A', dir: -1, pos: NaN, homed: true, limits }), O.JOG_BLIND.A);
+  assert.equal(O.jogRoom({ axis: 'Y', dir: 1, pos: 4, homed: true, limits: [0, 10] }), 6);
+  assert.equal(O.jogRoom({ axis: 'Y', dir: -1, pos: -1, homed: true, limits: [0, 10] }), 0);
 });
 
 test('Go to zero lowers the pins first, then turns the head and the disc, and never moves the feed', () => {

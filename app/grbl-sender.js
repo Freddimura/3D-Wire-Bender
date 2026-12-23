@@ -84,6 +84,16 @@
   const jobBusy = (state) => state === JOB.RUN || state === JOB.PAUSED || state === JOB.STOPPING;
 
   /**
+   * The line a board prints when it starts or restarts: "Grbl 1.1h ['$' for help]" on stock GRBL and Grbl_Esp32,
+   * "Rabbit GRBL v1.6.2 Build 20260322" on Rabbit GRBL. After it the board has forgotten every line it held.
+   * @param {string} line one trimmed line from the board
+   * @returns {boolean}
+   */
+  function isWelcome(line) {
+    return /^(?:Rabbit\s+)?Grbl\s/i.test(line);
+  }
+
+  /**
    * Why a part may not carry on ('' = it may): GRBL refused one of its lines and skipped it, and the operator has
    * not confirmed going on without it. A skipped line can be the one that lowers the pins before the head turns,
    * so Resume asks first; Stop always works.
@@ -181,6 +191,8 @@
       bf: null,
       pins: '',
       ver: '',
+      /* the welcome line last seen: the only place Rabbit GRBL names itself ([VER:] does not) */
+      welcome: '',
       opt: '',
       inflight: [],
       queue: [],
@@ -562,7 +574,7 @@
       if (m) return this.ack(false, +m[1]);
       m = /^ALARM:(\d+)/.exec(l);
       if (m) return this.onAlarm(m[1]);
-      if (/^Grbl\s/i.test(l)) return this.onReset(l);
+      if (isWelcome(l)) return this.onReset(l);
       m = /^\$(\d+)=(.*)$/.exec(l);
       if (m) {
         G.settings[+m[1]] = m[2].trim();
@@ -583,10 +595,11 @@
       this.emit('state');
       this.emit('alarm', +code);
     }
-    /** the board restarted (its banner): everything buffered is gone @param {string} l */
+    /** the board restarted (its welcome line): everything buffered is gone @param {string} l */
     onReset(l) {
       const G = this.G;
       const had = G.inflight.length || G.queue.length;
+      G.welcome = l;
       this.log(l, 'info');
       this.flushBuffers();
       if (had) this.log('GRBL reset: buffered commands were dropped.', 'info');
@@ -594,6 +607,8 @@
       this.later(() => {
         this.send('$I', { quiet: true });
         this.send('$G', { quiet: true });
+        /* a $$ sent while the board was still starting was lost with everything else */
+        if (!Object.keys(G.settings).length) this.send('$$', { quiet: true });
       }, 200);
       this.emit('conn');
     }
@@ -753,6 +768,7 @@
       G.connected = true;
       G.connecting = false;
       G.ver = '';
+      G.welcome = '';
       G.opt = '';
       G.rxNoted = false;
       G.settings = {};
@@ -898,6 +914,7 @@
     nextJobState,
     jobBusy,
     refusedReason,
+    isWelcome,
     DROPPED,
     asciiOnly,
     lineOnly,

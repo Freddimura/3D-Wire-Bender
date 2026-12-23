@@ -581,9 +581,17 @@ test(
       await preflight.getByRole('button', { name: 'Cancel', exact: true }).click();
 
       /* a jog after it was made: Start is refused until it is made again */
-      await page.evaluate(() => window.WBControl.machine.send('$J=G91G21Z5F600'));
-      await page.waitForFunction(() => window.WBControl._G.st === 'Jog');
-      await page.waitForFunction(() => window.WBControl._G.st === 'Idle');
+      const jogged = await page.evaluate(() => {
+        const to = window.WBControl._G.mpos[2] + 5;
+        window.WBControl.machine.send('$J=G91G21Z5F600');
+        return to;
+      });
+      /* the jog takes half a second, which can fall between two status reports: wait for where it ends */
+      await page.waitForFunction(
+        (to) =>
+          window.WBControl._G.st === 'Idle' && Math.abs(window.WBControl._G.mpos[2] - to) < 0.01,
+        jogged,
+      );
       await page.locator('#rStart').click();
       await preflight.waitFor();
       await preflight.getByText(/moved since the resume program was made \(Z /).waitFor();
