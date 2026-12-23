@@ -125,6 +125,18 @@ function rig(opt = {}) {
       }
       return r;
     },
+    /* the page is busy for ms: the board goes on, but no timer runs and nothing is read until it is over.
+       A repeating timer then fires once, as setInterval does, not once for every time it missed */
+    freeze(ms) {
+      for (let k = 0; k < ms; k += 20) {
+        now += 20;
+        sim.tick();
+      }
+      for (const t of timers) if (t.period) t.at = Math.max(t.at, now);
+      runDue();
+      r.deliver();
+      return r;
+    },
     /* step until cond() holds, at most ms */
     until(cond, ms = 60000) {
       for (let k = 0; k < ms && !cond(); k += 20) r.step(20);
@@ -579,6 +591,50 @@ test('a board that stops answering mid-part is held and the part paused', async 
   assert.equal(j.state, 'paused');
   assert.ok(r.rt(RT.FEED_HOLD));
   assert.ok(r.events.includes('noResponse'));
+});
+
+test('a page that froze is not taken for a board that stopped answering', async () => {
+  const r = await connected();
+  /* idle: the machine stays Idle, so a start right after the freeze is not refused */
+  r.freeze(10_000);
+  assert.equal(r.G.st, 'Idle');
+  const j = start(r, moves(60));
+  r.step(300);
+  r.clearWritten();
+  r.freeze(10_000);
+  assert.equal(j.state, 'run');
+  assert.equal(r.rt(RT.FEED_HOLD), false);
+  assert.equal(r.events.includes('noResponse'), false);
+  r.until(() => j.state === 'done', 600000);
+});
+
+test('a board that went silent during a freeze still pauses the part, 4 s after the freeze', async () => {
+  const r = await connected();
+  const j = start(r, moves(60));
+  r.step(300);
+  r.answer(false);
+  r.clearWritten();
+  r.freeze(10_000);
+  r.step(3600);
+  assert.equal(j.state, 'run');
+  r.step(800);
+  assert.equal(r.G.st, 'No response');
+  assert.equal(j.state, 'paused');
+  assert.ok(r.rt(RT.FEED_HOLD));
+});
+
+test('freeze after freeze does not put off the pause for a silent board', async () => {
+  const r = await connected();
+  const j = start(r, moves(60));
+  r.step(300);
+  r.answer(false);
+  let waited = 0;
+  while (j.state === 'run' && waited < 60_000) {
+    r.freeze(1200);
+    waited += 1200;
+  }
+  assert.equal(j.state, 'paused');
+  assert.ok(waited <= 6000, `paused after ${waited} ms`);
 });
 
 test('a lost link stops the part and fails every waiting line', async () => {
