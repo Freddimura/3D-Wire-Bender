@@ -6,6 +6,13 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The top bar no longer overlaps itself (2026-12-23)
+
+- With a long hint in the next-step button ("Fix: Bend at point 1 hits the head / …") the Control tab slid under the button, the button's own label ("FIX", in German "KORRIGIEREN") was squeezed into its hint, and the "unsaved" badge ran out of the name field over Undo. It showed at 1280 px in English and still at 1440 px in German, where the tabs, the label and "nicht gespeichert" are wider.
+- The bar now gives way in one place: the hint shortens to "…". The tabs and the label keep their width, the part name gives way to the badge down to its minimum, and the badge stays inside the name field.
+- At laptop widths "unsaved" is the dot the styles always meant it to be (a later rule had brought the word back beside the dot). In German the dot comes below 1600 px, and the bar wraps onto two rows below 1180 px instead of 1120 px.
+- Tested in the browser version at 1280 and 1440 px in both languages (`tests/web/smoke.test.js`), and by eye from 1024 to 1920 px. Found by the app critique of 2026-12-22 (C3, C19).
+
 ## Numbers typed in Settings are saved (2026-12-23)
 
 - A number typed in the Settings dialog (speeds, clearances and surroundings, bend head geometry, drive and step bending values) changed nothing: the plan and the G-code kept the old value and nothing was stored, while the dialog went on showing what was typed. A feed of 1000 mm/min still gave `F4055` on the first wire feed of the L bracket. The same field worked in Program's own Tooling and Machine tabs, which only the Expert interface shows.

@@ -481,6 +481,58 @@ test(
 );
 
 test(
+  'the top bar keeps its tabs, the next-step label and the unsaved badge apart, in English and in German',
+  { timeout: 120_000 },
+  async () => {
+    for (const lang of ['en', 'de'])
+      for (const width of [1280, 1440]) {
+        const { context, page, errors, url, close } = await open();
+        try {
+          await context.addInitScript((value) => {
+            if (!window.localStorage.getItem('wirecam.app'))
+              window.localStorage.setItem('wirecam.app', JSON.stringify({ lang: value }));
+          }, lang);
+          await page.setViewportSize({ width, height: 900 });
+          await page.goto(url);
+          await skipTour(page);
+          /* an unsaved part whose next step has a long hint: "Fix: Bend at point 1 hits the head / …" */
+          await page.getByRole('button', { name: /^(SHAPES|FORMEN)/ }).click();
+          await page.getByRole('button', { name: /^(Examples|Beispiele)$/ }).click();
+          await page
+            .locator('.excard')
+            .filter({ hasText: 'Long frame with gap' })
+            .locator('button')
+            .first()
+            .click();
+          await page.locator('#bNext.err').waitFor({ timeout: 30_000 });
+          const problems = await page.evaluate(() => {
+            const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+            const found = [];
+            const tabs = box('nav.steps');
+            for (const tab of document.querySelectorAll('nav.steps .step'))
+              if (tab.getBoundingClientRect().right > tabs.right + 1)
+                found.push(`the ${tab.dataset.wsbtn} tab leaves the tab bar`);
+            if (tabs.right > box('#bNext').left + 1) found.push('the tabs run under the next step');
+            const label = document.querySelector('#bNextK');
+            if (label.scrollWidth > label.clientWidth + 1)
+              found.push('the next-step label is squeezed into its hint');
+            if (box('#dirty').width === 0) found.push('no unsaved badge');
+            if (box('#dirty').right > box('.pn').right + 1) found.push('the badge leaves the name');
+            if (box('.pn').right > box('#bUndo').left + 1) found.push('the name runs under Undo');
+            if (document.documentElement.scrollWidth > window.innerWidth)
+              found.push('the page is wider than the window');
+            return found;
+          });
+          assert.deepEqual(problems, [], `${lang} at ${width} px`);
+          assert.deepEqual(errors, [], 'page errors');
+        } finally {
+          await close();
+        }
+      }
+  },
+);
+
+test(
   'each workspace has one main landmark and the heading levels, and the bend buttons are named by their text',
   { timeout: 90_000 },
   async () => {
