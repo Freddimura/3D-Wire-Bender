@@ -134,8 +134,12 @@ test(
     const { context, page, errors, url, close } = await open();
     let tracing = false;
     try {
-      await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
-      tracing = true;
+      /* recording every step overloads a slow runner while the 3D view plays: clicks time out, and saving the
+         recording takes minutes. So only on request (WB_TRACE=1; on GitHub: re-run the job with debug logging) */
+      if (process.env.WB_TRACE) {
+        await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
+        tracing = true;
+      }
       await page.goto(url);
       await skipTour(page);
       await openExample(page, 'L bracket');
@@ -181,8 +185,11 @@ test(
       assert.equal(await page.evaluate(() => window.WBControl._G.job.errors), 0);
       assert.deepEqual(errors, [], 'page errors');
     } catch (error) {
+      await mkdir(join(__dirname, '../../test-results'), { recursive: true });
+      await page
+        .screenshot({ path: join(__dirname, '../../test-results/web-smoke.png'), timeout: 10_000 })
+        .catch(() => {});
       if (tracing) {
-        await mkdir(join(__dirname, '../../test-results'), { recursive: true });
         await context.tracing
           .stop({ path: join(__dirname, '../../test-results/web-smoke.zip') })
           .catch(() => {});
@@ -650,7 +657,14 @@ test(
       await page.locator('[data-wsbtn="program"]').click();
       await page.locator('#pSend').click();
       await page.getByRole('button', { name: 'Looks right — send' }).click();
-      await page.evaluate(() => window.WBControl.machine.startJob(false));
+      /* the page can freeze for seconds while it draws the run screen (software 3D on CI). After 4 s without a
+         report the machine reads "No response" until the next one, and a start is refused: start once it is Idle */
+      await page.waitForFunction(() => {
+        const { _G: state, machine } = window.WBControl;
+        if (state.st !== 'Idle') return false;
+        machine.startJob(false);
+        return state.job.state === 'run';
+      });
       await page
         .locator('#rPText')
         .filter({ hasText: /Fit tooling set/i })
