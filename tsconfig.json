@@ -65,6 +65,7 @@
     "desktop/serial.js",
     "desktop/static.js",
     "desktop/store.js",
+    "desktop/text.js",
     "tools/lint-baseline.js",
     "tools/size-check.js",
     "web/serve.js",

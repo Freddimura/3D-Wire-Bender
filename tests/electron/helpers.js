@@ -19,6 +19,8 @@ function launch(profile) {
     args: [
       join(__dirname, 'main.js'),
       `--user-data-dir=${profile}`,
+      // the interface follows the system language on a fresh profile: the tests read English whatever the machine speaks
+      '--lang=en-US',
       // Xvfb has no hardware GPU. Select ANGLE's software renderer explicitly.
       '--use-angle=swiftshader',
       '--enable-unsafe-swiftshader',

@@ -637,7 +637,7 @@
     for (const [t, c] of logPending) {
       const d = document.createElement('div');
       d.className = 'l ' + c;
-      d.textContent = t;
+      d.textContent = (c === 'info' || c === 'err') && window.WBI18N ? window.WBI18N.t(t) : t;
       frag.appendChild(d);
     }
     box.appendChild(frag);

@@ -2,8 +2,21 @@
    and tooltips: any element with data-tip shows its text in a floating box on hover, focus or tap. */
 (() => {
   'use strict';
+  /* first start (nothing stored yet): the interface takes the system's language, German or else English, and
+     keeps it as if chosen. Settings › App › Language changes it; a profile with settings keeps what it has. */
+  try {
+    const fresh = !Object.keys(localStorage).some((key) => key.startsWith('wirecam.'));
+    if (fresh && /^de\b/i.test(navigator.language || ''))
+      localStorage.setItem('wirecam.app', JSON.stringify({ lang: 'de' }));
+  } catch (e) {
+    console.warn(`Language not taken from the system: ${e && e.message ? e.message : e}`);
+  }
   /* ---------- helpers shared by the workspace files (design, program, control, feed, mtest, setup) ---------- */
   window.WBU = {
+    /* text that does not pass the page (a file, a notification, a name the app gives, the drawing sheet), in the
+       interface language: the German of the tables with decimal commas, or the text as it is. With a place,
+       only that place's rows count ("drawing: Front"), so a user's own words are never taken for the app's */
+    say: (text, where) => (window.WBI18N ? window.WBI18N.say(text, where) : text),
     /* text into HTML */
     esc: (s) =>
       String(s).replace(

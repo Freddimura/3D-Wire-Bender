@@ -14,6 +14,22 @@
   }
   if (A.lang !== 'de') return;
   document.documentElement.lang = 'de';
+  /* dates, times and large numbers the German way, whatever language the system speaks: code that asks for the
+     system's format (no locale, or an empty list) gets the German one. A large number is grouped with a narrow
+     space (1 234,5): the point of "1.234" would be taken for a decimal point and shown as a comma */
+  const german = (locales) =>
+    locales == null || (Array.isArray(locales) && !locales.length) ? 'de-DE' : locales;
+  for (const name of ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString']) {
+    const own = Date.prototype[name];
+    Date.prototype[name] = function (locales, options) {
+      return own.call(this, german(locales), options);
+    };
+  }
+  const ownNumber = Number.prototype.toLocaleString;
+  Number.prototype.toLocaleString = function (locales, options) {
+    const text = ownNumber.call(this, german(locales), options);
+    return german(locales) === locales ? text : text.replace(/\./g, '\u202f');
+  };
   const D = {
     Design: 'Entwurf',
     Program: 'Programm',
@@ -600,7 +616,16 @@
   document.addEventListener('DOMContentLoaded', start);
   window.WBI18N = {
     lang: 'de',
-    t: (k) => D[k] || k,
+    /* the German of a piece of text, or the text itself: for code that writes where the observer does not look
+       (the console's own notes, a canvas); numbers keep their point */
+    t: (k) => D[k] || others(k) || k,
+    /* the German of text that does not pass the page, where the page's observer cannot reach it: a file, a
+       notification, a name the app gives (WBU.say). With a place only that place's rows count */
+    say: (text, place) => {
+      const k = String(text).trim();
+      const s = k && (place ? rest(`${place}: ${k}`) : D[k] || others(k));
+      return dec(s || String(text));
+    },
     /* the English text of an element, whatever the page shows */
     en: (el) => (el ? el.dataset.en || el.textContent : ''),
   };

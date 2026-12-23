@@ -777,6 +777,10 @@
     ['Critical: bend {} angle', 'Kritisch: Winkel von Biegung {1}'],
     ['Critical: length {}–{}', 'Kritisch: Länge {1}–{2}'],
     ['Ctrl+Z', 'Strg+Z'],
+    ['name: Sample bracket', 'Beispielwinkel'],
+    ['name: copy', 'Kopie'],
+    ['name: (mirrored)', '(gespiegelt)'],
+    ['Parameter name', 'Parametername'],
     /* design-core.js */
     ['Min straight between bends', 'Kleinste Gerade zwischen Biegungen'],
     ['Min lead-in / tail', 'Kleinster Anfang / kleinstes Ende'],
@@ -906,6 +910,18 @@
       'A frame clears when the side beside the wire at the end is long (120 mm) and the gap is at the end (rule 4). Close: about 0.3 mm with Ø2 wire.',
       'Ein Rahmen läuft frei, wenn die Seite, die am Ende neben dem Draht liegt, lang ist (120 mm) und die Lücke am Ende liegt (Regel 4). Knapp: etwa 0.3 mm mit Ø2-Draht.',
     ],
+    ['example: L bracket', 'L-Winkel'],
+    ['example: U clip', 'U-Klammer'],
+    ['example: Z bracket', 'Z-Winkel'],
+    ['example: Open hook', 'Offener Haken'],
+    ['example: Stirrup', 'Bügel'],
+    ['example: Handle', 'Griff'],
+    ['example: Shelf support', 'Regalträger'],
+    ['example: Crank', 'Kurbel'],
+    ['example: 3D corner', '3D-Ecke'],
+    ['example: Cable hook', 'Kabelhaken'],
+    ['example: Wire guide', 'Drahtführung'],
+    ['example: Long frame with gap', 'Langer Rahmen mit Lücke'],
     /* next-step.js */
     ['{n} problem{s} in the drawing', '{1} {1:Problem|Probleme} in der Zeichnung'],
     /* importers.js */
@@ -1051,6 +1067,33 @@
     ['not a setup file', 'keine Einrichtungsdatei'],
     ['unsupported setup version', 'nicht unterstützte Version der Einrichtung'],
     ['invalid library list', 'ungültige Bibliotheksliste'],
+    /* drawing.js */
+    ['drawing: Front', 'Vorderansicht'],
+    ['drawing: Top', 'Draufsicht'],
+    ['drawing: Left side', 'Seitenansicht von links'],
+    ['drawing: Isometric (not to scale)', 'Isometrisch (nicht maßstäblich)'],
+    ['drawing: Bend points (centreline, mm)', 'Biegepunkte (Mittellinie, mm)'],
+    ['drawing: … {n} more points in the part file', '… {1} weitere Punkte in der Teiledatei'],
+    ['drawing: Bend table', 'Biegetabelle'],
+    ['drawing: Feed', 'Vorschub'],
+    ['drawing: Rotate', 'Drehen'],
+    ['drawing: Bend', 'Biegen'],
+    ['drawing: … {n} more bends in the part file', '… {1} weitere Biegungen in der Teiledatei'],
+    ['drawing: Tail {} mm', 'Ende {1} mm'],
+    ['drawing: Wire part', 'Drahtteil'],
+    ['drawing: Wire Ø{} mm', 'Draht Ø{1} mm'],
+    ['drawing: Wire Ø{} mm {t}', 'Draht Ø{1} mm {2}'],
+    ['drawing: Scale {}:{}', 'Maßstab {1}:{2}'],
+    [
+      'drawing: Developed length {} mm · {n} bend{s}',
+      'Gestreckte Länge {1} mm · {2} {2:Biegung|Biegungen}',
+    ],
+    ['drawing: Sheet A4 · {}', 'Blatt A4 · {1}'],
+    [
+      'drawing: General tolerances: lengths ±{} mm, angles ±{}°',
+      'Allgemeintoleranzen: Längen ±{1} mm, Winkel ±{2}°',
+    ],
+    ['drawing: Drawn: {}', 'Gezeichnet: {1}'],
   ];
 
   /* the same in German */
