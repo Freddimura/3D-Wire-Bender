@@ -343,6 +343,7 @@
     'The simulation found problems. Click again within 4 s to send anyway.':
       'Die Simulation hat Probleme gefunden. Innerhalb von 4 s erneut klicken, um trotzdem zu senden.',
     'Send anyway?': 'Trotzdem senden?',
+    'feed out, then cut': 'ausschieben, dann abschneiden',
     /* Control: connection, feed card, status */
     'Connect the bender (the wire sensor is on its probe input) and the feed monitor (Pico) for length correction.':
       'Die Biegemaschine (der Drahtsensor liegt an ihrem Tastereingang) und die Vorschubmessung (Pico) für die Längenkorrektur verbinden.',
@@ -764,6 +765,10 @@
       (_, n, pt, k, of) => `${bendName(n, pt, k, of)} faltet den Draht auf sich selbst zurück.`,
     ],
     [/^Bend (\d+) from the ([+−-]) side$/, (_, n, side) => `Biegung ${n} von der ${side}-Seite`],
+    /* Program: the step shown over the 3D view */
+    [/^(\d+) of (\d+)$/, (_, n, of) => `${n} von ${of}`],
+    [new RegExp(`^(${N})° · plane (${N})°$`), (_, angle, plane) => `${angle}° · Ebene ${plane}°`],
+    [new RegExp(`^R (${N}) · step (\\d+)/(\\d+)$`), (_, r, k, of) => `R ${r} · Schritt ${k}/${of}`],
     /* Program: the bend list */
     [
       new RegExp(`^disc (${N})°( · shift)?$`),

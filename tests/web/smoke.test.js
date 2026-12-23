@@ -533,6 +533,57 @@ test(
 );
 
 test(
+  'in German a part that hits the machine is explained in German, and the fix card shows its buttons whole',
+  { timeout: 120_000 },
+  async () => {
+    const { context, page, errors, url, close } = await open();
+    try {
+      await context.addInitScript(() => {
+        if (!window.localStorage.getItem('wirecam.app'))
+          window.localStorage.setItem('wirecam.app', JSON.stringify({ lang: 'de' }));
+      });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(url);
+      await skipTour(page);
+      await page.getByRole('button', { name: /^FORMEN/ }).click();
+      await page.getByRole('button', { name: 'Beispiele', exact: true }).click();
+      await page
+        .locator('.excard')
+        .filter({ hasText: 'Long frame with gap' })
+        .locator('button')
+        .first()
+        .click();
+      /* the sentences with the part's numbers in them: text-de.js, asked by i18n.js */
+      await page.locator('#bNext.err').waitFor({ timeout: 30_000 });
+      await page.waitForFunction(() =>
+        /^Biegung an Punkt \d+ kollidiert mit/.test(document.querySelector('#bNextT').textContent),
+      );
+      assert.equal(await page.locator('#bNextK').textContent(), 'Korrigieren');
+      /* the geometry helper's card: its German words are longer than "Apply" and "2 more…" */
+      await page.locator('.fixchip.ok .btn').first().waitFor({ timeout: 60_000 });
+      await page.waitForFunction(
+        () =>
+          /^✓ /.test(document.querySelector('.fixchip .fct b').textContent) &&
+          document.querySelector('.fixchip .btn').textContent === 'Übernehmen',
+      );
+      const squeezed = await page.evaluate(() =>
+        [...document.querySelectorAll('.fixchip button')]
+          .filter((button) => button.scrollWidth > button.clientWidth + 1)
+          .map((button) => button.textContent.trim() || 'close'),
+      );
+      assert.deepEqual(squeezed, [], 'buttons cut off in the fix card');
+      assert.match(
+        await page.locator('.fixchip .fct small').textContent(),
+        /^kollidiert nicht mit der Maschine/,
+      );
+      assert.deepEqual(errors, [], 'page errors');
+    } finally {
+      await close();
+    }
+  },
+);
+
+test(
   'each workspace has one main landmark and the heading levels, and the bend buttons are named by their text',
   { timeout: 90_000 },
   async () => {
