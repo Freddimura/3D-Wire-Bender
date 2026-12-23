@@ -6,6 +6,13 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Numbers typed in Settings are saved (2026-12-23)
+
+- A number typed in the Settings dialog (speeds, clearances and surroundings, bend head geometry, drive and step bending values) changed nothing: the plan and the G-code kept the old value and nothing was stored, while the dialog went on showing what was typed. A feed of 1000 mm/min still gave `F4055` on the first wire feed of the L bracket. The same field worked in Program's own Tooling and Machine tabs, which only the Expert interface shows.
+- Cause: Settings moves Program's blocks into its dialog, and Program listened for these fields on its side panel only. It now listens on the page (`program.js`), wherever the fields are shown. The switches and lists in Settings were not affected.
+- A value typed there before this fix was never stored. After updating, Settings shows the value in use: set it again where needed.
+- Tested in the browser version by typing a feed into the dialog (`tests/web/smoke.test.js`). Found by the app critique of 2026-12-22 (C1).
+
 ## Pin lift, head limit and head homing match the v5 machine (2026-12-22)
 
 - `$101` (pin lift) is 230.006 steps/mm instead of 533.333. The old value was for the straight lift. The v5 screw pushes the tilting arm 90 mm from its pivot and the pins sit at 208.69 mm, so Y10 would have lifted the pins about 23 mm. Control › Machine setup shows a board that still has the old value; write the settings again there.

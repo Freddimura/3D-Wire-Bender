@@ -3513,8 +3513,9 @@
     renderTool();
     renderMachineTab();
   }
-  document.querySelector('.pside').addEventListener('change', (e) => {
-    const k = e.target.dataset.pk;
+  /* on the document, not on Program's side panel: Settings moves these fields into its own dialog */
+  document.addEventListener('change', (e) => {
+    const k = e.target instanceof HTMLElement ? e.target.dataset.pk : '';
     if (!k) return;
     const v = parseFloat(e.target.value);
     if (!isFinite(v)) {

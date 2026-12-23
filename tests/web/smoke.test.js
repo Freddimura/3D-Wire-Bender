@@ -429,6 +429,58 @@ test(
 );
 
 test(
+  'a number typed in the Settings dialog is saved and used by the plan',
+  { timeout: 90_000 },
+  async () => {
+    const { page, errors, url, close } = await open();
+    try {
+      await page.goto(url);
+      await skipTour(page);
+      await openExample(page, 'L bracket');
+      /* the feed rate of the first wire feed in the program */
+      const wireFeed = () =>
+        page.evaluate(() => {
+          const line = /^G1 X\S+.* F([\d.]+)/m.exec(window.WBProgram.gcode() || '');
+          return line ? Number(line[1]) : 0;
+        });
+      await page.locator('[data-wsbtn="program"]').click();
+      await page.waitForFunction(() => window.WBProgram.planCurrent());
+      const before = await wireFeed();
+      assert.ok(before > 2000, `the default feed is fast (F${before})`);
+      /* typed as a person does: Settings shows Program's fields in its own dialog */
+      await page.locator('#bSet').click();
+      const feed = page.locator('#setOv [data-pk="feedF"]');
+      await feed.click();
+      await page.keyboard.press('Control+a');
+      await page.keyboard.type('1000');
+      await page.keyboard.press('Tab');
+      await page.locator('#setClose').click();
+      await page.locator('#setOv').waitFor({ state: 'hidden' });
+      assert.equal(await page.evaluate(() => window.WBProgram.profile().feedF), 1000);
+      assert.equal(
+        await page.evaluate(
+          () => JSON.parse(window.localStorage.getItem('wirecam.program') || '{}').feedF,
+        ),
+        1000,
+        'saved',
+      );
+      await page.waitForFunction(() => window.WBProgram.planCurrent(), null, { timeout: 30_000 });
+      const after = await wireFeed();
+      assert.ok(
+        after > 0 && after < before / 2,
+        `the program feeds slower (F${before} to F${after})`,
+      );
+      /* the dialog shows the same value again, now from the saved profile */
+      await page.locator('#bSet').click();
+      assert.equal(await page.locator('#setOv [data-pk="feedF"]').inputValue(), '1000');
+      assert.deepEqual(errors, [], 'page errors');
+    } finally {
+      await close();
+    }
+  },
+);
+
+test(
   'each workspace has one main landmark and the heading levels, and the bend buttons are named by their text',
   { timeout: 90_000 },
   async () => {
