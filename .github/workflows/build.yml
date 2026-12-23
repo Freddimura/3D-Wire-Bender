@@ -1,13 +1,13 @@
 name: Build Desktop Installers
-# TEMPORARY on this branch only: repeats the start of a browser test to find why it sometimes fails
+# TEMPORARY on this branch only: repeats the Electron smoke test on Windows with a log of every step
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   repro:
-    runs-on: ubuntu-latest
-    timeout-minutes: 14
+    runs-on: windows-latest
+    timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
@@ -19,7 +19,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: for i in $(seq 1 14); do node tests/web/tmp-repro.js; done
-        timeout-minutes: 10
+      - run: npx install-electron --no
+      - shell: bash
+        timeout-minutes: 13
         continue-on-error: true
+        env:
+          DEBUG: pw:api
+        run: |
+          for i in 1 2 3 4 5 6 7 8; do
+            node --test --test-name-pattern "designs, plans and runs" tests/electron/smoke.test.js > run.log 2>&1 && echo "OK $(grep -m1 duration_ms run.log)" || { echo "FAILED"; cut -c1-260 run.log | tail -120; }
+          done

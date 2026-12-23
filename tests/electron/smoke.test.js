@@ -233,6 +233,18 @@ test(
         if (message.type() === 'error') errors.push(message.text());
       });
       // Start connecting before the first-run animation frame on reload.
+      page.on('console', (m) => m.text().startsWith('TT ') && console.log(new Date().toISOString(), m.text()));
+      await page.addInitScript(() => {
+        let last = '', tick = performance.now();
+        setInterval(() => {
+          const now = performance.now(), G = window.WBControl && window.WBControl._G;
+          if (!G) return;
+          const x = [G.st, G.job && G.job.state, G.homed].join(' ');
+          if (x !== last || now - tick > 1000) console.log('TT ' + Math.round(now) + ' stall ' + Math.round(now - tick) + ' ' + x);
+          last = x;
+          tick = now;
+        }, 25);
+      });
       await page.addInitScript(() => {
         document.addEventListener('DOMContentLoaded', () =>
           document.querySelector('#hSim').click(),
