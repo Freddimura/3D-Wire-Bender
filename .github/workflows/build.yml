@@ -83,7 +83,12 @@ jobs:
             echo "Windows: signing with the certificate file"
           else
             export CSC_IDENTITY_AUTO_DISCOVERY=false
-            echo "$RUNNER_OS: no signing secrets, building unsigned"
+            if [ "$RUNNER_OS" = "macOS" ]; then
+              # Without a certificate the app still needs a complete ad-hoc signature. Left as it comes out of
+              # packaging, its signature is broken, and an Apple silicon Mac calls the app damaged.
+              args+=("-c.mac.identity=-" "-c.mac.hardenedRuntime=false")
+            fi
+            echo "$RUNNER_OS: no signing secrets, building without a certificate"
           fi
           echo "WB_SIGNED=$signed" >> "$GITHUB_ENV"
           # On CI electron-builder publishes a release by default and fails without a token. The installers are
@@ -108,16 +113,34 @@ jobs:
             fi
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
+          # a Mac app has a complete signature, with a certificate or without
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            for a in dist/mac*/*.app; do codesign --verify --deep --strict "$a"; done
           # signing secrets were given, so an unsigned installer is a failed build
-          if [ "$WB_SIGNED" = "yes" ]; then
-            if [ "$RUNNER_OS" = "macOS" ]; then
-              for a in dist/mac*/*.app; do codesign --verify --deep --strict "$a"; done
-            else
-              for f in dist/*.exe; do
-                powershell -NoProfile -Command "if ((Get-AuthenticodeSignature '$f').Status -ne 'Valid') { exit 1 }"
-              done
-            fi
+          elif [ "$WB_SIGNED" = "yes" ]; then
+            for f in dist/*.exe; do
+              powershell -NoProfile -Command "if ((Get-AuthenticodeSignature '$f').Status -ne 'Valid') { exit 1 }"
+            done
           fi
+
+      # The packaged app from the installer itself, on this Mac's own processor
+      - name: Start the Mac app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          [ "$(uname -m)" = arm64 ] && dmg=$(ls dist/*-arm64.dmg) || dmg=$(ls dist/*.dmg | grep -v arm64)
+          mkdir -p "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/app"
+          hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg"
+          cp -R "$RUNNER_TEMP/dmg/Wire Bender.app" "$RUNNER_TEMP/app/"
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          "$RUNNER_TEMP/app/Wire Bender.app/Contents/MacOS/Wire Bender" --user-data-dir="$RUNNER_TEMP/profile" > app.log 2>&1 &
+          pid=$!
+          sleep 15
+          cat app.log
+          # still running, with a page process: the window came up
+          kill -0 "$pid"
+          pgrep -fl "Wire Bender Helper \\(Renderer\\)"
+          kill "$pid"
 
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v7
