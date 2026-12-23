@@ -130,3 +130,18 @@ test('the German keeps every slot of the English', () => {
       assert.ok(+place[1] <= slots.length, `no slot ${place[1]} in: ${english}`);
   }
 });
+
+/* names the app gives are written by code, not by the page: WBU.say asks for the row of their place */
+test('every example, the sample part and the words for a copy have their German name', () => {
+  const list = require('../app/design-examples.js');
+  assert.ok(list.length >= 12, `${list.length} examples`);
+  const names = new Set();
+  for (const example of list) {
+    const name = german(`example: ${example.n}`);
+    assert.ok(name, `no German name for the example ${example.n}`);
+    assert.ok(!names.has(name), `two examples are called ${name}`);
+    names.add(name);
+  }
+  for (const text of ['name: Sample bracket', 'name: copy', 'name: (mirrored)'])
+    assert.ok(german(text), `no German for ${text}`);
+});

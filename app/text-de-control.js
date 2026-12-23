@@ -515,6 +515,15 @@
     ['$3 set to {}', '$3 auf {1} gesetzt'],
     ['$22 homing', '$22 Referenzfahrt'],
     ['$23 homing direction mask', '$23 Richtungsmaske der Referenzfahrt'],
+    ['Next: {}', 'Als Nächstes: {1}'],
+    [
+      '{n} line{s} had characters GRBL would read as realtime commands; they were removed.',
+      '{1} {1:Zeile enthielt|Zeilen enthielten} Zeichen, die GRBL als Echtzeitbefehle lesen würde; sie wurden entfernt.',
+    ],
+    [
+      'Feed hold: the machine left the planned path. {}',
+      'Vorschubhalt: Die Maschine hat die geplante Bahn verlassen. {1}',
+    ],
     /* feed.js */
     ['Feed monitor simulator', 'Simulator der Vorschubmessung'],
     [
@@ -759,6 +768,15 @@
     [
       'Counts per mm: {}. The feed itself was {} % off; $100 should be {}.',
       'Impulse pro mm: {1}. Der Vorschub selbst lag {2} % daneben; $100 sollte {3} sein.',
+    ],
+    ['E-stop', 'Not-Halt'],
+    [
+      "Feed: the rod's tail is due; this feed goes as a probe move (G38.5) so the machine stops at the tail.",
+      'Vorschub: Das Ende der Stange ist fällig; dieser Vorschub läuft als Antastbewegung (G38.5), damit die Maschine am Ende anhält.',
+    ],
+    [
+      'E-stop pressed: motor power is off. Soft reset sent; the program is stopped.',
+      'Not-Halt gedrückt: Der Motorstrom ist aus. Soft-Reset gesendet; das Programm ist gestoppt.',
     ],
     /* feed-core.js */
     [

@@ -160,9 +160,10 @@
    * Copy: the same part under a new name, without its versions.
    * @param {LibraryPart} source
    * @param {number} now
+   * @param {string} [word] the word after the name, in the interface language ("copy")
    */
-  function copyRecord(source, now) {
-    const rec = { ...source, name: source.name + ' copy', updated: now, versions: [] };
+  function copyRecord(source, now, word = 'copy') {
+    const rec = { ...source, name: `${source.name} ${word}`, updated: now, versions: [] };
     delete rec.id;
     return rec;
   }

@@ -102,6 +102,7 @@ test('part info: trimmed folder, comma-separated tags and notes within their lim
 
 test('a copy gets a new name and no versions or id', () => {
   const copy = L.copyRecord({ id: 'a', name: 'Hook', versions: [{}] }, 9);
+  assert.equal(L.copyRecord({ id: 'a', name: 'Hook' }, 9, 'Kopie').name, 'Hook Kopie');
   assert.deepEqual(copy, { name: 'Hook copy', updated: 9, versions: [] });
 });
 
