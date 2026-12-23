@@ -213,3 +213,37 @@ test('the head takes long steps only while its target is more than the margin aw
     assert.ok(from + d >= H.AXES.A.margin - 1e-6 || d >= -H.AXES.A.step, `${d}° from A${from}`);
   assert.ok(steps.length < 65, `${steps.length} steps from A180`);
 });
+
+/* the rest watch: may the position in the last report be saved as "at rest"? A tick is one run of the app's save timer */
+test('the position counts as at rest only after fresh Idle reports since the last move', () => {
+  const rest = H.restWatch();
+  assert.equal(rest.moving('Idle', 1000), false, 'nothing was sent yet');
+
+  rest.moved(1000);
+  /* a frozen app: the timer runs before the first new report is read, so the state still says Idle */
+  for (let tick = 0; tick < 10; tick++)
+    assert.equal(rest.moving('Idle', 1000), true, 'the only report is older than the move');
+
+  assert.equal(
+    rest.moving('Idle', 3500),
+    true,
+    'one report: it can have waited since before the move',
+  );
+  assert.equal(rest.moving('Idle', 3500), true, 'the same report does not count twice');
+  assert.equal(rest.moving('Run', 4000), true);
+  assert.equal(rest.moving('Idle', 4500), true);
+  assert.equal(
+    rest.moving('Idle', 5000),
+    false,
+    'at rest: the board reported Idle again and again',
+  );
+});
+
+test('the position counts as moving in every state but Idle, and again after the next move', () => {
+  const rest = H.restWatch();
+  for (const st of ['Run', 'Jog', 'Hold', 'Home', 'Door', 'No response', '', undefined])
+    assert.equal(rest.moving(st, 1000), true, String(st));
+  assert.equal(rest.moving('Idle', 1500), false);
+  rest.moved(1500);
+  assert.equal(rest.moving('Idle', 2000), true);
+});
