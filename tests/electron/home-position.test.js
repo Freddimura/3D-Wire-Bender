@@ -124,6 +124,23 @@ test(
       await page.locator('#jogAxes [data-jog="Y"][data-dir="1"]').click();
       await page.waitForFunction(() => window.jogs.length > 0);
       assert.match(await page.evaluate(() => window.jogs[0]), /^\$J=G91G21Y10F/);
+
+      /* quick clicks add up, but only to the end of the travel: GRBL queues the jogs and its position report
+         lags, so the second click gets the 55° that the first one leaves, and the next two get nothing */
+      await page.evaluate(() => {
+        const plus = document.querySelector('#jogAxes [data-jog="Z"][data-dir="1"]');
+        plus.disabled = false;
+        for (let click = 0; click < 4; click++)
+          plus.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      });
+      assert.deepEqual(
+        await page.evaluate(() =>
+          window.jogs.filter((line) => /Z/.test(line)).map((line) => line.replace(/F.*$/, '')),
+        ),
+        ['$J=G91G21Z100', '$J=G91G21Z55'],
+      );
+      await page.waitForFunction(() => window.WBControl._G.mpos[2] === -18 + 155);
+      await idle();
     } finally {
       if (app) await app.close();
       await rm(profile, { recursive: true, force: true });

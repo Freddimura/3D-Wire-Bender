@@ -6,6 +6,12 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Quick jog clicks stop at the end of the travel (2026-12-23)
+
+- A homed Y, Z or A jog measured its room from the position GRBL last reported. GRBL queues jogs and that report lags, so quick clicks, or a held arrow key's presses, each got the full room: four clicks of 100° on the disc at 0° sent 400° on a ±155° axis. Soft limits are off on this machine, so nothing else stopped it. Now the jogs already sent count: the room is measured from every place the axis can come to rest (where it was reported, where each queued jog ends, and between them, because a cancel stops it on the way). Quick clicks still add up, to the end of the travel and no further.
+- Not changed: the feed (X) and an axis that is not homed have no known travel, so each click there still moves the chosen step, 100 mm, 5 mm, 45° or 90° at most (X, Y, Z, A).
+- The decisions are `WBOperator.jogRoom`, `jogSent`, `jogAnswered` and `jogSettled` (`operator-core.js`); `control.js` keeps the sent jogs per axis until a status report shows the machine at rest. Tested on the simulator with four quick clicks (`tests/electron/home-position.test.js`). Found by the audit of 2026-12-22 (J1).
+
 ## Dimension formulas work again (2026-12-22)
 
 - Design › Dimensions refused every formula with a parameter (`W/2`, `W*2 + 5`) with "Use a number or a parameter formula like W/2": they were run as code, which the page's security policy blocks. Design now reads the formula itself (`WBDesignCore.evalExpr`: `+ - * /`, brackets, numbers and parameter names).
@@ -966,6 +972,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 ## Not yet verified on the real machine
 
 - Rabbit GRBL is built on Grbl_Esp32 (2026-12-21, review N11). Check on the first connection: the receive buffer that `[OPT:…]` reports (the app streams 127 bytes until a long program has run cleanly), whether connecting the USB port restarts the ESP32 (DTR/RTS; then a USB glitch mid-part restarts it and loses the position), and where `$H` leaves machine zero for Y, Z and A (the switch or the pull-off point; it must repeat). The bring-up checklist asks for each.
+- Quick jog clicks (2026-12-23) were tested on the simulator only. The app forgets the jogs it sent once every `$J` line is answered and a status report shows a state other than Jog, Hold or Door. On the Rabbit board, check that a status report never shows Idle between the `ok` of a jog and its move, and that several quick clicks on a homed disc end at the travel.
 - Closing the app during a jog or homing (2026-12-22) was tested on the simulator only. On the Rabbit board, check that the jog stops and that `$H` ends in alarm when the window closes.
 - Electron 45 (2026-12-21): the native serial port (`serialport` 12) and the feed monitor's port were tested on the simulators only. Before a release, connect the Rabbit board and the Pico on Windows and macOS with an installed build.
 - Plain-bend pin geometry (2026-12-20): the disc angle assumes the leg leaves the die tangentially and the pin touches the straight leg. Check on the machine with a few test bends (30°, 90°, 135°) before trusting springback learned before this change.
