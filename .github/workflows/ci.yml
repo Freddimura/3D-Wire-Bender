@@ -90,8 +90,11 @@ jobs:
 
       - name: Run the Electron smoke test
         run: xvfb-run --auto-servernum npm run test:e2e
+        env:
+          # '1' when the job is re-run with debug logging: record a trace
+          WB_TRACE: ${{ runner.debug }}
 
-      - name: Upload smoke test failure trace
+      - name: Upload what the smoke test saw
         if: failure()
         uses: actions/upload-artifact@v7
         with:
@@ -120,6 +123,17 @@ jobs:
 
       - name: Run the Electron smoke test
         run: node --test --test-concurrency=1 tests/electron/smoke.test.js tests/electron/diagnostics.test.js
+        env:
+          # '1' when the job is re-run with debug logging: record a trace
+          WB_TRACE: ${{ runner.debug }}
+
+      - name: Upload what the smoke test saw
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: electron-windows-smoke
+          path: test-results/
+          if-no-files-found: ignore
 
   web-smoke:
     name: Browser simulator smoke test
@@ -147,8 +161,11 @@ jobs:
 
       - name: Run the browser smoke test
         run: npm run test:web
+        env:
+          # '1' when the job is re-run with debug logging: record a trace
+          WB_TRACE: ${{ runner.debug }}
 
-      - name: Upload smoke test failure trace
+      - name: Upload what the smoke test saw
         if: failure()
         uses: actions/upload-artifact@v7
         with:

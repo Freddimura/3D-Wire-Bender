@@ -20,6 +20,7 @@ interface Window {
   WBRunLog: unknown;
   WBQueue: unknown;
   WBSafetyDE: unknown;
+  WBTextDE: unknown;
   WBRunScreen: unknown;
   WBMachineSettings: unknown;
   WBImp: unknown;

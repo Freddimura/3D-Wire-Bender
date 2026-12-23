@@ -6,6 +6,29 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The normal job reads German (2026-12-23)
+
+- With the German interface on, the text that changes with the part and the machine stayed English: the next-step button's hint, Design's check and its recommendations, the machine chip, the geometry helper's changes, Program's tiles, notes, warnings, bend list and accuracy, Control's status lines, the homing dialog and the run screen. `i18n.js` translates fixed labels from a table, and these sentences carry numbers and names.
+- New engine module `text-de.js` (`WBTextDE`): each of these sentences as a pattern with its numbers, bend points, wire and machine part names kept. `i18n.js` asks it after its own table and the safety text (`safety-de.js`). The built-in machine's part names are German (nozzle holder → Düsenhalter); names from an imported CAD model, part names and file names stay as they are.
+- Also German now: the Shapes dialogs (fields, the size line, the coil's step bending and its check on the machine) and the Sketch controls help.
+- The geometry helper's card showed its German buttons cut off ("bernehme" for "Übernehmen"): the buttons were squeezed by the sentence beside them, in English by a few pixels too. The buttons now keep their width and the sentence wraps; in German the card may be 420 px wide instead of 340 px.
+- Still English: hover help and the "?" bubbles that were not in the table already, the Settings dialog, Program › Measure and the calibration wizard, the Expert panels (console, firmware settings, run log, macros, setup), the first setup, bring-up checklist and machine tests, GRBL's state words (Idle, Alarm) and the G-code listing with its comments.
+- `tests/text-de.test.js` takes the sentences from the code that writes them (Design's check on crafted parts, the planner on all 12 examples at two wire sizes, the next step, the geometry helper, the run screen, the shape fields, the help list in `index.html`), so an English sentence that changes without its German fails there. Found by the app critique of 2026-12-22 (C3).
+
+## The top bar no longer overlaps itself (2026-12-23)
+
+- With a long hint in the next-step button ("Fix: Bend at point 1 hits the head / …") the Control tab slid under the button, the button's own label ("FIX", in German "KORRIGIEREN") was squeezed into its hint, and the "unsaved" badge ran out of the name field over Undo. It showed at 1280 px in English and still at 1440 px in German, where the tabs, the label and "nicht gespeichert" are wider.
+- The bar now gives way in one place: the hint shortens to "…". The tabs and the label keep their width, the part name gives way to the badge down to its minimum, and the badge stays inside the name field.
+- At laptop widths "unsaved" is the dot the styles always meant it to be (a later rule had brought the word back beside the dot). In German the dot comes below 1600 px, and the bar wraps onto two rows below 1180 px instead of 1120 px.
+- Tested in the browser version at 1280 and 1440 px in both languages (`tests/web/smoke.test.js`), and by eye from 1024 to 1920 px. Found by the app critique of 2026-12-22 (C3, C19).
+
+## Numbers typed in Settings are saved (2026-12-23)
+
+- A number typed in the Settings dialog (speeds, clearances and surroundings, bend head geometry, drive and step bending values) changed nothing: the plan and the G-code kept the old value and nothing was stored, while the dialog went on showing what was typed. A feed of 1000 mm/min still gave `F4055` on the first wire feed of the L bracket. The same field worked in Program's own Tooling and Machine tabs, which only the Expert interface shows.
+- Cause: Settings moves Program's blocks into its dialog, and Program listened for these fields on its side panel only. It now listens on the page (`program.js`), wherever the fields are shown. The switches and lists in Settings were not affected.
+- A value typed there before this fix was never stored. After updating, Settings shows the value in use: set it again where needed.
+- Tested in the browser version by typing a feed into the dialog (`tests/web/smoke.test.js`). Found by the app critique of 2026-12-22 (C1).
+
 ## Pin lift, head limit and head homing match the v5 machine (2026-12-22)
 
 - `$101` (pin lift) is 230.006 steps/mm instead of 533.333. The old value was for the straight lift. The v5 screw pushes the tilting arm 90 mm from its pivot and the pins sit at 208.69 mm, so Y10 would have lifted the pins about 23 mm. Control › Machine setup shows a board that still has the old value; write the settings again there.

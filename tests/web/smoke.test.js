@@ -134,8 +134,12 @@ test(
     const { context, page, errors, url, close } = await open();
     let tracing = false;
     try {
-      await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
-      tracing = true;
+      /* recording every step overloads a slow runner while the 3D view plays: clicks time out, and saving the
+         recording takes minutes. So only on request (WB_TRACE=1; on GitHub: re-run the job with debug logging) */
+      if (process.env.WB_TRACE) {
+        await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
+        tracing = true;
+      }
       await page.goto(url);
       await skipTour(page);
       await openExample(page, 'L bracket');
@@ -181,8 +185,11 @@ test(
       assert.equal(await page.evaluate(() => window.WBControl._G.job.errors), 0);
       assert.deepEqual(errors, [], 'page errors');
     } catch (error) {
+      await mkdir(join(__dirname, '../../test-results'), { recursive: true });
+      await page
+        .screenshot({ path: join(__dirname, '../../test-results/web-smoke.png'), timeout: 10_000 })
+        .catch(() => {});
       if (tracing) {
-        await mkdir(join(__dirname, '../../test-results'), { recursive: true });
         await context.tracing
           .stop({ path: join(__dirname, '../../test-results/web-smoke.zip') })
           .catch(() => {});
@@ -429,6 +436,161 @@ test(
 );
 
 test(
+  'a number typed in the Settings dialog is saved and used by the plan',
+  { timeout: 90_000 },
+  async () => {
+    const { page, errors, url, close } = await open();
+    try {
+      await page.goto(url);
+      await skipTour(page);
+      await openExample(page, 'L bracket');
+      /* the feed rate of the first wire feed in the program */
+      const wireFeed = () =>
+        page.evaluate(() => {
+          const line = /^G1 X\S+.* F([\d.]+)/m.exec(window.WBProgram.gcode() || '');
+          return line ? Number(line[1]) : 0;
+        });
+      await page.locator('[data-wsbtn="program"]').click();
+      await page.waitForFunction(() => window.WBProgram.planCurrent());
+      const before = await wireFeed();
+      assert.ok(before > 2000, `the default feed is fast (F${before})`);
+      /* typed as a person does: Settings shows Program's fields in its own dialog */
+      await page.locator('#bSet').click();
+      const feed = page.locator('#setOv [data-pk="feedF"]');
+      await feed.click();
+      await page.keyboard.press('Control+a');
+      await page.keyboard.type('1000');
+      await page.keyboard.press('Tab');
+      await page.locator('#setClose').click();
+      await page.locator('#setOv').waitFor({ state: 'hidden' });
+      assert.equal(await page.evaluate(() => window.WBProgram.profile().feedF), 1000);
+      assert.equal(
+        await page.evaluate(
+          () => JSON.parse(window.localStorage.getItem('wirecam.program') || '{}').feedF,
+        ),
+        1000,
+        'saved',
+      );
+      await page.waitForFunction(() => window.WBProgram.planCurrent(), null, { timeout: 30_000 });
+      const after = await wireFeed();
+      assert.ok(
+        after > 0 && after < before / 2,
+        `the program feeds slower (F${before} to F${after})`,
+      );
+      /* the dialog shows the same value again, now from the saved profile */
+      await page.locator('#bSet').click();
+      assert.equal(await page.locator('#setOv [data-pk="feedF"]').inputValue(), '1000');
+      assert.deepEqual(errors, [], 'page errors');
+    } finally {
+      await close();
+    }
+  },
+);
+
+test(
+  'the top bar keeps its tabs, the next-step label and the unsaved badge apart, in English and in German',
+  { timeout: 120_000 },
+  async () => {
+    for (const lang of ['en', 'de'])
+      for (const width of [1280, 1440]) {
+        const { context, page, errors, url, close } = await open();
+        try {
+          await context.addInitScript((value) => {
+            if (!window.localStorage.getItem('wirecam.app'))
+              window.localStorage.setItem('wirecam.app', JSON.stringify({ lang: value }));
+          }, lang);
+          await page.setViewportSize({ width, height: 900 });
+          await page.goto(url);
+          await skipTour(page);
+          /* an unsaved part whose next step has a long hint: "Fix: Bend at point 1 hits the head / …" */
+          await page.getByRole('button', { name: /^(SHAPES|FORMEN)/ }).click();
+          await page.getByRole('button', { name: /^(Examples|Beispiele)$/ }).click();
+          await page
+            .locator('.excard')
+            .filter({ hasText: 'Long frame with gap' })
+            .locator('button')
+            .first()
+            .click();
+          await page.locator('#bNext.err').waitFor({ timeout: 30_000 });
+          const problems = await page.evaluate(() => {
+            const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+            const found = [];
+            const tabs = box('nav.steps');
+            for (const tab of document.querySelectorAll('nav.steps .step'))
+              if (tab.getBoundingClientRect().right > tabs.right + 1)
+                found.push(`the ${tab.dataset.wsbtn} tab leaves the tab bar`);
+            if (tabs.right > box('#bNext').left + 1) found.push('the tabs run under the next step');
+            const label = document.querySelector('#bNextK');
+            if (label.scrollWidth > label.clientWidth + 1)
+              found.push('the next-step label is squeezed into its hint');
+            if (box('#dirty').width === 0) found.push('no unsaved badge');
+            if (box('#dirty').right > box('.pn').right + 1) found.push('the badge leaves the name');
+            if (box('.pn').right > box('#bUndo').left + 1) found.push('the name runs under Undo');
+            if (document.documentElement.scrollWidth > window.innerWidth)
+              found.push('the page is wider than the window');
+            return found;
+          });
+          assert.deepEqual(problems, [], `${lang} at ${width} px`);
+          assert.deepEqual(errors, [], 'page errors');
+        } finally {
+          await close();
+        }
+      }
+  },
+);
+
+test(
+  'in German a part that hits the machine is explained in German, and the fix card shows its buttons whole',
+  { timeout: 120_000 },
+  async () => {
+    const { context, page, errors, url, close } = await open();
+    try {
+      await context.addInitScript(() => {
+        if (!window.localStorage.getItem('wirecam.app'))
+          window.localStorage.setItem('wirecam.app', JSON.stringify({ lang: 'de' }));
+      });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(url);
+      await skipTour(page);
+      await page.getByRole('button', { name: /^FORMEN/ }).click();
+      await page.getByRole('button', { name: 'Beispiele', exact: true }).click();
+      await page
+        .locator('.excard')
+        .filter({ hasText: 'Long frame with gap' })
+        .locator('button')
+        .first()
+        .click();
+      /* the sentences with the part's numbers in them: text-de.js, asked by i18n.js */
+      await page.locator('#bNext.err').waitFor({ timeout: 30_000 });
+      await page.waitForFunction(() =>
+        /^Biegung an Punkt \d+ kollidiert mit/.test(document.querySelector('#bNextT').textContent),
+      );
+      assert.equal(await page.locator('#bNextK').textContent(), 'Korrigieren');
+      /* the geometry helper's card: its German words are longer than "Apply" and "2 more…" */
+      await page.locator('.fixchip.ok .btn').first().waitFor({ timeout: 60_000 });
+      await page.waitForFunction(
+        () =>
+          /^✓ /.test(document.querySelector('.fixchip .fct b').textContent) &&
+          document.querySelector('.fixchip .btn').textContent === 'Übernehmen',
+      );
+      const squeezed = await page.evaluate(() =>
+        [...document.querySelectorAll('.fixchip button')]
+          .filter((button) => button.scrollWidth > button.clientWidth + 1)
+          .map((button) => button.textContent.trim() || 'close'),
+      );
+      assert.deepEqual(squeezed, [], 'buttons cut off in the fix card');
+      assert.match(
+        await page.locator('.fixchip .fct small').textContent(),
+        /^kollidiert nicht mit der Maschine/,
+      );
+      assert.deepEqual(errors, [], 'page errors');
+    } finally {
+      await close();
+    }
+  },
+);
+
+test(
   'each workspace has one main landmark and the heading levels, and the bend buttons are named by their text',
   { timeout: 90_000 },
   async () => {
@@ -495,7 +657,14 @@ test(
       await page.locator('[data-wsbtn="program"]').click();
       await page.locator('#pSend').click();
       await page.getByRole('button', { name: 'Looks right — send' }).click();
-      await page.evaluate(() => window.WBControl.machine.startJob(false));
+      /* the page can freeze for seconds while it draws the run screen (software 3D on CI). After 4 s without a
+         report the machine reads "No response" until the next one, and a start is refused: start once it is Idle */
+      await page.waitForFunction(() => {
+        const { _G: state, machine } = window.WBControl;
+        if (state.st !== 'Idle') return false;
+        machine.startJob(false);
+        return state.job.state === 'run';
+      });
       await page
         .locator('#rPText')
         .filter({ hasText: /Fit tooling set/i })
