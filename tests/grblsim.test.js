@@ -356,6 +356,29 @@ test('with homing on, the board is in Alarm from the first status query, before 
   }
 });
 
+test('a board unlocked before its welcome line stays unlocked', (t) => {
+  /* the simulator says its welcome line 250 ms after it starts. It used to lock itself again there, so a $X
+     that arrived earlier was answered ok and then undone: Control stayed in Alarm */
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  let out = '';
+  const g = new SimGrbl((s) => {
+    out += s;
+  });
+  try {
+    g.input(Buffer.from('$X\n'));
+    t.mock.timers.tick(100);
+    assert.match(out, /\[MSG:Caution: Unlocked\]\r\nok/);
+    t.mock.timers.tick(300);
+    assert.match(out, /Grbl 1\.1h/, 'the welcome line came');
+    assert.doesNotMatch(out, /to unlock/);
+    out = '';
+    g.report();
+    assert.match(out, /^<Idle\|/);
+  } finally {
+    g.stop();
+  }
+});
+
 test('a jog while locked in Alarm is error:8, G-code error:9', () => {
   const b = board({ locked: true });
   assert.deepEqual(b.send('$J=G91G21Y-0.25F150\n').take(), ['error:8']);

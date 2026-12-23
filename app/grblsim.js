@@ -112,8 +112,8 @@
       return this.g54.map((v, i) => v + this.g92[i]);
     }
     boot() {
-      /* power-up with homing on ($22=1): locked in Alarm until $H or $X (GRBL's HOMING_INIT_LOCK) */
-      if (+this.S[22]) this.st = 'Alarm';
+      /* power-up with homing on ($22=1): locked in Alarm until $H or $X (GRBL's HOMING_INIT_LOCK). The
+         constructor set that state. Setting it again here undid a $X that arrived before the welcome line. */
       this.say('\r\n' + this.fw.welcome);
       this.say('[MSG:Simulator: no machine is attached]');
       if (this.st === 'Alarm') this.say("[MSG:'$H'|'$X' to unlock]");
