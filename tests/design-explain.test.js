@@ -134,3 +134,12 @@ test('a bend by its point and its place in the bending order', () => {
   assert.equal(E.bendText(4, null), 'The bend at point 4');
   assert.equal(E.bendText(null, 2), 'A bend');
 });
+
+test('a problem in few words names the point in the drawing, not the place in the bending order', () => {
+  assert.equal(E.problemText(hits), 'Bend at point 1 hits the nozzle holder');
+  assert.equal(E.problemText(noReach), "Bend at point 2 can't be made");
+  assert.equal(E.problemText({ ...clears, errors: ['two points'] }), "The part can't be bent");
+  assert.equal(E.problemText({ ...hits, hit: null }), 'The wire hits the machine');
+  const tail = { ...hits, hit: { pt: null, dn: null, prim: 'bend tower' } };
+  assert.equal(E.problemText(tail), 'The wire hits the bend tower');
+});

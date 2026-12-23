@@ -326,10 +326,13 @@ test('Design: tab status, machine chip, footer and messages', () => {
     ['No errors ·', 'Keine Fehler ·'],
     ['Machine: clears · 0:03', 'Maschine: frei · 0:03'],
     ['Machine: clears, 2 close calls', 'Maschine: frei, 2 Engstellen'],
-    ["Machine: bend 2 can't be made", 'Maschine: Biegung 2 ist nicht machbar'],
+    ["Machine: Bend at point 2 can't be made", 'Maschine: Biegung an Punkt 2 ist nicht machbar'],
+    ["Machine: The part can't be bent", 'Maschine: Das Teil ist nicht biegbar'],
+    ["✕ Bend at point 2 can't be made", '✕ Biegung an Punkt 2 ist nicht machbar'],
+    ['✕ Bend at point 1 hits the bend tower', '✕ Biegung an Punkt 1 kollidiert mit „bend tower“'],
     [
-      'Machine: bend 3 hits the head / hd-04 nozzle block 18 mm',
-      'Maschine: Biegung 3 kollidiert mit „head / hd-04 nozzle block 18 mm“',
+      'Machine: Bend at point 1 hits the head / hd-04 nozzle block 18 mm',
+      'Maschine: Biegung an Punkt 1 kollidiert mit „head / hd-04 nozzle block 18 mm“',
     ],
     [
       'Machine: clears · 0:11 · finding safe ranges 78 %',

@@ -9,6 +9,7 @@
   /* grbl-sender.js loads after this file in the page, so its job states are read when they are needed */
   const load = typeof require !== 'undefined' ? require : null;
   const jobStates = () => (root.WBGrblSender || load('./grbl-sender.js')).JOB;
+  const { problemText } = root.WBDesignExplain || load('./design-explain.js');
 
   /* what the button does when pressed; design.js maps each one to the workspace and control it opens */
   const ACTION = Object.freeze({
@@ -31,7 +32,7 @@
    * @property {number} points bend points in the part
    * @property {number} drawingErrors errors in Design's drawing check
    * @property {boolean} machineCheckRunning the background check on the machine is running
-   * @property {{coll: boolean, errors: unknown[], hit?: {pt: number, prim: string}} | null} machineCheck its result
+   * @property {{coll: number | boolean, errors: string[], hit?: {pt: number | null, prim: string} | null, errAt?: {pt: number} | null} | null} machineCheck its result
    * @property {string} workspace 'design', 'program' or 'control'
    * @property {{coll: boolean, errors: unknown[]} | null} plan Program's plan
    * @property {boolean} planCurrent the plan was made for the part as it is now
@@ -50,12 +51,6 @@
 
   /** @param {number} count */
   const problems = (count) => `${count} problem${count > 1 ? 's' : ''} in the drawing`;
-
-  /** @param {NonNullable<NextStepFacts['machineCheck']>} check */
-  const hitText = (check) =>
-    check.coll
-      ? `Bend at point ${check.hit && check.hit.pt} hits the ${check.hit ? check.hit.prim : 'machine'}`
-      : "A bend can't be made";
 
   /**
    * The step before the plan is on the machine: check it in Program, then send it.
@@ -104,7 +99,7 @@
       return { key: 'Wait', text: 'Checking on the machine…', disabled: true };
     const check = facts.machineCheck;
     if (check && (check.coll || check.errors.length))
-      return { key: 'Fix', text: hitText(check), level: 'err', action: ACTION.OPEN_FIX };
+      return { key: 'Fix', text: problemText(check), level: 'err', action: ACTION.OPEN_FIX };
     if (!facts.sent) return planStep(facts);
     if (!facts.connected)
       return { key: 'Next', text: 'Connect the machine', action: ACTION.CONNECT };

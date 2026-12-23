@@ -610,6 +610,13 @@ test(
           foot: document.querySelector('#foot').textContent,
           tab: document.querySelector('[data-wsbtn="design"]').textContent,
         }));
+      /* the chip and the next-step button say the same, with the point in the drawing */
+      await page.locator('#bNext.err').waitFor();
+      const [chip, next] = await page.evaluate(() =>
+        ['#dMach', '#bNextT'].map((part) => document.querySelector(part).firstChild.textContent),
+      );
+      assert.match(chip, /^Machine: Bend at point 1 hits the head/);
+      assert.equal(chip, `Machine: ${next}`);
       const bad = await shown();
       assert.equal(bad.list.length, 1);
       assert.match(
