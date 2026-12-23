@@ -6,6 +6,12 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Checks lists hits on the machine (2026-12-23)
+
+- Design › Checks said "No issues found for this machine" while the machine chip showed a collision: Checks, its warning triangle, the footer ("No errors") and the Design tab ("ready") only counted the issues of the drawing. They now also count what the background simulation found: the first hit, or the bend that can't be made, with Focus and a button that opens the geometry helper.
+- With an empty list, Checks says when the simulation is still running, did not run, or found close calls. "No issues found for this machine" now means that the part was simulated and clears.
+- After a change to the part, the next-step button no longer shows the result of the shape before it.
+
 ## The normal job reads German (2026-12-23)
 
 - With the German interface on, the text that changes with the part and the machine stayed English: the next-step button's hint, Design's check and its recommendations, the machine chip, the geometry helper's changes, Program's tiles, notes, warnings, bend list and accuracy, Control's status lines, the homing dialog and the run screen. `i18n.js` translates fixed labels from a table, and these sentences carry numbers and names.

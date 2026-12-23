@@ -661,6 +661,9 @@
       (_, mm) =>
         `Eines davon mindestens ${mm} mm weiter wegschieben oder die Biegung dazwischen ändern.`,
     ],
+    /* Checks: what the simulation on the machine adds (design-explain.js) */
+    [/^The wire hits the (.+)$/, (_, part) => `Der Draht kollidiert mit ${prim(part)}`],
+    [/^No collisions, (\d+) close calls?\.$/, (_, n) => `Keine Kollision, ${closeCalls(n)}.`],
     /* the geometry helper */
     [/^✓ (.+)$/, (_, text) => (fix(text) ? `✓ ${fix(text)}` : null)],
     [
