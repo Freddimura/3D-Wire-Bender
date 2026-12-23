@@ -12,7 +12,7 @@ const table = (list) => list.map(([k, , v, t]) => [k, v, t]);
 test('the expected settings are pinned, value by value', () => {
   assert.deepEqual(table(MS.expected(null, null, null)), [
     [100, 69.84, EQUAL],
-    [101, 533.333, EQUAL],
+    [101, 230.006, EQUAL],
     [102, 88.889, EQUAL],
     [103, 44.444, EQUAL],
     [110, 5000, MIN],
@@ -79,7 +79,7 @@ test('a board value fits within 0.2 % (0.001 at least); a minimum fits from ther
   assert.equal(MS.fits('5000', 5000, MIN), true);
   assert.equal(MS.fits('4999', 5000, MIN), false);
   assert.equal(MS.fits('1', 720, SUGGESTED), true);
-  assert.equal(MS.same('533.3', 533.333), true);
+  assert.equal(MS.same('230.0', 230.006), true);
 });
 
 test('the first setup writes only what the board lacks; suggestions only the first time', () => {

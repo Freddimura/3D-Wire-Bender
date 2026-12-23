@@ -83,7 +83,7 @@
         32: 0,
       };
       AXK.forEach((k, i) => {
-        this.S[100 + i] = [69.84, 533.333, 88.889, 44.444, 80, 80][i];
+        this.S[100 + i] = [69.84, 230.006, 88.889, 44.444, 80, 80][i];
         this.S[110 + i] = 3000;
         this.S[120 + i] = 200;
         this.S[130 + i] = 500;
@@ -206,9 +206,10 @@
     /* CAD v3 sensors: wire on the probe input; Y/Z/A point targets (screw heads) read by inductive sensors.
        The home point sits $27 (pull-off) on the + side of each target's edge:
        Y active from there down (end of travel), Z over the zone width below it, A the same once per turn.
-       Zone widths in degrees: opt.zones = {Z, A} (defaults: the narrow end of the design estimates, ±3° and ±5°). */
+       Zone widths in degrees: opt.zones = {Z, A} (defaults: the narrow end of the design
+       estimates, 6° and 5° in total). */
     zones() {
-      return { Z: 6, A: 10, ...(this.opt.zones || {}) };
+      return { Z: 6, A: 5, ...(this.opt.zones || {}) };
     }
     sw() {
       const p = this.pos.map((v, i) => v - this.homeAt[i]),

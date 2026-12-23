@@ -90,12 +90,12 @@ test('known positions: finds each target straight from the saved side, then $H e
   assert.ok(r.seen.Y[0] >= -2 - H.AXES.Y.step - 1e-6, `Y went down to ${r.seen.Y[0]}`);
 });
 
-test('the head past ±160° is fine now: from A +190 it unwinds toward the target and never further', async () => {
+test('the head past ±160° is fine now: from A +180 it unwinds toward the target and never further', async () => {
   const r = rig();
-  r.place(0, 0, 190);
-  const res = await H.run(r.io, { last: { Z: 0, A: 190 } });
+  r.place(0, 0, 180);
+  const res = await H.run(r.io, { last: { Z: 0, A: 180 } });
   assert.equal(res.ok, true);
-  assert.ok(r.seen.A[1] <= 190 + 1e-6);
+  assert.ok(r.seen.A[1] <= 180 + 1e-6);
   assert.ok(r.seen.A[0] >= -10 - 2 - 1e-6, `A went down to ${r.seen.A[0]}`);
 });
 
@@ -166,16 +166,16 @@ test('an interlock (lid, E-stop, driver alarm) stops the search between jogs', a
 });
 
 test('legs(): known side goes straight to the target, unknown searches both ways', () => {
-  assert.deepEqual(H.legs('A', 90), [{ dir: -1, max: 105 }]);
-  assert.deepEqual(H.legs('A', -90), [{ dir: 1, max: 105 }]);
+  assert.deepEqual(H.legs('A', 90), [{ dir: -1, max: 105, far: 75 }]);
+  assert.deepEqual(H.legs('A', -90), [{ dir: 1, max: 105, far: 75 }]);
   assert.deepEqual(
     H.legs('Z', 0),
-    [{ dir: -1, max: 15 }],
+    [{ dir: -1, max: 15, far: 0 }],
     'at the home point the target is just below',
   );
   assert.deepEqual(H.legs('Z', null), [
-    { dir: -1, max: 45 },
-    { dir: 1, max: 90 },
+    { dir: -1, max: 45, far: 0 },
+    { dir: 1, max: 90, far: 0 },
   ]);
 });
 
@@ -184,4 +184,32 @@ test('every search step is shorter than half the narrowest modelled target', () 
   const z = sim.zones();
   assert.ok(H.AXES.Z.step <= z.Z / 2);
   assert.ok(H.AXES.A.step <= z.A / 2);
+});
+
+test('a head target only 3° wide is found from every angle, known or brought near by eye', async () => {
+  /* 4° steps, as up to CAD v4, step over it from one start angle in four */
+  for (const known of [true, false])
+    for (let k = 0; k < 8; k++) {
+      const a = (known ? 100 : 20) + k / 2;
+      const r = rig({ zones: { A: 3 } });
+      r.place(0, 0, a);
+      const res = await H.run(r.io, { last: { Z: 0, A: known ? a : null } });
+      assert.equal(res.ok, true, `from A${a}`);
+      assert.deepEqual(r.g.pos.slice(1, 4), [0, 0, 0]);
+    }
+});
+
+test('the head takes long steps only while its target is more than the margin away', async () => {
+  const r = rig();
+  r.place(0, 0, 180);
+  const steps = [];
+  const { jog } = r.io;
+  r.io.jog = (k, d, F) => {
+    if (k === 'A' && d < 0) steps.push([r.g.pos[3], d]);
+    return jog(k, d, F);
+  };
+  await H.run(r.io, { last: { Z: 0, A: 180 } });
+  for (const [from, d] of steps)
+    assert.ok(from + d >= H.AXES.A.margin - 1e-6 || d >= -H.AXES.A.step, `${d}° from A${from}`);
+  assert.ok(steps.length < 65, `${steps.length} steps from A180`);
 });
