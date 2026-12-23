@@ -9,7 +9,8 @@ const { chromium } = require('playwright');
 const { createServer } = require('../../web/serve');
 const { INPUTS, prepare, scenario, lidNotFitted } = require('../interlock-scenarios');
 
-async function open() {
+/** @param {object} [options] more options for the browser context, such as the system language (locale) */
+async function open(options = {}) {
   const server = createServer();
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const browser = await chromium
@@ -26,6 +27,7 @@ async function open() {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     acceptDownloads: true,
+    ...options,
   });
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
@@ -507,7 +509,7 @@ test(
           await page.getByRole('button', { name: /^(Examples|Beispiele)$/ }).click();
           await page
             .locator('.excard')
-            .filter({ hasText: 'Long frame with gap' })
+            .filter({ hasText: lang === 'de' ? 'Langer Rahmen mit Lücke' : 'Long frame with gap' })
             .locator('button')
             .first()
             .click();
@@ -556,7 +558,7 @@ test(
       await page.getByRole('button', { name: 'Beispiele', exact: true }).click();
       await page
         .locator('.excard')
-        .filter({ hasText: 'Long frame with gap' })
+        .filter({ hasText: 'Langer Rahmen mit Lücke' })
         .locator('button')
         .first()
         .click();
@@ -587,6 +589,88 @@ test(
         await page.locator('.fixchip .fct small').textContent(),
         /^kollidiert nicht mit der Maschine/,
       );
+      assert.deepEqual(errors, [], 'page errors');
+    } finally {
+      await close();
+    }
+  },
+);
+
+test(
+  'a first start on a German system is German: the interface, the sample part, the examples and the drawing sheet',
+  { timeout: 120_000 },
+  async () => {
+    const { page, errors, url, close } = await open({ locale: 'de-DE' });
+    try {
+      await page.goto(url);
+      await page.waitForFunction(() => Boolean(window.WB && window.WBI18N));
+      assert.equal(await page.evaluate(() => document.documentElement.lang), 'de');
+      assert.equal(
+        await page.evaluate(() => JSON.parse(window.localStorage.getItem('wirecam.app')).lang),
+        'de',
+        'the language is kept as if chosen',
+      );
+      assert.equal(await page.evaluate(() => window.WB.part().name), 'Beispielwinkel');
+      await skipTour(page);
+      await page.locator('[data-wsbtn="design"]').filter({ hasText: 'Entwurf' }).waitFor();
+      /* an example is named in German on its card and as the part it opens */
+      await page.getByRole('button', { name: /^FORMEN/ }).click();
+      await page.getByRole('button', { name: 'Beispiele', exact: true }).click();
+      await page
+        .locator('.excard')
+        .filter({ hasText: 'L-Winkel' })
+        .locator('button')
+        .first()
+        .click();
+      await page.waitForFunction(() => window.WB.part().name === 'L-Winkel');
+      /* the drawing sheet: its own words in German, with decimal commas */
+      const sheet = await page.evaluate(() => {
+        const part = window.WB.part();
+        return window.WBDraw.build({
+          name: part.name,
+          material: part.material,
+          wireD: part.wireD,
+          length: 94.5,
+          bends: 1,
+          points: part.pts,
+          path: part.pts.map((p) => [p.x, p.y, p.z]),
+          lra: [{ n: 1, L: 54.5, R: 0, A: 90 }],
+          tail: 34.5,
+          tolL: 0.5,
+          tolA: 1,
+          date: '2026-12-23',
+        }).svg;
+      });
+      for (const text of [
+        'Vorderansicht',
+        'Biegetabelle',
+        'Gestreckte Länge 94,5 mm · 1 Biegung',
+        '>L-Winkel<',
+      ])
+        assert.ok(sheet.includes(text), `${text} is not on the drawing sheet`);
+      assert.deepEqual(errors, [], 'page errors');
+    } finally {
+      await close();
+    }
+  },
+);
+
+test(
+  'a German system does not change the language of a profile that has settings already',
+  { timeout: 60_000 },
+  async () => {
+    const { context, page, errors, url, close } = await open({ locale: 'de-DE' });
+    try {
+      await context.addInitScript(() => {
+        if (!window.localStorage.getItem('wirecam.firstRunTour'))
+          window.localStorage.setItem('wirecam.firstRunTour', 'dismissed');
+      });
+      await page.goto(url);
+      await page.waitForFunction(() => Boolean(window.WB));
+      assert.notEqual(await page.evaluate(() => document.documentElement.lang), 'de');
+      assert.equal(await page.evaluate(() => window.WBI18N), undefined);
+      assert.equal(await page.evaluate(() => window.WB.part().name), 'Sample bracket');
+      await page.locator('[data-wsbtn="design"]').filter({ hasText: 'Design' }).waitFor();
       assert.deepEqual(errors, [], 'page errors');
     } finally {
       await close();

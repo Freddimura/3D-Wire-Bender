@@ -784,6 +784,8 @@
     ['unit/min', 'Einheit/min'],
     ['unit/s²', 'Einheit/s²'],
     ['unit', 'Einheit'],
+    ['ALARM:{} {T}', 'ALARM:{1} {2}'],
+    ['RPM', 'U/min'],
     /* control-charts.js */
     ['Not enough points yet.', 'Noch nicht genug Punkte.'],
     ['measured − wanted, mean per part', 'gemessen − gewünscht, Mittel je Teil'],

@@ -68,7 +68,7 @@
       document.title = (o.bad ? '! ' : '✓ ') + baseTitle;
       if (APP.notify && window.Notification && Notification.permission === 'granted')
         try {
-          new Notification(title, { body, tag: 'wirecam' });
+          new Notification(WBU.say(title), { body: WBU.say(body), tag: 'wirecam' });
         } catch (e) {
           /* notifications blocked: the title mark above still shows */
         }
@@ -102,7 +102,7 @@
   const { sample } = DCore;
   const cleanPart = (o) => DCore.cleanPart(o, M.defR);
   let part = LS.get('wirecam.draft');
-  part = part ? cleanPart(part) : sample();
+  part = part ? cleanPart(part) : { ...sample(), name: WBU.say('Sample bracket', 'name') };
   let sel = -1,
     hov = -1,
     mode = 'select',
@@ -4776,14 +4776,14 @@
     cancelExampleChecks();
     openModal(
       'Examples that bend well',
-      `<p class="hint" style="margin-top:0">Starter parts with a note on why they clear. Each is checked on this machine with your wire (Ø${fmt(+part.wireD || 2, 2)} ${esc(part.material || '')}); opening one replaces the part (Undo brings yours back). The dot marks the first point.</p><div class="exgrid">${EXAMPLES.map((e, i) => `<div class="excard"><div class="exh"><b>${esc(e.n)}</b><span class="exst run" id="exs${i}">checking…</span></div>${isoSVG(e.p)}<p>${esc(e.t)}</p><button class="btn sm pri" data-ex="${i}">Open</button></div>`).join('')}</div>`,
+      `<p class="hint" style="margin-top:0">Starter parts with a note on why they clear. Each is checked on this machine with your wire (Ø${fmt(+part.wireD || 2, 2)} ${esc(part.material || '')}); opening one replaces the part (Undo brings yours back). The dot marks the first point.</p><div class="exgrid">${EXAMPLES.map((e, i) => `<div class="excard"><div class="exh"><b>${esc(WBU.say(e.n, 'example'))}</b><span class="exst run" id="exs${i}">checking…</span></div>${isoSVG(e.p)}<p>${esc(e.t)}</p><button class="btn sm pri" data-ex="${i}">Open</button></div>`).join('')}</div>`,
     );
     $('#mbody').onclick = (ev) => {
       const b = ev.target.closest('[data-ex]');
       if (!b) return;
       const e = EXAMPLES[+b.dataset.ex];
       newLineage();
-      part.name = e.n;
+      part.name = WBU.say(e.n, 'example');
       part.pts = e.p.map(([x, y, z]) => ({ x, y, z, r: M.defR }));
       sel = -1;
       if (part.cons) part.cons = [];
@@ -4793,9 +4793,9 @@
       delete part.corrLog;
       delete part.id;
       closeModal();
-      commit('Example: ' + e.n);
+      commit('Example: ' + part.name);
       goView(null, true);
-      toast(`Opened “${e.n}”`, { label: 'Undo', fn: () => undo && undo() });
+      toast(`Opened “${part.name}”`, { label: 'Undo', fn: () => undo && undo() });
     };
     if (!window.WBProgram || !WBProgram.check) return;
     /* Let the modal paint before queueing 12 worker checks; cancel them if the modal closes first. */
@@ -5853,7 +5853,7 @@
     if (part.pts.length < 2) return toast('Nothing to mirror yet');
     newFrom(
       part.pts.map((p) => ({ x: p.x, y: rnd(-p.y) || 0, z: p.z, r: p.r })),
-      part.name + ' (mirrored)',
+      part.name + ' ' + WBU.say('(mirrored)', 'name'),
       'Mirrored copy',
     );
   };
@@ -5861,7 +5861,7 @@
     if (!part.pts.length) return toast('Nothing to copy yet');
     newFrom(
       part.pts.map((p) => ({ x: p.x, y: p.y, z: p.z, r: p.r })),
-      part.name + ' copy',
+      part.name + ' ' + WBU.say('copy', 'name'),
       'Duplicate',
     );
   };
@@ -8124,7 +8124,7 @@
     if (copy || !part.id) {
       const first = !part.id;
       part.id = newId();
-      if (copy) part.name = part.name + ' copy';
+      if (copy) part.name = part.name + ' ' + WBU.say('copy', 'name');
       if (first && part.lin) {
         const lin = part.lin,
           id = part.id,
@@ -8243,7 +8243,7 @@
       const d = libList().find((x) => x.id === du.dataset.dup);
       if (!d) return;
       const id = newId(),
-        rec = Library.copyRecord(d, Date.now());
+        rec = Library.copyRecord(d, Date.now(), WBU.say('copy', 'name'));
       try {
         await diskSavePart(id, rec);
         renderLib();

@@ -23,6 +23,22 @@
     [1, 20],
   ];
 
+  /* the German of a piece of the sheet when the interface is German (WBU.say, rows "drawing: …" of the tables) */
+  const pageSay = (text) =>
+    typeof window !== 'undefined' && window.WBU && window.WBU.say
+      ? window.WBU.say(text, 'drawing')
+      : text;
+  /* marks the user's own words while the sheet is built (the part name, the notes): they stay as typed */
+  const OWN = '\u0001';
+  /* the finished sheet: its own words in the interface language, numbers with it (d.say, or the page's).
+     Preview, SVG and PDF are this one sheet */
+  function finish(P, sc, d) {
+    const say = d.say || pageSay;
+    for (const p of P)
+      if (p.t === 'tx') p.txt = p.txt.startsWith(OWN) ? p.txt.slice(OWN.length) : say(p.txt);
+    return { prims: P, scale: sc, svg: toSVG(P), pdf: () => toPDF(P) };
+  }
+
   function build(d) {
     const P =
       []; /* primitives: {t:'l',pts,w,dash}, {t:'tx',x,y,s,a,txt,b}, {t:'rect',x,y,w,h,lw}, {t:'tri',pts} */
@@ -291,7 +307,7 @@
       ],
       0.25,
     );
-    T(tbX + 2, rowY[0], d.name || 'Wire part', 4.2, 'l', true);
+    T(tbX + 2, rowY[0], d.name ? OWN + d.name : 'Wire part', 4.2, 'l', true);
     T(tbX + 2, rowY[1], `Wire Ø${f(d.wireD)} mm  ${d.material || ''}`, 2.8, 'l');
     T(tbX + 72, rowY[1], `Scale ${sc[0]}:${sc[1]}`, 2.8, 'l');
     T(
@@ -325,8 +341,8 @@
     );
     P.push({ t: 'circ', x: sx + 13.5, y: sy + 3, r: 2.6, lw: 0.25 });
     P.push({ t: 'circ', x: sx + 13.5, y: sy + 3, r: 1.2, lw: 0.25 });
-    if (d.notes) T(MG + 3, H - MG - 3, d.notes.slice(0, 160), 2.4, 'l');
-    return { prims: P, scale: sc, svg: toSVG(P), pdf: () => toPDF(P) };
+    if (d.notes) T(MG + 3, H - MG - 3, OWN + d.notes.slice(0, 160), 2.4, 'l');
+    return finish(P, sc, d);
   }
 
   /* ---------- SVG ---------- */

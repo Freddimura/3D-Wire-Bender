@@ -88,7 +88,7 @@ step there when you finish one. The rules that matter most:
 
 | Path | What |
 |---|---|
-| `desktop/` | Electron shell: `main.js` (window, `app://` protocol, menus, IPC), `preload.js` (exposes `window.WBHost`), `serial.js` (native serialport), `store.js` (atomic disk storage), `static.js` (reads the files in `app/`, shared with `web/`), `crashlog.js` (page and helper-process crashes, `data/logs/crash.log`). CommonJS. |
+| `desktop/` | Electron shell: `main.js` (window, `app://` protocol, menus, IPC), `preload.js` (exposes `window.WBHost`), `serial.js` (native serialport), `store.js` (atomic disk storage), `text.js` (the shell's own text in English and German: window menu, file types, message boxes), `static.js` (reads the files in `app/`, shared with `web/`), `crashlog.js` (page and helper-process crashes, `data/logs/crash.log`). CommonJS. |
 | `web/` | `serve.js`: local static server for the browser version (`npm run web`). No serial, so no machine control. CommonJS. |
 | `app/` | The whole UI and engine, loaded by `app/index.html`. |
 | `tests/` | Node tests and planner snapshots in `tests/golden/`. The Playwright Electron smoke test lives in `tests/electron/`, the browser one in `tests/web/`. |
@@ -108,13 +108,22 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `webhost.js` | `WBHost` (browser only) | Stands in for the preload when the page runs in a browser tab: parts in IndexedDB, saving downloads the file, **no `serial`** (so Control offers the simulator only). Does nothing in Electron. | no |
 | `host.js` | `WBSaveFile` | Mirrors `localStorage` `wirecam.*` keys to disk via `WBHost` (preload; a no-op in the browser, where `localStorage` is the store). | no |
 | `diag.js` | `WBDiag` | Crash catcher: records uncaught errors (`wirecam.errors`), builds the File › *Save diagnostics…* report. Report builder runs in Node. | **yes** (report only) |
-| `ui.js` | `WBMsg`, `WBAsk`, `WBStatus`, `WBU` | Messages, dialogs, status line, shared helpers (`esc`, `LS`) | no |
+| `ui.js` | `WBMsg`, `WBAsk`, `WBStatus`, `WBU` | Messages, dialogs, status line, shared helpers (`esc`, `LS`, `say`); on a first start it takes the interface language from the system | no |
 | `feel.js` | `WBBusy` | Switches, busy indicators | no |
+| `safety-de.js` | `WBSafetyDE` | The safety text in German, whole sentences with their numbers: "Before starting" items and ticks, start and resume refusals, program prompts (M0), alarm explanations | **yes** |
+| `text-de.js` | `WBTextDE` | The changing text of a normal job in German, whole pieces with their numbers and names: Design's checks and fixes, the machine chip, the next step, the geometry helper, Program's tiles, notes, bend list and accuracy, Control's status and run screen | **yes** |
+| `text-de-table.js` | `WBTextTable` | The table format of the `text-de-*.js` modules: rows of English and German, with slots (`{}`, `{n}`, `{t}`) for what changes | **yes** |
+| `text-de-page.js` | `WBTextDEPage` | The page's own text in German: what `index.html` holds beyond the labels, above all hover help, names for screen readers, list options and explanations (a test reads `index.html` and fails on a piece without German) | **yes** |
+| `text-de-program.js` | `WBTextDEProgram` | Program's text in German beyond the plan (`text-de.js` has that): the Settings dialog's fields, Tooling, Machine, Measure, the springback calibration wizard, the photo measurement, the plan search, the hardware insights | **yes** |
+| `text-de-control.js` | `WBTextDEControl` | Control's text in German beyond the run of a job (`text-de.js` and `safety-de.js` have that): connection and status messages, the Expert panels, the feed monitor card, queue and run log; a row `state: word` is the word on the state pill (`data-de="state"`) | **yes** |
+| `text-de-setup.js` | `WBTextDESetup` | The text of Control's machine setup in German: the automatic first setup, the machine tests, the bring-up checklist, the GRBL error, alarm and setting descriptions, what this machine expects of each setting | **yes** |
+| `text-de-design.js` | `WBTextDEDesign` | Design's text in German beyond the checks and fixes (`text-de.js` has those): menus and dialogs, the sketch hints, locks and parameters, the collision rules, the geometry helper, the parts library, imports and exports, the drawing dialog, the shortcuts and the tour | **yes** |
+| `i18n.js` | `WBI18N` | German interface: rewrites the shown text and the hover help from a table (and `safety-de.js`, `text-de.js`, the `text-de-*.js` tables in its list `TABLES`), keeps the English in `data-en`; `say` and `t` give code the German of text that does not pass the page; dates and large numbers the German way | no |
 | `vendor/three/*` | `THREE` | 3D rendering | no |
 | `stepwire.js` | `WBStep` | STEP → bend points, radii, wire diameter | **yes** |
 | `stepexport.js` | `WBStepOut` | Wire part → exact STEP solid (cylinders, torus bends, end caps) | **yes** |
 | `importers.js` | `WBImp` | DXF, SVG (browser only), LRA import | **yes** (not SVG) |
-| `drawing.js` | `WBDraw` | 2D drawings (SVG/PDF) | no |
+| `drawing.js` | `WBDraw` | 2D drawings (SVG/PDF), in the interface language | no |
 | `index.html`, `styles.css` | – | Page markup and styles | n/a |
 | `decimal-input.js` | – | Accepts a decimal comma in number fields | no |
 | `design-examples.js` | `WBExamples` | Starter parts shared with the planner tests | **yes** |
@@ -128,15 +137,6 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `next-step.js` | `WBNextStep` | The next-step button: which step comes next (draw, fix, plan, send, connect, start) and its words | **yes** |
 | `view-sharpness.js` | `WBViewSharpness` | The 3D views' pixel ratio: lowered for moving frames only when the frame rate is low, raised again when it recovers or the view holds still (Design and Program) | **yes** |
 | `design.js` | `WB`, `WBNotify`, `WBToast` | **Design** workspace (UI) | no |
-| `safety-de.js` | `WBSafetyDE` | The safety text in German, whole sentences with their numbers: "Before starting" items and ticks, start and resume refusals, program prompts (M0), alarm explanations | **yes** |
-| `text-de.js` | `WBTextDE` | The changing text of a normal job in German, whole pieces with their numbers and names: Design's checks and fixes, the machine chip, the next step, the geometry helper, Program's tiles, notes, bend list and accuracy, Control's status and run screen | **yes** |
-| `text-de-table.js` | `WBTextTable` | The table format of the `text-de-*.js` modules: rows of English and German, with slots (`{}`, `{n}`, `{t}`) for what changes | **yes** |
-| `text-de-page.js` | `WBTextDEPage` | The page's own text in German: what `index.html` holds beyond the labels, above all hover help, names for screen readers, list options and explanations (a test reads `index.html` and fails on a piece without German) | **yes** |
-| `text-de-design.js` | `WBTextDEDesign` | Design's text in German beyond the checks and fixes (`text-de.js` has those): menus and dialogs, the sketch hints, locks and parameters, the collision rules, the geometry helper, the parts library, imports and exports, the drawing dialog, the shortcuts and the tour | **yes** |
-| `text-de-setup.js` | `WBTextDESetup` | The text of Control's machine setup in German: the automatic first setup, the machine tests, the bring-up checklist, the GRBL error, alarm and setting descriptions, what this machine expects of each setting | **yes** |
-| `text-de-control.js` | `WBTextDEControl` | Control's text in German beyond the run of a job (`text-de.js` and `safety-de.js` have that): connection and status messages, the Expert panels, the feed monitor card, queue and run log; a row `state: word` is the word on the state pill (`data-de="state"`) | **yes** |
-| `text-de-program.js` | `WBTextDEProgram` | Program's text in German beyond the plan (`text-de.js` has that): the Settings dialog's fields, Tooling, Machine, Measure, the springback calibration wizard, the photo measurement, the plan search, the hardware insights | **yes** |
-| `i18n.js` | `WBI18N` | German interface: rewrites the shown text and the hover help from a table (and `safety-de.js`, `text-de.js`, the `text-de-*.js` tables in its list `TABLES`), keeps the English in `data-en` | no |
 | `grblsim.js` | `WBGrblSim` | Virtual GRBL 1.1, 4 axes (Control › *Try the simulator*); option `rabbit` answers the way the Rabbit GRBL 1.6.2 source does | **yes** |
 | `homing.js` | `WBHoming` | Bounded search for the screw-head home targets before `$H` | **yes** |
 | `grbl-sender.js` | `WBGrblSender` | GRBL sender: character-counting stream, ok/error matching, realtime bytes, status reports, alarms, resets, Pause and Stop of the job (protected) | **yes** |
@@ -209,6 +209,14 @@ See `tests/sim.golden.test.js` for a working example. `index.html` and `planwork
 on-screen text for its logic**: use state or data attributes, or `el.dataset.en || el.textContent` (i18n.js keeps
 the English there). Mark text that must stay as it is with `translate="no"`. `tests/electron/german.test.js` runs
 the whole L bracket job in German to catch a slip.
+
+Text that does not pass the page gets its German from code, with `WBU.say(text)` (German with decimal commas, or
+the text as it is in English): a notification, a name the app gives (an example, a copy), the drawing sheet. With a
+place, `WBU.say(text, 'drawing')`, only the rows of that place count (`drawing: Front` in a `text-de-*.js` table), so a
+user's own words are never taken for the app's. The console's own notes use `WBI18N.t` (numbers keep their point).
+The Electron shell has its own table, `desktop/text.js` (window menu, file types, message boxes). On a first start
+with nothing stored, `ui.js` takes the language from the system. G-code with its comments, what the board says, the
+run log CSV, the bring-up report and the diagnostics stay English.
 
 ## Persistence
 

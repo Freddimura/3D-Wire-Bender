@@ -102,3 +102,30 @@ test('its own German does not come back as a change of the page: a row that fits
   for (let round = 0; round < 5 && deliver(); round++);
   assert.equal(node.nodeValue, 'Wert: 66');
 });
+
+test('dates, times and large numbers are German whatever the system speaks, and a named language is kept', () => {
+  const context = vm.createContext({
+    window: {},
+    console,
+    localStorage: { getItem: () => JSON.stringify({ lang: 'de' }) },
+    document: { documentElement: {}, addEventListener() {} },
+  });
+  vm.runInContext(fs.readFileSync(path.join(APP, 'i18n.js'), 'utf8'), context);
+  const run = (/** @type {string} */ code) => vm.runInContext(code, context);
+  const noon = 'new Date(Date.UTC(2026, 11, 23, 12, 5))';
+  assert.equal(run(`${noon}.toLocaleDateString([], { timeZone: 'UTC' })`), '23.12.2026');
+  assert.equal(
+    run(`${noon}.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })`),
+    '12:05',
+  );
+  assert.equal(
+    run(`${noon}.toLocaleString(undefined, { timeZone: 'UTC' })`),
+    '23.12.2026, 12:05:00',
+  );
+  assert.equal(run(`${noon}.toLocaleDateString('en-US', { timeZone: 'UTC' })`), '12/23/2026');
+  /* a point between the thousands would be shown as a decimal comma by the page's own rule */
+  assert.equal(run('(1234567.5).toLocaleString()'), '1\u202f234\u202f567,5');
+  assert.equal(run('(200000).toLocaleString()'), '200\u202f000');
+  assert.equal(run("(1234.5).toLocaleString('en-US')"), '1,234.5');
+  assert.equal(context.window.WBI18N.say('1.5 mm and 12.25'), '1,5 mm and 12,25');
+});
