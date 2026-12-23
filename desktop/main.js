@@ -17,6 +17,7 @@ const { DiskStore } = require('./store');
 const { SerialManager } = require('./serial');
 const { readAppFile } = require('./static');
 const crashlog = require('./crashlog');
+const { languageOf, shellText } = require('./text');
 
 const ICON_PATH = path.resolve(__dirname, '..', 'build', 'icon.png');
 
@@ -40,6 +41,13 @@ let mainWindow = null;
 let store = null;
 const serial = new SerialManager();
 let lastSaveDir = '';
+/* the language the window menu was built in: it is built again when the interface language changes */
+let menuLanguage = null;
+
+/* the shell's own text (menu, file types, message boxes) in the interface language of the stored settings */
+function language() {
+  return languageOf(store ? store.getAllKV()['wirecam.app'] : null);
+}
 
 // Single instance lock so two instances don't fight over the same USB serial port
 const gotLock = app.requestSingleInstanceLock();
@@ -67,19 +75,22 @@ function filtersForFile(filename) {
     .extname(filename || '')
     .toLowerCase()
     .replace(/^\./, '');
-  const map = {
-    nc: [{ name: 'G-code', extensions: ['nc', 'gcode', 'gc', 'tap'] }],
-    gcode: [{ name: 'G-code', extensions: ['gcode', 'nc', 'gc'] }],
-    pdf: [{ name: 'PDF Drawing', extensions: ['pdf'] }],
-    svg: [{ name: 'SVG Vector Drawing', extensions: ['svg'] }],
-    json: [{ name: 'JSON', extensions: ['json'] }],
-    csv: [{ name: 'CSV Spreadsheet', extensions: ['csv'] }],
-    dxf: [{ name: 'DXF Drawing', extensions: ['dxf'] }],
-    stl: [{ name: 'STL 3D Mesh', extensions: ['stl'] }],
-    txt: [{ name: 'Text File', extensions: ['txt'] }],
-    step: [{ name: 'STEP 3D Model', extensions: ['step', 'stp'] }],
+  const names = shellText(language()).fileTypes;
+  /** @type {Record<string, string[]>} */
+  const extensions = {
+    nc: ['nc', 'gcode', 'gc', 'tap'],
+    gcode: ['gcode', 'nc', 'gc'],
+    pdf: ['pdf'],
+    svg: ['svg'],
+    json: ['json'],
+    csv: ['csv'],
+    dxf: ['dxf'],
+    stl: ['stl'],
+    txt: ['txt'],
+    step: ['step', 'stp'],
   };
-  return (map[ext] || []).concat([{ name: 'All Files', extensions: ['*'] }]);
+  const own = extensions[ext] ? [{ name: names[ext], extensions: extensions[ext] }] : [];
+  return own.concat([{ name: names.all, extensions: ['*'] }]);
 }
 
 function registerIPC() {
@@ -100,6 +111,7 @@ function registerIPC() {
     if (key === 'wirecam.app' && mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.setBackgroundColor(windowBgFromAppValue(val));
     }
+    if (key === 'wirecam.app' && languageOf(val) !== menuLanguage) buildMenu();
   });
   ipcMain.on('store:delKV', (_ev, key) => store.deleteKV(key));
 
@@ -144,90 +156,93 @@ function menuCmd(cmd) {
 
 function buildMenu() {
   const isMac = process.platform === 'darwin';
+  menuLanguage = language();
+  const { menu: label, roles } = shellText(menuLanguage);
+  /* a built-in item: Electron's own label in English, ours in German (Electron has English ones only) */
+  const role = (/** @type {string} */ name) =>
+    /** @type {import('electron').MenuItemConstructorOptions} */ ({
+      role: name,
+      ...(roles[name] ? { label: roles[name] } : {}),
+    });
   const template = /** @type {import('electron').MenuItemConstructorOptions[]} */ ([
     ...(isMac
       ? [
           {
             label: app.name,
             submenu: [
-              { role: 'about' },
+              role('about'),
               { type: 'separator' },
-              { role: 'services' },
+              role('services'),
               { type: 'separator' },
-              { role: 'hide' },
-              { role: 'hideOthers' },
-              { role: 'unhide' },
+              role('hide'),
+              role('hideOthers'),
+              role('unhide'),
               { type: 'separator' },
-              { role: 'quit' },
+              role('quit'),
             ],
           },
         ]
       : []),
     {
-      label: 'File',
+      label: label.file,
       submenu: [
-        { label: 'New Part', accelerator: 'CmdOrCtrl+N', click: () => menuCmd('new') },
+        { label: label.new, accelerator: 'CmdOrCtrl+N', click: () => menuCmd('new') },
         {
-          label: 'Open from the Library…',
+          label: label.lib,
           accelerator: 'CmdOrCtrl+O',
           click: () => menuCmd('lib'),
         },
-        { label: 'Import a File…', accelerator: 'CmdOrCtrl+I', click: () => menuCmd('imp') },
+        { label: label.imp, accelerator: 'CmdOrCtrl+I', click: () => menuCmd('imp') },
         { type: 'separator' },
-        { label: 'Save Part', accelerator: 'CmdOrCtrl+S', click: () => menuCmd('save') },
-        { label: 'Save as a Copy', accelerator: 'CmdOrCtrl+Shift+S', click: () => menuCmd('copy') },
-        { label: 'Export…', accelerator: 'CmdOrCtrl+E', click: () => menuCmd('exp') },
-        { label: 'Export G-code…', accelerator: 'CmdOrCtrl+G', click: () => menuCmd('gcode') },
+        { label: label.save, accelerator: 'CmdOrCtrl+S', click: () => menuCmd('save') },
+        { label: label.copy, accelerator: 'CmdOrCtrl+Shift+S', click: () => menuCmd('copy') },
+        { label: label.exp, accelerator: 'CmdOrCtrl+E', click: () => menuCmd('exp') },
+        { label: label.gcode, accelerator: 'CmdOrCtrl+G', click: () => menuCmd('gcode') },
         { type: 'separator' },
-        { label: 'Export the Whole Setup…', click: () => menuCmd('setx') },
-        { label: 'Import a Setup…', click: () => menuCmd('seti') },
+        { label: label.setx, click: () => menuCmd('setx') },
+        { label: label.seti, click: () => menuCmd('seti') },
         { type: 'separator' },
         {
-          label: 'Open Data Folder',
+          label: label.dataDir,
           click: () => shell.openPath(store.dataDir),
         },
-        { label: 'Save Diagnostics…', click: () => menuCmd('diag') },
+        { label: label.diag, click: () => menuCmd('diag') },
         { type: 'separator' },
-        isMac ? { role: 'close' } : { role: 'quit' },
+        isMac ? role('close') : role('quit'),
       ],
     },
     {
-      label: 'Edit',
+      label: label.edit,
       submenu: [
-        { role: 'undo' },
-        { role: 'redo' },
+        role('undo'),
+        role('redo'),
         { type: 'separator' },
-        { role: 'cut' },
-        { role: 'copy' },
-        { role: 'paste' },
-        { role: 'selectAll' },
+        role('cut'),
+        role('copy'),
+        role('paste'),
+        role('selectAll'),
       ],
     },
     {
-      label: 'View',
+      label: label.view,
       submenu: [
         // Reload drops the serial connection, so installed builds leave it (and DevTools) out; npm start keeps them
         ...(app.isPackaged
           ? []
-          : [
-              { role: 'reload' },
-              { role: 'forceReload' },
-              { role: 'toggleDevTools' },
-              { type: 'separator' },
-            ]),
-        { role: 'resetZoom' },
-        { role: 'zoomIn' },
-        { role: 'zoomOut' },
+          : [role('reload'), role('forceReload'), role('toggleDevTools'), { type: 'separator' }]),
+        role('resetZoom'),
+        role('zoomIn'),
+        role('zoomOut'),
         { type: 'separator' },
-        { role: 'togglefullscreen' },
+        role('togglefullscreen'),
       ],
     },
     {
-      label: 'Window',
+      label: label.window,
       submenu: [
-        { role: 'minimize' },
-        { role: 'zoom' },
-        ...(isMac ? [{ type: 'separator' }, { role: 'front' }] : [{ role: 'close' }]),
+        role('minimize'),
+        role('zoom'),
+        ...(isMac ? [{ type: 'separator' }, role('front')] : [role('close')]),
       ],
     },
   ]);
@@ -333,15 +348,15 @@ function createWindow() {
   };
   // The page refuses to unload while a program runs on the bender (control.js); ask before quitting
   mainWindow.webContents.on('will-prevent-unload', (ev) => {
+    const text = shellText(language()).running;
     const choice = dialog.showMessageBoxSync(mainWindow, {
       type: 'warning',
-      buttons: ['Keep running', 'Hold and close'],
+      buttons: [text.keep, text.close],
       defaultId: 0,
       cancelId: 0,
-      title: 'A program is running',
-      message: 'A program is running on the bender.',
-      detail:
-        'Closing sends a feed hold to the machine and drops the connection. The part will not be finished, and the feed monitor and interlocks stop watching.',
+      title: text.title,
+      message: text.message,
+      detail: text.detail,
     });
     if (choice === 1) ev.preventDefault();
   });
@@ -370,15 +385,15 @@ function createWindow() {
     });
     const win = mainWindow;
     if (!win || win.isDestroyed()) return;
+    const text = shellText(language()).stopped;
     const choice = dialog.showMessageBoxSync(win, {
       type: 'error',
-      buttons: ['Reload', 'Close'],
+      buttons: [text.reload, text.close],
       defaultId: 0,
       cancelId: 1,
-      title: 'Wire Bender stopped',
-      message: 'The Wire Bender window stopped working (' + reason + ').',
-      detail:
-        'A feed hold was sent and the machine connection was closed. Your settings and saved parts are kept. After reloading, File › Save Diagnostics… saves a report you can send with a description of what you were doing.',
+      title: text.title,
+      message: text.message.replace('{}', reason),
+      detail: text.detail,
     });
     if (win.isDestroyed()) return;
     if (choice === 0) win.webContents.reload();

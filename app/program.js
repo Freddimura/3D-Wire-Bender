@@ -1829,9 +1829,13 @@
   );
   orbit.addEventListener('change', ghostAwake);
   /* the 3D view holds still while the search window is up: the frozen scene sits under the window, and the CPU goes to the search */
-  let srchDrawn = false;
+  let srchDrawn = false,
+    drewLast = false,
+    restUntil = 0;
   function loop(now) {
     requestAnimationFrame(loop);
+    if (drewLast) restUntil = now + WBViewSharpness.restAfter(SHARP, now - lastT);
+    drewLast = false;
     const dt = Math.min(0.1, (now - lastT) / 1000);
     lastT = now;
     if (!visible() && !mountEl) return;
@@ -1877,11 +1881,12 @@
     }
     if (!dirty && glr && WBViewSharpness.needsSharpFrame(SHARP, now, glr.getPixelRatio()))
       dirty = true;
-    if (dirty) {
+    if (dirty && now >= restUntil) {
       drawFrame(now);
       keepPrograms();
       placeBlabs();
       dirty = false;
+      drewLast = true;
     }
   }
   /* adaptive sharpness (view-sharpness.js): moving frames may drop to 1× or 0.75× pixels when they come slowly; a view
@@ -3513,8 +3518,9 @@
     renderTool();
     renderMachineTab();
   }
-  document.querySelector('.pside').addEventListener('change', (e) => {
-    const k = e.target.dataset.pk;
+  /* on the document, not on Program's side panel: Settings moves these fields into its own dialog */
+  document.addEventListener('change', (e) => {
+    const k = e.target instanceof HTMLElement ? e.target.dataset.pk : '';
     if (!k) return;
     const v = parseFloat(e.target.value);
     if (!isFinite(v)) {
@@ -4878,7 +4884,10 @@
     },
     live(k, lt) {
       if (!R) return;
-      live = { k: clamp(k, 0, R.moves.length - 1), lt: clamp(lt, 0, 1) };
+      const at = { k: clamp(k, 0, R.moves.length - 1), lt: clamp(lt, 0, 1) };
+      /* a machine that stands still reports the same place several times a second: nothing new to draw */
+      if (live && live.k === at.k && live.lt === at.lt) return;
+      live = at;
       needShow = dirty = true;
     },
     /* where along the plan is the machine? pos in work coordinates {X,Y,Z,A}; searches from move k0 a few moves ahead */

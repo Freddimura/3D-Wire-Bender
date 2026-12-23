@@ -42,11 +42,11 @@ test(
       await page.getByRole('button', { name: 'Beispiele', exact: true }).click();
       await page
         .locator('.excard')
-        .filter({ hasText: 'L bracket' })
+        .filter({ hasText: 'L-Winkel' })
         .locator('button')
         .first()
         .click();
-      await page.waitForFunction(() => window.WB.part().name === 'L bracket');
+      await page.waitForFunction(() => window.WB.part().name === 'L-Winkel');
 
       // File › Export… shows the export buttons
       await page.locator('#bFile').click();
@@ -90,7 +90,7 @@ test(
         },
       );
       await page.locator('[data-wsbtn="program"]').click();
-      await page.waitForFunction(() => window.WBProgram?.plan()?.part.name === 'L bracket');
+      await page.waitForFunction(() => window.WBProgram?.plan()?.part.name === 'L-Winkel');
       await page.locator('#pSend').click();
       await page.getByRole('button', { name: 'Passt — senden' }).click();
       await page.locator('#rStart').click();

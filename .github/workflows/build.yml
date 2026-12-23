@@ -1,18 +1,17 @@
 name: Build Desktop Installers
-# TEMPORARY on this branch only: repeats the Electron smoke test on Windows with a log of every step
+# TEMPORARY on this branch only: repeats the start of a browser test to find why it sometimes fails
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   repro:
-    runs-on: windows-latest
-    timeout-minutes: 18
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2]
-        mode: [all, none, noshots, nosnaps]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -20,14 +19,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx install-electron --no
-      - shell: bash
-        timeout-minutes: 13
+      - run: npx playwright install --with-deps chromium
+      - run: for i in $(seq 1 8); do node --test tests/web/tmp-resume.test.js | grep "RESULT\|^ok\|^not ok"; done
+        timeout-minutes: 11
         continue-on-error: true
-        env:
-          DEBUG: pw:api
-          TT_MODE: ${{ matrix.mode }}
-        run: |
-          for i in 1 2 3 4 5 6 7 8 9; do
-            node --test --test-name-pattern "designs, plans and runs" tests/electron/smoke.test.js > run.log 2>&1 && echo "OK $TT_MODE $(grep -m1 duration_ms run.log)" || { echo "FAILED $TT_MODE"; cut -c1-260 run.log | grep 'failed$\|tracing.stop\|duration\|error:'; }
-          done

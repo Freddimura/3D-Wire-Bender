@@ -72,3 +72,74 @@ test('safe ranges are rounded inwards', () => {
   );
   assert.match(E.rangeTip('A2', range('ang', 80, 95)), /^Bend angle: 80–95°\. /);
 });
+
+/* what Design's Checks list says about the machine: it must agree with the machine chip */
+const clears = { coll: 0, warn: 0, errors: [], hit: null, errAt: null };
+const hits = { ...clears, coll: 2, hit: { pt: 1, dn: 3, prim: 'nozzle holder' } };
+const noReach = { ...clears, errors: ['no head angle', 'more'], errAt: { pt: 2, dn: 1 } };
+
+test('Checks: a hit on the machine is an error in the list, also beside errors in the drawing', () => {
+  const [issue, ...more] = E.machineIssues(hits, []);
+  assert.deepEqual(more, []);
+  assert.equal(issue.lvl, 'err');
+  assert.equal(issue.v, 1, 'Focus goes to the point');
+  assert.equal(issue.helper, true, 'offers the geometry helper');
+  assert.equal(
+    issue.msg,
+    'The bend at point 1 (3rd in the bending order): the wire hits the nozzle holder',
+  );
+  assert.equal(E.machineIssues(hits, [{ lvl: 'err' }]).length, 1);
+});
+
+test('Checks: a hit without a bend, or without details, is still listed', () => {
+  const tail = { ...hits, hit: { pt: null, dn: null, prim: 'bend tower' } };
+  assert.equal(E.machineIssues(tail, [])[0].msg, 'The wire hits the bend tower');
+  assert.equal('v' in E.machineIssues(tail, [])[0], false, 'nothing to focus');
+  assert.equal(E.machineIssues({ ...hits, hit: null }, [])[0].msg, 'The wire hits the machine');
+});
+
+test("Checks: a bend that can't be made is listed once, not again when the drawing has the error", () => {
+  const [issue] = E.machineIssues(noReach, [{ lvl: 'warn' }]);
+  assert.equal(issue.msg, 'no head angle');
+  assert.equal(issue.v, 2);
+  assert.deepEqual(E.machineIssues(noReach, [{ lvl: 'err' }]), []);
+});
+
+test('Checks says "no issues" only after a simulation that clears', () => {
+  assert.deepEqual(E.machineIssues(clears, []), []);
+  assert.deepEqual(E.machineIssues(null, []), [], 'no result yet');
+  assert.equal(E.noIssuesText(clears, false), 'No issues found for this machine.');
+  assert.match(E.noIssuesText(null, true), /still running/);
+  assert.match(E.noIssuesText(null, false), /not checked on the machine/);
+  assert.equal(E.noIssuesText({ ...clears, warn: 1 }, false), 'No collisions, 1 close call.');
+  assert.equal(E.noIssuesText({ ...clears, warn: 2 }, false), 'No collisions, 2 close calls.');
+});
+
+test('a bend by its point and its place in the bending order', () => {
+  const order = (n) => /\((\S+) in/.exec(E.bendText(4, n))[1];
+  assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 30, 101, 111].map(order), [
+    '1st',
+    '2nd',
+    '3rd',
+    '4th',
+    '11th',
+    '12th',
+    '13th',
+    '21st',
+    '22nd',
+    '30th',
+    '101st',
+    '111th',
+  ]);
+  assert.equal(E.bendText(4, null), 'The bend at point 4');
+  assert.equal(E.bendText(null, 2), 'A bend');
+});
+
+test('a problem in few words names the point in the drawing, not the place in the bending order', () => {
+  assert.equal(E.problemText(hits), 'Bend at point 1 hits the nozzle holder');
+  assert.equal(E.problemText(noReach), "Bend at point 2 can't be made");
+  assert.equal(E.problemText({ ...clears, errors: ['two points'] }), "The part can't be bent");
+  assert.equal(E.problemText({ ...hits, hit: null }), 'The wire hits the machine');
+  const tail = { ...hits, hit: { pt: null, dn: null, prim: 'bend tower' } };
+  assert.equal(E.problemText(tail), 'The wire hits the bend tower');
+});

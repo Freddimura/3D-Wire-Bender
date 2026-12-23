@@ -349,3 +349,19 @@ test('Go to zero lowers the pins first, then turns the head and the disc, and ne
   assert.deepEqual(O.goToZeroLines(['X', 'Z']), ['G90 G0 Z0']);
   assert.deepEqual(O.goToZeroLines(['X']), []);
 });
+
+test('a machine test moves Y, Z or A only on a homed machine', () => {
+  const limits = { lift: 10, zTravel: 155, rotLimit: 180 };
+  const move = (axis, delta, homed, pos = 0) =>
+    O.testMoveRefusal({ axis, pos, delta, homed, limits });
+  /* before homing the board counts from wherever the axis stood at power-on: "Z 0" can be the disc at 150°,
+     and a 90° test move from there used to pass the travel check */
+  assert.match(move('Z', 90, false), /not homed.*where Z stands.*Home first/);
+  assert.match(move('Y', 8, false), /not homed.*where Y stands/);
+  assert.match(move('A', 90, undefined), /not homed/, 'not known counts as not homed');
+  /* homed, the travel decides */
+  assert.equal(move('Z', 90, true), '');
+  assert.match(move('Z', 90, true, 100), /the bend disc from 100° to 190°/);
+  /* the feed has no end and no home */
+  assert.equal(move('X', 50, false), '');
+});

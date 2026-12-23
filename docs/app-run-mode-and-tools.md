@@ -6,6 +6,77 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The run screen rests while the machine stands still (2026-12-23)
+
+- Control's run screen drew its 3D view again for every status report, several times a second, also at a prompt where nothing moves. It draws only when the machine has moved now.
+- It mattered on a computer without a graphics card, where one picture takes seconds: the screen fell behind and did not catch up while the program waited. The buttons were not affected: measured on the simulator in that state, Resume and Stop reacted within 3 ms.
+- On such a computer Program's 3D view (also the one on the run screen) now rests after each picture as long as the picture took, at most 3 s, and draws moving pictures at the lowest sharpness (`restAfter` in `view-sharpness.js`). Only two pictures in a row that take over 0.25 s switch this on, so a computer with a graphics card sees no change.
+- Found through the Windows smoke test, which waits for the screen before it clicks and once timed out on Resume.
+
+## The Mac app is no longer called damaged (2026-12-24)
+
+- The Mac installer from GitHub had an incomplete signature, which an Apple silicon Mac reports as a damaged app. Without an Apple certificate it now gets a complete ad-hoc signature, so macOS shows its normal question for an unknown developer (`docs/signing.md` has the steps). The build checks the signature and starts the app from the finished installer.
+
+## Everything a German user sees is German (2026-12-23)
+
+- The window menu (Datei, Bearbeiten, Ansicht, Fenster and their items), the file types in the save dialog and the two system message boxes (a program is running, the window stopped) are German when the interface is. The shell has its own table for them, `desktop/text.js`; the menu is built again when the language changes. English is unchanged.
+- The 2D drawing sheet is German, with decimal commas: views, the point and bend tables, the title block. Preview, SVG and PDF are the same sheet. The part name and the notes are the user's words and stay as typed.
+- Names the app gives are German: the examples (L-Winkel, U-Klammer, Bügel, …) on their cards and as the part they open, the sample part of a first start (Beispielwinkel), a copy (… Kopie) and a mirrored copy (… (gespiegelt)). A part that was saved under an English name keeps it.
+- System notifications, and the app's own notes in the console, are German. What the board answers and what is sent stay as they are.
+- Dates, times and large numbers are written the German way with the German interface, whatever language the system speaks: 23.12.2026, 20:37, and 200 000 with a narrow space. Before, a large number came out as "1,234", which reads as a decimal in German.
+- On a first start with nothing stored, the interface takes the system's language (German, else English) and keeps it as if chosen; Settings › App › Language changes it. A profile that already has settings keeps its language.
+- How: text that does not pass the page gets its German from code with `WBU.say(text)`, and `WBU.say(text, place)` asks only for the rows of that place (`drawing: Front`, `example: L bracket`), so a user's own words are never taken for the app's. The German tables and `i18n.js` now load before `design.js`, so the sample part can be named at start.
+- Stays English, on purpose: the G-code with its comments (the same program in both languages, on screen, in the file and on the wire), the run log CSV (data columns), the bring-up report and the diagnostics (written for the developer), part names from an imported CAD model. The Windows installer already follows the system language (electron-builder's default).
+- Tests: `tests/desktop-text.test.js` (the shell's German is complete and `main.js` uses it), `tests/drawing.test.js` (the German sheet; every word of the sheet has a row), `tests/i18n.test.js` (dates and numbers), `tests/text-de-tables.test.js` (every example has a German name), `tests/web/smoke.test.js` (a first start on a German system, and a profile with settings keeps its language). The German Electron run opens the L-Winkel. The Electron tests start with `--lang=en-US`, so they read English on any machine.
+- Not seen on a real Windows or macOS desktop yet: the window menu and the message boxes (the Electron tests run on Linux and do not open them).
+
+## The rest of the interface reads German (2026-12-23)
+
+- With the German interface on, what the last round left in English is German now: the hover help and the "?" bubbles, the names screen readers say and the list options (`text-de-page.js`); Program's Settings dialog, Tooling, Machine, Measure, the springback calibration wizard, the photo measurement, the plan search and the hardware insights (`text-de-program.js`); Control's connection and status messages, the Expert panels, the feed monitor card, the queue and the run log (`text-de-control.js`); the automatic first setup, the machine tests, the bring-up checklist and the GRBL error, alarm and setting descriptions (`text-de-setup.js`); Design's menus and dialogs, sketch hints, locks and parameters, collision rules, the parts library, imports and exports, the shortcuts and the tour (`text-de-design.js`). About 2,000 rows in five engine modules; `i18n.js` asks them after its own labels, the safety text and the job text.
+- The machine's state reads German on the state pills (Idle → Bereit, Run → Läuft, Hold → Halt, Home → Referenzfahrt, Door → Tür offen). A word that means something else in another place keeps both meanings: the element names its place (`data-de="state"`), and the table has the row for that place (`state: Run`), so "Run" on a button is still "Ausführen". The code goes on reading the state itself, never the word on the pill.
+- The tables share one format (`text-de-table.js`): a row is the English with its German, with slots for what changes. New slots: a plural s, a comma list, text that may be missing, and a slot that only takes text which has German itself (for rows that are nearly all slots).
+- Stays as it is, on purpose: the G-code listing and its comments, the console, part and example names (L bracket, U clip), part names from the CAD model, file formats and units. The 2D drawing sheet stays English too; its preview in the dialog is now exactly the sheet that is downloaded (before, the German interface rewrote the preview only).
+- Fixed on the way: Settings headings are upper case by style, not in the text, so the German table finds them. A wire name with its unit ("Ø2 mm Spring steel") gets its German material.
+- A safeguard from testing this round: a row that is nearly all slots can also fit German text. The button "$100=66 schreiben" in the "Before starting" dialog fitted the new row for a settings line of the first setup, which wrote it again with a colon, met its own text and wrote it again, without end; the German Electron run caught the frozen page. That row and the general alarm row now only take text that has German, and `i18n.js` no longer meets its own writing as a change of the page.
+- Tests: `tests/text-de-tables.test.js` checks every row of every table: it is German, comes out as written through the whole lookup, its English is still what the app's code writes (so a sentence that changes without its German fails), and no row fits German text. `tests/i18n.test.js` runs `i18n.js` on a stand-in page. `tests/web/smoke.test.js` reads Control's state, board settings, bring-up checklist and first setup in German on the simulator. The German Electron run of the L bracket is unchanged and passes.
+- Not changed: homing, streaming, the `$` settings and their expected values, alarms and interlocks. Their English text is only read, as the key of the German rows.
+
+## Checks lists hits on the machine (2026-12-23)
+
+- Design › Checks said "No issues found for this machine" while the machine chip showed a collision: Checks, its warning triangle, the footer ("No errors") and the Design tab ("ready") only counted the issues of the drawing. They now also count what the background simulation found: the first hit, or the bend that can't be made, with Focus and a button that opens the geometry helper.
+- With an empty list, Checks says when the simulation is still running, did not run, or found close calls. "No issues found for this machine" now means that the part was simulated and clears.
+- The machine chip, the tag at a dragged point and the example cards named a bend by its place in the bending order ("bend 3") where the next-step button named its point ("point 1"). All now use the same words with the point: "Bend at point 1 hits the …".
+- After a change to the part, the next-step button no longer shows the result of the shape before it.
+
+## The normal job reads German (2026-12-23)
+
+- With the German interface on, the text that changes with the part and the machine stayed English: the next-step button's hint, Design's check and its recommendations, the machine chip, the geometry helper's changes, Program's tiles, notes, warnings, bend list and accuracy, Control's status lines, the homing dialog and the run screen. `i18n.js` translates fixed labels from a table, and these sentences carry numbers and names.
+- New engine module `text-de.js` (`WBTextDE`): each of these sentences as a pattern with its numbers, bend points, wire and machine part names kept. `i18n.js` asks it after its own table and the safety text (`safety-de.js`). The built-in machine's part names are German (nozzle holder → Düsenhalter); names from an imported CAD model, part names and file names stay as they are.
+- Also German now: the Shapes dialogs (fields, the size line, the coil's step bending and its check on the machine) and the Sketch controls help.
+- The geometry helper's card showed its German buttons cut off ("bernehme" for "Übernehmen"): the buttons were squeezed by the sentence beside them, in English by a few pixels too. The buttons now keep their width and the sentence wraps; in German the card may be 420 px wide instead of 340 px.
+- Still English: hover help and the "?" bubbles that were not in the table already, the Settings dialog, Program › Measure and the calibration wizard, the Expert panels (console, firmware settings, run log, macros, setup), the first setup, bring-up checklist and machine tests, GRBL's state words (Idle, Alarm) and the G-code listing with its comments.
+- `tests/text-de.test.js` takes the sentences from the code that writes them (Design's check on crafted parts, the planner on all 12 examples at two wire sizes, the next step, the geometry helper, the run screen, the shape fields, the help list in `index.html`), so an English sentence that changes without its German fails there. Found by the app critique of 2026-12-22 (C3).
+
+## The top bar no longer overlaps itself (2026-12-23)
+
+- With a long hint in the next-step button ("Fix: Bend at point 1 hits the head / …") the Control tab slid under the button, the button's own label ("FIX", in German "KORRIGIEREN") was squeezed into its hint, and the "unsaved" badge ran out of the name field over Undo. It showed at 1280 px in English and still at 1440 px in German, where the tabs, the label and "nicht gespeichert" are wider.
+- The bar now gives way in one place: the hint shortens to "…". The tabs and the label keep their width, the part name gives way to the badge down to its minimum, and the badge stays inside the name field.
+- At laptop widths "unsaved" is the dot the styles always meant it to be (a later rule had brought the word back beside the dot). In German the dot comes below 1600 px, and the bar wraps onto two rows below 1180 px instead of 1120 px.
+- Tested in the browser version at 1280 and 1440 px in both languages (`tests/web/smoke.test.js`), and by eye from 1024 to 1920 px. Found by the app critique of 2026-12-22 (C3, C19).
+
+## Numbers typed in Settings are saved (2026-12-23)
+
+- A number typed in the Settings dialog (speeds, clearances and surroundings, bend head geometry, drive and step bending values) changed nothing: the plan and the G-code kept the old value and nothing was stored, while the dialog went on showing what was typed. A feed of 1000 mm/min still gave `F4055` on the first wire feed of the L bracket. The same field worked in Program's own Tooling and Machine tabs, which only the Expert interface shows.
+- Cause: Settings moves Program's blocks into its dialog, and Program listened for these fields on its side panel only. It now listens on the page (`program.js`), wherever the fields are shown. The switches and lists in Settings were not affected.
+- A value typed there before this fix was never stored. After updating, Settings shows the value in use: set it again where needed.
+- Tested in the browser version by typing a feed into the dialog (`tests/web/smoke.test.js`). Found by the app critique of 2026-12-22 (C1).
+
+## A frozen app no longer pauses the part (2026-12-23)
+
+- When the app itself froze for more than 4 s (a slow 3D drawing, for example), it took the missing status reports for a board that had stopped answering: a running part was paused with "GRBL stopped answering", and a start in that moment was refused. The board now gets 4 s to answer after the freeze before a part is paused.
+- A board that really stops answering still pauses the part after 4 s, also when it goes silent during a freeze or the app keeps freezing.
+- Found by a browser test that failed now and then on GitHub.
+
 ## Pin lift, head limit and head homing match the v5 machine (2026-12-22)
 
 - `$101` (pin lift) is 230.006 steps/mm instead of 533.333. The old value was for the straight lift. The v5 screw pushes the tilting arm 90 mm from its pivot and the pins sit at 208.69 mm, so Y10 would have lifted the pins about 23 mm. Control › Machine setup shows a board that still has the old value; write the settings again there.
@@ -19,6 +90,12 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Design › Dimensions refused every formula with a parameter (`W/2`, `W*2 + 5`) with "Use a number or a parameter formula like W/2": they were run as code, which the page's security policy blocks. Design now reads the formula itself (`WBDesignCore.evalExpr`: `+ - * /`, brackets, numbers and parameter names).
 - A formula that is refused no longer stays on the lock: the lock keeps its last value.
 - Found by the audit of 2026-12-22. The unit tests missed it because Node has no such policy; `tests/web/smoke.test.js` now types a formula in the page.
+
+## Machine tests on Y, Z and A need a homed machine (2026-12-23)
+
+- Machine tests › Steps/mm, Backlash and Speed check each move against the travel, but they did so on a machine that was only unlocked too. Before homing the board counts from wherever each axis stood at power-on, so the check passed on a made-up position: with the disc standing at 150° and reported as 0°, the 90° steps test would have run it to 240°. Now a test move on Y, Z or A is refused until the machine is homed, with the reason. The feed (X) test is unchanged: the feed has no end and no home.
+- The bring-up checklist already homes ("First setup") before "Machine tests". The homing repeatability test homes by itself, as before.
+- The decision is `WBOperator.testMoveRefusal` (`operator-core.js`): a homed machine first, then the travel check (`testMoveRoom`, unchanged). Tested on the simulator, unlocked and not homed (`tests/electron/machine-tests.test.js`). Found by the audit of 2026-12-22 (M1).
 
 ## A resume program is refused once the machine moved (2026-12-21)
 
@@ -1017,6 +1094,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - STEP export was checked with OpenCascade only, not yet opened in Fusion, SolidWorks or FreeCAD.
 - The feed monitor's watchdog (firmware 1.2, 2026-12-22) was tested with stand-ins for MicroPython only. Check on a Pico: it runs for an hour with the app connected and with the port open but unread without restarting, and in service mode Thonny can copy a new file without a restart.
 - Feed monitor firmware 1.1 has not run on a Pico. Check there: a 0x03 byte no longer stops it, and holding the feed hold button at power-up lets Thonny stop it.
+- Mac installer (2026-12-24): the signature check and the start of the app ran on GitHub's Mac only, on a file that was never downloaded. That macOS offers _Open Anyway_ for the downloaded app is not tried on a real Mac yet.
 - Bring-up checklist (2026-12-12) tested on the GRBL simulator only (without the Pico simulator): that the Rabbit board reports `Ov:` and honours the override bytes, and that the checklist sees the real E-stop, lid and driver alarm inputs.
 - Round 21 homing assumes:
   - Rabbit GRBL reports limit pins as letters `Y`, `Z`, `A` in `Pn:`.

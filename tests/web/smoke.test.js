@@ -9,7 +9,8 @@ const { chromium } = require('playwright');
 const { createServer } = require('../../web/serve');
 const { INPUTS, prepare, scenario, lidNotFitted } = require('../interlock-scenarios');
 
-async function open() {
+/** @param {object} [options] more options for the browser context, such as the system language (locale) */
+async function open(options = {}) {
   const server = createServer();
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const browser = await chromium
@@ -26,6 +27,7 @@ async function open() {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     acceptDownloads: true,
+    ...options,
   });
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
@@ -134,8 +136,12 @@ test(
     const { context, page, errors, url, close } = await open();
     let tracing = false;
     try {
-      await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
-      tracing = true;
+      /* recording every step overloads a slow runner while the 3D view plays: clicks time out, and saving the
+         recording takes minutes. So only on request (WB_TRACE=1; on GitHub: re-run the job with debug logging) */
+      if (process.env.WB_TRACE) {
+        await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
+        tracing = true;
+      }
       await page.goto(url);
       await skipTour(page);
       await openExample(page, 'L bracket');
@@ -181,8 +187,11 @@ test(
       assert.equal(await page.evaluate(() => window.WBControl._G.job.errors), 0);
       assert.deepEqual(errors, [], 'page errors');
     } catch (error) {
+      await mkdir(join(__dirname, '../../test-results'), { recursive: true });
+      await page
+        .screenshot({ path: join(__dirname, '../../test-results/web-smoke.png'), timeout: 10_000 })
+        .catch(() => {});
       if (tracing) {
-        await mkdir(join(__dirname, '../../test-results'), { recursive: true });
         await context.tracing
           .stop({ path: join(__dirname, '../../test-results/web-smoke.zip') })
           .catch(() => {});
@@ -429,6 +438,371 @@ test(
 );
 
 test(
+  'a number typed in the Settings dialog is saved and used by the plan',
+  { timeout: 90_000 },
+  async () => {
+    const { page, errors, url, close } = await open();
+    try {
+      await page.goto(url);
+      await skipTour(page);
+      await openExample(page, 'L bracket');
+      /* the feed rate of the first wire feed in the program */
+      const wireFeed = () =>
+        page.evaluate(() => {
+          const line = /^G1 X\S+.* F([\d.]+)/m.exec(window.WBProgram.gcode() || '');
+          return line ? Number(line[1]) : 0;
+        });
+      await page.locator('[data-wsbtn="program"]').click();
+      await page.waitForFunction(() => window.WBProgram.planCurrent());
+      const before = await wireFeed();
+      assert.ok(before > 2000, `the default feed is fast (F${before})`);
+      /* typed as a person does: Settings shows Program's fields in its own dialog */
+      await page.locator('#bSet').click();
+      const feed = page.locator('#setOv [data-pk="feedF"]');
+      await feed.click();
+      await page.keyboard.press('Control+a');
+      await page.keyboard.type('1000');
+      await page.keyboard.press('Tab');
+      await page.locator('#setClose').click();
+      await page.locator('#setOv').waitFor({ state: 'hidden' });
+      assert.equal(await page.evaluate(() => window.WBProgram.profile().feedF), 1000);
+      assert.equal(
+        await page.evaluate(
+          () => JSON.parse(window.localStorage.getItem('wirecam.program') || '{}').feedF,
+        ),
+        1000,
+        'saved',
+      );
+      await page.waitForFunction(() => window.WBProgram.planCurrent(), null, { timeout: 30_000 });
+      const after = await wireFeed();
+      assert.ok(
+        after > 0 && after < before / 2,
+        `the program feeds slower (F${before} to F${after})`,
+      );
+      /* the dialog shows the same value again, now from the saved profile */
+      await page.locator('#bSet').click();
+      assert.equal(await page.locator('#setOv [data-pk="feedF"]').inputValue(), '1000');
+      assert.deepEqual(errors, [], 'page errors');
+    } finally {
+      await close();
+    }
+  },
+);
+
+test(
+  'the top bar keeps its tabs, the next-step label and the unsaved badge apart, in English and in German',
+  { timeout: 120_000 },
+  async () => {
+    for (const lang of ['en', 'de'])
+      for (const width of [1280, 1440]) {
+        const { context, page, errors, url, close } = await open();
+        try {
+          await context.addInitScript((value) => {
+            if (!window.localStorage.getItem('wirecam.app'))
+              window.localStorage.setItem('wirecam.app', JSON.stringify({ lang: value }));
+          }, lang);
+          await page.setViewportSize({ width, height: 900 });
+          await page.goto(url);
+          await skipTour(page);
+          /* an unsaved part whose next step has a long hint: "Fix: Bend at point 1 hits the head / …" */
+          await page.getByRole('button', { name: /^(SHAPES|FORMEN)/ }).click();
+          await page.getByRole('button', { name: /^(Examples|Beispiele)$/ }).click();
+          await page
+            .locator('.excard')
+            .filter({ hasText: lang === 'de' ? 'Langer Rahmen mit Lücke' : 'Long frame with gap' })
+            .locator('button')
+            .first()
+            .click();
+          await page.locator('#bNext.err').waitFor({ timeout: 30_000 });
+          const problems = await page.evaluate(() => {
+            const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+            const found = [];
+            const tabs = box('nav.steps');
+            for (const tab of document.querySelectorAll('nav.steps .step'))
+              if (tab.getBoundingClientRect().right > tabs.right + 1)
+                found.push(`the ${tab.dataset.wsbtn} tab leaves the tab bar`);
+            if (tabs.right > box('#bNext').left + 1) found.push('the tabs run under the next step');
+            const label = document.querySelector('#bNextK');
+            if (label.scrollWidth > label.clientWidth + 1)
+              found.push('the next-step label is squeezed into its hint');
+            if (box('#dirty').width === 0) found.push('no unsaved badge');
+            if (box('#dirty').right > box('.pn').right + 1) found.push('the badge leaves the name');
+            if (box('.pn').right > box('#bUndo').left + 1) found.push('the name runs under Undo');
+            if (document.documentElement.scrollWidth > window.innerWidth)
+              found.push('the page is wider than the window');
+            return found;
+          });
+          assert.deepEqual(problems, [], `${lang} at ${width} px`);
+          assert.deepEqual(errors, [], 'page errors');
+        } finally {
+          await close();
+        }
+      }
+  },
+);
+
+test(
+  'in German a part that hits the machine is explained in German, and the fix card shows its buttons whole',
+  { timeout: 120_000 },
+  async () => {
+    const { context, page, errors, url, close } = await open();
+    try {
+      await context.addInitScript(() => {
+        if (!window.localStorage.getItem('wirecam.app'))
+          window.localStorage.setItem('wirecam.app', JSON.stringify({ lang: 'de' }));
+      });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(url);
+      await skipTour(page);
+      await page.getByRole('button', { name: /^FORMEN/ }).click();
+      await page.getByRole('button', { name: 'Beispiele', exact: true }).click();
+      await page
+        .locator('.excard')
+        .filter({ hasText: 'Langer Rahmen mit Lücke' })
+        .locator('button')
+        .first()
+        .click();
+      /* the sentences with the part's numbers in them: text-de.js, asked by i18n.js */
+      await page.locator('#bNext.err').waitFor({ timeout: 30_000 });
+      await page.waitForFunction(() =>
+        /^Biegung an Punkt \d+ kollidiert mit/.test(document.querySelector('#bNextT').textContent),
+      );
+      assert.equal(await page.locator('#bNextK').textContent(), 'Korrigieren');
+      /* the geometry helper's card: its German words are longer than "Apply" and "2 more…" */
+      await page.locator('.fixchip.ok .btn').first().waitFor({ timeout: 60_000 });
+      await page.waitForFunction(
+        () =>
+          /^✓ /.test(document.querySelector('.fixchip .fct b').textContent) &&
+          document.querySelector('.fixchip .btn').textContent === 'Übernehmen',
+      );
+      const squeezed = await page.evaluate(() =>
+        [...document.querySelectorAll('.fixchip button')]
+          .filter((button) => button.scrollWidth > button.clientWidth + 1)
+          .map((button) => button.textContent.trim() || 'close'),
+      );
+      assert.deepEqual(squeezed, [], 'buttons cut off in the fix card');
+      const [card, triangle] = await Promise.all(
+        ['.fixchip', '#dWarnBtn'].map((part) => page.locator(part).boundingBox()),
+      );
+      assert.ok(card.x + card.width <= triangle.x, 'the card is not under the warning triangle');
+      assert.match(
+        await page.locator('.fixchip .fct small').textContent(),
+        /^kollidiert nicht mit der Maschine/,
+      );
+      assert.deepEqual(errors, [], 'page errors');
+    } finally {
+      await close();
+    }
+  },
+);
+
+test(
+  'a first start on a German system is German: the interface, the sample part, the examples and the drawing sheet',
+  { timeout: 120_000 },
+  async () => {
+    const { page, errors, url, close } = await open({ locale: 'de-DE' });
+    try {
+      await page.goto(url);
+      await page.waitForFunction(() => Boolean(window.WB && window.WBI18N));
+      assert.equal(await page.evaluate(() => document.documentElement.lang), 'de');
+      assert.equal(
+        await page.evaluate(() => JSON.parse(window.localStorage.getItem('wirecam.app')).lang),
+        'de',
+        'the language is kept as if chosen',
+      );
+      assert.equal(await page.evaluate(() => window.WB.part().name), 'Beispielwinkel');
+      await skipTour(page);
+      await page.locator('[data-wsbtn="design"]').filter({ hasText: 'Entwurf' }).waitFor();
+      /* an example is named in German on its card and as the part it opens */
+      await page.getByRole('button', { name: /^FORMEN/ }).click();
+      await page.getByRole('button', { name: 'Beispiele', exact: true }).click();
+      await page
+        .locator('.excard')
+        .filter({ hasText: 'L-Winkel' })
+        .locator('button')
+        .first()
+        .click();
+      await page.waitForFunction(() => window.WB.part().name === 'L-Winkel');
+      /* the drawing sheet: its own words in German, with decimal commas */
+      const sheet = await page.evaluate(() => {
+        const part = window.WB.part();
+        return window.WBDraw.build({
+          name: part.name,
+          material: part.material,
+          wireD: part.wireD,
+          length: 94.5,
+          bends: 1,
+          points: part.pts,
+          path: part.pts.map((p) => [p.x, p.y, p.z]),
+          lra: [{ n: 1, L: 54.5, R: 0, A: 90 }],
+          tail: 34.5,
+          tolL: 0.5,
+          tolA: 1,
+          date: '2026-12-23',
+        }).svg;
+      });
+      for (const text of [
+        'Vorderansicht',
+        'Biegetabelle',
+        'Gestreckte Länge 94,5 mm · 1 Biegung',
+        '>L-Winkel<',
+      ])
+        assert.ok(sheet.includes(text), `${text} is not on the drawing sheet`);
+      assert.deepEqual(errors, [], 'page errors');
+    } finally {
+      await close();
+    }
+  },
+);
+
+test(
+  'a German system does not change the language of a profile that has settings already',
+  { timeout: 60_000 },
+  async () => {
+    const { context, page, errors, url, close } = await open({ locale: 'de-DE' });
+    try {
+      await context.addInitScript(() => {
+        if (!window.localStorage.getItem('wirecam.firstRunTour'))
+          window.localStorage.setItem('wirecam.firstRunTour', 'dismissed');
+      });
+      await page.goto(url);
+      await page.waitForFunction(() => Boolean(window.WB));
+      assert.notEqual(await page.evaluate(() => document.documentElement.lang), 'de');
+      assert.equal(await page.evaluate(() => window.WBI18N), undefined);
+      assert.equal(await page.evaluate(() => window.WB.part().name), 'Sample bracket');
+      await page.locator('[data-wsbtn="design"]').filter({ hasText: 'Design' }).waitFor();
+      assert.deepEqual(errors, [], 'page errors');
+    } finally {
+      await close();
+    }
+  },
+);
+
+test(
+  'in German Control names the machine state, the board settings, the bring-up checklist and the first setup in German',
+  { timeout: 120_000 },
+  async () => {
+    const { context, page, errors, url, close } = await open();
+    try {
+      await context.addInitScript(() => {
+        if (!window.localStorage.getItem('wirecam.app'))
+          window.localStorage.setItem('wirecam.app', JSON.stringify({ lang: 'de', expert: true }));
+      });
+      await page.goto(url);
+      await skipTour(page);
+      await page.locator('[data-wsbtn="control"]').click();
+      await page.getByRole('button', { name: 'Simulator ausprobieren', exact: true }).click();
+      await page.waitForFunction(() => window.WBControl.connected);
+      /* GRBL's state word on the pills: a row "state: Idle" of text-de-control.js, asked for the place the pill names */
+      await page
+        .locator('#cBig')
+        .filter({ hasText: /^Referenzfahrt$/ })
+        .click();
+      await page.getByRole('button', { name: 'Innerhalb von 30°: Referenzfahrt' }).click();
+      await page.waitForFunction(
+        () => window.WBControl._G.homed && window.WBControl._G.st === 'Idle',
+        null,
+        { timeout: 60_000 },
+      );
+      await page.waitForFunction(() => document.querySelector('#sbState').textContent === 'Bereit');
+      assert.equal(await page.locator('#hdrConn').textContent(), 'Bereit');
+      /* the board's settings, described in German (text-de-setup.js) */
+      await page.locator('[data-ctab="fw"]').click();
+      await page.locator('#fsRead').click();
+      await page.locator('#fsTab').filter({ hasText: 'Dauer des Schrittimpulses' }).waitFor();
+      assert.doesNotMatch(await page.locator('#fsTab').innerText(), /Step pulse|Homing|max rate/);
+      /* the bring-up checklist and the first setup */
+      await page.locator('#cBringup').click();
+      await page.locator('#buOv0').filter({ hasText: 'Vor dem Einschalten' }).waitFor();
+      assert.doesNotMatch(
+        await page.locator('#buOv0').innerText(),
+        /Before power-on|Safety inputs|First bends/,
+      );
+      await page.keyboard.press('Escape');
+      await page.locator('#cAuto').click();
+      await page
+        .locator('.modal, [role="dialog"]')
+        .filter({ hasText: 'Eine Hand am Not-Halt lassen.' })
+        .first()
+        .waitFor();
+      assert.deepEqual(errors, [], 'page errors');
+    } finally {
+      await close();
+    }
+  },
+);
+
+test(
+  'Checks lists the hit that the machine chip shows, and drops it when the part changes',
+  { timeout: 120_000 },
+  async () => {
+    const { page, errors, url, close } = await open();
+    try {
+      await page.goto(url);
+      await skipTour(page);
+      await openExample(page, 'Long frame with gap');
+      await page.locator('#dMach.err').waitFor({ timeout: 30_000 });
+      const shown = () =>
+        page.evaluate(() => ({
+          list: [...document.querySelectorAll('#iss .dwarn-msg')].map((li) => li.textContent),
+          foot: document.querySelector('#foot').textContent,
+          tab: document.querySelector('[data-wsbtn="design"]').textContent,
+        }));
+      /* the chip and the next-step button say the same, with the point in the drawing */
+      await page.locator('#bNext.err').waitFor();
+      const [chip, next] = await page.evaluate(() =>
+        ['#dMach', '#bNextT'].map((part) => document.querySelector(part).firstChild.textContent),
+      );
+      assert.match(chip, /^Machine: Bend at point 1 hits the head/);
+      assert.equal(chip, `Machine: ${next}`);
+      const bad = await shown();
+      assert.equal(bad.list.length, 1);
+      assert.match(
+        bad.list[0],
+        /^The bend at point 1 \(3rd in the bending order\): the wire hits the head/,
+      );
+      assert.match(bad.foot, /1 error/);
+      assert.match(bad.tab, /1 error/);
+      await page.locator('#rChk').click();
+      await page.locator('#dWarnPop').waitFor();
+      await page.locator('#iss [data-focus]').click();
+      assert.equal(await page.locator('#ptab tr.sel td.ix').textContent(), '1');
+
+      /* 200 mm on the side beside the wire clears: the old result must not stay in the list */
+      await page.evaluate(() =>
+        window.WB.setPts(
+          [
+            [0, 0],
+            [60, 0],
+            [60, 200],
+            [0, 200],
+            [0, 110],
+          ].map(([x, y]) => ({ x, y, z: 0, r: 2.5 })),
+        ),
+      );
+      assert.deepEqual((await shown()).list, []);
+      await page.locator('#dMach.ok, #dMach.warn').waitFor({ timeout: 30_000 });
+      const good = await shown();
+      assert.deepEqual(good.list, []);
+      assert.match(good.foot, /No errors/);
+      assert.match(good.tab, /ready/);
+
+      /* back to the part that hits: the button in the list opens the geometry helper */
+      await page.locator('#bUndo').click();
+      await page.locator('#dMach.err').waitFor({ timeout: 30_000 });
+      await page.locator('#rChk').click();
+      await page.locator('#iss [data-helper]').click();
+      await page.waitForFunction(() =>
+        /the wire hits the/.test(document.querySelector('.fxs.err')?.textContent || ''),
+      );
+      assert.deepEqual(errors, [], 'page errors');
+    } finally {
+      await close();
+    }
+  },
+);
+
+test(
   'each workspace has one main landmark and the heading levels, and the bend buttons are named by their text',
   { timeout: 90_000 },
   async () => {
@@ -495,7 +869,14 @@ test(
       await page.locator('[data-wsbtn="program"]').click();
       await page.locator('#pSend').click();
       await page.getByRole('button', { name: 'Looks right — send' }).click();
-      await page.evaluate(() => window.WBControl.machine.startJob(false));
+      /* the page can freeze for seconds while it draws the run screen (software 3D on CI). After 4 s without a
+         report the machine reads "No response" until the next one, and a start is refused: start once it is Idle */
+      await page.waitForFunction(() => {
+        const { _G: state, machine } = window.WBControl;
+        if (state.st !== 'Idle') return false;
+        machine.startJob(false);
+        return state.job.state === 'run';
+      });
       await page
         .locator('#rPText')
         .filter({ hasText: /Fit tooling set/i })

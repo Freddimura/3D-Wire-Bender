@@ -68,7 +68,7 @@
       document.title = (o.bad ? '! ' : '✓ ') + baseTitle;
       if (APP.notify && window.Notification && Notification.permission === 'granted')
         try {
-          new Notification(title, { body, tag: 'wirecam' });
+          new Notification(WBU.say(title), { body: WBU.say(body), tag: 'wirecam' });
         } catch (e) {
           /* notifications blocked: the title mark above still shows */
         }
@@ -102,7 +102,7 @@
   const { sample } = DCore;
   const cleanPart = (o) => DCore.cleanPart(o, M.defR);
   let part = LS.get('wirecam.draft');
-  part = part ? cleanPart(part) : sample();
+  part = part ? cleanPart(part) : { ...sample(), name: WBU.say('Sample bracket', 'name') };
   let sel = -1,
     hov = -1,
     mode = 'select',
@@ -3593,12 +3593,13 @@
     }
     if (dWarnClose) dWarnClose.hidden = !(show && dWarnPinned);
   }
+  /* the drawing's issues, then what the simulation on the machine found. C.iss alone is the drawing only */
+  const allIssues = () => [...C.iss, ...Explain.machineIssues(machNow().result, C.iss)];
   function openIssuesPopover(opt = {}) {
-    if (!C || !C.iss || !C.iss.length) {
+    if (!allIssues().length) {
       dWarnSet(false, false);
-      const tr = (s) =>
-        window.WBI18N && typeof window.WBI18N.t === 'function' ? window.WBI18N.t(s) : s;
-      toast(tr('No issues found for this machine.'));
+      const { result, running } = machNow();
+      toast(Explain.noIssuesText(result, running));
       return;
     }
     if (opt.toggle && dWarnPinned && dWarnPop && !dWarnPop.hidden) {
@@ -3648,7 +3649,7 @@
   }
 
   function renderChecks() {
-    const { iss } = C,
+    const iss = allIssues(),
       n = iss.length,
       tr = (s) => (window.WBI18N && typeof window.WBI18N.t === 'function' ? window.WBI18N.t(s) : s);
     if (dWarnEl) dWarnEl.hidden = n === 0;
@@ -3680,7 +3681,9 @@
                 : '';
               const fixOneBtn = x.fix
                 ? `<button class="btn sm" type="button" data-fix="${j}">${esc(tr(x.fixLbl || 'Fix'))}</button>`
-                : '';
+                : x.helper
+                  ? `<button class="btn sm" type="button" data-helper>${esc(tr('Fix the geometry…'))}</button>`
+                  : '';
               const recHtml = x.rec
                 ? `<div class="rec"><span>${esc(x.rec)}</span><span class="rec-btns">${focusBtn}${fixOneBtn}</span></div>`
                 : focusBtn || fixOneBtn
@@ -3701,10 +3704,16 @@
         fixOne(+fb.dataset.fix);
         return;
       }
+      if (e.target.closest('[data-helper]')) {
+        e.stopPropagation();
+        dWarnSet(false, false);
+        fxOpen();
+        return;
+      }
       const foc = e.target.closest('[data-focus]');
       const li = foc ? foc.closest('[data-j]') : e.target.closest('[data-j]');
       if (!li) return;
-      const x = C.iss[+li.dataset.j];
+      const x = allIssues()[+li.dataset.j];
       const i = x.v != null ? x.v : x.s != null ? x.s : -1;
       if (i >= 0) {
         select(i);
@@ -3713,11 +3722,41 @@
     });
   }
 
-  function renderFoot() {
-    const ne = C.iss.filter((x) => x.lvl === 'err').length,
-      nw = C.iss.filter((x) => x.lvl === 'warn').length;
+  /* everything that counts the issues: the list and its triangle, the footer and the workspace tab */
+  function renderIssues() {
+    renderChecks();
+    renderFootLine();
+    renderTabStatus();
+  }
+  function issueCounts() {
+    const iss = allIssues();
+    return {
+      ne: iss.filter((x) => x.lvl === 'err').length,
+      nw: iss.filter((x) => x.lvl === 'warn').length,
+    };
+  }
+  function renderTabStatus() {
+    if (!window.WBStatus) return;
+    const { ne, nw } = issueCounts();
+    WBStatus.set(
+      'design',
+      C.n < 2
+        ? 'No part yet'
+        : ne
+          ? `${ne} error${ne > 1 ? 's' : ''}`
+          : nw
+            ? `${nw} warning${nw > 1 ? 's' : ''}`
+            : `${C.bends} bend${C.bends === 1 ? '' : 's'} · ready`,
+      C.n < 2 ? '' : ne ? 'err' : nw ? 'warn' : 'ok',
+    );
+  }
+  function renderFootLine() {
+    const { ne, nw } = issueCounts();
     $('#foot').innerHTML =
       `<span>Developed <b>${fmt(C.dev, 1)} mm</b></span><span>Bends <b>${C.bends}</b></span><span>Points <b>${C.n}</b></span><span>${ne ? `<b style="color:var(--err)">${ne} error${ne > 1 ? 's' : ''}</b>` : 'No errors'}${nw ? ` · <b style="color:var(--warn)">${nw} warning${nw > 1 ? 's' : ''}</b>` : ''}</span><span>Units: mm, degrees</span>`;
+  }
+  function renderFoot() {
+    renderFootLine();
     $('#bUndo').disabled = !hist.length;
     $('#bRedo').disabled = !fut.length;
     $('#bUndo').title = hist.length ? `Undo: ${curLabel} (Ctrl+Z)` : 'Nothing to undo';
@@ -3786,6 +3825,11 @@
     mcJob = null,
     mcRes = null,
     mcSig = '';
+  /* the check on the machine for the part as it is now: the result for an earlier shape does not count */
+  function machNow() {
+    const result = mcRes && mcSig === curSig() ? mcRes : null;
+    return { result, running: !result && (mcT !== null || !!mcJob) };
+  }
   function machCheckSoon() {
     clearTimeout(mcT);
     mcT = setTimeout(() => {
@@ -3859,6 +3903,7 @@
         mcRes = r;
         mcSig = sig;
         machShow();
+        renderIssues();
         rebuild3D();
         renderBendBar();
         rngStart();
@@ -3900,11 +3945,11 @@
     }, 0);
     if (r.errors.length) {
       el.className = 'dmach err';
-      el.textContent = `Machine: ${r.errAt && r.errAt.dn ? `bend ${r.errAt.dn} can't be made` : "can't be bent"}`;
+      el.textContent = `Machine: ${Explain.problemText(r)}`;
       el.title = r.errors[0] + ' Click for the geometry helper.';
     } else if (r.coll) {
       el.className = 'dmach err';
-      el.textContent = `Machine: bend ${(r.hit && r.hit.dn) || '?'} hits the ${r.hit ? r.hit.prim : 'machine'}`;
+      el.textContent = `Machine: ${Explain.problemText(r)}`;
       el.title = 'Click for the geometry helper: it finds the smallest change that clears.';
     } else {
       el.className = 'dmach ' + (r.warn ? 'warn' : 'ok');
@@ -4347,11 +4392,7 @@
         if (r && (pdrag || !dragTag.hidden)) {
           const ok = !r.coll && !r.errors.length;
           dragTag.className = 'dragtag ' + (ok ? 'ok' : 'err');
-          dragTag.textContent = ok
-            ? '✓ Clears the machine'
-            : r.errors.length
-              ? `✕ ${r.errAt && r.errAt.dn ? 'Bend ' + r.errAt.dn + ' can’t be made' : 'Can’t be bent'}`
-              : `✕ Bend ${(r.hit && r.hit.dn) || '?'} hits the ${primName(r.hit && r.hit.prim)}`;
+          dragTag.textContent = ok ? '✓ Clears the machine' : `✕ ${Explain.problemText(r)}`;
         }
         if (DC.pending && pdrag) {
           DC.pending = false;
@@ -4735,14 +4776,14 @@
     cancelExampleChecks();
     openModal(
       'Examples that bend well',
-      `<p class="hint" style="margin-top:0">Starter parts with a note on why they clear. Each is checked on this machine with your wire (Ø${fmt(+part.wireD || 2, 2)} ${esc(part.material || '')}); opening one replaces the part (Undo brings yours back). The dot marks the first point.</p><div class="exgrid">${EXAMPLES.map((e, i) => `<div class="excard"><div class="exh"><b>${esc(e.n)}</b><span class="exst run" id="exs${i}">checking…</span></div>${isoSVG(e.p)}<p>${esc(e.t)}</p><button class="btn sm pri" data-ex="${i}">Open</button></div>`).join('')}</div>`,
+      `<p class="hint" style="margin-top:0">Starter parts with a note on why they clear. Each is checked on this machine with your wire (Ø${fmt(+part.wireD || 2, 2)} ${esc(part.material || '')}); opening one replaces the part (Undo brings yours back). The dot marks the first point.</p><div class="exgrid">${EXAMPLES.map((e, i) => `<div class="excard"><div class="exh"><b>${esc(WBU.say(e.n, 'example'))}</b><span class="exst run" id="exs${i}">checking…</span></div>${isoSVG(e.p)}<p>${esc(e.t)}</p><button class="btn sm pri" data-ex="${i}">Open</button></div>`).join('')}</div>`,
     );
     $('#mbody').onclick = (ev) => {
       const b = ev.target.closest('[data-ex]');
       if (!b) return;
       const e = EXAMPLES[+b.dataset.ex];
       newLineage();
-      part.name = e.n;
+      part.name = WBU.say(e.n, 'example');
       part.pts = e.p.map(([x, y, z]) => ({ x, y, z, r: M.defR }));
       sel = -1;
       if (part.cons) part.cons = [];
@@ -4752,9 +4793,9 @@
       delete part.corrLog;
       delete part.id;
       closeModal();
-      commit('Example: ' + e.n);
+      commit('Example: ' + part.name);
       goView(null, true);
-      toast(`Opened “${e.n}”`, { label: 'Undo', fn: () => undo && undo() });
+      toast(`Opened “${part.name}”`, { label: 'Undo', fn: () => undo && undo() });
     };
     if (!window.WBProgram || !WBProgram.check) return;
     /* Let the modal paint before queueing 12 worker checks; cancel them if the modal closes first. */
@@ -4782,7 +4823,7 @@
             ? `✓ clears · ${Math.floor(r.time / 60)}:${String(Math.round(r.time % 60)).padStart(2, '0')}`
             : r.errors.length
               ? '✕ can’t be bent with this wire'
-              : `✕ bend ${(r.hit && r.hit.dn) || '?'} hits the ${primName(r.hit && r.hit.prim)}`;
+              : `✕ ${Explain.problemText(r)}`;
         });
       });
     });
@@ -4810,21 +4851,7 @@
     renderTree();
     renderTimeline();
     if (BE) drawHandle();
-    if (window.WBStatus) {
-      const ne = C.iss.filter((x) => x.lvl === 'err').length,
-        nw = C.iss.filter((x) => x.lvl === 'warn').length;
-      WBStatus.set(
-        'design',
-        C.n < 2
-          ? 'No part yet'
-          : ne
-            ? `${ne} error${ne > 1 ? 's' : ''}`
-            : nw
-              ? `${nw} warning${nw > 1 ? 's' : ''}`
-              : `${C.bends} bend${C.bends === 1 ? '' : 's'} · ready`,
-        C.n < 2 ? '' : ne ? 'err' : nw ? 'warn' : 'ok',
-      );
-    }
+    renderTabStatus();
     if (!live) hudIdle();
     clearTimeout(draftT);
     draftT = setTimeout(() => LS.set('wirecam.draft', part), 400);
@@ -5360,7 +5387,7 @@
       const d = document.createElement('section');
       d.className = 'setsec';
       d.id = 'set-' + k;
-      d.innerHTML = `<h3>${esc(t.toUpperCase())}</h3>`;
+      d.innerHTML = `<h3>${esc(t)}</h3>`;
       main.appendChild(d);
       for (const b of B[k] || []) {
         const ph = document.createComment('set');
@@ -5670,6 +5697,7 @@
     },
   };
   function nextState() {
+    const check = machNow();
     const G = G2(),
       j = G.job,
       R = window.WBProgram ? WBProgram.plan() : null,
@@ -5682,8 +5710,8 @@
       jobState: j ? j.state : null,
       points: part.pts.length,
       drawingErrors: C.iss.filter((x) => x.lvl === 'err').length,
-      machineCheckRunning: !!mcJob,
-      machineCheck: mcRes,
+      machineCheckRunning: check.running,
+      machineCheck: check.result,
       workspace: ws,
       plan: R,
       /* getters: read only when the decision gets this far */
@@ -5825,7 +5853,7 @@
     if (part.pts.length < 2) return toast('Nothing to mirror yet');
     newFrom(
       part.pts.map((p) => ({ x: p.x, y: rnd(-p.y) || 0, z: p.z, r: p.r })),
-      part.name + ' (mirrored)',
+      part.name + ' ' + WBU.say('(mirrored)', 'name'),
       'Mirrored copy',
     );
   };
@@ -5833,7 +5861,7 @@
     if (!part.pts.length) return toast('Nothing to copy yet');
     newFrom(
       part.pts.map((p) => ({ x: p.x, y: p.y, z: p.z, r: p.r })),
-      part.name + ' copy',
+      part.name + ' ' + WBU.say('copy', 'name'),
       'Duplicate',
     );
   };
@@ -6943,8 +6971,15 @@
       y = s.y + 18;
     if (x + cw > w - 8) x = s.x - cw - 22;
     if (y + ch > h - 60) y = s.y - ch - 18;
-    x = Math.max(8, x);
     y = Math.max(8, y);
+    /* the warning triangle is there too when the part hits: the card stays left of it */
+    if (!dWarnEl.hidden) {
+      const box = vp.getBoundingClientRect(),
+        tri = dWarnBtn.getBoundingClientRect(),
+        left = tri.left - box.left;
+      if (y < tri.bottom - box.top && y + ch > tri.top - box.top) x = Math.min(x, left - cw - 8);
+    }
+    x = Math.max(8, x);
     fixChip.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
   }
   fixChip.addEventListener('click', (e) => {
@@ -7486,10 +7521,7 @@
         `<div class="fxs ok"><b>${FX.fixed ? 'The part now bends without collisions' : 'This part already bends without collisions'}</b>${fxOutcome(o.clear)}</div><p class="hint" style="margin:0">Program uses the same plan.</p>`;
       return;
     }
-    const bn =
-      P0 && P0.pb != null
-        ? `The bend at point ${P0.pb}${P0.dn ? ` (${P0.dn}${['th', 'st', 'nd', 'rd'][P0.dn % 10 > 3 || [11, 12, 13].includes(P0.dn % 100) ? 0 : P0.dn % 10]} in the bending order)` : ''}`
-        : 'A bend';
+    const bn = Explain.bendText(P0 && P0.pb, P0 && P0.dn);
     const prob = P0
       ? `<div class="fxs err"><b>${P0.err ? `${bn} can't be made` : `${bn}: the wire hits the ${esc(P0.prim)}`}</b><span class="mute">${P0.err ? esc(P0.err) : P0.tool ? 'The bend tooling needs more straight wire here.' : P0.seg != null ? `It's ${segName(P0.seg)} (shown in red) that ${P0.kind === 'bend' || P0.kind === 'release' ? 'swings into it while bending' : 'touches it'}.` : 'Shown in red.'}</span></div>`
       : '';
@@ -8001,7 +8033,7 @@
     const r = window.WBDraw.build(drawingSpec(drwOpt));
     openModal(
       '2D drawing',
-      `<div class="drwprev">${r.svg}</div>
+      `<div class="drwprev" translate="no">${r.svg}</div>
     <div class="grid2" style="margin-top:10px"><label class="f">Length tolerance ± (mm)<input class="ti" id="drTL" type="number" step="0.05" value="${drwOpt.tolL}"></label><label class="f">Angle tolerance ± (°)<input class="ti" id="drTA" type="number" step="0.1" value="${drwOpt.tolA}"></label>
     <label class="f">Drawn by<input class="ti" id="drBy" value="${esc(drwOpt.by)}" maxlength="40"></label><label class="f">Note on the sheet<input class="ti" id="drNo" value="${esc(drwOpt.notes)}" maxlength="160"></label></div>
     <p class="hint">A4 landscape, first-angle projection (ISO E). Scale ${r.scale[0]}:${r.scale[1]} for the three views; the isometric view is not to scale. Coordinates are the bend points (where the straights would meet).</p>
@@ -8092,7 +8124,7 @@
     if (copy || !part.id) {
       const first = !part.id;
       part.id = newId();
-      if (copy) part.name = part.name + ' copy';
+      if (copy) part.name = part.name + ' ' + WBU.say('copy', 'name');
       if (first && part.lin) {
         const lin = part.lin,
           id = part.id,
@@ -8211,7 +8243,7 @@
       const d = libList().find((x) => x.id === du.dataset.dup);
       if (!d) return;
       const id = newId(),
-        rec = Library.copyRecord(d, Date.now());
+        rec = Library.copyRecord(d, Date.now(), WBU.say('copy', 'name'));
       try {
         await diskSavePart(id, rec);
         renderLib();
