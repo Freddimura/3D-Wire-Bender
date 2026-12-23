@@ -4921,6 +4921,7 @@ textarea {
 .setmain .setsec > h3 {
   font-size: var(--t-s);
   letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--mute);
   margin: 0 0 8px;
 }

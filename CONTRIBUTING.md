@@ -62,6 +62,12 @@ Where things live (in `app/` unless noted):
 | `queue-core.js` | Control's job queue: wire changes, totals, run button words, rod use and nesting (no DOM, also runs in Node) |
 | `safety-de.js` | The safety text in German: "Before starting" items, refusals, program prompts and alarms (no DOM, also runs in Node) |
 | `text-de.js` | The changing text of a normal job in German: Design's checks, the next step, the geometry helper, Program's notes and bend list, Control's status and run screen (no DOM, also runs in Node) |
+| `text-de-table.js` | The table format of the `text-de-*.js` modules: rows of English and German with slots for what changes (no DOM, also runs in Node) |
+| `text-de-page.js` | The page's own text in German: hover help, names for screen readers, list options and explanations in `index.html` (no DOM, also runs in Node) |
+| `text-de-design.js` | Design's text in German beyond the checks and fixes: menus, dialogs, sketch hints, locks, collision rules, geometry helper, library, imports, drawing dialog, shortcuts, tour (no DOM, also runs in Node) |
+| `text-de-setup.js` | The text of Control's machine setup in German: first setup, machine tests, bring-up checklist, GRBL error, alarm and setting descriptions (no DOM, also runs in Node) |
+| `text-de-control.js` | Control's text in German beyond the run of a job: status messages, the Expert panels, the feed monitor, the queue and run log (no DOM, also runs in Node) |
+| `text-de-program.js` | Program's text in German beyond the plan: the Settings dialog's fields, Tooling, Machine, Measure, the calibration wizard, the photo measurement, the plan search (no DOM, also runs in Node) |
 | `run-screen-core.js` | What Control's run screen shows: state pill, progress, bends list, status line (no DOM, also runs in Node) |
 | `machine-settings.js` | The GRBL `$` settings this machine expects, their match rule, the direction mask and test jogs (protected; no DOM, also runs in Node) |
 | `control.js` | **Control** workspace (connection, jog, homing, run screen; streams through `grbl-sender.js`) |
