@@ -170,6 +170,38 @@ test('homeToTravel: $H leaves machine zero at the end of the travel, as stock GR
   );
 });
 
+test('Rabbit mode: the welcome line, $I and the receive buffer are those of Rabbit GRBL 1.6.2', () => {
+  /* from the firmware source (SourceRabbit/RabbitGRBL v1.6.2: Report.cpp, Grbl.h, Config.h) */
+  const b = board({ rabbit: true, locked: true });
+  assert.deepEqual(b.banner, [
+    'Rabbit GRBL v1.6.2 Build 20260322',
+    '[MSG:Simulator: no machine is attached]',
+    "[MSG:'$H'|'$X' to unlock]",
+  ]);
+  assert.deepEqual(b.send('$I\n').take(), ['[VER:1.1h.20260322]', '[OPT:MPH]', 'ok']);
+  assert.match(b.status(), /\|Bf:15,255>/, 'a 256-byte receive buffer');
+  b.send('\x18').run(100);
+  assert.equal(b.take()[0], 'Rabbit GRBL v1.6.2 Build 20260322', 'after a soft reset too');
+});
+
+test('Rabbit mode: $H leaves Y, Z and A at the pull-off ($27) and seeks at most 1.1 × max travel', () => {
+  const b = board({ rabbit: true });
+  b.send('$131=12\n$132=20\n$133=20\nG1 X4 Y3 Z10 A20 F3000\n').run(2000).take();
+  for (const round of ['first', 'second']) {
+    b.send('$H\n').run(6000);
+    assert.deepEqual(b.take(), ['ok'], `${round} home`);
+    assert.deepEqual(b.mpos(), [4, 2, 2, 2], `${round} home: Home/Mpos 0 plus $27 = 2`);
+    assert.doesNotMatch(b.status(), /Pn:P?[YZA]/, 'every target just clear, 2 past its edge');
+  }
+  /* the head 25° past its target: more than 1.1 × $133 = 22°, less than the 30° stock GRBL would seek */
+  b.send('G1 A27 F3000\n').run(2000).take();
+  b.send('$H\n').run(10000);
+  const out = b.take();
+  assert.ok(out.includes('ALARM:9'), out.join(' | '));
+  assert.ok(out.includes('Rabbit GRBL v1.6.2 Build 20260322'), out.join(' | '));
+  assert.equal(b.mpos()[3], 5, 'A moved 22° (1.1 × $133) and stopped');
+});
+
 test('point targets: Y below its home point, Z just below Z0, A once per turn', () => {
   const b = board();
   const pn = (y, z, a) => {
@@ -319,6 +351,29 @@ test('with homing on, the board is in Alarm from the first status query, before 
   try {
     g.report();
     assert.match(out, /^<Alarm\|/);
+  } finally {
+    g.stop();
+  }
+});
+
+test('a board unlocked before its welcome line stays unlocked', (t) => {
+  /* the simulator says its welcome line 250 ms after it starts. It used to lock itself again there, so a $X
+     that arrived earlier was answered ok and then undone: Control stayed in Alarm */
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  let out = '';
+  const g = new SimGrbl((s) => {
+    out += s;
+  });
+  try {
+    g.input(Buffer.from('$X\n'));
+    t.mock.timers.tick(100);
+    assert.match(out, /\[MSG:Caution: Unlocked\]\r\nok/);
+    t.mock.timers.tick(300);
+    assert.match(out, /Grbl 1\.1h/, 'the welcome line came');
+    assert.doesNotMatch(out, /to unlock/);
+    out = '';
+    g.report();
+    assert.match(out, /^<Idle\|/);
   } finally {
     g.stop();
   }

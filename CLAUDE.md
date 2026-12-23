@@ -130,7 +130,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `design.js` | `WB`, `WBNotify`, `WBToast` | **Design** workspace (UI) | no |
 | `safety-de.js` | `WBSafetyDE` | The safety text in German, whole sentences with their numbers: "Before starting" items and ticks, start and resume refusals, program prompts (M0), alarm explanations | **yes** |
 | `i18n.js` | `WBI18N` | German interface: rewrites the shown text from a table (and `safety-de.js`), keeps the English in `data-en` | no |
-| `grblsim.js` | `WBGrblSim` | Virtual GRBL 1.1, 4 axes (Control › *Try the simulator*) | **yes** |
+| `grblsim.js` | `WBGrblSim` | Virtual GRBL 1.1, 4 axes (Control › *Try the simulator*); option `rabbit` answers the way the Rabbit GRBL 1.6.2 source does | **yes** |
 | `homing.js` | `WBHoming` | Bounded search for the screw-head home targets before `$H` | **yes** |
 | `grbl-sender.js` | `WBGrblSender` | GRBL sender: character-counting stream, ok/error matching, realtime bytes, status reports, alarms, resets, Pause and Stop of the job (protected) | **yes** |
 | `control-reference.js` | `WBControlReference` | GRBL error, alarm and settings descriptions | no |

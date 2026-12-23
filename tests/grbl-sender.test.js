@@ -17,6 +17,7 @@ const {
   formatDuration,
   parseProgram,
   refusedReason,
+  isWelcome,
   createSender,
 } = require('../app/grbl-sender.js');
 
@@ -35,7 +36,7 @@ function rig(opt = {}) {
     (text) => {
       if (answering) pending += text;
     },
-    { manual: true, now: () => now },
+    { manual: true, now: () => now, ...opt.sim },
   );
   const written = [];
   const logs = [];
@@ -490,6 +491,81 @@ test('a board reset mid-part stops the part and fails every waiting line', async
   assert.deepEqual(answers, [[false, DROPPED]]);
   assert.ok(r.events.includes('ended:stopped'));
   assert.ok(r.logs.some((l) => /buffered commands were dropped/.test(l.text)));
+});
+
+test('the welcome line of GRBL and of Rabbit GRBL counts as a restart, nothing else does', () => {
+  assert.equal(isWelcome("Grbl 1.1h ['$' for help]"), true);
+  assert.equal(isWelcome('Rabbit GRBL v1.6.2 Build 20260322'), true, 'RabbitGRBL Report.cpp');
+  for (const line of [
+    '[VER:1.1h.20260322]',
+    '[MSG:Rabbit GRBL]',
+    '[OPT:MPH]',
+    'Rabbit',
+    'Grbl',
+    'ok',
+    'ets Jul 29 2019 12:21:46',
+  ])
+    assert.equal(isWelcome(line), false, line);
+});
+
+test('a Rabbit GRBL board that restarts mid-part is seen: the part stops and every waiting line fails', async () => {
+  /* Rabbit GRBL says "Rabbit GRBL v1.6.2 Build …" where stock GRBL says "Grbl 1.1h". The sender waited for
+     "Grbl", so after a restart it kept counting lines the board had forgotten and credited their answers */
+  const r = await connected({ sim: { rabbit: true } });
+  const j = start(r, moves(60));
+  r.step(300);
+  assert.ok(r.G.inflight.length > 0);
+  const answers = [];
+  r.sender.send('$G', { cb: (ok, code) => answers.push([ok, code]), quiet: true });
+  r.sim.reset();
+  r.deliver();
+  assert.equal(j.state, 'stopped');
+  assert.equal(r.G.inflight.length + r.G.queue.length, 0);
+  assert.deepEqual(answers, [[false, DROPPED]]);
+  assert.ok(r.logs.some((l) => /buffered commands were dropped/.test(l.text)));
+  /* and the next question is answered to the one who asked it */
+  r.step(400);
+  const later = [];
+  r.sender.send('$G', { cb: (ok) => later.push(ok), quiet: true });
+  r.step(200);
+  assert.deepEqual(later, [true]);
+});
+
+test('a board that was still starting when the app asked for its settings is asked again after its welcome line', async () => {
+  /* an ESP32 that restarts when the port opens is silent for a moment: the $$ the app sends 1.5 s after
+     connecting is lost. The welcome line fails it, and the settings would stay unread until the pre-flight check */
+  const r = rig({ sim: { rabbit: true } });
+  assert.equal(await r.sender.open(r.link, 115200), true);
+  r.answer(false);
+  r.step(1800);
+  r.answer(true);
+  assert.deepEqual(r.G.settings, {});
+  r.sim.reset();
+  r.deliver();
+  assert.equal(
+    r.G.inflight.length + r.G.queue.length,
+    0,
+    'the lost lines are not counted any more',
+  );
+  r.step(600);
+  assert.equal(r.G.settings[22], '1', 'settings read');
+  assert.equal(r.G.ver, '1.1h.20260322');
+});
+
+test('the Rabbit GRBL version line names no firmware and its options no buffer: streaming keeps the stock 127 bytes', async () => {
+  const r = await connected({ sim: { rabbit: true } });
+  r.sender.send('$I', { quiet: true });
+  r.step(200);
+  assert.equal(r.G.ver, '1.1h.20260322');
+  assert.equal(r.G.opt, 'MPH');
+  assert.match(
+    r.G.welcome,
+    /^Rabbit GRBL v1\.6\.2 Build 20260322$/,
+    'the name is only in the welcome line',
+  );
+  const j = start(r, moves(120));
+  r.until(() => j.state === 'done', 600000);
+  assert.ok(r.peakInFlight <= 127, `peak ${r.peakInFlight}`);
 });
 
 test('a board that stops answering mid-part is held and the part paused', async () => {

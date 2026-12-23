@@ -155,6 +155,75 @@
     return !isJobActive(s.jobState);
   }
 
+  /* a jog without a known travel (not homed, and always the feed) moves this far at most, in mm or degrees, so
+     a lost button release can't run an axis into its end or wind the head */
+  const JOG_BLIND = Object.freeze({ X: 100, Y: 5, Z: 45, A: 90 });
+
+  /**
+   * The jogs sent on one axis and not yet seen finished. GRBL queues jogs and the reported position lags, so
+   * the next jog is measured from every place the axis can come to rest: where it was reported, where each
+   * queued jog ends, and anywhere between (a cancel stops it on the way).
+   * @typedef {{lo: number, hi: number, end: number, open: number}} JogSpan
+   *   lo, hi: the range of rest positions; end: where the last jog sent ends; open: jog lines not answered yet
+   */
+
+  /**
+   * How far one jog may go. Soft and hard limits are off on this machine ($20=0, $21=0), so the app bounds every
+   * jog itself: a homed Y, Z or A stays inside its travel (work coordinates), counting the jogs already sent.
+   * @param {{axis: string, dir: number, pos: number, homed: boolean, limits?: [number, number],
+   *   span?: JogSpan | null}} j
+   *   pos: the work position last reported; limits: the axis travel (preflight-core.js travelLimits)
+   * @returns {number} mm or degrees, 0 at the end of the travel
+   */
+  function jogRoom(j) {
+    const blind = JOG_BLIND[/** @type {keyof typeof JOG_BLIND} */ (j.axis)] || 10;
+    if (j.axis === 'X' || !j.homed || !j.limits || !isFinite(j.pos)) return blind;
+    const lo = j.span ? Math.min(j.span.lo, j.pos) : j.pos,
+      hi = j.span ? Math.max(j.span.hi, j.pos) : j.pos;
+    return Math.max(0, j.dir > 0 ? j.limits[1] - hi : lo - j.limits[0]);
+  }
+
+  /**
+   * A jog of `delta` was sent while the axis was reported at `pos`.
+   * @param {JogSpan | null} span the jogs sent before it, or null
+   * @param {number} pos work position last reported
+   * @param {number} delta signed distance of the new jog
+   * @returns {JogSpan}
+   */
+  function jogSent(span, pos, delta) {
+    const end = (span ? span.end : pos) + delta;
+    return {
+      lo: Math.min(span ? span.lo : pos, pos, end),
+      hi: Math.max(span ? span.hi : pos, pos, end),
+      end,
+      open: (span ? span.open : 0) + 1,
+    };
+  }
+
+  /**
+   * GRBL answered one jog line (ok, error, or dropped by a reset).
+   * @param {JogSpan | null} span
+   * @returns {JogSpan | null}
+   */
+  function jogAnswered(span) {
+    return span && { ...span, open: Math.max(0, span.open - 1) };
+  }
+
+  /**
+   * A status report came in. The span is over (null) once every jog line is answered and the machine neither
+   * jogs nor holds a jog: an Idle report can still be from before GRBL read a line it has not answered.
+   * @param {JogSpan | null} span
+   * @param {string} [state] the reported machine state
+   * @returns {JogSpan | null}
+   */
+  function jogSettled(span, state) {
+    if (!span || span.open > 0) return span;
+    const s = baseState(state);
+    const pending =
+      s === MACHINE_STATES.JOG || s === MACHINE_STATES.HOLD || s === MACHINE_STATES.DOOR;
+    return pending ? span : null;
+  }
+
   /**
    * What the Hold button of the safety bar does, or null when there is nothing to hold.
    * @param {{connected: boolean, state?: string, jobState?: string}} s
@@ -380,6 +449,11 @@
     isJobActive,
     keyAction,
     canJog,
+    JOG_BLIND,
+    jogRoom,
+    jogSent,
+    jogAnswered,
+    jogSettled,
     holdAction,
     safetyBar,
     runButtons,
