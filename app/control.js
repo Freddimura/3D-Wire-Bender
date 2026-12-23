@@ -329,6 +329,16 @@
     if (window.WBNotify) WBNotify('Machine alarm', `ALARM:${a} ${ALM[a] || ''}`, { bad: true });
   }
 
+  /* the setup wizard's first step: is this the firmware the machine needs? The settings the board lists say
+     so (machine-settings.js hasHomingOrder): Rabbit GRBL's version line names no firmware */
+  function cwFirmwareHint() {
+    const order = Settings.hasHomingOrder({ settings: G.settings, ver: G.ver, welcome: G.welcome });
+    if (order) return 'Rabbit GRBL found: the board lists the homing order settings ($50–$55).';
+    return order === false
+      ? 'The board lists no homing order settings ($50–$55). They only exist on Rabbit GRBL and Grbl_Esp32 builds.'
+      : 'Reading the board’s settings to see whether it is Rabbit GRBL…';
+  }
+
   /* ---------- connection ---------- */
   let ports = [],
     portSel = LS.get('wirecam.port') || '';
@@ -2813,7 +2823,7 @@
     else if (CW.step === 0) {
       const o = (G.opt || '').split(',');
       h = `<div class="pkv"><div><span>Firmware</span><b>${esc(G.ver || 'asking…')}</b></div><div><span>Options</span><b>${esc(G.opt || '—')}</b></div><div><span>Planner blocks</span><b>${esc(o[1] || '—')}</b></div><div><span>Receive buffer</span><b>${o[2] ? esc(o[2]) + ' bytes' : '—'}${o[2] && +o[2] - 1 !== cfg.rx ? ` <button class="btn sm" id="cwRx">Use ${+o[2] - 1}</button>` : ''}</b></div><div><span>State</span><b>${esc(st)}</b></div></div>
-    <p class="hint">${/rabbit|esp/i.test(G.ver) ? 'Rabbit GRBL found.' : "The version line doesn't say Rabbit GRBL. Settings $50–$55 (homing order) only exist on Rabbit GRBL and Grbl_Esp32 builds."} The board's G-code dwell (G4 P) counts milliseconds.</p>`;
+    <p class="hint">${esc(cwFirmwareHint())} The board's G-code dwell (G4 P) counts milliseconds.</p>`;
     } else if (CW.step === 1) {
       const E = expected(),
         have = Object.keys(G.settings).length;

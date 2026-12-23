@@ -253,6 +253,21 @@
     return `$J=G91G21${axis}${distance}F${JOG_FEED[axis] || JOG_FEED.Z}`;
   }
 
+  /**
+   * Does the board have the homing order settings ($50–$55) this machine's homing needs? Only Rabbit GRBL and the
+   * Grbl_Esp32 builds it comes from have them. The settings the board lists decide. Its names decide only before
+   * they are read: Rabbit GRBL 1.6.2 answers $I with [VER:1.1h.20260322], which names no firmware, and says
+   * "Rabbit GRBL" in its welcome line alone, which the app sees only when the board starts while connected.
+   * @param {{settings?: Record<string, unknown>, ver?: string, welcome?: string}} board
+   *   settings: the $ settings read from the board; ver: its [VER:] text; welcome: its welcome line
+   * @returns {boolean | null} null: not known yet (no settings read, no firmware name seen)
+   */
+  function hasHomingOrder(board) {
+    const listed = Object.keys(board.settings || {});
+    if (listed.length) return listed.includes('50');
+    return /rabbit|esp/i.test(`${board.welcome || ''} ${board.ver || ''}`) ? true : null;
+  }
+
   const API = {
     KIND,
     DEFAULT_RATES,
@@ -268,6 +283,7 @@
     writeProblems,
     directionMask,
     jogLine,
+    hasHomingOrder,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBMachineSettings = API;
