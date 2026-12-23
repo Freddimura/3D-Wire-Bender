@@ -7862,6 +7862,54 @@ textarea.ti:focus {
   background: var(--warn-tint);
   border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
 }
+/* A crowded top bar gives way in one place: the hint in the next-step button shortens to "…". The workspace
+   tabs and the button's own label keep their width, and the "unsaved" badge stays inside the name field:
+   the name gives way to it first, down to its minimum width. */
+nav.steps {
+  flex: none;
+}
+.nxt {
+  flex-shrink: 6;
+}
+.nxt .nk {
+  flex: none;
+}
+#pname {
+  flex-basis: 0;
+}
+#dirty {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* laptop widths: "unsaved" is a dot (the word's size in the rule above would bring it back) */
+@media (max-width: 1360px) {
+  #dirty:not(:empty) {
+    padding: 5px;
+    font-size: 0;
+  }
+}
+/* German words are longer (i18n.js sets the page's lang): "nicht gespeichert" becomes the dot, and the bar
+   wraps onto two rows, at wider windows than in English */
+@media (max-width: 1599px) {
+  :root:lang(de) #dirty:not(:empty) {
+    padding: 5px;
+    font-size: 0;
+  }
+  :root:lang(de) #dirty:not(:empty)::before {
+    content: '';
+    display: block;
+    width: 7px;
+    height: 7px;
+    background: var(--ink);
+  }
+}
+@media (min-width: 1120px) and (max-width: 1179px) {
+  :root:lang(de) .top {
+    flex-wrap: wrap;
+  }
+}
 .ribbon {
   padding: 3px 10px;
 }
