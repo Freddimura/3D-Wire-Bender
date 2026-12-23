@@ -1,130 +1,25 @@
 name: Build Desktop Installers
-
+# TEMPORARY on this branch only: repeats the start of a browser test to find why it sometimes fails
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
-  build:
-    name: Build (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+  repro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            script: dist:win
-          - os: macos-latest
-            script: dist:mac
-
+        n: [1, 2, 3, 4, 5, 6]
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: '22'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      # A tag can sit on a commit that CI never passed, so an installer is only built from code that passes the tests
-      - name: Test
-        run: npm test
-
-      # Signing is optional: each platform is signed only when its secrets exist, otherwise the installer is
-      # built unsigned as before. Which secrets to add, and where to get the certificates: docs/signing.md.
-      - name: Build installer
-        shell: bash
-        env:
-          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
-          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
-          NOTARIZE_APPLE_ID: ${{ secrets.APPLE_ID }}
-          NOTARIZE_APPLE_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          NOTARIZE_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          WIN_PFX_LINK: ${{ secrets.WIN_CSC_LINK }}
-          WIN_PFX_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-          AZURE_SIGN_ENDPOINT: ${{ secrets.AZURE_SIGN_ENDPOINT }}
-          AZURE_SIGN_ACCOUNT: ${{ secrets.AZURE_SIGN_ACCOUNT }}
-          AZURE_SIGN_PROFILE: ${{ secrets.AZURE_SIGN_PROFILE }}
-          AZURE_SIGN_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_SIGN_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_SIGN_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
-        run: |
-          args=()
-          signed=no
-          if [ "$RUNNER_OS" = "macOS" ] && [ -n "$MAC_CSC_LINK" ]; then
-            export CSC_LINK="$MAC_CSC_LINK" CSC_KEY_PASSWORD="$MAC_CSC_KEY_PASSWORD" CSC_IDENTITY_AUTO_DISCOVERY=true
-            signed=yes
-            if [ -n "$NOTARIZE_APPLE_ID" ]; then
-              export APPLE_ID="$NOTARIZE_APPLE_ID" APPLE_APP_SPECIFIC_PASSWORD="$NOTARIZE_APPLE_PASSWORD" APPLE_TEAM_ID="$NOTARIZE_APPLE_TEAM_ID"
-              echo "Mac: signing and notarizing"
-            else
-              echo "Mac: signing (no APPLE_ID secret, so not notarized)"
-            fi
-          elif [ "$RUNNER_OS" = "Windows" ] && [ -n "$AZURE_SIGN_ENDPOINT" ]; then
-            export AZURE_TENANT_ID="$AZURE_SIGN_TENANT_ID" AZURE_CLIENT_ID="$AZURE_SIGN_CLIENT_ID" AZURE_CLIENT_SECRET="$AZURE_SIGN_CLIENT_SECRET"
-            args+=("-c.win.azureSignOptions.endpoint=$AZURE_SIGN_ENDPOINT"
-                   "-c.win.azureSignOptions.codeSigningAccountName=$AZURE_SIGN_ACCOUNT"
-                   "-c.win.azureSignOptions.certificateProfileName=$AZURE_SIGN_PROFILE")
-            signed=yes
-            echo "Windows: signing with Azure Artifact Signing"
-          elif [ "$RUNNER_OS" = "Windows" ] && [ -n "$WIN_PFX_LINK" ]; then
-            export WIN_CSC_LINK="$WIN_PFX_LINK" WIN_CSC_KEY_PASSWORD="$WIN_PFX_PASSWORD"
-            signed=yes
-            echo "Windows: signing with the certificate file"
-          else
-            export CSC_IDENTITY_AUTO_DISCOVERY=false
-            echo "$RUNNER_OS: no signing secrets, building unsigned"
-          fi
-          echo "WB_SIGNED=$signed" >> "$GITHUB_ENV"
-          # On CI electron-builder publishes a release by default and fails without a token. The installers are
-          # uploaded as artifacts below instead.
-          npm run ${{ matrix.script }} -- --publish never "${args[@]}"
-
-      - name: Check signatures
-        shell: bash
-        run: |
-          {
-            echo "### Signature ($RUNNER_OS)"
-            echo '```'
-            if [ "$RUNNER_OS" = "macOS" ]; then
-              for a in dist/mac*/*.app; do
-                codesign -dv --verbose=2 "$a" 2>&1 | grep -E '^(Authority|TeamIdentifier|Signature)' || true
-                spctl -a -vv -t exec "$a" 2>&1 || true
-              done
-            else
-              for f in dist/*.exe; do
-                powershell -NoProfile -Command "\$s = Get-AuthenticodeSignature '$f'; '{0}: {1} {2}' -f (Split-Path '$f' -Leaf), \$s.Status, \$s.SignerCertificate.Subject"
-              done
-            fi
-            echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-          # signing secrets were given, so an unsigned installer is a failed build
-          if [ "$WB_SIGNED" = "yes" ]; then
-            if [ "$RUNNER_OS" = "macOS" ]; then
-              for a in dist/mac*/*.app; do codesign --verify --deep --strict "$a"; done
-            else
-              for f in dist/*.exe; do
-                powershell -NoProfile -Command "if ((Get-AuthenticodeSignature '$f').Status -ne 'Valid') { exit 1 }"
-              done
-            fi
-          fi
-
-      - name: Upload installer artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: wire-bender-${{ matrix.os }}
-          path: |
-            dist/*.exe
-            dist/*.dmg
-            dist/*.zip
-          if-no-files-found: error
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: for i in $(seq 1 14); do node tests/web/tmp-repro.js; done
+        timeout-minutes: 10
+        continue-on-error: true
