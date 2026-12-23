@@ -33,7 +33,7 @@ Where things live (in `app/` unless noted):
 
 | File | Purpose |
 |---|---|
-| `../desktop/` | Electron shell: window, native serial, disk storage, file dialogs |
+| `../desktop/` | Electron shell: window, native serial, disk storage, file dialogs, the app's own updates |
 | `../web/` | Local server for the browser version (`npm run web`): design and simulators only, no machine control |
 | `webhost.js` | Stands in for the desktop shell in a browser tab (parts in IndexedDB, downloads, no serial) |
 | `host.js` | Mirrors settings to disk through the desktop shell |
@@ -46,6 +46,7 @@ Where things live (in `app/` unless noted):
 | `design-library.js` | The parts library's decisions: search, sort, records, versions, import (no DOM, also runs in Node) |
 | `next-step.js` | The next-step button's decision and words (no DOM, also runs in Node) |
 | `view-sharpness.js` | How sharp Design's and Program's 3D views draw while moving and when still (no DOM, also runs in Node) |
+| `update-core.js`, `updates.js` | The app's own updates on the page: the words (no DOM, also runs in Node), the messages and the lines in Settings › App |
 | `design-fix.js` | Design's geometry helper decisions: what may change to clear a collision, in words (no DOM, also runs in Node) |
 | `sim.js` | Bend planner and simulator (no DOM, also runs in Node). Its sections load before it: `sim-vector.js`, `sim-nest.js`, `sim-accuracy.js`, `sim-kinematics.js`, `sim-distance.js`, `sim-part.js`, `sim-notes.js`, `sim-plan.js` |
 | `program.js` | **Program** workspace (CAM UI, 3D playback, G-code) |

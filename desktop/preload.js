@@ -31,6 +31,12 @@ ipcRenderer.on('menu:cmd', (_ev, cmd) => {
   if (menuHandler && typeof cmd === 'string') menuHandler(cmd);
 });
 
+// The app's own updates (desktop/updater.js): the page shows the state (app/updates.js)
+let updateListener = null;
+ipcRenderer.on('update:state', (_ev, state) => {
+  if (updateListener) updateListener(state);
+});
+
 contextBridge.exposeInMainWorld('WBHost', {
   isDesktop: true,
   platform: appInfo.platform,
@@ -93,6 +99,21 @@ contextBridge.exposeInMainWorld('WBHost', {
   dialog: {
     saveFile(opts) {
       return ipcRenderer.invoke('dialog:saveFile', opts);
+    },
+  },
+
+  updates: {
+    state() {
+      return ipcRenderer.invoke('update:state');
+    },
+    onState(cb) {
+      updateListener = typeof cb === 'function' ? cb : null;
+    },
+    check() {
+      return ipcRenderer.invoke('update:check');
+    },
+    install() {
+      return ipcRenderer.invoke('update:install');
     },
   },
 

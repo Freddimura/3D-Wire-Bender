@@ -9,8 +9,9 @@ const { _electron: electron } = require('playwright');
  * Launch the test build (main.js in this folder: the real entry point with native serial disabled)
  * on a throw-away profile.
  * @param {string} profile directory for the Electron profile, made by the test
+ * @param {string[]} [more] further command-line switches (main.js in this folder reads --test-update)
  */
-function launch(profile) {
+function launch(profile, more = []) {
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
   return electron.launch({
@@ -24,6 +25,7 @@ function launch(profile) {
       // Xvfb has no hardware GPU. Select ANGLE's software renderer explicitly.
       '--use-angle=swiftshader',
       '--enable-unsafe-swiftshader',
+      ...more,
     ],
     timeout: 30_000,
   });

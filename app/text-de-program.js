@@ -702,6 +702,52 @@
       'Systemmeldung, wenn eine lange Aufgabe im Hintergrund fertig ist',
     ],
     ['Open data folder', 'Datenordner öffnen'],
+    /* update-core.js, updates.js: the app's own updates in Settings › App and their messages */
+    [
+      'Look for new versions of the app and download them',
+      'Nach neuen Versionen der App suchen und sie herunterladen',
+    ],
+    ['Look for a new version', 'Nach neuer Version suchen'],
+    [
+      'Only the installed app looks for new versions.',
+      'Nur die installierte App sucht nach neuen Versionen.',
+    ],
+    ['Looking for a new version…', 'Neue Version wird gesucht…'],
+    ['This is version {}.', 'Das ist Version {1}.'],
+    ['Version {} is the newest.', 'Version {1} ist die neueste.'],
+    [
+      'Version {} is out. It is downloading now.',
+      'Version {1} ist erschienen. Sie wird jetzt heruntergeladen.',
+    ],
+    [
+      'Version {} is out. It downloads when the machine is disconnected.',
+      'Version {1} ist erschienen. Sie wird heruntergeladen, sobald die Maschine getrennt ist.',
+    ],
+    ['Downloading version {}: {n} %', 'Version {1} wird heruntergeladen: {2} %'],
+    [
+      'Version {} is downloaded. It is installed when you close Wire Bender.',
+      'Version {1} ist heruntergeladen. Sie wird installiert, wenn Sie Wire Bender schließen.',
+    ],
+    [
+      'Version {} is downloaded. Open its installer and drag Wire Bender onto Applications to replace this version.',
+      'Version {1} ist heruntergeladen. Das Installationsfenster öffnen und Wire Bender auf Programme ziehen, um diese Version zu ersetzen.',
+    ],
+    ['Restart and install', 'Neu starten und installieren'],
+    ['Close and open the installer', 'Schließen und Installation öffnen'],
+    [
+      'Could not download version {}. The app tries again later.',
+      'Version {1} konnte nicht heruntergeladen werden. Die App versucht es später noch einmal.',
+    ],
+    [
+      'Could not look for a new version. Check the internet connection.',
+      'Die Suche nach einer neuen Version ist fehlgeschlagen. Die Internetverbindung prüfen.',
+    ],
+    [
+      'Disconnect the machine first, then install the new version.',
+      'Zuerst die Maschine trennen, dann die neue Version installieren.',
+    ],
+    ['Could not open the installer.', 'Die Installation konnte nicht geöffnet werden.'],
+    ['New version of Wire Bender', 'Neue Version von Wire Bender'],
     ['1. Choose', '1. Auswählen'],
     ['2. Bend test pieces', '2. Probestücke biegen'],
     ['3. Measure', '3. Messen'],

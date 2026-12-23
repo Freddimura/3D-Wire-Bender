@@ -16,4 +16,21 @@ SerialManager.prototype.open = async function () {
    with "Hold and close"; a test about a dialog puts its own answer in place. */
 dialog.showMessageBoxSync = () => 1;
 
+/* --test-update: a stand-in for the releases on GitHub with version 9.9.9, for updates.test.js. The download ends
+   when the test says so, and what the app does with it is noted in testUpdate. */
+if (app.commandLine.hasSwitch('test-update')) {
+  const testUpdate = { finished: false, endDownload: () => {} };
+  /** @type {any} */ (globalThis).testUpdate = testUpdate;
+  require('../../desktop/update-source').updateSource = () => ({
+    how: 'restart',
+    check: async () => '9.9.9',
+    download: (onPercent) => {
+      onPercent(40);
+      return new Promise((resolve) => (testUpdate.endDownload = () => resolve(undefined)));
+    },
+    prepare: async () => {},
+    finish: () => (testUpdate.finished = true),
+  });
+}
+
 require('../../desktop/main');

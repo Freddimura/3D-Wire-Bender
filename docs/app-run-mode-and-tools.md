@@ -6,6 +6,15 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The app finds and downloads its new versions (2026-12-23)
+
+- The installed app looks for a new version on GitHub 10 s after the start and every 6 hours, says when there is one, downloads it and says when it is ready. The Settings button then has a mark, and Settings › App has the button to install it. _Look for a New Version…_ is in the File menu (on the Mac in the Wire Bender menu), and a switch in Settings › App turns the automatic look off.
+- **Windows:** the new version is installed when the app is closed, or at once with _Restart and install_.
+- **Mac:** without an Apple certificate macOS does not let an app replace itself. The app downloads the `.dmg`, checks it and opens it; the user drags Wire Bender onto Applications.
+- **The machine comes first:** nothing is downloaded or installed while a serial port is open. Connecting drops a running download, which starts again after disconnecting. _Restart and install_ is refused while connected, and on the simulator the question about a running program comes first; the installer starts only after the window has closed.
+- A `v*` tag publishes the installers as a GitHub release (`docs/releases.md`). Apps up to 0.1.0 do not look for updates: install 0.2.0 by hand once.
+- The deciding part is `desktop/updater.js`, tested in `tests/updater.test.js`; the words are in `app/update-core.js`; `tests/electron/updates.test.js` runs both in the app with a stand-in release.
+
 ## The run screen rests while the machine stands still (2026-12-23)
 
 - Control's run screen drew its 3D view again for every status report, several times a second, also at a prompt where nothing moves. It draws only when the machine has moved now.
@@ -1094,6 +1103,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - STEP export was checked with OpenCascade only, not yet opened in Fusion, SolidWorks or FreeCAD.
 - The feed monitor's watchdog (firmware 1.2, 2026-12-22) was tested with stand-ins for MicroPython only. Check on a Pico: it runs for an hour with the app connected and with the port open but unread without restarting, and in service mode Thonny can copy a new file without a restart.
 - Feed monitor firmware 1.1 has not run on a Pico. Check there: a 0x03 byte no longer stops it, and holding the feed hold button at power-up lets Thonny stop it.
+- App updates (2026-12-23): on GitHub's Windows machine an installed 0.2.0 replaced itself with a 0.2.1 from a local server, by _Restart and install_ and by closing the app. Not tried yet with a real GitHub release, nor with the machine connected over USB. On the Mac, check that the new version opens after it was dragged onto Applications, and whether macOS asks for _Open Anyway_ again.
 - Mac installer (2026-12-24): the signature check and the start of the app ran on GitHub's Mac only, on a file that was never downloaded. That macOS offers _Open Anyway_ for the downloaded app is not tried on a real Mac yet.
 - Bring-up checklist (2026-12-12) tested on the GRBL simulator only (without the Pico simulator): that the Rabbit board reports `Ov:` and honours the override bytes, and that the checklist sees the real E-stop, lid and driver alarm inputs.
 - Round 21 homing assumes:

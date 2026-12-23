@@ -34,7 +34,8 @@ CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck` and `test` on Ubuntu an
 `main` and every pull request, plus the engine coverage floor and, on pull requests, the check that the lint
 baseline did not grow. The Electron smoke test runs in a separate Ubuntu job using Xvfb (its
 main run on Windows too), and the browser smoke test in another.
-`build.yml` builds installers on `v*` tags only, and signs each platform when its secrets exist (`docs/signing.md`).
+`build.yml` builds installers on `v*` tags only (or by hand), and signs each platform when its secrets exist (`docs/signing.md`).
+A `v*` tag also **publishes a release that every installed app downloads** (`docs/releases.md`): push one only when the user asks.
 
 Since Electron 42 the binary is not downloaded by `npm install`: it downloads on first use (`npm start`,
 `npm run test:e2e`). To fetch it ahead of time (offline work, CI caches), run `npx install-electron --no`.
@@ -88,7 +89,7 @@ step there when you finish one. The rules that matter most:
 
 | Path | What |
 |---|---|
-| `desktop/` | Electron shell: `main.js` (window, `app://` protocol, menus, IPC), `preload.js` (exposes `window.WBHost`), `serial.js` (native serialport), `store.js` (atomic disk storage), `text.js` (the shell's own text in English and German: window menu, file types, message boxes), `static.js` (reads the files in `app/`, shared with `web/`), `crashlog.js` (page and helper-process crashes, `data/logs/crash.log`). CommonJS. |
+| `desktop/` | Electron shell: `main.js` (window, `app://` protocol, menus, IPC), `preload.js` (exposes `window.WBHost`), `serial.js` (native serialport), `store.js` (atomic disk storage), `text.js` (the shell's own text in English and German: window menu, file types, message boxes), `updater.js` (when the app looks for, downloads and installs a new version: never while a serial port is open), `update-source.js` (the GitHub release: electron-updater on Windows, the `.dmg` on the Mac), `static.js` (reads the files in `app/`, shared with `web/`), `crashlog.js` (page and helper-process crashes, `data/logs/crash.log`). CommonJS. |
 | `web/` | `serve.js`: local static server for the browser version (`npm run web`). No serial, so no machine control. CommonJS. |
 | `app/` | The whole UI and engine, loaded by `app/index.html`. |
 | `tests/` | Node tests and planner snapshots in `tests/golden/`. The Playwright Electron smoke test lives in `tests/electron/`, the browser one in `tests/web/`. |
@@ -136,6 +137,8 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `design-library.js` | `WBDesignLibrary` | The parts library's decisions: search and sort, the saved record and its versions, part info, Copy and import records, thumbnails | **yes** |
 | `next-step.js` | `WBNextStep` | The next-step button: which step comes next (draw, fix, plan, send, connect, start) and its words | **yes** |
 | `view-sharpness.js` | `WBViewSharpness` | The 3D views' pixel ratio: lowered for moving frames only when the frame rate is low, raised again when it recovers or the view holds still (Design and Program); how long Program's view rests after a frame that took very long | **yes** |
+| `update-core.js` | `WBUpdateCore` | The app's own updates in words: the line and button in Settings › App, which change of state is worth a message | **yes** |
+| `updates.js` | `WBUpdates` | The app's own updates on the page: messages, the mark on the Settings button (`desktop/updater.js` does the work) | no |
 | `design.js` | `WB`, `WBNotify`, `WBToast` | **Design** workspace (UI) | no |
 | `grblsim.js` | `WBGrblSim` | Virtual GRBL 1.1, 4 axes (Control › *Try the simulator*); option `rabbit` answers the way the Rabbit GRBL 1.6.2 source does | **yes** |
 | `homing.js` | `WBHoming` | Bounded search for the screw-head home targets before `$H` | **yes** |
@@ -177,7 +180,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `machine/wb5.json`, `wb5.mesh.txt` | – | Built-in machine (v5 visible parts) for the collision check and the 3D view; rebuild with `node tools/build-machine.js <step> app/machine/wb5` | data |
 
 Pure engine code (`sim.js` and its `sim-*.js` parts, `grblsim.js`, `homing.js`, `grbl-sender.js`, `feed-core.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
-`design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `design-library.js`, `next-step.js`, `view-sharpness.js`, `program-insights.js`, `program-calibration.js`, `program-measure.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`, `preflight-core.js`, `run-log-core.js`, `queue-core.js`, `run-screen-core.js`, `machine-settings.js`, `safety-de.js`, `text-de.js`, `text-de-table.js`, `text-de-page.js`, `text-de-program.js`, `text-de-control.js`, `text-de-setup.js`, `text-de-design.js`) uses a UMD footer
+`design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `design-library.js`, `next-step.js`, `view-sharpness.js`, `update-core.js`, `program-insights.js`, `program-calibration.js`, `program-measure.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`, `preflight-core.js`, `run-log-core.js`, `queue-core.js`, `run-screen-core.js`, `machine-settings.js`, `safety-de.js`, `text-de.js`, `text-de-table.js`, `text-de-page.js`, `text-de-program.js`, `text-de-control.js`, `text-de-setup.js`, `text-de-design.js`) uses a UMD footer
 (`module.exports` in Node, `window.WB*` in the page) and must not touch the DOM: that is what makes it
 testable. Keep new engine logic there, not in the workspace files.
 

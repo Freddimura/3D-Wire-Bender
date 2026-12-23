@@ -17,7 +17,9 @@ const { DiskStore } = require('./store');
 const { SerialManager } = require('./serial');
 const { readAppFile } = require('./static');
 const crashlog = require('./crashlog');
-const { languageOf, shellText } = require('./text');
+const { languageOf, looksForUpdates, shellText } = require('./text');
+const { Updater } = require('./updater');
+const updateSources = require('./update-source');
 
 const ICON_PATH = path.resolve(__dirname, '..', 'build', 'icon.png');
 
@@ -40,6 +42,8 @@ protocol.registerSchemesAsPrivileged([
 let mainWindow = null;
 let store = null;
 const serial = new SerialManager();
+/** @type {InstanceType<typeof Updater> | null} */
+let updater = null;
 let lastSaveDir = '';
 /* the language the window menu was built in: it is built again when the interface language changes */
 let menuLanguage = null;
@@ -120,7 +124,13 @@ function registerIPC() {
   ipcMain.handle('store:deletePart', (_ev, id) => store.deletePart(id));
 
   ipcMain.handle('serial:list', () => serial.list());
-  ipcMain.handle('serial:open', (ev, opts) => serial.open(ev.sender, opts));
+  ipcMain.handle('serial:open', async (ev, opts) => {
+    updater.machineConnecting();
+    const port = await serial.open(ev.sender, opts);
+    // once more: a download may have started while the port was opening
+    updater.machineConnecting();
+    return port;
+  });
   ipcMain.on('serial:write', (_ev, id, bytes) => serial.write(id, bytes));
   ipcMain.handle('serial:close', (_ev, id) => serial.close(id));
 
@@ -142,11 +152,29 @@ function registerIPC() {
     return { canceled: false, filePath: result.filePath, basename: path.basename(result.filePath) };
   });
 
+  ipcMain.handle('update:state', () => updater.state);
+  ipcMain.handle('update:check', () => updater.look(true));
+  ipcMain.handle('update:install', () => updater.install());
+
   ipcMain.handle('app:crashLog', () => crashlog.readCrashes(store.dataDir));
 
   ipcMain.handle('app:openDataDir', async () => {
     await shell.openPath(store.dataDir);
     return store.dataDir;
+  });
+}
+
+// The app's own updates: never while the machine is connected (desktop/updater.js)
+function createUpdater() {
+  return new Updater({
+    source: updateSources.updateSource(),
+    isConnected: () => serial.hasOpenPort(),
+    isEnabled: () => looksForUpdates(store.getAllKV()['wirecam.app']),
+    onState: (state) => {
+      if (mainWindow && !mainWindow.isDestroyed())
+        mainWindow.webContents.send('update:state', state);
+    },
+    quit: () => app.quit(),
   });
 }
 
@@ -164,6 +192,7 @@ function buildMenu() {
       role: name,
       ...(roles[name] ? { label: roles[name] } : {}),
     });
+  const update = { label: label.update, click: () => menuCmd('update') };
   const template = /** @type {import('electron').MenuItemConstructorOptions[]} */ ([
     ...(isMac
       ? [
@@ -171,6 +200,7 @@ function buildMenu() {
             label: app.name,
             submenu: [
               role('about'),
+              update,
               { type: 'separator' },
               role('services'),
               { type: 'separator' },
@@ -207,6 +237,7 @@ function buildMenu() {
           click: () => shell.openPath(store.dataDir),
         },
         { label: label.diag, click: () => menuCmd('diag') },
+        ...(isMac ? [] : [update]),
         { type: 'separator' },
         isMac ? role('close') : role('quit'),
       ],
@@ -359,6 +390,7 @@ function createWindow() {
       detail: text.detail,
     });
     if (choice === 1) ev.preventDefault();
+    else updater.stayOpen();
   });
   mainWindow.webContents.on('will-navigate', guardNavigation);
   mainWindow.webContents.on('will-redirect', guardNavigation);
@@ -418,10 +450,12 @@ function createWindow() {
 
 app.whenReady().then(() => {
   store = new DiskStore(app.getPath('userData'));
+  updater = createUpdater();
   registerAppProtocol();
   registerIPC();
   buildMenu();
   createWindow();
+  updater.start();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -456,5 +490,6 @@ app.on('before-quit', () => {
 app.on('will-quit', () => {
   // The page saves its last settings while it closes, after before-quit
   if (store) store.flushSync();
+  if (updater) updater.closed();
   serial.closeAll().catch(() => {});
 });

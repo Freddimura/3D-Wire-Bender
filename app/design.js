@@ -35,6 +35,7 @@
       lang: 'en',
       expert: false,
       shop: false,
+      updates: true,
     },
     LS.get('wirecam.app') || {},
   );
@@ -5232,6 +5233,7 @@
         return;
       }
       if (k === 'diag') return window.WBDiag && window.WBDiag.save();
+      if (k === 'update') return WBUpdates.check();
       if (!['new', 'lib', 'copy', 'imp', 'exp', 'setx', 'seti'].includes(k)) return;
       if (k !== 'copy' && k !== 'setx' && k !== 'seti') go('design');
       fileAct(k);
@@ -5410,8 +5412,8 @@
       '',
     );
     ov.hidden = false;
-    setNav(sec || 'machine');
     bindAppSet();
+    setNav(sec || 'machine');
     $('#setQ').value = '';
     setTimeout(() => $('#setQ').focus(), 0);
   }
@@ -5439,13 +5441,15 @@
   }
   const G2 = () => (window.WBControl ? WBControl.machine.state : {});
   function appSetHTML() {
-    return `<div class="blk"><div class="pform"><label class="f">Interface<select class="ti" data-app="expert"><option value="">Simple: the everyday tools</option><option value="1">Expert: every tool and panel</option></select></label><label class="f">Theme<select class="ti" data-app="theme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">Follow the system</option></select></label>
+    return `<div class="blk" id="appUpdate" hidden><p class="hint" id="appUpdateText" role="status"></p><div class="row"><button class="btn sm" id="appUpdateDo"></button></div><label class="chk"><input type="checkbox" data-app="updates"> Look for new versions of the app and download them</label></div>
+  <div class="blk"><div class="pform"><label class="f">Interface<select class="ti" data-app="expert"><option value="">Simple: the everyday tools</option><option value="1">Expert: every tool and panel</option></select></label><label class="f">Theme<select class="ti" data-app="theme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">Follow the system</option></select></label>
   <label class="f">Language<select class="ti" data-app="lang"><option value="en">English</option><option value="de">Deutsch (Dezimalkomma)</option></select></label></div>
   <label class="chk"><input type="checkbox" data-app="shop"> Shop mode: dark, high contrast, bigger text and buttons for use at the machine</label><label class="chk"><input type="checkbox" data-app="contrast"> High contrast</label><label class="chk"><input type="checkbox" data-app="reduce"> Reduce motion (no animations)</label>
   <label class="chk"><input type="checkbox" data-app="sound"> Chime when a long task finishes</label><label class="chk"><input type="checkbox" data-app="notify"> System notification when a long task finishes in the background</label>
   <p class="hint" id="appMsg"></p><div class="row"><button class="btn sm" id="appUndo">Undo the last settings change</button><button class="btn sm" id="appTour">Take the tour again</button><button class="btn sm" id="appDataDir">Open data folder</button></div></div>`;
   }
   function bindAppSet() {
+    WBUpdates.draw();
     document.querySelectorAll('[data-app]').forEach((i) => {
       const k = i.dataset.app;
       if (i.type === 'checkbox') i.checked = !!APP[k];
@@ -5559,7 +5563,7 @@
         : 'Simple: the everyday tools. “More tools” brings the rest back',
     );
   };
-  $('#bSet').onclick = () => setOpen();
+  $('#bSet').onclick = () => setOpen(WBUpdates.isReady() ? 'app' : 'machine');
   $('#setClose').onclick = setClose;
   $('#setOv').addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
