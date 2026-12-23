@@ -6,6 +6,13 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The run screen rests while the machine stands still (2026-12-23)
+
+- Control's run screen drew its 3D view again for every status report, several times a second, also at a prompt where nothing moves. It draws only when the machine has moved now.
+- It mattered on a computer without a graphics card, where one picture takes seconds: the screen fell behind and did not catch up while the program waited. The buttons were not affected: measured on the simulator in that state, Resume and Stop reacted within 3 ms.
+- On such a computer Program's 3D view (also the one on the run screen) now rests after each picture as long as the picture took, at most 3 s, and draws moving pictures at the lowest sharpness (`restAfter` in `view-sharpness.js`). Only two pictures in a row that take over 0.25 s switch this on, so a computer with a graphics card sees no change.
+- Found through the Windows smoke test, which waits for the screen before it clicks and once timed out on Resume.
+
 ## Everything a German user sees is German (2026-12-23)
 
 - The window menu (Datei, Bearbeiten, Ansicht, Fenster and their items), the file types in the save dialog and the two system message boxes (a program is running, the window stopped) are German when the interface is. The shell has its own table for them, `desktop/text.js`; the menu is built again when the language changes. English is unchanged.

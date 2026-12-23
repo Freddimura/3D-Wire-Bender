@@ -183,6 +183,23 @@ test('Run-safety guards hold on the simulator', { timeout: 150_000 }, async () =
       true,
       'the running part keeps its plan',
     );
+    /* the machine stands still at the prompt: its status reports keep coming, but the 3D view is not drawn again for
+       them. Without a graphics card one picture takes seconds, and the screen fell behind the buttons */
+    await page.evaluate(() => {
+      const { frameRatio } = window.WBViewSharpness;
+      window.lastDrawn = Date.now();
+      window.WBViewSharpness.frameRatio = (...args) => {
+        window.lastDrawn = Date.now();
+        return frameRatio(...args);
+      };
+    });
+    await page.waitForFunction(
+      () => window.WBControl._G.lastStatus - window.lastDrawn > 4000,
+      null,
+      {
+        polling: 100,
+      },
+    );
     await page.locator('#rResume').click();
     await page
       .locator('#rPText')

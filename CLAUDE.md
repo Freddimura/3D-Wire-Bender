@@ -135,7 +135,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `design-explain.js` | `WBDesignExplain` | What Design's background simulation found, in words: clearance levels, the hover tip, safe ranges | **yes** |
 | `design-library.js` | `WBDesignLibrary` | The parts library's decisions: search and sort, the saved record and its versions, part info, Copy and import records, thumbnails | **yes** |
 | `next-step.js` | `WBNextStep` | The next-step button: which step comes next (draw, fix, plan, send, connect, start) and its words | **yes** |
-| `view-sharpness.js` | `WBViewSharpness` | The 3D views' pixel ratio: lowered for moving frames only when the frame rate is low, raised again when it recovers or the view holds still (Design and Program) | **yes** |
+| `view-sharpness.js` | `WBViewSharpness` | The 3D views' pixel ratio: lowered for moving frames only when the frame rate is low, raised again when it recovers or the view holds still (Design and Program); how long Program's view rests after a frame that took very long | **yes** |
 | `design.js` | `WB`, `WBNotify`, `WBToast` | **Design** workspace (UI) | no |
 | `grblsim.js` | `WBGrblSim` | Virtual GRBL 1.1, 4 axes (Control › *Try the simulator*); option `rabbit` answers the way the Rabbit GRBL 1.6.2 source does | **yes** |
 | `homing.js` | `WBHoming` | Bounded search for the screw-head home targets before `$H` | **yes** |
