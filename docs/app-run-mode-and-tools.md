@@ -6,6 +6,10 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The Mac app is no longer called damaged (2026-12-24)
+
+- The Mac installer from GitHub had an incomplete signature, which an Apple silicon Mac reports as a damaged app. Without an Apple certificate it now gets a complete ad-hoc signature, so macOS shows its normal question for an unknown developer (`docs/signing.md` has the steps). The build checks the signature and starts the app from the finished installer.
+
 ## Everything a German user sees is German (2026-12-23)
 
 - The window menu (Datei, Bearbeiten, Ansicht, Fenster and their items), the file types in the save dialog and the two system message boxes (a program is running, the window stopped) are German when the interface is. The shell has its own table for them, `desktop/text.js`; the menu is built again when the language changes. English is unchanged.
@@ -1083,6 +1087,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - STEP export was checked with OpenCascade only, not yet opened in Fusion, SolidWorks or FreeCAD.
 - The feed monitor's watchdog (firmware 1.2, 2026-12-22) was tested with stand-ins for MicroPython only. Check on a Pico: it runs for an hour with the app connected and with the port open but unread without restarting, and in service mode Thonny can copy a new file without a restart.
 - Feed monitor firmware 1.1 has not run on a Pico. Check there: a 0x03 byte no longer stops it, and holding the feed hold button at power-up lets Thonny stop it.
+- Mac installer (2026-12-24): the signature check and the start of the app ran on GitHub's Mac only, on a file that was never downloaded. That macOS offers *Open Anyway* for the downloaded app is not tried on a real Mac yet.
 - Bring-up checklist (2026-12-12) tested on the GRBL simulator only (without the Pico simulator): that the Rabbit board reports `Ov:` and honours the override bytes, and that the checklist sees the real E-stop, lid and driver alarm inputs.
 - Round 21 homing assumes:
   - Rabbit GRBL reports limit pins as letters `Y`, `Z`, `A` in `Pn:`.

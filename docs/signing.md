@@ -1,13 +1,22 @@
 # Signing the installers (2026-12-11)
 
 The installers built by `.github/workflows/build.yml` (on a `v*` tag, or by hand from the Actions tab) are
-**unsigned** until you add certificate secrets. Unsigned builds work, but Windows shows a SmartScreen
-warning ("Windows protected your PC" → More info → Run anyway) and macOS refuses to open the app until you
-right-click it and choose Open (or allow it in System Settings › Privacy & Security).
+**without a certificate** until you add certificate secrets. They work, but each system asks first:
+
+- **Windows** shows a SmartScreen warning ("Windows protected your PC" → More info → Run anyway).
+- **macOS** refuses the first start. Open the app once, close the message, then choose *Open Anyway* in System
+  Settings › Privacy & Security
+  ([Apple's steps](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unidentified-developer-mh40616/mac)).
+
+The Mac app gets an *ad-hoc* signature in this case: complete, but naming no developer. Without it an Apple
+silicon Mac calls the downloaded app "damaged" and offers no *Open Anyway*. Installers built before 2026-12-24
+have that fault; `xattr -cr "/Applications/Wire Bender.app"` in Terminal opens them. An app you build
+yourself with `npm run dist:mac` and no certificate has the same fault once it is downloaded to another Mac.
 
 Each platform is signed as soon as its secrets exist (GitHub › Settings › Secrets and variables › Actions).
 Nothing else needs to change. The "Check signatures" step writes the result to the run's summary, and fails
-the build if secrets were given but the installer still comes out unsigned.
+the build if secrets were given but the installer still comes out unsigned, or if a Mac app's signature is not
+complete. The Mac build also starts the app from the finished `.dmg`.
 
 ## macOS: Apple Developer Program (99 USD a year)
 
