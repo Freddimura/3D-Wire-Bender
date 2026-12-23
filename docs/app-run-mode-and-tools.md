@@ -29,6 +29,12 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - A value typed there before this fix was never stored. After updating, Settings shows the value in use: set it again where needed.
 - Tested in the browser version by typing a feed into the dialog (`tests/web/smoke.test.js`). Found by the app critique of 2026-12-22 (C1).
 
+## A frozen app no longer pauses the part (2026-12-23)
+
+- When the app itself froze for more than 4 s (a slow 3D drawing, for example), it took the missing status reports for a board that had stopped answering: a running part was paused with "GRBL stopped answering", and a start in that moment was refused. The board now gets 4 s to answer after the freeze before a part is paused.
+- A board that really stops answering still pauses the part after 4 s, also when it goes silent during a freeze or the app keeps freezing.
+- Found by a browser test that failed now and then on GitHub.
+
 ## Pin lift, head limit and head homing match the v5 machine (2026-12-22)
 
 - `$101` (pin lift) is 230.006 steps/mm instead of 533.333. The old value was for the straight lift. The v5 screw pushes the tilting arm 90 mm from its pivot and the pins sit at 208.69 mm, so Y10 would have lifted the pins about 23 mm. Control › Machine setup shows a board that still has the old value; write the settings again there.

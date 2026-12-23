@@ -43,6 +43,8 @@
   /* a board that sends no status report for this long is taken as not answering */
   const NO_RESPONSE_MS = 4000;
   const POLL_MS = 200;
+  /* polls further apart than this: the app itself was frozen and did not ask */
+  const FROZEN_MS = 1000;
   /* how long Stop waits in feed hold before the soft reset, if the board never reports the hold */
   const STOP_RESET_MS = 3000;
 
@@ -216,6 +218,9 @@
       this.on = env.on || {};
       /** @type {any} */
       this.G = newState();
+      /* when poll() last asked for a report, and the end of the app's own last freeze (see silentFor) */
+      this.lastPoll = 0;
+      this.thawed = 0;
     }
 
     /* ---------- the app around the sender (env) ---------- */
@@ -785,6 +790,7 @@
         }, 1500);
       this.log('Connected. Waiting for GRBL…', 'info');
       this.stopEvery(G.poll);
+      this.lastPoll = this.now();
       G.poll = this.every(() => this.poll(), POLL_MS);
       this.later(() => {
         if (G.connected && !G.ver) {
@@ -793,16 +799,21 @@
         }
       }, 1600);
     }
+    /* how long the board has not answered while the app was asking. A freeze of the app (a slow drawing, a sleeping
+       computer) is not the board's silence, so the count starts again when it ends. Only once until the next
+       report: an app that keeps freezing must still notice a board that is gone */
+    silentFor() {
+      const now = this.now();
+      if (now - this.lastPoll > FROZEN_MS && this.thawed <= this.G.lastStatus) this.thawed = now;
+      this.lastPoll = now;
+      return now - Math.max(this.G.lastStatus, this.thawed);
+    }
     /* ask for a status report; hold a running part if the board stopped answering */
     poll() {
       const G = this.G;
       this.realtime(RT.STATUS);
-      if (
-        G.connected &&
-        G.lastStatus &&
-        this.now() - G.lastStatus > NO_RESPONSE_MS &&
-        G.st !== 'No response'
-      ) {
+      const silent = this.silentFor();
+      if (G.connected && G.lastStatus && silent > NO_RESPONSE_MS && G.st !== 'No response') {
         G.st = 'No response';
         const j = G.job;
         if (j && j.state === JOB.RUN) {
