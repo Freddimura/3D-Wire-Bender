@@ -3945,11 +3945,11 @@
     }, 0);
     if (r.errors.length) {
       el.className = 'dmach err';
-      el.textContent = `Machine: ${r.errAt && r.errAt.dn ? `bend ${r.errAt.dn} can't be made` : "can't be bent"}`;
+      el.textContent = `Machine: ${Explain.problemText(r)}`;
       el.title = r.errors[0] + ' Click for the geometry helper.';
     } else if (r.coll) {
       el.className = 'dmach err';
-      el.textContent = `Machine: bend ${(r.hit && r.hit.dn) || '?'} hits the ${r.hit ? r.hit.prim : 'machine'}`;
+      el.textContent = `Machine: ${Explain.problemText(r)}`;
       el.title = 'Click for the geometry helper: it finds the smallest change that clears.';
     } else {
       el.className = 'dmach ' + (r.warn ? 'warn' : 'ok');
@@ -4392,11 +4392,7 @@
         if (r && (pdrag || !dragTag.hidden)) {
           const ok = !r.coll && !r.errors.length;
           dragTag.className = 'dragtag ' + (ok ? 'ok' : 'err');
-          dragTag.textContent = ok
-            ? '✓ Clears the machine'
-            : r.errors.length
-              ? `✕ ${r.errAt && r.errAt.dn ? 'Bend ' + r.errAt.dn + ' can’t be made' : 'Can’t be bent'}`
-              : `✕ Bend ${(r.hit && r.hit.dn) || '?'} hits the ${primName(r.hit && r.hit.prim)}`;
+          dragTag.textContent = ok ? '✓ Clears the machine' : `✕ ${Explain.problemText(r)}`;
         }
         if (DC.pending && pdrag) {
           DC.pending = false;
@@ -4827,7 +4823,7 @@
             ? `✓ clears · ${Math.floor(r.time / 60)}:${String(Math.round(r.time % 60)).padStart(2, '0')}`
             : r.errors.length
               ? '✕ can’t be bent with this wire'
-              : `✕ bend ${(r.hit && r.hit.dn) || '?'} hits the ${primName(r.hit && r.hit.prim)}`;
+              : `✕ ${Explain.problemText(r)}`;
         });
       });
     });

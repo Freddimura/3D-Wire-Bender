@@ -132,6 +132,21 @@
    */
 
   /**
+   * What is wrong with a part that hits or can't be bent, in few words: the machine chip, the next-step button, the
+   * tag at a dragged point and the example cards all show this sentence. It names the point in the drawing, not the
+   * place in the bending order.
+   * @param {{errors: string[], hit?: {pt: number | null, prim: string} | null, errAt?: {pt: number} | null}} check
+   */
+  function problemText(check) {
+    if (check.errors.length)
+      return check.errAt
+        ? `Bend at point ${check.errAt.pt} can't be made`
+        : "The part can't be bent";
+    const { pt = null, prim = 'machine' } = check.hit || {};
+    return `${pt == null ? 'The wire' : `Bend at point ${pt}`} hits the ${prim}`;
+  }
+
+  /**
    * What the simulation adds to the drawing's own issues in Design's issue list: the first hit, or why the part
    * can't be bent. The second is left out when the drawing has errors, because those are its cause.
    * @param {MachineCheck | null} check null while there is no result for the part as it is now
@@ -182,6 +197,7 @@
     rangeText,
     rangeTip,
     bendText,
+    problemText,
     machineIssues,
     noIssuesText,
   };

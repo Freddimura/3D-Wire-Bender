@@ -112,6 +112,16 @@
   }
   const SEGMENT = String.raw`the lead-in \(\d+–\d+\)|the tail \(\d+–\d+\)|straight \d+–\d+`;
 
+  /** what is wrong with a part on the machine (design-explain.js problemText) @param {string} text @returns {string | null} */
+  function problem(text) {
+    if (text === "The part can't be bent") return 'Das Teil ist nicht biegbar';
+    let m = /^Bend at point (\d+) can't be made$/.exec(text);
+    if (m) return `Biegung an Punkt ${m[1]} ist nicht machbar`;
+    m = /^(?:Bend at point (\d+)|The wire) hits the (.+)$/.exec(text);
+    if (!m) return null;
+    return `${m[1] ? `Biegung an Punkt ${m[1]}` : 'Der Draht'} kollidiert mit ${prim(m[2])}`;
+  }
+
   /** one change of the geometry helper (design-fix.js changeText) @param {string} text @returns {string | null} */
   function change(text) {
     let m = new RegExp(`^(Shorten|Lengthen) (${SEGMENT}) from (${N}) to (${N}) mm$`).exec(text);
@@ -267,7 +277,6 @@
     'Open the run screen': 'Laufansicht öffnen',
     'Draw the part (or pick a shape)': 'Teil zeichnen (oder eine Form wählen)',
     'Checking on the machine…': 'Prüfung an der Maschine…',
-    "A bend can't be made": 'Eine Biegung ist nicht machbar',
     'Connect the machine': 'Maschine verbinden',
     'Part finished: measure it or run another': 'Teil fertig: messen oder ein weiteres fertigen',
     'Start the part (check list first)': 'Teil starten (zuerst die Prüfliste)',
@@ -279,7 +288,6 @@
     'Problems against this machine': 'Probleme mit dieser Maschine',
     /* the machine chip and the geometry helper (design.js) */
     'Machine: checking…': 'Maschine: Prüfung läuft…',
-    "Machine: can't be bent": 'Maschine: nicht biegbar',
     'Geometry helper': 'Geometriehilfe',
     'This part already bends without collisions':
       'Dieses Teil lässt sich bereits ohne Kollisionen biegen',
@@ -507,26 +515,24 @@
       /^(\d+) problems? in the drawing$/,
       (_, n) => `${count(n, 'Problem', 'Probleme')} in der Zeichnung`,
     ],
+    /* a part that hits or can't be bent: the next step, the machine chip, a dragged point, the example cards */
     [
-      /^Bend at point (\S+) hits the (.+)$/,
-      (_, pt, part) => `Biegung an Punkt ${pt} kollidiert mit ${prim(part)}`,
+      /^(Machine: |✕ )?((?:Bend at point|The wire|The part) .+)$/,
+      (_, start, text) => {
+        const de = problem(text);
+        return de && `${start === 'Machine: ' ? 'Maschine: ' : start || ''}${de}`;
+      },
     ],
-    /* the machine chip, with or without the search for safe ranges */
+    /* the machine chip when it clears, with or without the search for safe ranges */
     [
       new RegExp(
-        `^Machine: (bend (\\S+) can't be made|bend (\\S+) hits the (.+?)|clears, (\\d+) close calls?|clears · (${T}))( · finding safe ranges (\\d+) %)?$`,
+        `^Machine: (clears, (\\d+) close calls?|clears · (${T}))( · finding safe ranges (\\d+) %)?$`,
       ),
       (...m) => {
-        const [, , cant, hitBend, hitPart, warn, time, ranges, percent] = m;
+        const [, , warn, time, ranges, percent] = m;
         return (
           'Maschine: ' +
-          (cant
-            ? `Biegung ${cant} ist nicht machbar`
-            : hitBend
-              ? `Biegung ${hitBend} kollidiert mit ${prim(hitPart)}`
-              : warn
-                ? `frei, ${closeCalls(warn)}`
-                : `frei · ${time}`) +
+          (warn ? `frei, ${closeCalls(warn)}` : `frei · ${time}`) +
           (ranges ? ` · sichere Bereiche werden gesucht ${percent} %` : '')
         );
       },
@@ -662,7 +668,6 @@
         `Eines davon mindestens ${mm} mm weiter wegschieben oder die Biegung dazwischen ändern.`,
     ],
     /* Checks: what the simulation on the machine adds (design-explain.js) */
-    [/^The wire hits the (.+)$/, (_, part) => `Der Draht kollidiert mit ${prim(part)}`],
     [/^No collisions, (\d+) close calls?\.$/, (_, n) => `Keine Kollision, ${closeCalls(n)}.`],
     /* the geometry helper */
     [/^✓ (.+)$/, (_, text) => (fix(text) ? `✓ ${fix(text)}` : null)],

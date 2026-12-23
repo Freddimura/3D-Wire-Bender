@@ -158,9 +158,6 @@
     ],
     ['while drawing a line', 'beim Zeichnen einer Linie'],
     ['✓ Clears the machine', '✓ Frei von der Maschine'],
-    ['can’t be made', 'nicht herstellbar'],
-    ['Can’t be bent', 'Nicht biegbar'],
-    ['✕ Bend {} hits the {t}', '✕ Biegung {1} trifft: {2}'],
     ['· checking the part first…', '· zuerst wird das Teil geprüft…'],
     [
       "· green: the next point can go there · red: the machine would hit · grey: can't be bent",
@@ -229,7 +226,6 @@
       'eine Lücke lassen, wo sich die Form schließt, die Seite, die am Ende neben dem Draht liegt, lang machen (sie läuft dann außen am Konus vorbei), oder das Teil in zwei teilen und verbinden.',
     ],
     ['✕ can’t be bent with this wire', '✕ mit diesem Draht nicht biegbar'],
-    ['✕ bend {} hits the {t}', '✕ Biegung {1} trifft: {2}'],
     ['No part yet', 'Noch kein Teil'],
     ['Enter a length above 0', 'Eine Länge über 0 eingeben'],
     ['No straight points to remove', 'Keine geraden Punkte zu entfernen'],
