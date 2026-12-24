@@ -37,6 +37,9 @@ number. An app that has already installed the bad version does not go back by it
 
 - **Mac:** the user drags the new version onto Applications. Installing by itself needs an Apple certificate
   ([signing.md](signing.md)).
+- **Apple chip:** the Mac installers are built on an Intel machine, because GitHub often has no free Apple chip one.
+  The build checks the signature of both apps but can start only the Intel one. Before a release, a run with
+  `macos-latest` in `build.yml` starts the Apple chip one.
 - **Trust:** without certificates, what protects an update is the encrypted connection to GitHub and the checksum
   in the release. Whoever can push to this repository can update every installed app, so protect the GitHub account with
   two-factor sign-in.

@@ -21,6 +21,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - **Mac:** without an Apple certificate macOS does not let an app replace itself. The app downloads the `.dmg`, checks it and opens it; the user drags Wire Bender onto Applications.
 - **The machine comes first:** nothing is downloaded or installed while a serial port is open. Connecting drops a running download, which starts again after disconnecting. _Restart and install_ is refused while connected, and on the simulator the question about a running program comes first; the installer starts only after the window has closed.
 - A tick in the installer workflow on GitHub (_Run workflow_ › _Publish…_), or a `v*` tag, publishes the installers as a GitHub release (`docs/releases.md`). Apps up to 0.1.0 do not look for updates: install 0.2.0 by hand once.
+- The Mac installers are built on an Intel machine at GitHub: twice no Apple chip machine was free, and 0.2.0 did not come out. The build starts the Intel app only; the Apple chip app is built and its signature checked.
 - The deciding part is `desktop/updater.js`, tested in `tests/updater.test.js`; the words are in `app/update-core.js`; `tests/electron/updates.test.js` runs both in the app with a stand-in release.
 
 ## The run screen rests while the machine stands still (2026-12-23)

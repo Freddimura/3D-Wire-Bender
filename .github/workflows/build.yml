@@ -25,7 +25,9 @@ jobs:
         include:
           - os: windows-latest
             script: dist:win
-          - os: macos-latest
+          # An Intel machine, because GitHub often has no free Apple chip one (macos-latest): the job then waits 15
+          # minutes and is cancelled, and no release comes out. It builds the installers for both chips.
+          - os: macos-15-intel
             script: dist:mac
 
     steps:
