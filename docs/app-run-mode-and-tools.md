@@ -6,6 +6,14 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Feed steps and machine model match the v5 machine after its audit (2026-12-24)
+
+- The feed rolls have new V grooves (CAD version 16, rolls FD-02A and FD-02B), so `$100` is lower for every tooling set: 61.35–67.13 instead of 64.81–70.87 steps/mm. With the old values the new rolls would feed the wire 4 to 8 % too far. Control's pre-flight check and Machine setup show a board that still has an old value; write the settings again there. The values are calculated from the groove radii: measure a feed before the first part.
+- A feed calibration stored for the old rolls (also one the app stored when it wrote the old CAD value) is no longer used; it would have won over the new value. A calibration of the new rolls is kept (`WBPreflight.cleanFeedCalibration`).
+- The built-in machine (`machine/wb5.json`) has the parts that changed outside: the bend arm with its longer nut window, the A stage table turned by 30°, the feet 8.6 mm lower with their nuts on top of the beams, the cabinet's rear plate with the fan, and the front plate with the air inlet. The other parts are the same data as before.
+- The plans of the example parts did not change: same moves, collisions, clearances and cycle times. Only the `$100` in the G-code's comment line is new.
+- The simulator starts with the new `$100`.
+
 ## The app finds and downloads its new versions (2026-12-23)
 
 - The installed app looks for a new version on GitHub 10 s after the start and every 6 hours, says when there is one, downloads it and says when it is ready. The Settings button then has a mark, and Settings › App has the button to install it. _Look for a New Version…_ is in the File menu (on the Mac in the Wire Bender menu), and a switch in Settings › App turns the automatic look off.
@@ -927,7 +935,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
   - Ranges: T1 0.5–1.0, T2 1.25–2.0, T3 2.25–3.0, T4 3.25–4.0, T5 4.25–5.0 mm.
   - Pin heads: Ø14, 13, 12, 11, 10.
   - The set is picked by the wire's range; between ranges, the next set up is used.
-  - `$100` per set comes from the d_min / d_max columns of `feed-control.md`, interpolated for the wire Ø (`WBSim.setS100`). Examples: T2 Ø2.0 = 66.00, T5 Ø5.0 = 69.84.
+  - `$100` per set comes from the d_min / d_max columns of `feed-control.md`, interpolated for the wire Ø (`WBSim.setS100`). Examples (v5 rolls, 2026-12-24): T2 Ø2.0 = 63.17, T5 Ø5.0 = 66.20.
   - Bend limits are now computed from the geometry, marked "(from geometry)", because there is no CAD check of the v2.8 heads yet. Example: T5 direct 127.3°, with pin shift 164.6°.
 - **Tool table:**
   - Program › Tooling shows the tooling set, its range, the pin head and the feed steps (`$100`).
@@ -1079,6 +1087,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 
 ## Not yet verified on the real machine
 
+- Feed steps of the v5 rolls (2026-12-24) are calculated from the CAD. On the machine, feed 500 mm with each roll pair and groove, measure it by hand and store the calibration (Machine tests › Steps/mm).
 - Rabbit GRBL is built on Grbl_Esp32 (2026-12-21, review N11). Check on the first connection: the receive buffer that `[OPT:…]` reports (the app streams 127 bytes until a long program has run cleanly), whether connecting the USB port restarts the ESP32 (DTR/RTS; then a USB glitch mid-part restarts it and loses the position), and where `$H` leaves machine zero for Y, Z and A (the switch or the pull-off point; it must repeat). The bring-up checklist asks for each.
 - Closing the app during a jog or homing (2026-12-22) was tested on the simulator only. On the Rabbit board, check that the jog stops and that `$H` ends in alarm when the window closes.
 - Rabbit GRBL's answers (2026-12-23) come from its source at v1.6.2, not from a board: the welcome line "Rabbit GRBL v1.6.2 Build 20260322", `[VER:1.1h.20260322]`, `[OPT:MPH]` without buffer sizes, and Y, Z and A at +2 after `$H`. On the first connection, press the console's reset button and check that the console says "GRBL reset", and that the setup wizard says "Rabbit GRBL found". A board with another firmware version may print another welcome line; `WBGrblSender.isWelcome` then needs it.

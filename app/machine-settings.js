@@ -12,7 +12,7 @@
   /* the program's speeds when Program has no profile yet (Program's defaults) */
   const DEFAULT_RATES = { feedF: 4000, liftF: 1200, discF: 7200, rotF: 7200 };
   /* feed steps/mm without a tooling set (T5 at 5 mm) */
-  const DEFAULT_S100 = 69.84;
+  const DEFAULT_S100 = 66.2;
   /* jog feed per axis for the direction test (mm/min or °/min) */
   const JOG_FEED = { X: 600, Y: 300, Z: 1800, A: 1800 };
 

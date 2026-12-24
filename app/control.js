@@ -278,6 +278,7 @@
     sender.pauseJob();
   }
   const stopJob = () => sender.stopJob();
+  const feedCalibration = () => Preflight.cleanFeedCalibration(LS.get('wirecam.s100cal'));
   /* a $100 (X steps/mm) the user sends is remembered as the feed calibration of the current tooling set */
   function send(line, o = {}) {
     const m = /^\$100=([\d.]+)$/.exec(asciiOnly(line).trim().replace(/\s+/g, ''));
@@ -290,7 +291,7 @@
           ...o,
           cb: (ok, c) => {
             if (ok) {
-              const cal = LS.get('wirecam.s100cal') || {};
+              const cal = feedCalibration();
               cal[id] = +m[1];
               LS.set('wirecam.s100cal', cal);
               G.set100 = id;
@@ -1500,7 +1501,7 @@
     }
   }
   function s100For(T) {
-    return Preflight.s100For(T, LS.get('wirecam.s100cal') || {});
+    return Preflight.s100For(T, feedCalibration());
   }
   /* the travel of Y, Z and A from Program's profile (preflight-core.js): jogs and programs stay inside it */
   const travel = () =>
@@ -1533,7 +1534,7 @@
       calibration: program.calibration,
       travel: program.travel,
       resumeMoved: program.resumeMoved,
-      feedCalibration: LS.get('wirecam.s100cal') || {},
+      feedCalibration: feedCalibration(),
       workZero: Preflight.cleanWorkZero(LS.get('wirecam.g54')),
       wco: G.wcoSeen ? G.wco : null,
       simulator: onSimulator(),

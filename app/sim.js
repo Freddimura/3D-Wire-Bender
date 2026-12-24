@@ -31,14 +31,15 @@
 
   /* ---------------- tooling ---------------- */
   /* CAD v2.8 tooling sets: pins (head Ø), nozzle bushing, guides, V-groove feed rolls and the measuring wheel change together.
-   s100 = feed steps/mm at [d_min, d_max] of the set (the wire sits deeper in the V when thinner). Bend limits are
+   s100 = feed steps/mm at [d_min, d_max] of the set (the wire sits deeper in the V when thinner), from the v5 rolls
+   FD-02A (T5, flipped T4) and FD-02B (T2 and T3, flipped T1); tests/sim-feed-steps.test.js has the groove radii. Bend limits are
    computed from the geometry (no CAD check of the v2.8 heads yet). */
   const PIN_SETS = [
-    { id: 'T1', range: [0.5, 1.0], head: 14, s100: [65.4, 64.81] },
-    { id: 'T2', range: [1.25, 2.0], head: 13, s100: [66.92, 66.0] },
-    { id: 'T3', range: [2.25, 3.0], head: 12, s100: [68.19, 67.23] },
-    { id: 'T4', range: [3.25, 4.0], head: 11, s100: [69.5, 68.51] },
-    { id: 'T5', range: [4.25, 5.0], head: 10, s100: [70.87, 69.84] },
+    { id: 'T1', range: [0.5, 1.0], head: 14, s100: [61.88, 61.35] },
+    { id: 'T2', range: [1.25, 2.0], head: 13, s100: [64.01, 63.17] },
+    { id: 'T3', range: [2.25, 3.0], head: 12, s100: [62.89, 62.08] },
+    { id: 'T4', range: [3.25, 4.0], head: 11, s100: [65.01, 64.14] },
+    { id: 'T5', range: [4.25, 5.0], head: 10, s100: [67.13, 66.2] },
   ];
   /* feed steps/mm for a wire Ø in a set, interpolated between d_min and d_max */
   function setS100(set, d) {

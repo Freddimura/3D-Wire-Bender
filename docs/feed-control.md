@@ -23,7 +23,7 @@ The feed has V-groove rolls (90°), a toggle-clamp quick release on each pressur
 - Tested on the simulators only (see `app-run-mode-and-tools.md`, Round 20).
 
 ## Numbers (distances along the wire)
-- **Feed steps (T5 set, 5 mm wire):** `$100 ≈ 69.84` steps/mm in theory (1600 steps/rev × 5:1, contact radius ra + 0.354·d). Each tooling set has its own value (table below); calibrate it with the encoder.
+- **Feed steps (T5 set, 5 mm wire):** `$100 ≈ 66.20` steps/mm in theory (1600 steps/rev × 5:1, contact radius ra + 0.354·d). Each tooling set has its own value (table below); calibrate it with the encoder.
 - **Encoder:** LPD3806-600BM, 2400 counts/rev, about **25.0 counts/mm** with the T5 wheel (calibrate once with a 500 mm feed measured by hand, per tooling set).
 
 | Station | Distance to the nozzle exit |
@@ -33,14 +33,16 @@ The feed has V-groove rolls (90°), a toggle-clamp quick release on each pressur
 | Measuring wheel | 467.75 mm |
 | Front roll pair (X1) nip | 419 mm |
 
-## Tooling sets (v2.8)
-| Set | Wire Ø | `$100` (at d_max) | `$100` (at d_min) |
-|---|---|---|---|
-| T5 | 4.25–5.0 | 69.84 | 70.87 |
-| T4 | 3.25–4.0 | 68.51 | 69.50 |
-| T3 | 2.25–3.0 | 67.23 | 68.19 |
-| T2 | 1.25–2.0 | 66.00 | 66.92 |
-| T1 | 0.5–1.0 | 64.81 | 65.40 |
+## Tooling sets (v5, CAD version 16)
+| Set | Wire Ø | `$100` (at d_max) | `$100` (at d_min) | Feed rolls | Groove apex radius ra |
+|---|---|---|---|---|---|
+| T5 | 4.25–5.0 | 66.20 | 67.13 | FD-02A | 17.465 |
+| T4 | 3.25–4.0 | 64.14 | 65.01 | FD-02A, flipped | 18.437 |
+| T3 | 2.25–3.0 | 62.08 | 62.89 | FD-02B | 19.45 |
+| T2 | 1.25–2.0 | 63.17 | 64.01 | FD-02B | 19.45 |
+| T1 | 0.5–1.0 | 61.35 | 61.88 | FD-02B, flipped | 20.40 |
+
+Two pairs of rolls cover all five sets: each roll has a groove at both ends and is turned over for the other one. `tests/sim-feed-steps.test.js` checks the app's values against these radii. The rolls up to version 15 needed 64.81–70.87.
 
 The app's tool table stores the set per gauge and writes `$100` when the gauge changes. Steps/mm depend on the actual wire Ø inside a set (the wire sits deeper in the V when thinner), so interpolate between the two columns or calibrate.
 

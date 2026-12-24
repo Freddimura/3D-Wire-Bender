@@ -16,7 +16,7 @@ The sections further down were written for CAD v1.5 and are kept for history; wh
   - GRBL: `$21=0` (hard limits off: Z and A pass their targets in normal moves), `$22=1`, `$23=14` (Y, Z, A home negative), `$24=60`, `$25=600`, `$26=250`, `$27=2`, `$50=2`, `$51=4`, `$52=8`, `$53–$55=0`, `$131=12`, `$132=20`, `$133=20` (soft limits are off, so these only bound the `$H` seek to 1.5 × max travel). Check the mask format against the Rabbit GRBL wiki.
   - **Home button procedure** (`app/homing.js`): `$X`; lower the pins in 0.25 mm steps until Y fires; turn Z, then A, in small steps toward the target from the saved side (saved distance + 15°, or ±45° after an eye check); back each off on the + side (Z, A, then Y); then `$H`. Zero stored once with `G10 L20 P1 Y0 Z0 A0`.
 - **X has no switch.** Wire zero = trim cut at the nozzle + `G92 X0`. The inlet wire sensor is on the Rabbit **probe input** (`Pn:P` = wire present); the rod tail is caught exactly with `G38.5` (see `feed-control.md`). The Pico only reads the encoder.
-- **Tooling sets T1–T5** (`tooling.py`): everything that touches the wire changes per set (pins, nozzle bushing, guide bushings, guide tube, V-groove feed rolls, measuring wheel and idler). They replace the P1–P5 pin sets below: pins now have a Ø10 h6 shank, a Ø13 × 2 collar and an O-ring (no set screw), heads Ø10 / 11 / 12 / 13 / 14 for T5 … T1. **The tool table should store the set and `$100` per gauge:** T5 69.84, T4 68.51, T3 67.23, T2 66.00, T1 64.81 steps/mm (at d_max of each set).
+- **Tooling sets T1–T5** (`tooling.py`): everything that touches the wire changes per set (pins, nozzle bushing, guide bushings, guide tube, V-groove feed rolls, measuring wheel and idler). They replace the P1–P5 pin sets below: pins now have a Ø10 h6 shank, a Ø13 × 2 collar and an O-ring (no set screw), heads Ø10 / 11 / 12 / 13 / 14 for T5 … T1. **The tool table should store the set and `$100` per gauge:** T5 66.20, T4 64.14, T3 62.08, T2 63.17, T1 61.35 steps/mm (at d_max of each set, with the v5 rolls FD-02A and FD-02B; see `feed-control.md`).
 - **Rotation module:** 72T pulley 3D printed and clamped to the quill by a Ruland FHT-MCL-50-F collar; cable drum printed; quill has an M50×1.5 thread for an SKF KMFE 10 lock nut and Ø18 drilled cable holes. A drive is 40:1 (EG23-G10-D8 10:1 × 4:1 belt) since v2.1.
 - **Feed (v2.7):** 90° V-groove rolls, toggle-clamp quick release on each pressure arm, measuring wheel + LPD3806 encoder, rod-to-rod pushing. See `feed-control.md`.
 - **Parts to Buy sheet** updated for v2.7/v2.8 on 2026-12-07 (not in this repo yet).
@@ -111,13 +111,13 @@ The full mechanical design doc ("Wire Bender v2: Mechanical Design") and the par
 ## Feed unit
 - **Main plate:** 15 mm, bolted to the inner face of the −Y rail; stands on the deck.
 - **Rolls:** at X −355 and −452.5. Bottom rolls are driven, each in 2× KFL002. Top rolls are idle (2× 6001 inside). *(v2.7: 90° V-groove rolls, Ø37.7 for T5; pressure arms with GN 820 toggle clamps and red die springs 16 × 8 × 25; measuring wheel + encoder between the pairs.)*
-- **Drive:** 3.0 N·m (vertical) → RYG23-G5-D8 → GS19 coupling (64 Sh D spider) → roll 1; roll 2 by the 36T:36T pulleys and a 375-5M-15 belt with an idler. v1.5: 63.66 steps/mm with Ø40 rolls; **v2.7/v2.8: 69.84 steps/mm (T5), per tooling set**. About 15 m/min, about 700 N.
+- **Drive:** 3.0 N·m (vertical) → RYG23-G5-D8 → GS19 coupling (64 Sh D spider) → roll 1; roll 2 by the 36T:36T pulleys and a 375-5M-15 belt with an idler. v1.5: 63.66 steps/mm with Ø40 rolls; **v2.7/v2.8: 69.84 steps/mm (T5), per tooling set; v5: 66.20 (T5)**. About 15 m/min, about 700 N.
 
 ## Axis map (G90 absolute; X is a running total of fed length)
 
 | Function | Axis | Unit | Start steps/unit | Homing (CAD v2.8) |
 |---|---|---|---|---|
-| Wire feed | X | mm | 69.84 (T5; per tooling set, see `feed-control.md`) | none; wire zero = trim cut + `G92 X0`; rod tail caught with `G38.5` on the probe input |
+| Wire feed | X | mm | 66.20 (T5; per tooling set, see `feed-control.md`) | none; wire zero = trim cut + `G92 X0`; rod tail caught with `G38.5` on the probe input |
 | Pin lift (Y0 = pins down, Y10 = up) | Y | mm | 230.006 (TR12×3 on the tilting arm; 533.333 up to v4) | 1st, at the bottom (M8 NPN NC under an M6 screw-head flag) |
 | Bend disc (Z0 = pins straddle wire, ± = side) | Z | deg | 88.89 (20:1) | 2nd, at Z0 (half-ring sector + M5 NPN NC; active ⇔ Z < 0) |
 | Head rotation (A0 = bend plane horizontal) | A | deg | 177.78 (40:1 since v2.1) | 3rd, at A0 (180° band on the pulley + M8 NPN NC; active ⇔ A in (−180°, 0°); ambiguous for \|A\| > 160°, so the app keeps the last A) |
