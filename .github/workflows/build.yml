@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish the version in package.json as a release that installed apps download'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -48,6 +53,21 @@ jobs:
           version="v$(node -p "require('./package.json').version")"
           if [ "$version" != "$GITHUB_REF_NAME" ]; then
             echo "::error::The tag is $GITHUB_REF_NAME but package.json says $version"
+            exit 1
+          fi
+
+      # Published by hand: only what is on main, and each version once. Said before the build, not after it.
+      - name: This version can be published
+        if: inputs.publish && github.ref_type != 'tag'
+        shell: bash
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::A release is published from main, not from $GITHUB_REF_NAME"
+            exit 1
+          fi
+          if [ -n "$(git ls-remote --tags origin "refs/tags/$version")" ]; then
+            echo "::error::$version is published already: raise the version in package.json first"
             exit 1
           fi
 
@@ -165,12 +185,12 @@ jobs:
             dist/latest*.yml
           if-no-files-found: error
 
-  # A version tag publishes the installers as a GitHub release. Installed apps find it there (desktop/updater.js):
+  # A version tag, or a run by hand with "publish" ticked, publishes the installers as a GitHub release. Installed apps find it there (desktop/updater.js):
   # latest.yml and latest-mac.yml name the version and the checksums. Both platforms together or not at all.
   release:
     name: Publish the release
     needs: build
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || inputs.publish
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -193,9 +213,11 @@ jobs:
           done
 
       # The files are uploaded to a draft that is then published, so an app never finds half a release. A version
-      # such as v0.3.0-beta.1 is marked as a test version, which installed apps skip.
+      # such as v0.3.0-beta.1 is marked as a test version, which installed apps skip. Without a tag of its own (a run
+      # by hand) the release creates it, on the commit that was built.
       - name: Publish
         run: |
-          args=(--verify-tag --title "Wire Bender ${GITHUB_REF_NAME#v}" --generate-notes)
-          case "$GITHUB_REF_NAME" in *-*) args+=(--prerelease) ;; esac
-          gh release create "$GITHUB_REF_NAME" "${args[@]}" release/*
+          version=$(sed -n 's/^version: *//p' release/latest.yml)
+          args=(--target "$GITHUB_SHA" --title "Wire Bender $version" --generate-notes)
+          case "$version" in *-*) args+=(--prerelease) ;; esac
+          gh release create "v$version" "${args[@]}" release/*

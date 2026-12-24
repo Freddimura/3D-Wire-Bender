@@ -35,7 +35,7 @@ CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck` and `test` on Ubuntu an
 baseline did not grow. The Electron smoke test runs in a separate Ubuntu job using Xvfb (its
 main run on Windows too), and the browser smoke test in another.
 `build.yml` builds installers on `v*` tags only (or by hand), and signs each platform when its secrets exist (`docs/signing.md`).
-A `v*` tag also **publishes a release that every installed app downloads** (`docs/releases.md`): push one only when the user asks.
+A `v*` tag, or a run by hand with `publish` ticked, also **publishes a release that every installed app downloads** (`docs/releases.md`): do either only when the user asks.
 
 Since Electron 42 the binary is not downloaded by `npm install`: it downloads on first use (`npm start`,
 `npm run test:e2e`). To fetch it ahead of time (offline work, CI caches), run `npx install-electron --no`.

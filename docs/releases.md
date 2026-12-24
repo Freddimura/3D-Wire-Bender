@@ -7,20 +7,15 @@ Installed apps look at the repository's **latest GitHub release** and download i
 
 1. Raise the version in a pull request and merge it: `npm version 0.3.0 --no-git-tag-version` changes
    `package.json` and `package-lock.json`.
-2. Tag that commit on `main` and push the tag:
+2. On GitHub open [Actions › Build Desktop Installers](https://github.com/Freddimura/3D-Wire-Bender/actions/workflows/build.yml),
+   press **Run workflow**, leave the branch on `main`, tick **Publish the version in package.json…** and run it.
+3. The workflow tests, builds both installers, and creates the tag `v0.3.0` and the release once both are finished.
+   It stops at the start when that version is published already.
 
-   ```sh
-   git checkout main && git pull
-   git tag v0.3.0
-   git push origin v0.3.0
-   ```
-
-3. `.github/workflows/build.yml` tests, builds both installers and publishes the release once both are finished.
-   It stops when the tag and `package.json` disagree.
-
-Push the tag only; do not create the release on the GitHub page, because the workflow creates it.
-A tag such as `v0.3.0-beta.1` becomes a test version: it is on the releases page, but installed apps skip it.
-A run started by hand from the Actions tab builds the installers without publishing anything.
+Pushing the tag `v0.3.0` from a terminal does the same; it must match `package.json`. Do not create the release on
+the releases page yourself, because the workflow creates it. A version such as `0.3.0-beta.1` becomes a test version:
+it is on the releases page, but installed apps skip it. Without the tick, a run builds the installers and publishes
+nothing.
 
 ## What a release holds
 
@@ -43,5 +38,5 @@ number. An app that has already installed the bad version does not go back by it
 - **Mac:** the user drags the new version onto Applications. Installing by itself needs an Apple certificate
   ([signing.md](signing.md)).
 - **Trust:** without certificates, what protects an update is the encrypted connection to GitHub and the checksum
-  in the release. Whoever can push a tag here can update every installed app, so protect the GitHub account with
+  in the release. Whoever can push to this repository can update every installed app, so protect the GitHub account with
   two-factor sign-in.
