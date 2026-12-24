@@ -26,7 +26,7 @@
 }
 --- G-code ---
 ; 3D corner  (Wire Bender)
-; Wire D2 mm Mild steel | tooling set T2 (pin head D13, $100 66) | nozzle bore 2.1 mm, exit R 1.5 | bend R 2.5 (centreline)
+; Wire D2 mm Mild steel | tooling set T2 (pin head D13, $100 63.17) | nozzle bore 2.1 mm, exit R 1.5 | bend R 2.5 (centreline)
 ; Springback 0.82 % + 2.07 deg (physics) | lost motion 1.2 deg | developed length 127.9 mm
 ; Simulated: no collisions, closest 1.86 mm (Pin +Y); shape within 0.01 mm of the design
 ; Before running: home ($H) and check G54: Z0 = pins straddle the wire, A0 = bend plane horizontal.

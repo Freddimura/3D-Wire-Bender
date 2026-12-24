@@ -11,7 +11,7 @@ const table = (list) => list.map(([k, , v, t]) => [k, v, t]);
 
 test('the expected settings are pinned, value by value', () => {
   assert.deepEqual(table(MS.expected(null, null, null)), [
-    [100, 69.84, EQUAL],
+    [100, 66.2, EQUAL],
     [101, 230.006, EQUAL],
     [102, 88.889, EQUAL],
     [103, 44.444, EQUAL],
@@ -72,8 +72,8 @@ test('feed steps follow the tooling set, and max rates leave a quarter of headro
 
 test('a board value fits within 0.2 % (0.001 at least); a minimum fits from there up', () => {
   assert.equal(MS.fits(undefined, 5, EQUAL), null);
-  assert.equal(MS.fits('69.9', 69.84, EQUAL), true);
-  assert.equal(MS.fits('70.0', 69.84, EQUAL), false);
+  assert.equal(MS.fits('66.3', 66.2, EQUAL), true);
+  assert.equal(MS.fits('66.4', 66.2, EQUAL), false);
   assert.equal(MS.fits('0.0005', 0, EQUAL), true);
   assert.equal(MS.fits('0.002', 0, EQUAL), false);
   assert.equal(MS.fits('5000', 5000, MIN), true);

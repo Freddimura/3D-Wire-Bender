@@ -122,6 +122,26 @@ test('feed steps: $100 must match the tooling set; a fix is offered; only a warn
   assert.equal(PF.s100For(null, {}), null);
 });
 
+test('a feed calibration of the old rolls is dropped, one of the new rolls is kept', () => {
+  assert.deepEqual(PF.cleanFeedCalibration(null), {});
+  assert.deepEqual(PF.cleanFeedCalibration([66]), {});
+  /* what writing the old CAD values to the board left behind */
+  const old = { T1: 64.81, T2: 66, T3: 67.5, T4: 68.51, T5: 69.84 };
+  assert.deepEqual(PF.cleanFeedCalibration(old), {});
+  assert.deepEqual(PF.cleanFeedCalibration({ T2: 63.4, T5: 66.9, T3: 'x', T4: -1 }), {
+    T2: 63.4,
+    T5: 66.9,
+  });
+  /* the CAD values in use now are never taken for the old ones */
+  for (const wireD of [0.5, 1, 1.25, 2, 2.25, 3, 3.25, 4, 4.25, 5]) {
+    const T = S.tooling(P, wireD, 'Mild steel');
+    for (const k of [0.98, 1, 1.02]) {
+      const cal = { [T.set]: T.s100 * k };
+      assert.deepEqual(PF.cleanFeedCalibration(cal), cal);
+    }
+  }
+});
+
 test('the lid: an open door blocks when the lid is wired to the door input', () => {
   const lidPlan = { ...plan, P: { ...plan.P, lidMode: 1 } };
   const open = PF.checkItems(ready({ plan: lidPlan, state: 'Door' }));

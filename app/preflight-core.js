@@ -14,6 +14,16 @@
   const TRAVEL_SETTING = Object.freeze({ X: 130, Y: 131, Z: 132, A: 133 });
   /* a $100 within this of the wanted value matches */
   const S100_TOLERANCE = 0.005;
+  /* the $100 of each tooling set on the feed rolls before CAD v5 version 16, at the thickest and thinnest wire */
+  const OLD_ROLL_STEPS = Object.freeze({
+    T1: [64.81, 65.4],
+    T2: [66, 66.92],
+    T3: [67.23, 68.19],
+    T4: [68.51, 69.5],
+    T5: [69.84, 70.87],
+  });
+  /* a stored calibration this close (1 %) to the old rolls' range belongs to them */
+  const OLD_ROLL_MARGIN = 0.01;
 
   /**
    * @typedef {{status: string, text: string, fix?: {label: string, s100: number, set: unknown}}} Item
@@ -51,6 +61,25 @@
       h = Math.imul(h, 16777619);
     }
     return (h >>> 0).toString(36);
+  }
+
+  /**
+   * The stored feed calibrations (wirecam.s100cal): a $100 for each tooling set. Those of the old feed rolls
+   * are dropped: they would win over the CAD value and feed the wire 4 to 8 % too far on the new rolls.
+   * @param {unknown} v
+   * @returns {Record<string, number>}
+   */
+  function cleanFeedCalibration(v) {
+    const out = /** @type {Record<string, number>} */ ({});
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+    for (const [set, steps] of Object.entries(v)) {
+      if (typeof steps !== 'number' || !Number.isFinite(steps) || steps <= 0) continue;
+      const old = /** @type {Record<string, readonly number[]>} */ (OLD_ROLL_STEPS)[set];
+      const ofOldRolls =
+        old && steps >= old[0] * (1 - OLD_ROLL_MARGIN) && steps <= old[1] * (1 + OLD_ROLL_MARGIN);
+      if (!ofOldRolls) out[set] = steps;
+    }
+    return out;
   }
 
   /**
@@ -511,6 +540,7 @@
   const API = {
     STATUS,
     hashText,
+    cleanFeedCalibration,
     s100For,
     notHomedReason,
     feedMonitorItem,
