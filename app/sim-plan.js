@@ -25,6 +25,7 @@
     root.WBSimNotes || load('./sim-notes.js');
   const { beats, bendMin, closest, countTrouble, cutsCritical, fullScore, isClean, ...Score } =
     root.WBSimScore || load('./sim-score.js');
+  const { flatModel } = root.WBSimShapes || load('./sim-shapes.js');
   const { later, leastOf, noteTried, roomier, scoresBelow, settle } = Score;
 
   /* what the planner uses from sim.js, set once by connect() before the first plan */
@@ -146,6 +147,7 @@
       force: forced,
       base: null,
       planned: new Set(),
+      unsure: false,
     };
   }
   /* the design points in bending order: as drawn, or from the last point */
@@ -208,7 +210,12 @@
    hundreds of parts): the result has the same hits and errors as a full plan, and no moves, distances or warnings. */
   function* verdict(job, dirs, res) {
     if (yield* bendsFreely(job, dirs, res)) return res;
-    return verdictOf(res, yield* planEachDirection(job, dirs, 1));
+    let run = yield* planEachDirection(job, dirs, 1);
+    if (job.unsure) {
+      job.opt = { ...job.opt, verdict: false };
+      run = yield* planEachDirection(job, dirs, 1);
+    }
+    return verdictOf(res, run);
   }
   function verdictOf(res, run) {
     res.errors = res.errors.concat(run.errors);
@@ -237,6 +244,7 @@
           1 / dirs.length,
         );
         if (run.cut || run.coll || run.errors.length || run.moves.length >= 1000) continue;
+        if (run.warn && reachesFixed(job, run)) continue; // another head angle may be better (turnHead)
         verdictOf(res, run);
         return true;
       }
@@ -244,6 +252,19 @@
       job.light = false;
     }
     return false;
+  }
+  /* can the wire come close to a part of the machine that doesn't turn with the head? By how far it gets from the die. */
+  function reachesFixed({ T, P, M }, run) {
+    let wire = null,
+      far = 0;
+    for (const { end } of run.moves) {
+      if (end.W === wire) continue;
+      wire = end.W;
+      for (const [x, y, z] of wire.p) far = Math.max(far, x * x + y * y + z * z);
+    }
+    /* while it is bent, it can be farther away than before and after */
+    const swing = 2 * (T.Rc + T.rn) + T.Rc * Math.PI;
+    return Math.sqrt(far) + swing + T.wr + P.margin >= flatModel(M).tree.free;
   }
   /* the result before planning: the part's tooling problem, if any */
   function emptyResult(job) {
@@ -578,18 +599,21 @@
     return o;
   }
   /* The wire touches, or nearly touches, a part of the machine that doesn't turn with the head: with the head turned
-   some other way at the start it may not. (A plan without a hit is all opt.verdict asks for.) */
+   some other way at the start it may not. */
   function mayTurnHead({ P, opt, force, light }, run) {
     if (opt.rho != null || light || (force && force.keys)) return false;
-    if (opt.verdict && !run.coll && !run.out.errors.length) return false;
     return run.out.moves.some((m) => m.res.nearFixed(P.margin));
   }
+  /* Errors don't count here. So when one of these runs has more of them, opt.verdict has to know for sure which run is
+   better: that takes the exact distances (job.unsure). */
   function* turnHead(job, geo, first, p0, pw) {
-    const a1 = geo.nb > 0 ? geo.G.a[1] : 0;
+    const a1 = geo.nb > 0 ? geo.G.a[1] : 0,
+      exactly = !job.opt.verdict;
     let best = first;
     for (const dr of [180, 90, -90]) {
       const run = yield* runPlan(job, geo, -a1 + dr, p0, pw);
-      if (scoresBelow(run.out, best.out, !job.opt.verdict, false)) best = run;
+      if (!exactly && run.out.errors.length !== best.out.errors.length) job.unsure = true;
+      if (scoresBelow(run.out, best.out, exactly, false)) best = run;
       if (!run.coll && !run.warn) break;
     }
     return best;

@@ -1,17 +1,21 @@
 /* Golden tests for the CAM planner (app/sim.js): every Design example, planned against the built-in
    machine model, must give the same G-code, collisions, closest approach and cycle time as the
-   files in tests/golden/. A change to sim.js that moves these on purpose is fine: regenerate with
+   files in tests/golden/. random-parts.txt does the same, with one line per plan, for random parts:
+   most of them hit something or have an error. A change to sim.js that moves these on purpose is fine:
+   regenerate with
        npm run test:golden:update
    and review the diff of tests/golden/ like code (it IS the behaviour change). */
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { loadExamples, loadSim, slug, roundDeep } = require('./helpers');
+const { loadExamples, loadSim, randomParts, slug, roundDeep } = require('./helpers');
 
 const UPDATE = process.argv.includes('--update') || process.env.UPDATE_GOLDEN === '1';
-const DIR = path.join(__dirname, 'golden');
+const DIR = path.join(__dirname, 'golden'),
+  RANDOM_FILE = 'random-parts.txt';
 const S = loadSim();
 const EXAMPLES = loadExamples();
 
@@ -50,8 +54,57 @@ function render(ex, wire, mode) {
     bends: sum.bends,
     hit: sum.hit,
   };
-  const gcode = S.gcode(R).replace(/, generated \d{4}-\d\d-\d\d \d\d:\d\d\)/, ')');
-  return `${JSON.stringify(roundDeep(keep), null, 2)}\n--- G-code ---\n${gcode.replace(/\r\n/g, '\n').trimEnd()}\n`;
+  return `${JSON.stringify(roundDeep(keep), null, 2)}\n--- G-code ---\n${undated(S.gcode(R)).replace(/\r\n/g, '\n').trimEnd()}\n`;
+}
+const undated = (gcode) => gcode.replace(/, generated \d{4}-\d\d-\d\d \d\d:\d\d\)/, ')');
+
+/* The random parts: [seed, how many], and the ways they are planned in turn. */
+const RANDOM = [
+  [59, 12],
+  [122, 12],
+  [332, 12],
+];
+const PROFILES = [
+  {},
+  { margin: 2 },
+  { simpleModel: true },
+  { rotLimit: 90 },
+  { zMax: 110, zMin: -110 },
+];
+const WAYS = {
+  greedy: { optimize: false },
+  quick: { optimize: false, quick: true },
+  search: { optimize: { ms: 600000, max: 2 } },
+  'stop at hit': { stopAtHit: true, quick: true },
+};
+const hash = (text) => crypto.createHash('sha256').update(text).digest('hex').slice(0, 12);
+
+/* a plan in one line; the last two are hashes: every move's closest approach, and the G-code */
+function lineFor(part, profile, way) {
+  const R = S.plan(part, S.cleanProfile(profile), WAYS[way]),
+    sum = S.summarize(R),
+    settings = JSON.stringify(profile).replace(/["{}]/g, '') || 'default',
+    least = sum.minC == null ? 'none' : sum.minC.toFixed(4),
+    approaches = R.moves.map((m) => (Number.isFinite(m.res.min) ? m.res.min.toFixed(4) : 'none'));
+  return [
+    `${part.name} (${settings}; ${way})`,
+    `${sum.coll} hits, ${sum.warn} close calls, ${sum.errors.length} errors`,
+    `closest ${least} mm`,
+    `${R.moves.length} moves, ${sum.time.toFixed(3)} s`,
+    hash(approaches.join()),
+    hash(undated(S.gcode(R))),
+  ].join(' | ');
+}
+function randomLines() {
+  const P = S.cleanProfile(null),
+    ways = Object.keys(WAYS),
+    lines = [];
+  for (const [seed, count] of RANDOM)
+    randomParts(S, P, seed, count).forEach((part, k) => {
+      for (const n of [k, k + 7])
+        lines.push(lineFor(part, PROFILES[n % PROFILES.length], ways[(n + seed) % ways.length]));
+    });
+  return `${lines.join('\n')}\n`;
 }
 
 assert.ok(
@@ -85,6 +138,18 @@ for (const ex of EXAMPLES) {
   }
 }
 
+test('random parts plan as before, also the ones that hit the machine or have errors', () => {
+  const got = randomLines(),
+    file = path.join(DIR, RANDOM_FILE);
+  if (UPDATE) {
+    fs.writeFileSync(file, got);
+    return;
+  }
+  const before = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').split('\n');
+  got.split('\n').forEach((line, i) => assert.equal(line, before[i]));
+  assert.equal(got.split('\n').length, before.length, 'as many plans as before');
+});
+
 test('every Design example bends with no collision and no error (they are shown as "Examples that bend well")', () => {
   for (const ex of EXAMPLES)
     for (const wire of WIRES) {
@@ -100,7 +165,7 @@ test('planning the same part twice gives the same result (no hidden state or clo
 });
 
 test('every golden file belongs to a current example', { skip: UPDATE }, () => {
-  const want = new Set();
+  const want = new Set([RANDOM_FILE]);
   for (const ex of EXAMPLES)
     for (const w of WIRES) for (const m of MODES) want.add(`${slug(ex.n)}__${w.key}__${m.key}.txt`);
   const stale = fs.readdirSync(DIR).filter((f) => f.endsWith('.txt') && !want.has(f));
