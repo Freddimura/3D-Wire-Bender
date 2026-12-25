@@ -1,8 +1,9 @@
 /* Golden tests for the CAM planner (app/sim.js): every Design example, planned against the built-in
    machine model, must give the same G-code, collisions, closest approach and cycle time as the
    files in tests/golden/. random-parts.txt does the same, with one line per plan, for random parts, also
-   on made-up machines: most of them hit something or have an error. A change to sim.js that moves these on purpose is fine:
-   regenerate with
+   on made-up machines: most of them hit something or have an error. accuracy-and-nesting.txt has the
+   predicted accuracy of random parts, and random orders nested on feed rods. A change to sim.js that moves
+   these on purpose is fine: regenerate with
        npm run test:golden:update
    and review the diff of tests/golden/ like code (it IS the behaviour change). */
 'use strict';
@@ -11,11 +12,20 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { loadExamples, loadSim, oddMachine, randomParts, slug, roundDeep } = require('./helpers');
+const {
+  loadExamples,
+  loadSim,
+  oddMachine,
+  randomFrom,
+  randomParts,
+  slug,
+  roundDeep,
+} = require('./helpers');
 
 const UPDATE = process.argv.includes('--update') || process.env.UPDATE_GOLDEN === '1';
 const DIR = path.join(__dirname, 'golden'),
-  RANDOM_FILE = 'random-parts.txt';
+  RANDOM_FILE = 'random-parts.txt',
+  NUMBERS_FILE = 'accuracy-and-nesting.txt';
 const S = loadSim();
 const EXAMPLES = loadExamples();
 
@@ -116,7 +126,56 @@ function randomLines() {
       lines.push(lineFor(part, machine.P, `machine ${seed}`, ways[k % ways.length])),
     );
   }
-  return `${lines.join('\n')}\n`;
+  return lines;
+}
+
+/* The predicted accuracy of a part, with these machine errors and tolerances in turn. */
+const ERRORS = [
+  {},
+  { rev: true, tolLen: 0.5, tolAng: 1, crit: { 'len:0': true, 'ang:1': true, ends: true } },
+  { sa: 1.3, sr: 0, sf0: 0, sfp: 0.4, scut: 0, slead: 0.1, n: 150 },
+];
+function accuracyLines() {
+  const six = (v) => v.toFixed(6),
+    examples = EXAMPLES.map(({ n, p }) => ({
+      name: n,
+      wireD: 2,
+      pts: p.map(([x, y, z]) => ({ x, y, z })),
+    }));
+  return [...examples, ...randomParts(S, S.cleanProfile(null), 77, 18)].map((part, k) => {
+    const { wireD, name } = part,
+      a = S.tolPredict(part, { wireD, ...ERRORS[k % ERRORS.length] }),
+      shares = Object.entries(a.share).map(([what, share]) => `${what} ${six(share)}`),
+      within = { true: ' in', false: ' out', null: '' };
+    return [
+      `${name} (errors ${k % ERRORS.length})`,
+      `far end ${six(a.far)}, worst corner ${six(a.worst)}${a.closed ? ', closed' : ''}`,
+      shares.join(', '),
+      a.dims
+        .map((d) => `${d.label} ${six(d.hw)}${d.crit ? ' critical' : ''}${within[d.ok]}`)
+        .join(', '),
+    ].join(' | ');
+  });
+}
+/* Random orders on rods of 1, 2, 3 and 6 m: which parts are cut from each rod, one after the other. */
+function nestingLines() {
+  const rnd = randomFrom(31);
+  return Array.from({ length: 24 }, (_, k) => {
+    const rodLen = [1000, 2000, 3000, 6000][k % 4],
+      items = Array.from({ length: 1 + Math.floor(9 * rnd()) }, (_x, i) => ({
+        key: String.fromCharCode(97 + i),
+        U: rnd() < 0.3 ? 5 + Math.round(900 * rnd()) : +(5 + 900 * rnd()).toFixed(3),
+        threeD: rnd() < 0.3,
+        qty: Math.floor(12 * rnd()),
+      })),
+      { rods, scrap } = S.nestRods(items, { rodLen, loose: k % 3 ? 419 : 0, tail3D: k % 5 === 0 }),
+      order = items.map((x) => `${x.qty} ${x.key} of ${x.U}${x.threeD ? ' 3D' : ''}`);
+    return [
+      `rods of ${rodLen}: ${order.join(', ')}`,
+      `scrap ${scrap.toFixed(3)}`,
+      rods.map((rod) => rod.parts.join('')).join(' '),
+    ].join(' | ');
+  });
 }
 
 assert.ok(
@@ -150,16 +209,22 @@ for (const ex of EXAMPLES) {
   }
 }
 
-test('random parts plan as before, also the ones that hit the machine or have errors', () => {
-  const got = randomLines(),
-    file = path.join(DIR, RANDOM_FILE);
+/* the lines of a golden file, one by one */
+function sameLines(name, got) {
+  const file = path.join(DIR, name);
   if (UPDATE) {
-    fs.writeFileSync(file, got);
+    fs.writeFileSync(file, `${got.join('\n')}\n`);
     return;
   }
-  const before = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').split('\n');
-  got.split('\n').forEach((line, i) => assert.equal(line, before[i]));
-  assert.equal(got.split('\n').length, before.length, 'as many plans as before');
+  const before = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').trimEnd().split('\n');
+  got.forEach((line, i) => assert.equal(line, before[i]));
+  assert.equal(got.length, before.length, 'as many lines as before');
+}
+test('random parts plan as before, also the ones that hit the machine or have errors', () => {
+  sameLines(RANDOM_FILE, randomLines());
+});
+test('the predicted accuracy and the nesting on rods are as before', () => {
+  sameLines(NUMBERS_FILE, [...accuracyLines(), ...nestingLines()]);
 });
 
 test('every Design example bends with no collision and no error (they are shown as "Examples that bend well")', () => {
@@ -177,7 +242,7 @@ test('planning the same part twice gives the same result (no hidden state or clo
 });
 
 test('every golden file belongs to a current example', { skip: UPDATE }, () => {
-  const want = new Set([RANDOM_FILE]);
+  const want = new Set([RANDOM_FILE, NUMBERS_FILE]);
   for (const ex of EXAMPLES)
     for (const w of WIRES) for (const m of MODES) want.add(`${slug(ex.n)}__${w.key}__${m.key}.txt`);
   const stale = fs.readdirSync(DIR).filter((f) => f.endsWith('.txt') && !want.has(f));
