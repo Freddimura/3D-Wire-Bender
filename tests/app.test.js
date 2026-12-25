@@ -76,6 +76,7 @@ test('workspace scripts load after their dependencies', () => {
       'program-workers.js',
       'program-photo.js',
       'program-insights.js',
+      'program-testpiece.js',
       'program-calibration.js',
       'program-measure.js',
     ],

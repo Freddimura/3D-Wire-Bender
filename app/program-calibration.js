@@ -1,14 +1,14 @@
 /* Wire Bender: the springback calibration wizard's decisions (no DOM; also runs in Node for the tests).
    The wizard bends one L-shaped test piece per disc angle, the operator measures them, and the fit becomes
    the springback correction for that wire size and material. This file picks the angles, writes the test
-   program (G-code), turns the measurements into bends and keeps the stored bends within their limit.
-   program.js draws the wizard's steps and saves the result. */
+   program (G-code, with the pieces from program-testpiece.js), turns the measurements into bends and keeps the
+   stored bends within their limit. program.js draws the wizard's steps and saves the result. */
 (function (root) {
   'use strict';
-  /* sim.js has the tooling, the number format and the ASCII filter for G-code comments */
+  /* sim.js has the tooling and the number format */
   const load = typeof require !== 'undefined' ? require : null;
   const sim = () => root.WBSim || load('./sim.js');
-  const DEG = Math.PI / 180;
+  const { testGcode, testPiece } = root.WBProgramTestPiece || load('./program-testpiece.js');
 
   const WIZARD_STEPS = Object.freeze(['Choose', 'Bend test pieces', 'Measure', 'Result']);
   /* angles used when the plan suggests none */
@@ -17,16 +17,20 @@
   const MAX_PIECES = 10;
   /* a calibration keeps this many measured bends (the newest) */
   const MAX_BENDS = 120;
-  /* the second leg of each test piece (mm), and the wire it takes beyond the lead (for the estimate) */
-  const SECOND_LEG = 40;
-  const WIRE_PER_PIECE = 45;
   /* bends flatter than this (°) are not counted as used angles */
   const MIN_USED_ANGLE = 2;
+  /* what a wire that isn't calibrated is bent with, by the source of its springback (sim.js) */
+  const UNCALIBRATED = Object.freeze({
+    model: 'the fit to your other wires of this material',
+    material: 'a per-material value',
+    physics: 'a value calculated from material data',
+    preset: 'a starting guess',
+    none: 'no correction',
+  });
 
   /**
    * @typedef {{x: number, y: number, z: number}} Point
-   * @typedef {{minEnd: number, Rc: number, rn: number, lost: number, set?: unknown, bore: number,
-   *   bushOD: unknown}} Tooling the parts of sim.js tooling() the test program uses
+   * @typedef {{disc: number, problem: string, plan: any, wire: number}} TestPiece see program-testpiece.js
    */
 
   /**
@@ -81,34 +85,47 @@
   }
 
   /**
-   * The disc angles of the test pieces, from the typed list: positive, never past the disc travel (they go
-   * into the G-code as they are), with 5° and 10° when asked, sorted, without repeats, at most MAX_PIECES.
+   * The disc angles of the test pieces, from the typed list: positive, with 5° and 10° when asked, sorted, without
+   * repeats.
    * @param {string} text angles separated by commas, semicolons or spaces
    * @param {boolean} small add 5° and 10°
-   * @param {{zMax: number, zMin: number}} profile
    * @returns {number[]}
    */
-  function testAngles(text, small, profile) {
+  function testAngles(text, small) {
     const a = text
       .split(/[,;\s]+/)
       .map(Number)
-      .filter((v) => v > 0 && v <= Math.min(profile.zMax, -profile.zMin));
+      .filter((v) => v > 0 && v < Infinity);
     if (small) a.unshift(5, 10);
-    return [...new Set(a)].sort((x, y) => x - y).slice(0, MAX_PIECES);
+    return [...new Set(a)].sort((x, y) => x - y);
   }
 
   /**
-   * The wire straight before each bend (mm): enough for the tooling, at least 40.
-   * @param {Tooling} tooling
+   * What the test program makes of the wizard's choice: the pieces in its order, their disc angles and the wire they
+   * take (mm). Angles that can't be bent are left out, and so are those past MAX_PIECES pieces: listed by the reason.
+   * @param {any} profile the machine/CAM profile
+   * @param {{d: number, mat: string, angles: string, small: boolean}} choice the wire, and what testAngles reads
+   * @returns {{pieces: TestPiece[], angles: number[], wire: number, leftOut: {problem: string, angles: number[]}[]}}
    */
-  const leadLength = (tooling) => Math.max(tooling.minEnd + 8, 40);
-
-  /**
-   * About how much wire the test pieces take (mm).
-   * @param {Tooling} tooling
-   * @param {number} pieces
-   */
-  const wireNeeded = (tooling, pieces) => pieces * (leadLength(tooling) + WIRE_PER_PIECE);
+  function testPlan(profile, { d, mat, angles, small }) {
+    /** @type {TestPiece[]} */
+    const pieces = [];
+    /** @type {Map<string, number[]>} */
+    const reasons = new Map();
+    for (const disc of testAngles(angles, small)) {
+      const full = pieces.length >= MAX_PIECES,
+        piece = full ? null : testPiece(profile, d, mat, disc),
+        problem = piece ? piece.problem : `One program makes ${MAX_PIECES} pieces at most.`;
+      if (problem) reasons.set(problem, [...(reasons.get(problem) || []), disc]);
+      else pieces.push(piece);
+    }
+    return {
+      pieces,
+      angles: pieces.map((piece) => piece.disc),
+      wire: pieces.reduce((sum, piece) => sum + piece.wire, 0),
+      leftOut: [...reasons].map(([problem, discs]) => ({ problem, angles: discs })),
+    };
+  }
 
   /**
    * The test program: one L-shaped piece per disc angle, no springback correction, a pause after each
@@ -116,46 +133,25 @@
    * @param {any} profile the machine/CAM profile (feeds, lift, travel)
    * @param {number} wireD
    * @param {string} material
-   * @param {number[]} angles the disc angles (testAngles)
+   * @param {TestPiece[]} pieces the pieces to make (testPlan)
    * @returns {string} G-code
    */
-  function testProgram(profile, wireD, material, angles) {
+  function testProgram(profile, wireD, material, pieces) {
     const S = sim(),
       fx = S.fx,
-      P = profile,
-      T = S.tooling(P, wireD, material),
-      lead = leadLength(T),
-      L = [];
-    let x = 0;
-    L.push(
-      `; Springback test: D${fx(wireD)} mm ${material}, tooling set ${T.set || '?'}, nozzle ${fx(T.bore)} x ${T.bushOD}. One L-shaped piece per disc angle, no springback correction.`,
-      'G21 G90 G94',
-      'G92 X0',
-      `G1 Y0 F${P.liftF}`,
-      `G1 Z0 F${P.discF}`,
-      `G1 A0 F${P.rotF}`,
-      `M0 (Fit tooling set ${T.set || '?'} and the ${fx(T.bore)} x ${T.bushOD} nozzle bushing. Load D${fx(wireD)} mm ${S.ascii(material).replace(/[()]/g, '')} wire, tip flush with the nozzle. Then press Resume.)`,
-    );
-    angles.forEach((z, n) => {
-      x += lead + T.Rc * z * DEG - T.rn;
-      const back = Math.max(0, z - T.lost);
-      L.push(
-        `; --- piece ${n + 1}: disc ${fx(z, 2)} deg`,
-        `G1 X${fx(x, 3)} F${P.feedF}`,
-        `G1 Y${P.lift} F${P.liftF}`,
-        `G1 Z${fx(z, 3)} F${P.bendF}`,
-        `G1 Z${fx(back, 3)} F${P.bendF}`,
-        `G1 Y0 F${P.liftF}`,
-        `G1 Z0 F${P.discF}`,
-      );
-      x += SECOND_LEG + T.rn;
-      L.push(
-        `G1 X${fx(x, 3)} F${P.feedF}`,
-        `M0 (Piece ${n + 1} of ${angles.length}: disc ${fx(z, 1)} deg. Cut it off at the nozzle, write ${n + 1} on it, then press Resume.)`,
-      );
+      T = S.tooling(profile, wireD, material),
+      wire = `D${fx(wireD)} mm ${material}`,
+      set = T.set || '?',
+      bushing = `${fx(T.bore)} x ${T.bushOD}`;
+    return testGcode(profile, {
+      title: `Springback test: ${wire}, tooling set ${set}, nozzle ${bushing}. One L-shaped piece per disc angle, no springback correction.`,
+      loading: `Fit tooling set ${set} and the ${bushing} nozzle bushing. Load ${wire} wire, tip flush with the nozzle. Then press Resume.`,
+      pieces: pieces.map((piece, n) => ({
+        name: `piece ${n + 1}: disc ${fx(piece.disc, 2)} deg`,
+        piece,
+        cut: `Piece ${n + 1} of ${pieces.length}: disc ${fx(piece.disc, 1)} deg. Cut it off at the nozzle, write ${n + 1} on it, then press Resume.`,
+      })),
     });
-    L.push('G92.1', 'M30');
-    return L.map(S.ascii).join('\n') + '\n';
   }
 
   /**
@@ -198,10 +194,11 @@
     DEFAULT_ANGLES,
     MAX_PIECES,
     MAX_BENDS,
+    UNCALIBRATED,
     bendAngles,
     usedAngles,
     testAngles,
-    wireNeeded,
+    testPlan,
     testProgram,
     programName,
     measuredPairs,

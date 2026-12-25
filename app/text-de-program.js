@@ -400,6 +400,19 @@
     ['Choose', 'Wählen'],
     ['Bend test pieces', 'Probestücke biegen'],
     ['Result', 'Ergebnis'],
+    /* program-testpiece.js and what the wizard and the rod test say about its pieces */
+    ['Left out: {}.', 'Weggelassen: {1}.'],
+    ['The pins reach {}° at most.', 'Die Stifte reichen höchstens bis {1}°.'],
+    ['The wire would hit the {t}.', 'Der Draht würde treffen: {1}.'],
+    ['One program makes {} pieces at most.', 'Ein Programm fertigt höchstens {1} Stücke.'],
+    [
+      'Type at least one disc angle that the machine can bend',
+      'Geben Sie mindestens einen Scheibenwinkel ein, den die Maschine biegen kann',
+    ],
+    [
+      "The machine can't make the test bend. {t}",
+      'Die Maschine kann die Probebiegung nicht fertigen. {1}',
+    ],
     /* program-photo.js */
     [
       'Could not correct perspective from those corners — they lie in a line or overlap. Undo a corner and pick the four outer corners of the sheet.',
@@ -593,6 +606,12 @@
     ],
     ['a starting guess', 'eine Startschätzung'],
     ['no correction', 'keine Korrektur'],
+    ['a per-material value', 'einen Wert für das Material'],
+    ['a value calculated from material data', 'einen aus Materialdaten berechneten Wert'],
+    [
+      'the fit to your other wires of this material',
+      'die Anpassung an Ihre anderen Drähte aus diesem Material',
+    ],
     [
       'of each bend. Largest difference between a piece and the fit: {n}°. More pieces give a better fit.',
       'jeder Biegung. Größte Abweichung zwischen einem Stück und der Anpassung: {1}°. Mehr Stücke ergeben eine bessere Anpassung.',

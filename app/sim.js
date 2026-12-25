@@ -841,16 +841,108 @@
     if (errors.length > 8) lines.push(`; ERROR: ... and ${errors.length - 8} more`);
     return lines;
   }
+  /* a position for the G-code: three decimals, no trailing zeros */
+  function f3(v) {
+    const t = (+v).toFixed(3).replace(/\.?0+$/, '');
+    return t === '' || t === '-0' ? '0' : t;
+  }
+  /* the comment lines where a bend, a step of a curve or the tail (no bend) starts */
+  function bendComment(R, b) {
+    if (!b) return ['; --- Tail: feed out, then cut at the nozzle'];
+    const { step } = b,
+      title = `; --- Bend ${b.dn} of ${R.nDesign || R.bends.length} (point ${b.pt}): `,
+      side = b.s < 0 ? '-' : '+',
+      plane = `plane A ${fx(b.A, 2)} deg`,
+      disc = `disc ${fx(b.zcmd, 2)} deg`,
+      parts = `springback ${fx(b.sb, 2)}, pin contact after ${fx(b.lost != null ? b.lost : R.T.lost, 2)}${b.corr ? `, correction ${fx(b.corr, 2)}` : ''}`;
+    if (!step)
+      return [
+        `${title}${side}${fx(b.theta, 2)} deg (${disc}: ${parts}), ${plane}${b.shift ? ', pin shift' : ''}`,
+      ];
+    const line = `; step ${step.k}/${step.N}: ${disc} (${parts})`;
+    if (step.k > 1) return [line];
+    return [
+      `${title}R ${fx(step.R, 1)} curve, ${fx(step.deg, 1)} deg as ${step.N} steps of ${fx(b.theta, 2)} deg, ${plane}, ${side} side`,
+      line,
+    ];
+  }
+  /* several axes at once, or null when none of them moves. to: where each axis goes */
+  function multiLine(R, m, to, cur) {
+    const ax = Object.entries(to).filter(([a, v]) => Math.abs(v - cur[a]) >= 5e-4);
+    if (!ax.length) return null;
+    /* GRBL feeds the vector over all axes in mixed units: F = vector length / time of the slowest axis */
+    const Lv = Math.hypot(...ax.map(([a, v]) => v - cur[a])),
+      Fv = Math.max(1, Math.round((Lv / Math.max(1e-6, m.dur)) * 60)),
+      words = ax.map(([a, v]) => a + f3(v)).join(' ');
+    ax.forEach(([a, v]) => (cur[a] = v));
+    return `G1 ${words} F${Fv}${' '.repeat(Math.max(1, 14 - words.length))}; ${S_lc(moveName(m, R).replace(/^Bend \d+, /, ''))}`;
+  }
+  /* one axis, or null when it is there already */
+  function singleLine(m, to, cur) {
+    if (Math.abs(to - cur[m.ax]) < 5e-4) return null;
+    const what = {
+      feed: 'feed',
+      rot: 'turn head',
+      lift: m.to > m.from ? 'pins up' : 'pins down',
+      disc:
+        m.to === 0
+          ? 'disc to 0'
+          : (m.shift ? 'pin shift' : 'disc to the wire') + (cur.Y < 5e-4 ? ' (pins are down)' : ''),
+      bend: 'bend',
+      release: 'release',
+    }[m.kind];
+    cur[m.ax] = to;
+    return `G1 ${m.ax}${f3(to)} F${m.F}${' '.repeat(Math.max(1, 14 - f3(to).length))}; ${what}`;
+  }
+  /* machine position at the start of a part */
+  const HOME = Object.freeze({ X: 0, Y: 0, Z: 0, A: 0 });
+  /**
+   * The moves of a plan as G-code lines, added to a program.
+   * @param {any} R the plan; its lineOf gets the line of each move (-1: none)
+   * @param {string[]} L the program so far
+   * @param {{k0?: number, cur?: {X: number, Y: number, Z: number, A: number}, x0?: number}} [from] the first move that
+   *   is written, where the axes are before it, and how much wire the program has fed before this part
+   */
+  function moveLines(R, L, { k0 = 0, cur = HOME, x0 = 0 } = {}) {
+    const at = { ...cur, X: cur.X + x0 };
+    let lastB = -1;
+    R.lineOf = R.moves.map((m, k) => {
+      if (k < k0) return -1;
+      if (m.bend !== lastB) {
+        lastB = m.bend;
+        L.push(
+          ...bendComment(
+            R,
+            R.bends.find((x) => x.i === m.bend),
+          ),
+        );
+      }
+      const line = m.multi
+        ? multiLine(
+            R,
+            m,
+            {
+              X: x0 + m.to,
+              Y: m.also.Y ? m.also.Y[1] : at.Y,
+              Z: m.also.Z[1],
+              A: m.also.A[1],
+            },
+            at,
+          )
+        : singleLine(m, m.ax === 'X' ? x0 + m.to : m.to, at);
+      if (!line) return -1;
+      L.push(line);
+      const index = L.length - 1;
+      if (m.kind === 'bend' && m.dwell > 0)
+        L.push(`G4 P${Math.round(m.dwell)}${' '.repeat(10)}; dwell, ms on Rabbit GRBL`);
+      return index;
+    });
+  }
   function gcode(R, opt = {}) {
     const P = R.P,
       T = R.T,
-      L = [],
-      f3 = (v) => {
-        const t = (+v).toFixed(3).replace(/\.?0+$/, '');
-        return t === '' || t === '-0' ? '0' : t;
-      };
+      L = [];
     const stamp = opt.date || new Date().toISOString().slice(0, 16).replace('T', ' ');
-    R.lineOf = [];
     R.prompts = [];
     const prompt = (txt) => {
       R.prompts.push({ line: L.length, text: txt });
@@ -911,69 +1003,7 @@
         );
     }
     if (P.lidMode === 2) prompt('Close the lid of the machine. Then press Resume.');
-    const cur = resume && R.moves[k0] ? { ...R.moves[k0].start } : { X: 0, Y: 0, Z: 0, A: 0 };
-    let lastB = -1;
-    const nb = R.nDesign || R.bends.length;
-    R.moves.forEach((m, k) => {
-      R.lineOf[k] = -1;
-      if (k < k0) return;
-      if (m.bend !== lastB) {
-        lastB = m.bend;
-        const b = R.bends.find((x) => x.i === m.bend);
-        if (b && b.step) {
-          if (b.step.k === 1)
-            L.push(
-              `; --- Bend ${b.dn} of ${nb} (point ${b.pt}): R ${fx(b.step.R, 1)} curve, ${fx(b.step.deg, 1)} deg as ${b.step.N} steps of ${fx(b.theta, 2)} deg, plane A ${fx(b.A, 2)} deg, ${b.s < 0 ? '-' : '+'} side`,
-            );
-          L.push(
-            `; step ${b.step.k}/${b.step.N}: disc ${fx(b.zcmd, 2)} deg (springback ${fx(b.sb, 2)}, pin contact after ${fx(b.lost, 2)}${b.corr ? `, correction ${fx(b.corr, 2)}` : ''})`,
-          );
-        } else if (b)
-          L.push(
-            `; --- Bend ${b.dn} of ${nb} (point ${b.pt}): ${b.s < 0 ? '-' : '+'}${fx(b.theta, 2)} deg (disc ${fx(b.zcmd, 2)} deg: springback ${fx(b.sb, 2)}, pin contact after ${fx(b.lost != null ? b.lost : T.lost, 2)}${b.corr ? `, correction ${fx(b.corr, 2)}` : ''}), plane A ${fx(b.A, 2)} deg${b.shift ? ', pin shift' : ''}`,
-          );
-        else L.push('; --- Tail: feed out, then cut at the nozzle');
-      }
-      if (m.multi) {
-        const ax = [
-          ['X', m.to],
-          ['Y', m.also.Y ? m.also.Y[1] : cur.Y],
-          ['Z', m.also.Z[1]],
-          ['A', m.also.A[1]],
-        ].filter(([a, v]) => Math.abs(v - cur[a]) >= 5e-4);
-        if (!ax.length) return;
-        /* GRBL feeds the vector over all axes in mixed units: F = vector length / time of the slowest axis */
-        const Lv = Math.hypot(...ax.map(([a, v]) => v - cur[a])),
-          Fv = Math.max(1, Math.round((Lv / Math.max(1e-6, m.dur)) * 60));
-        const words = ax.map(([a, v]) => a + f3(v)).join(' ');
-        R.lineOf[k] = L.length;
-        L.push(
-          `G1 ${words} F${Fv}${' '.repeat(Math.max(1, 14 - words.length))}; ${S_lc(moveName(m, R).replace(/^Bend \d+, /, ''))}`,
-        );
-        ax.forEach(([a, v]) => (cur[a] = v));
-        return;
-      }
-      if (Math.abs(m.to - cur[m.ax]) < 5e-4) return;
-      const cm = {
-        feed: 'feed',
-        rot: 'turn head',
-        lift: m.to > m.from ? 'pins up' : 'pins down',
-        disc:
-          m.to === 0
-            ? 'disc to 0'
-            : (m.shift ? 'pin shift' : 'disc to the wire') +
-              (cur.Y < 5e-4 ? ' (pins are down)' : ''),
-        bend: 'bend',
-        release: 'release',
-      }[m.kind];
-      R.lineOf[k] = L.length;
-      L.push(
-        `G1 ${m.ax}${f3(m.to)} F${m.F}${' '.repeat(Math.max(1, 14 - f3(m.to).length))}; ${cm}`,
-      );
-      cur[m.ax] = m.to;
-      if (m.kind === 'bend' && m.dwell > 0)
-        L.push(`G4 P${Math.round(m.dwell)}${' '.repeat(10)}; dwell, ms on Rabbit GRBL`);
-    });
+    moveLines(R, L, { k0, cur: resume && R.moves[k0] ? { ...R.moves[k0].start } : HOME });
     /* wire cutter on an output (M8 = coolant flood pin, M7 = mist, M3 = spindle enable on the Rabbit board): on, wait, off */
     if (P.cutMode === 1) {
       const on = Math.round(P.cutOn),
@@ -1119,6 +1149,7 @@
     buildModel,
     plan,
     gcode,
+    moveLines,
     resumeMoves,
     clearance,
     fx,

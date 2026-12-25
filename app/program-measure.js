@@ -1,12 +1,14 @@
 /* Wire Bender: Program › Measure (no DOM; also runs in Node for the tests). The operator measures a bent
    part; each bend's correction moves toward the drawing, the springback calibration learns from the bends,
    and a new wire rod gets its own springback factor from one 90° test bend. This file decides those
-   numbers and writes the rod's test program; program.js draws the table and saves the results. */
+   numbers and writes the rod's test program (with the piece from program-testpiece.js); program.js draws the
+   table and saves the results. */
 (function (root) {
   'use strict';
-  /* sim.js has the number format and the ASCII filter for G-code comments */
+  /* sim.js has the number format and the disc angle of a bend */
   const load = typeof require !== 'undefined' ? require : null;
   const sim = () => root.WBSim || load('./sim.js');
+  const { testGcode, testPiece } = root.WBProgramTestPiece || load('./program-testpiece.js');
 
   /* a typed angle this far from the drawn one is a typo (9 for 90), not springback */
   const MAX_OFF = 30;
@@ -15,9 +17,8 @@
   /* from the second measurement on, a correction moves this part of the way, so one odd part doesn't throw
      it off and repeated runs settle on the right value */
   const LATER_GAIN = 0.6;
-  /* the rod test: one bend of this angle (°), the leg after it (mm) */
+  /* the rod test: one bend of this angle (°) */
   const ROD_ANGLE = 90;
-  const ROD_LEG = 40;
   /* a rod's measured angle is accepted in this range (°), and its factor is kept within these limits */
   const ROD_MEASURE_RANGE = Object.freeze([20, 160]);
   const ROD_FACTOR_RANGE = Object.freeze([0.4, 2.5]);
@@ -129,44 +130,32 @@
 
   /**
    * The rod test: one 90° bend with the calibrated springback. Returns the program, the springback the
-   * calibration expects and the disc angle.
-   * @param {any} profile the machine/CAM profile (feeds, lift)
-   * @param {{mat: string, d: number, T: Tooling & {[k: string]: any}}} rod the wire and its tooling
+   * calibration expects, the disc angle and why the machine can't make the bend ('' when it can).
+   * @param {any} profile the machine/CAM profile
+   * @param {{mat: string, d: number, T: Tooling & {[k: string]: any}}} rod the wire and its tooling, without a rod factor
    */
   function rodTest(profile, rod) {
     const S = sim(),
       fx = S.fx,
-      P = profile,
-      T = rod.T,
-      th = ROD_ANGLE,
-      springback = (th * T.sb.k) / 100 + T.sb.c,
-      disc = S.discFor(th + springback, T, P),
-      lead = Math.max(T.minEnd, 30);
-    let x = lead;
-    const L = [];
-    L.push(
-      `; Rod test bend: D${fx(rod.d)} mm ${S.ascii(rod.mat)}, 90 deg with the calibrated springback (${fx(T.sb.k, 2)} % + ${fx(T.sb.c, 2)} deg), disc ${fx(disc, 2)} deg`,
-      'G21 G90 G94',
-      'G92 X0',
-      `G1 Y0 F${P.liftF}`,
-      `G1 Z0 F${P.discF}`,
-      `G1 A0 F${P.rotF}`,
-      `M0 (New rod: load D${fx(rod.d)} mm ${S.ascii(rod.mat).replace(/[()]/g, '')} wire, tip flush with the nozzle. Then press Resume.)`,
-      `G1 X${fx(x, 3)} F${P.feedF}`,
-      `G1 Y${P.lift} F${P.liftF}`,
-      `G1 Z${fx(disc, 3)} F${P.bendF}`,
-      `G1 Z${fx(Math.max(0, disc - T.lost), 3)} F${P.bendF}`,
-      `G1 Y0 F${P.liftF}`,
-      `G1 Z0 F${P.discF}`,
-    );
-    x += (T.Rc * th * Math.PI) / 180 + ROD_LEG;
-    L.push(
-      `G1 X${fx(x, 3)} F${P.feedF}`,
-      'M0 (Cut the test piece off at the nozzle, measure the bend angle and enter it under Program > Measure > New wire rod. Then press Resume.)',
-      'G92.1',
-      'M30',
-    );
-    return { gcode: L.map(S.ascii).join('\n') + '\n', springback, disc };
+      { T, d, mat } = rod,
+      springback = (ROD_ANGLE * T.sb.k) / 100 + T.sb.c,
+      disc = S.discFor(ROD_ANGLE + springback, T, profile),
+      piece = testPiece({ ...profile, rod: null }, d, mat, disc),
+      wire = `D${fx(d)} mm ${mat}`;
+    const gcode = piece.problem
+      ? ''
+      : testGcode(profile, {
+          title: `Rod test bend: ${wire}, 90 deg with the calibrated springback (${fx(T.sb.k, 2)} % + ${fx(T.sb.c, 2)} deg), disc ${fx(disc, 2)} deg`,
+          loading: `New rod: load ${wire} wire, tip flush with the nozzle. Then press Resume.`,
+          pieces: [
+            {
+              name: 'test bend',
+              piece,
+              cut: 'Cut the test piece off at the nozzle, measure the bend angle and enter it under Program > Measure > New wire rod. Then press Resume.',
+            },
+          ],
+        });
+    return { gcode, springback, disc, problem: piece.problem };
   }
 
   /**

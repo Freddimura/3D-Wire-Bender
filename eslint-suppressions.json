@@ -151,7 +151,7 @@
   },
   "app/sim.js": {
     "complexity": {
-      "count": 6
+      "count": 5
     }
   },
   "app/stepexport.js": {

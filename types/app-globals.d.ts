@@ -16,6 +16,7 @@ interface Window {
   WBUpdateCore: unknown;
   WBProgramInsights: unknown;
   WBProgramCalibration: unknown;
+  WBProgramTestPiece: unknown;
   WBProgramMeasure: unknown;
   WBPreflight: unknown;
   WBRunLog: unknown;

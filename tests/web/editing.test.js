@@ -193,3 +193,62 @@ test(
       assert.equal(await page.evaluate(() => !!window.WBProgram.plan()), false);
     }),
 );
+
+test(
+  'Program: the springback and rod tests make what the machine can bend, and say what they leave out',
+  {
+    timeout: 90_000,
+  },
+  () =>
+    onPage(async (page) => {
+      await openExample(page, 'L bracket');
+      await plan(page);
+      const step = () => page.locator('#wizSteps .on').textContent(),
+        angles = async (text) => {
+          await page.locator('#wzA').fill(text);
+          await page.locator('#wzA').blur();
+        },
+        loaded = () => page.evaluate(() => window.WBControl._G.job.text.split('\n'));
+
+      /* nothing to bend: the wizard stays at the angles and says so */
+      await press(page, '#pCalOpen');
+      await angles('170');
+      await page.locator('#wizBody').filter({ hasText: 'Left out: 170°.' }).waitFor();
+      await page.locator('[data-wz="1"]').click();
+      await page
+        .locator('.slt')
+        .filter({ hasText: 'Type at least one disc angle that the machine can bend' })
+        .waitFor();
+      assert.equal(await step(), '1. Choose');
+
+      /* a piece past the direct reach is bent with the pin shift: its disc starts from the other side */
+      await angles('30, 130, 170');
+      await page
+        .locator('#wizBody')
+        .filter({ hasText: 'The pins reach 160.3° at most.' })
+        .waitFor();
+      await page.locator('[data-wz="1"]').click();
+      await page.locator('#wizBody').filter({ hasText: 'per angle (30°, 130°)' }).waitFor();
+      await press(page, '#wzSend');
+      const lines = await loaded();
+      assert.equal(lines.filter((line) => /^; --- piece \d/.test(line)).length, 2);
+      assert.ok(lines.some((line) => /^G1 .*Z-37\.32 /.test(line)));
+      await page.locator('[data-wz="2"]').evaluate((button) => button.click());
+      assert.equal(await page.locator('#wizBody [data-wm]').count(), 2);
+      await press(page, '#wizX');
+
+      await press(page, '#rodSend');
+      assert.match((await loaded())[0], /^; Rod test bend/);
+
+      /* a wire that is too strong for the bend motor */
+      await page.evaluate(() => {
+        const part = window.WB.part();
+        window.WB.part = () => ({ ...part, wireD: 5, material: 'Music wire' });
+        document.querySelector('#pRe').click();
+      });
+      await page.waitForFunction(() => window.WBProgram.plan()?.part.material === 'Music wire');
+      await press(page, '#rodSend');
+      const said = await page.locator('#rodMsg').textContent();
+      assert.match(said, /^The machine can't make the test bend\. .* would likely stall\.$/);
+    }),
+);
