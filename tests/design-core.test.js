@@ -65,6 +65,127 @@ test('cleanPart keeps a valid part and drops what does not belong', () => {
   assert.deepEqual(D.cleanPart(D.sample()).pts.length, 6);
 });
 
+test('cleanPart keeps all of a large part: points, locks, parameters, family sizes and long formulas', () => {
+  const many = (n, make) => Array.from({ length: n }, (_, i) => make(i));
+  const part = {
+    name: 'Large',
+    material: '',
+    wireD: 2,
+    pts: many(2500, (i) => ({ x: i * 10, y: (i % 2) * 10, z: 0, r: 2, k: `p${i}` })),
+    params: many(60, (i) => ({ n: `W${i}`, v: i })),
+    cons: many(300, (i) => ({
+      t: 'len',
+      a: `p${i}`,
+      b: `p${i + 1}`,
+      e: `W1${' + W1'.repeat(30)}`,
+    })),
+    family: { rows: many(90, (i) => ({ name: `Size ${i}`, v: { W1: i } })) },
+  };
+  const kept = D.cleanPart(part);
+  assert.equal(kept.pts.length, 2500);
+  assert.deepEqual(kept.params, part.params);
+  assert.deepEqual(kept.cons, part.cons, 'no lock is lost and no formula is cut in the middle');
+  assert.deepEqual(kept.family.rows, part.family.rows);
+});
+
+test('cleanPart: a coordinate that is missing is not a coordinate of 0', () => {
+  const pts = [
+    { x: 0, y: 0, z: 0 },
+    { x: 50, y: null, z: 0 },
+    { x: 50, y: '', z: 0 },
+    { x: 50, y: 50 },
+  ];
+  assert.equal(D.cleanPart({ pts }).pts.length, 1);
+  assert.equal(
+    D.cleanPart({ pts: [{ x: '1', y: '2.5', z: 0 }] }).pts[0].y,
+    2.5,
+    'numbers as text count',
+  );
+});
+
+test('takeLimits: a limit counts as changed once, also one that never fits', () => {
+  const machine = D.cleanM({});
+  assert.equal(D.takeLimits(machine, { minFeed: machine.minFeed }), false);
+  assert.equal(D.takeLimits(machine, { minFeed: 21.5, unknown: 3 }), true);
+  assert.equal(machine.minFeed, 21.5);
+  assert.equal(machine.unknown, undefined);
+  /* Program sends its limits again after every change: a rod shorter than the scrap gives a negative length */
+  assert.equal(D.takeLimits(machine, { maxStock: -300 }), true);
+  assert.equal(machine.maxStock, 0);
+  assert.equal(
+    D.takeLimits(machine, { maxStock: -300 }),
+    false,
+    'the same limit again is no change',
+  );
+  assert.equal(D.takeLimits(machine, { bidir: !machine.bidir }), true);
+  assert.equal(D.takeLimits(machine, { bidir: machine.bidir }), false);
+});
+
+test('tooLarge: a part the page could not draw is named, one at the limit is fine', () => {
+  const wire = (n, x) => ({ pts: Array.from({ length: n }, () => ({ x, y: 0, z: 0 })) });
+  assert.equal(D.tooLarge(wire(D.MOST.points, D.MOST.away)), null);
+  assert.equal(D.tooLarge(wire(2, -D.MOST.away)), null);
+  assert.equal(
+    D.tooLarge(wire(D.MOST.points + 1, 0)),
+    'A wire can have up to 2000 points, this one would have 2001.',
+  );
+  assert.equal(D.tooLarge(wire(2, 100001)), 'A point can be up to 100 m from the origin.');
+  assert.equal(D.tooLarge(wire(2, -1e9)), 'A point can be up to 100 m from the origin.');
+  assert.equal(D.tooLarge(wire(2, NaN)), 'A point can be up to 100 m from the origin.');
+});
+
+test('gridFor: a line every 10 mm, and never more than 500 across', () => {
+  assert.deepEqual(D.gridFor(300, 10), { size: 300, step: 10 });
+  assert.deepEqual(D.gridFor(301, 10), { size: 400, step: 10 }, 'whole blocks of lines');
+  assert.deepEqual(D.gridFor(5000, 10), { size: 5000, step: 10 });
+  for (const width of [5001, 20000, 49999, 2e5, 1e7]) {
+    const { size, step } = D.gridFor(width, 10);
+    assert.ok(size >= width, `${width} mm is covered`);
+    assert.ok(size / step <= 510, `${width} mm: ${size / step} lines`);
+    assert.equal(size % (10 * step), 0);
+  }
+});
+
+test('partFromText: a part or a bare list of points as JSON, and a table with x, y, z', () => {
+  const own = { name: 'From a file', material: 'Copper', wireD: 1.5, defR: 4 };
+  const table = D.partFromText('x,y,z,r\n0,0,0\n50.5,0,0,3\n50.5,20,-1e1\n', own);
+  assert.equal(table.lost, 0);
+  assert.deepEqual(
+    table.part.pts.map((p) => [p.x, p.y, p.z, p.r]),
+    [
+      [0, 0, 0, 4],
+      [50.5, 0, 0, 3],
+      [50.5, 20, -10, 4],
+    ],
+  );
+  assert.deepEqual(
+    [table.part.name, table.part.material, table.part.wireD],
+    ['From a file', 'Copper', 1.5],
+  );
+  const list = D.partFromText(
+    '[{"x":0,"y":0,"z":0},{"x":9,"y":null,"z":0},{"x":9,"y":1,"z":0}]',
+    own,
+  );
+  assert.equal(list.part.pts.length, 2);
+  assert.equal(list.lost, 1, 'a point without all three numbers is left out and counted');
+  const saved = D.partFromText(JSON.stringify({ id: 'p1', name: 'Mine', wireD: 3, pts: [] }), own);
+  assert.deepEqual([saved.part.name, saved.part.wireD, saved.part.id], ['Mine', 3, undefined]);
+  assert.throws(() => D.partFromText('{"name":', own), SyntaxError);
+});
+
+test('partFromText: a German table has semicolons between the columns and commas in the numbers', () => {
+  const own = { name: '', material: '', wireD: 2, defR: 4 };
+  const { part } = D.partFromText('X;Y;Z;R\n0;0;0;2,5\n10,25;-3,5;0;2,5\n10,25;30;1,125;2,5', own);
+  assert.deepEqual(
+    part.pts.map((p) => [p.x, p.y, p.z, p.r]),
+    [
+      [0, 0, 0, 2.5],
+      [10.25, -3.5, 0, 2.5],
+      [10.25, 30, 1.125, 2.5],
+    ],
+  );
+});
+
 test('compute: an L bracket has the right tangents, straights, rotation and length', () => {
   const C = D.compute(
     mk([
@@ -437,4 +558,27 @@ test('every parametric shape makes a part the check accepts (coils: arcs meet wi
 test('a corner of an imported wire may take the machine radius, a wide curve keeps its own', () => {
   assert.equal(D.widestCorner(2.5, 1), 5, 'twice the radius the machine bends to');
   assert.equal(D.widestCorner(2.5, 2), 6, 'three times the wire');
+});
+
+test('a shape never gets more points than a part may have, whatever is typed for turns, sides and peaks', () => {
+  const { SHAPES, kept } = require('../app/design-shapes.js').make(() => ({ M, wireD: 2 }));
+  let limited = 0;
+  for (const [id, shape] of Object.entries(SHAPES))
+    for (const [field, most] of Object.entries(shape.most || {})) {
+      limited++;
+      assert.equal(kept(id, field, most + 1), most, `${id}: ${field}`);
+      assert.equal(kept(id, field, most), most);
+      assert.equal(kept(id, field, 2), 2);
+      const start = Object.fromEntries(shape.f().map(([name, , , value]) => [name, value]));
+      const largest = shape.gen({ ...start, [field]: most });
+      assert.equal(D.tooLarge({ pts: largest }), null, `${id}: the largest one can be drawn`);
+      assert.equal(
+        shape.gen({ ...start, [field]: 1e9 }).length,
+        largest.length,
+        `${id}: no larger one is made`,
+      );
+    }
+  assert.equal(limited, 3, 'the turns of a coil, the sides of a polygon and the peaks of a zigzag');
+  const [[length]] = SHAPES.zig.f().filter(([name]) => name !== 'n');
+  assert.equal(kept('zig', length, 5000), 5000, 'other fields have no most');
 });

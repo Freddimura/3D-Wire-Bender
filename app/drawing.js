@@ -12,6 +12,8 @@
     if (s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, '');
     return s === '-0' ? '0' : s;
   };
+  /* the notes on the sheet: height of the letters and from line to line (mm) */
+  const NOTE = { size: 2.4, step: 3.3 };
   const SCALES = [
     [10, 1],
     [5, 1],
@@ -21,6 +23,11 @@
     [1, 5],
     [1, 10],
     [1, 20],
+    [1, 50],
+    [1, 100],
+    [1, 200],
+    [1, 500],
+    [1, 1000],
   ];
 
   /* the German of a piece of the sheet when the interface is German (WBU.say, rows "drawing: …" of the tables) */
@@ -35,15 +42,66 @@
   function finish(P, sc, d) {
     const say = d.say || pageSay;
     for (const p of P)
-      if (p.t === 'tx') p.txt = p.txt.startsWith(OWN) ? p.txt.slice(OWN.length) : say(p.txt);
+      if (p.t === 'tx') {
+        p.txt = p.txt.startsWith(OWN) ? p.txt.slice(OWN.length) : say(p.txt);
+        if (p.max) fitText(p);
+      }
     return { prims: P, scale: sc, svg: toSVG(P), pdf: () => toPDF(P) };
+  }
+
+  /* the width of a text on the sheet (mm) */
+  const wide = (txt, size, bold = false) => textWidth(pdfText(txt), size, bold);
+  /* a text wider than its place (p.max, mm) gets smaller, and one that would become too small to read is cut with … */
+  const SMALLEST = 1.8;
+  function fitText(p) {
+    const w = wide(p.txt, p.s, p.b);
+    if (w <= p.max) return;
+    p.s = Math.max(SMALLEST, Math.floor((100 * p.s * p.max) / w) / 100);
+    const chars = [...p.txt];
+    while (chars.length > 1 && wide(p.txt, p.s, p.b) > p.max) {
+      chars.pop();
+      p.txt = chars.join('').trimEnd() + '…';
+    }
+  }
+  /* a text in lines of at most this width, broken between words (a longer word is broken too) */
+  function inLines(txt, size, max) {
+    const lines = [''];
+    for (const word of txt.split(/\s+/).filter(Boolean)) {
+      const last = lines[lines.length - 1],
+        longer = last ? `${last} ${word}` : word;
+      if (wide(longer, size) <= max) lines[lines.length - 1] = longer;
+      else {
+        if (last) lines.push('');
+        for (const ch of word)
+          if (wide(lines[lines.length - 1] + ch, size) <= max) lines[lines.length - 1] += ch;
+          else lines.push(ch);
+      }
+    }
+    return lines.filter(Boolean);
+  }
+
+  /* a place for the number of a point: this far from it, away from the wire that goes to the points before and after */
+  function beside(at, before, after, far) {
+    let away = [0, 0];
+    const to = [before, after].filter(Boolean).map((q) => {
+      const v = [q[0] - at[0], q[1] - at[1]],
+        l = Math.hypot(v[0], v[1]);
+      return l > 0.01 ? [v[0] / l, v[1] / l] : [0, 0];
+    });
+    for (const v of to) away = [away[0] - v[0], away[1] - v[1]];
+    /* a straight wire: to one side of it */
+    if (Math.hypot(...away) < 0.3) away = to.length ? [to[0][1], -to[0][0]] : [0, -1];
+    const l = Math.hypot(...away) || 1;
+    return [at[0] + (far * away[0]) / l, at[1] + (far * away[1]) / l];
   }
 
   function build(d) {
     const P =
       []; /* primitives: {t:'l',pts,w,dash}, {t:'tx',x,y,s,a,txt,b}, {t:'rect',x,y,w,h,lw}, {t:'tri',pts} */
     const L = (pts, w = 0.25, dash) => P.push({ t: 'l', pts, w, dash }),
-      T = (x, y, txt, s = 3, a = 'l', b) => P.push({ t: 'tx', x, y, s, a, txt: String(txt), b }),
+      /* T(…).max = the width (mm) the text has to fit into */
+      T = (x, y, txt, s = 3, a = 'l', b) =>
+        P[P.push({ t: 'tx', x, y, s, a, txt: String(txt), b, max: 0 }) - 1],
       R = (x, y, w, h, lw = 0.35) => P.push({ t: 'rect', x, y, w, h, lw });
     /* sheet frame and title block */
     R(MG, MG, W - 2 * MG, H - 2 * MG, 0.5);
@@ -52,6 +110,8 @@
       tbX = W - MG - tbW,
       tbY = H - MG - tbH;
     R(tbX, tbY, tbW, tbH, 0.5);
+    /* the notes stand at the bottom left, beside the title block */
+    const notes = inLines(d.notes || '', NOTE.size, tbX - MG - 6);
     /* views: projections of the centreline (mm) */
     const path = d.path,
       pts = d.points;
@@ -92,10 +152,11 @@
       side: bb(VIEWS.side),
       iso: bb(VIEWS.iso),
     };
-    /* layout cells (sheet mm, y down): front top-left, top below it, side right of front, iso top-right */
+    /* layout cells (sheet mm, y down): front top-left, top below it, side right of front, iso top-right. Under the top
+       view there is room for its dimension and the notes. */
     const cell = {
       front: { x: MG + 14, y: MG + 12, w: 96, h: 74 },
-      top: { x: MG + 14, y: MG + 98, w: 96, h: 88 },
+      top: { x: MG + 14, y: MG + 98, w: 96, h: 83 - NOTE.step * notes.length },
       side: { x: MG + 122, y: MG + 12, w: 82, h: 74 },
       iso: { x: MG + 212, y: MG + 12, w: 62, h: 62 },
     };
@@ -229,10 +290,11 @@
     dims('front', false, true);
     dims('top', true, true);
     dims('side', true, false);
-    /* point numbers in the isometric view */
-    pts.forEach((q, i) => {
-      const [x, y] = place.iso(VIEWS.iso([q.x, q.y, q.z]));
-      T(x + 1.2, y - 1.2, i, 2.4, 'l');
+    /* point numbers in the isometric view, each on the outside of its bend */
+    const isoPts = pts.map((q) => place.iso(VIEWS.iso([q.x, q.y, q.z])));
+    isoPts.forEach((at, i) => {
+      const [x, y] = beside(at, isoPts[i - 1], isoPts[i + 1], lwIso / 2 + 1.9);
+      T(x, y + 0.85, i, 2.4, 'c');
     });
     /* projection symbol (first angle) and scale */
     /* tables: points and bends */
@@ -307,8 +369,8 @@
       ],
       0.25,
     );
-    T(tbX + 2, rowY[0], d.name ? OWN + d.name : 'Wire part', 4.2, 'l', true);
-    T(tbX + 2, rowY[1], `Wire Ø${f(d.wireD)} mm  ${d.material || ''}`, 2.8, 'l');
+    T(tbX + 2, rowY[0], d.name ? OWN + d.name : 'Wire part', 4.2, 'l', true).max = 92;
+    T(tbX + 2, rowY[1], `Wire Ø${f(d.wireD)} mm  ${d.material || ''}`, 2.8, 'l').max = 67;
     T(tbX + 72, rowY[1], `Scale ${sc[0]}:${sc[1]}`, 2.8, 'l');
     T(
       tbX + 2,
@@ -316,7 +378,7 @@
       `Developed length ${f(d.length, 1)} mm · ${d.bends} bend${d.bends === 1 ? '' : 's'}`,
       2.8,
       'l',
-    );
+    ).max = 67;
     T(tbX + 72, rowY[2], `Sheet A4 · ${d.date}`, 2.8, 'l');
     T(
       tbX + 2,
@@ -324,8 +386,8 @@
       `General tolerances: lengths ±${f(d.tolL)} mm, angles ±${f(d.tolA)}°`,
       2.6,
       'l',
-    );
-    T(tbX + 72, rowY[3], d.by ? `Drawn: ${d.by}` : 'Wire Bender CAM', 2.6, 'l');
+    ).max = 67;
+    T(tbX + 72, rowY[3], d.by ? `Drawn: ${d.by}` : 'Wire Bender CAM', 2.6, 'l').max = 46;
     /* first-angle symbol */
     const sx = tbX + 96,
       sy = tbY + 2.5;
@@ -341,7 +403,9 @@
     );
     P.push({ t: 'circ', x: sx + 13.5, y: sy + 3, r: 2.6, lw: 0.25 });
     P.push({ t: 'circ', x: sx + 13.5, y: sy + 3, r: 1.2, lw: 0.25 });
-    if (d.notes) T(MG + 3, H - MG - 3, OWN + d.notes.slice(0, 160), 2.4, 'l');
+    notes.forEach((line, i) =>
+      T(MG + 3, H - MG - 3 - NOTE.step * (notes.length - 1 - i), OWN + line, NOTE.size, 'l'),
+    );
     return finish(P, sc, d);
   }
 
@@ -415,22 +479,62 @@
     }
     return o;
   }
-  /* rough Helvetica widths (per 1000 em) for centring text */
-  const HW = (ch) =>
-    /[il.,:;'|!]/.test(ch)
-      ? 280
-      : /[ftjr()[\] ]/.test(ch)
-        ? 330
-        : /[mwMW]/.test(ch)
-          ? 830
-          : /[A-Z]/.test(ch)
-            ? 680
-            : /[0-9]/.test(ch)
-              ? 556
-              : /[°·]/.test(ch)
-                ? 400
-                : 520;
-  const tw = (s, size) => ([...s].reduce((a, c) => a + HW(c), 0) / 1000) * size;
+  /* How wide the letters of the two fonts are, in thousandths of their size, from the tables of Helvetica and Helvetica
+     Bold. A letter that is not listed takes 556, and one with an accent as much as without. */
+  const REGULAR = {
+    ...{
+      191: "'",
+      222: 'ijl‚‘’',
+      260: '|¦',
+      278: ' !,./:;I[\\]ftìíîï·\u00a0',
+      334: '{}',
+      355: '"',
+    },
+    ...{
+      333: '()-`r¡¨\u00ad²³´¸¹„ˆ‹“”˜›¯',
+      350: '•',
+      365: 'º',
+      370: 'ª',
+      389: '*',
+      400: '°',
+      469: '^',
+    },
+    ...{
+      500: 'Jcksvxyz',
+      537: '¶',
+      584: '+<=>~¬×±÷',
+      611: 'FTZ¿ßø',
+      667: '&ABEKPSVXYÞ',
+      737: '©®',
+    },
+    ...{ 722: 'CDHNRUwÐ', 778: 'GOQØ', 833: 'Mm', 834: '¼½¾', 889: '%æ', 944: 'Wœ' },
+    ...{ 1000: 'Æ…‰Œ—™', 1015: '@' },
+  };
+  const BOLD = {
+    ...{ 238: "'", 278: ' ,./I\\ijl‚‘’·\u00a0', 280: '|¦', 333: '!()-:;[]`ft¡¨\u00ad²³´¸¹ˆ‹˜›¯' },
+    ...{
+      350: '•',
+      365: 'º',
+      370: 'ª',
+      389: '*r{}',
+      400: '°',
+      474: '"',
+      500: 'z„“”',
+      584: '+<=>^~¬×±÷',
+    },
+    ...{ 611: '?FLTZbdghnopqu¿ßðøþµ', 667: 'EPSVXYÞ', 722: '&ABCDHKNRUÐ', 737: '©®', 778: 'GOQwØ' },
+    ...{ 833: 'M', 834: '¼½¾', 889: '%mæ', 944: 'Wœ', 975: '@', 1000: 'Æ…‰Œ—™' },
+  };
+  const byLetter = (widths) =>
+      new Map(Object.entries(widths).flatMap(([w, letters]) => [...letters].map((ch) => [ch, +w]))),
+    LETTERS = [byLetter(REGULAR), byLetter(BOLD)];
+  /** the width of a text as the PDF shows it (mm) */
+  function textWidth(txt, size, bold) {
+    const letters = LETTERS[bold ? 1 : 0];
+    let sum = 0;
+    for (const ch of txt) sum += letters.get(ch) || letters.get(ch.normalize('NFD')[0]) || 556;
+    return (sum * size) / 1000;
+  }
   function toPDF(P) {
     const n = (v) => (+v).toFixed(2),
       X = (x) => n(x * PT),
@@ -457,7 +561,7 @@
       } else if (p.t === 'tx') {
         const s = p.s * PT,
           txt = pdfText(p.txt),
-          w = tw(txt, p.s),
+          w = textWidth(txt, p.s, p.b),
           off = p.a === 'c' ? -w / 2 : p.a === 'r' ? -w : 0,
           font = p.b ? '/F2' : '/F1';
         if (p.rot === -90)

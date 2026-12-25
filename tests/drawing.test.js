@@ -143,3 +143,148 @@ test('every word of the drawing sheet has its German: a new label without a row 
     if (/[A-Za-z]{2}/.test(text) && !same.has(text))
       assert.ok(german(`drawing: ${text}`), `no German for the sheet's text: ${text}`);
 });
+
+const texts = (/** @type {{ prims: any[] }} */ drawing) =>
+  drawing.prims.filter((p) => p.t === 'tx');
+/* the straight pieces of the lines of a sheet, each as [x, y, x, y] */
+const pieces = (/** @type {{ prims: any[] }} */ drawing) =>
+  drawing.prims
+    .filter((p) => p.t === 'l')
+    .flatMap(({ pts }) => pts.slice(1).map((q, i) => [...pts[i], ...q]));
+/* the width of a text in Helvetica (mm), from the font's own table (thousandths of its size) */
+const WIDTHS = Object.entries({
+  222: 'ijl',
+  278: ' ,.:ft',
+  333: 'r()-',
+  500: 'ckvxsyz',
+  722: 'wDHR',
+  778: 'Ø',
+  833: 'm',
+  944: 'W',
+  1000: '…',
+});
+const width = (/** @type {{ txt: string, s: number }} */ { txt, s }) =>
+  ([...txt].reduce(
+    (sum, ch) => sum + +(WIDTHS.find(([, letters]) => letters.includes(ch)) || [556])[0],
+    0,
+  ) *
+    s) /
+  1000;
+
+test('a long name, material and drawn-by get smaller, or are cut with …, so they stay in the title block', () => {
+  const long =
+    'Handrail bracket for the west staircase, second floor, left side, revision 12 (galvanised)';
+  const drawing = sheet({ name: long, material: long, by: 'W'.repeat(40) });
+  const [name, wire, by] = [/^Handrail/, /^Wire Ø/, /^Drawn/].map((start) =>
+    texts(drawing).find((p) => start.test(p.txt)),
+  );
+  for (const p of [name, wire, by]) {
+    assert.ok(p.max > 0 && p.s >= 1.8, p.txt);
+    assert.ok(width(p) <= p.max, `${p.txt}: ${width(p).toFixed(1)} mm in ${p.max} mm`);
+    assert.ok(width(p) > 0.8 * p.max, `${p.txt}: no smaller than it has to be`);
+  }
+  assert.ok(name.s < 4.2, 'the name is smaller than usual');
+  assert.ok(by.txt.endsWith('…'), 'what would become too small to read is cut');
+  const usual = texts(sheet({ name: 'Hook' })).find((p) => p.txt === 'Hook');
+  assert.equal(usual.s, 4.2, 'a short one has its usual size');
+});
+
+test('a long note is written in lines beside the title block, word by word, and nothing of it is lost', () => {
+  const note = Array.from({ length: 60 }, (_, i) => `word${i}`).join(' ');
+  const drawing = sheet({ notes: note }),
+    lines = texts(drawing).filter((p) => /^word/.test(p.txt));
+  assert.ok(lines.length > 1);
+  assert.equal(lines.map((p) => p.txt).join(' '), note);
+  const [, titleBlock] = drawing.prims.filter((p) => p.t === 'rect');
+  for (const [i, p] of lines.entries()) {
+    assert.ok(p.y < 200, 'inside the frame');
+    assert.ok(p.x + width(p) < titleBlock.x, 'beside the title block');
+    if (i) assert.ok(p.y - lines[i - 1].y > p.s, 'the lines do not touch');
+  }
+  /* a word longer than a line is broken too */
+  const link = 'x'.repeat(400);
+  const broken = texts(sheet({ notes: link })).filter((p) => /^x+$/.test(p.txt));
+  assert.equal(broken.map((p) => p.txt).join(''), link);
+});
+
+test('parts of every size stay inside the frame, with their dimensions and the note', () => {
+  const flat = (/** @type {number} */ across, /** @type {number} */ depth) => {
+    const points = [
+      { x: 0, y: 0, z: 0, r: 0 },
+      { x: across, y: 0, z: 0, r: 6 },
+      { x: across, y: depth, z: 0, r: 0 },
+    ];
+    return sheet({ points, path: points.map((p) => [p.x, p.y, p.z]), notes: 'Deburr both ends' });
+  };
+  /* 70 to 90 mm deep: the dimension under the top view was on the note */
+  for (const [across, depth] of [
+    [60, 70],
+    [60, 80],
+    [60, 90],
+    [5, 5],
+    [2400, 900],
+    [5000, 3000],
+    [90000, 60000],
+  ]) {
+    const drawing = flat(across, depth);
+    for (const [x1, y1, x2, y2] of pieces(drawing))
+      assert.ok(
+        Math.min(x1, x2) >= 10 &&
+          Math.max(x1, x2) <= 287 &&
+          Math.min(y1, y2) >= 10 &&
+          Math.max(y1, y2) <= 200,
+        `${across} × ${depth}: a line from ${x1}, ${y1} to ${x2}, ${y2} leaves the frame`,
+      );
+    const noteY = texts(drawing).find((p) => p.txt === 'Deburr both ends').y;
+    for (const p of texts(drawing))
+      if (p.txt === String(across))
+        assert.ok(p.y < noteY - 2.4, `${across} × ${depth}: the dimension is on the note`);
+  }
+});
+
+test('the number of a point stands beside the wire, not on it', () => {
+  /* a point in the middle of a straight has no outside: its number goes to one side */
+  const straight = (/** @type {number[]} */ [x, y, z]) => {
+    const points = [0, 40, 90].map((at) => ({ x: at * x, y: at * y, z: at * z, r: 0 }));
+    return sheet({ points, path: points.map((p) => [p.x, p.y, p.z]) });
+  };
+  for (const drawing of [
+    sheet({}),
+    straight([1, 0, 0]),
+    straight([0, 1, 0]),
+    straight([1, 2, 0]),
+    straight([1, 1, 3]),
+  ]) {
+    const numbers = texts(drawing).filter(
+      (p) => /^[012]$/.test(p.txt) && p.s === 2.4 && p.a === 'c',
+    );
+    assert.equal(numbers.length, 3);
+    for (const { txt, x, y } of numbers) {
+      const middle = y - 0.85; // a digit is 1.7 mm high
+      const away = pieces(drawing).map(([x1, y1, x2, y2]) => {
+        const [vx, vy] = [x2 - x1, y2 - y1],
+          along = ((x - x1) * vx + (middle - y1) * vy) / (vx * vx + vy * vy || 1),
+          t = Math.max(0, Math.min(1, along));
+        return Math.hypot(x1 + t * vx - x, y1 + t * vy - middle);
+      });
+      assert.ok(
+        Math.min(...away) > 1.2,
+        `${txt} is ${Math.min(...away).toFixed(2)} mm from a line`,
+      );
+    }
+  }
+});
+
+test('centred text in the PDF is in the centre, in both fonts, with and without accents', () => {
+  /* the widths in Helvetica and Helvetica Bold (thousandths of the size) */
+  for (const [txt, regular, bold] of [
+    ['Front', 611 + 333 + 556 + 556 + 278, 611 + 389 + 611 + 611 + 333],
+    ['Îlot Š', 278 + 222 + 556 + 278 + 278 + 667, 278 + 278 + 611 + 333 + 278 + 667],
+  ])
+    for (const b of [false, true]) {
+      const pdf = toPDF([{ t: 'tx', x: 100, y: 10, s: 10, a: 'c', txt, b }]),
+        [, x] = /([\d.]+) [\d.]+ T[dm]/.exec(pdf),
+        middle = +x / (72 / 25.4) + ((b ? bold : regular) * 10) / 2000;
+      assert.ok(Math.abs(middle - 100) < 0.01, `${txt}${b ? ' (bold)' : ''}: ${middle} mm`);
+    }
+});

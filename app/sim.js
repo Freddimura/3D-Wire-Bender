@@ -154,9 +154,67 @@
      homing seek), so the profile is the only bound on Y, Z and A: Settings may tighten it, never widen it. A new
      head with more travel is a code change. */
   const HW_TRAVEL = Object.freeze({ zMax: 155, rotLimit: 180, lift: 10 });
+  /* The widest clearance margin (mm). The wire is never further than that from the nozzle's nose, and checking for more
+     takes minutes instead of parts of a second. */
+  const MOST_MARGIN = 20;
+  /* What the other numbers of the profile may be, from … to; anything else counts as not set. A feed rate of 0 would reach
+     the G-code as F0 (GRBL error:22 or a move that never ends), and a disc without a radius would never be hit. */
+  const RANGE = Object.freeze({
+    pinR: [5, 200],
+    pinAng: [1, 80],
+    pinTop: [0.5, 50],
+    liftPivotX: [-2000, 0],
+    liftPivotZ: [-1000, 1000],
+    discR: [5, 200],
+    discTop: [-200, 0],
+    discThk: [1, 200],
+    bushOut: [0, 50],
+    noseR: [2, 100],
+    rn: [0, 50],
+    feedF: [1, 100000],
+    bendF: [1, 100000],
+    discF: [1, 100000],
+    rotF: [1, 100000],
+    liftF: [1, 100000],
+    bendMax: [1, 100000],
+    bendMin: [1, 100000],
+    whip: [0, 1000],
+    dwell: [0, 60000],
+    cutDwell: [0, 60000],
+    tolLen: [0.01, 100],
+    cutSd: [0, 100],
+    leadSd: [0, 100],
+    feedSd0: [0, 100],
+    feedSdPct: [0, 100],
+    rollSd: [0, 90],
+    tableZ: [-10000, -1],
+    tableEdge: [-2000, 10000],
+    cutAllow: [-100, 1000],
+    maxStock: [50, 100000],
+    stepTol: [0.005, 10],
+    stepMax: [0.5, 90],
+    stepMinFeed: [0, 100],
+    devX: [0, 1000],
+    devAng: [0, 360],
+    zMotorNm: [0.01, 1000],
+    zRatio: [0.1, 1000],
+    zEff: [0.01, 1],
+    zDerate: [0.01, 1],
+    zGearNom: [0.1, 10000],
+    zGearMax: [0.1, 10000],
+  });
+  /* the same for the data of a material (cleanMaterial) */
+  const MATERIAL_RANGE = Object.freeze({
+    E: [1, 1000],
+    sut: [1, 10000],
+    syR: [0.3, 1],
+    minIR: [0, 50],
+  });
+  /** @type {(v: number, range: readonly number[]) => boolean} */
+  const within = (v, [from, to]) => v >= from && v <= to;
   /**
    * Keep the profile's travel inside the hardware: disc ±zMax, head ±rotLimit (the cable sweep), pin lift 0 to
-   * lift, and a clearance margin of 0 or more. Changes p; returns what it changed, in words.
+   * lift, and the clearance margin from 0 to MOST_MARGIN. Changes p; returns what it changed, in words.
    * @param {any} p
    * @returns {string[]}
    */
@@ -182,7 +240,9 @@
       HW_TRAVEL.lift,
       (c) => `Pin lift travel is at most ${c} mm (the machine's travel)`,
     );
-    fit('margin', 0, Infinity, () => 'The clearance margin cannot be below 0 mm');
+    fit('margin', 0, MOST_MARGIN, (c) =>
+      c ? `The clearance margin is at most ${c} mm` : 'The clearance margin cannot be below 0 mm',
+    );
     return notes;
   }
   /* the machine from CAD that ships with the app (set by the page once loaded) */
@@ -191,6 +251,22 @@
     clearPrefix();
     forget();
     return Model.setBuiltinModel(list);
+  }
+  /**
+   * Material data as typed or stored: stiffness E (GPa), tensile strength (MPa), yield ÷ tensile strength and the smallest
+   * inside radius ÷ wire diameter. Null without a stiffness and a strength: a wire can't be worked out with those at 0.
+   * @param {any} v
+   * @returns {{E: number, sut: number, syR: number, minIR: number} | null}
+   */
+  function cleanMaterial(v) {
+    const { E, sut, syR, minIR } = MATERIAL_RANGE;
+    if (!v || !within(+v.E, E) || !within(+v.sut, sut)) return null;
+    return {
+      E: +v.E,
+      sut: +v.sut,
+      syR: clamp(+v.syR || 0.75, syR[0], syR[1]),
+      minIR: clamp(+v.minIR || 0, minIR[0], minIR[1]),
+    };
   }
   function cleanProfile(o) {
     const p = JSON.parse(JSON.stringify(PDEF));
@@ -204,7 +280,7 @@
       typeof o.rod.key === 'string'
     )
       p.rod = {
-        key: o.rod.key.slice(0, 60),
+        key: o.rod.key,
         f: +o.rod.f,
         date: +o.rod.date || 0,
         n: +o.rod.n || 1,
@@ -223,20 +299,17 @@
         if (typeof o[k] === 'boolean') p[k] = o[k];
       } else if (isFinite(+o[k]) && o[k] !== '' && o[k] !== null) p[k] = +o[k];
     }
-    /* a feed rate of 0 or below would reach the G-code as F0 (GRBL error:22 or a move that never ends) */
-    for (const k of ['feedF', 'bendF', 'discF', 'rotF', 'liftF', 'bendMax', 'bendMin'])
-      if (!(p[k] > 0)) p[k] = PDEF[k];
+    for (const k in RANGE) if (!within(p[k], RANGE[k])) p[k] = PDEF[k];
     if (o.sb && typeof o.sb === 'object')
       for (const m in o.sb) {
         const v = o.sb[m];
-        if (v && isFinite(+v.k) && isFinite(+v.c))
-          p.sb[String(m).slice(0, 40)] = { k: +v.k, c: +v.c };
+        if (v && isFinite(+v.k) && isFinite(+v.c)) p.sb[m] = { k: +v.k, c: +v.c };
       }
     if (o.cal && typeof o.cal === 'object')
       for (const key in o.cal) {
         const v = o.cal[key];
         if (v && isFinite(+v.k) && isFinite(+v.c))
-          p.cal[String(key).slice(0, 60)] = {
+          p.cal[key] = {
             k: +v.k,
             c: +v.c,
             date: +v.date || 0,
@@ -250,14 +323,8 @@
       }
     if (o.matp && typeof o.matp === 'object')
       for (const m in o.matp) {
-        const v = o.matp[m];
-        if (v && +v.E > 1 && +v.sut > 1)
-          p.matp[String(m).slice(0, 40)] = {
-            E: +v.E,
-            sut: +v.sut,
-            syR: clamp(+v.syR || 0.75, 0.3, 1),
-            minIR: Math.max(0, +v.minIR || 0),
-          };
+        const v = cleanMaterial(o.matp[m]);
+        if (v) p.matp[m] = v;
       }
     if (o.proven && typeof o.proven === 'object') {
       p.proven = {};
@@ -265,8 +332,8 @@
       for (const k of ks) {
         const v = o.proven[k];
         if (v && Array.isArray(v.sides) && v.sides.every((x) => x === 1 || x === -1))
-          p.proven[String(k).slice(0, 200)] = {
-            sides: v.sides.slice(0, 60),
+          p.proven[k] = {
+            sides: v.sides.slice(),
             rev: !!v.rev,
             n: +v.n || 1,
             t: +v.t || 0,
@@ -1151,6 +1218,10 @@
     MATERIALS,
     DEFAULT_MODEL,
     cleanProfile,
+    cleanMaterial,
+    RANGE,
+    MATERIAL_RANGE,
+    within,
     cleanModel,
     machineShapes,
     tooling,

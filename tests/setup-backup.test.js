@@ -351,3 +351,21 @@ test('library import error recovery clicks #libImp rather than the single-part #
     'library import error toast must recover via retryLibraryImport($)',
   );
 });
+
+test('a setup backup brings back every part of a large library', () => {
+  const library = Array.from({ length: 1500 }, (_, i) => ({
+    id: `p${i}`,
+    name: `Part ${i}`,
+    pts: [
+      { x: 0, y: 0, z: 0 },
+      { x: 10 + i, y: 0, z: 0 },
+    ],
+  }));
+  const { library: read, skipped } = validateSetupBackup({
+    app: 'Wire Bender setup',
+    v: 1,
+    library,
+  });
+  assert.equal(read.length, 1500);
+  assert.deepEqual(skipped, []);
+});

@@ -91,6 +91,70 @@ test('G-code from a plan with errors says NOT SAFE TO RUN at the top and names t
   );
 });
 
+test('a setting outside of what it can be falls back to its default; every default is inside', () => {
+  const def = S.cleanProfile(null);
+  for (const [key, range] of Object.entries(S.RANGE)) {
+    const [from, to] = range;
+    assert.ok(def[key] === null || S.within(def[key], range), `${key}: the default ${def[key]}`);
+    for (const wrong of [from - 1, to + 1, 1e9, -1e9, NaN, 'x'])
+      assert.equal(S.cleanProfile({ [key]: wrong })[key], def[key], `${key} = ${wrong}`);
+    assert.equal(S.cleanProfile({ [key]: from })[key], from, `${key}: the smallest is kept`);
+    assert.equal(S.cleanProfile({ [key]: to })[key], to, `${key}: the largest is kept`);
+  }
+});
+
+test('the clearance margin is at most 20 mm: checking for more takes minutes', () => {
+  assert.equal(S.cleanProfile({ margin: 500 }).margin, 20);
+  const P = { ...S.cleanProfile(null), margin: 21 };
+  assert.deepEqual(S.clampTravel(P), ['The clearance margin is at most 20 mm']);
+  assert.equal(P.margin, 20);
+});
+
+test('material data: a wire without a stiffness or a strength is refused, the rest is kept inside its range', () => {
+  const good = { E: 200, sut: 600, syR: 0.8, minIR: 1 };
+  assert.deepEqual(S.cleanMaterial(good), good);
+  for (const wrong of [
+    null,
+    {},
+    { ...good, E: 0 },
+    { ...good, sut: 0 },
+    { ...good, E: -5 },
+    { ...good, E: 1e9 },
+  ])
+    assert.equal(S.cleanMaterial(wrong), null);
+  assert.deepEqual(S.cleanMaterial({ E: 70, sut: 200 }), { E: 70, sut: 200, syR: 0.75, minIR: 0 });
+  assert.equal(S.cleanMaterial({ ...good, syR: 4 }).syR, 1);
+  assert.equal(S.cleanMaterial({ ...good, minIR: -3 }).minIR, 0);
+});
+
+test('the profile keeps long names whole: two materials that start the same stay two', () => {
+  const name = 'Stainless spring steel 1.4310, cold drawn to full hardness, from supplier ',
+    material = { E: 185, sut: 1900, syR: 0.8, minIR: 1 },
+    a = `${name}A`,
+    b = `${name}B`,
+    P = S.cleanProfile({
+      matp: { [a]: material, [b]: { ...material, sut: 1500 } },
+      sb: { [a]: { k: 5, c: 1 }, [b]: { k: 9, c: 1 } },
+      cal: {
+        [S.calKey(a, 2)]: { k: 5, c: 1, date: 1, pts: [] },
+        [S.calKey(b, 2)]: { k: 9, c: 1, date: 1, pts: [] },
+      },
+      rod: { key: S.calKey(b, 2), f: 1.02, date: 1, n: 1 },
+    });
+  assert.deepEqual([P.matp[a].sut, P.matp[b].sut], [1900, 1500]);
+  assert.deepEqual([P.sb[a].k, P.sb[b].k], [5, 9]);
+  assert.deepEqual([P.cal[S.calKey(a, 2)].k, P.cal[S.calKey(b, 2)].k], [5, 9]);
+  assert.equal(P.rod.key, S.calKey(b, 2));
+});
+
+test('the sequence that worked for a part of many bends is still known after a restart', () => {
+  const angles = Array.from({ length: 70 }, (_, i) => 30 + 5 * (i % 12)),
+    proven = {
+      [`70|${angles}|2D`]: { sides: angles.map((_, i) => (i % 2 ? 1 : -1)), rev: true, n: 3, t: 1 },
+    };
+  assert.deepEqual(S.cleanProfile({ proven }).proven, proven);
+});
+
 test('every shape of an imported machine is checked, also the last one of a very large machine', () => {
   const far = (i) => ({
       n: `Screw ${i}`,

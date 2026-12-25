@@ -837,6 +837,11 @@
     ['Import “{}”', '„{1}“ importieren'],
     ['Imported {n} part{s}', '{1} {1:Teil|Teile} importiert'],
     ['Imported {n} point{s}', '{1} {1:Punkt|Punkte} importiert'],
+    [
+      'Imported {n} point{s}. Left out, because a coordinate is missing: {n}.',
+      '{1} {1:Punkt|Punkte} importiert. Ausgelassen, weil eine Koordinate fehlt: {3}.',
+    ],
+    ['{T}: at most {n}', '{1}: höchstens {2}'],
     ['Coil Ø{n} × {n} turn{s}, pitch {n}', 'Spirale Ø{1} × {2} {2:Windung|Windungen}, Teilung {4}'],
     ['Shape: {t}', 'Form: {1}'],
     ['Coil spring', 'Schraubenfeder'],
@@ -1241,8 +1246,21 @@
       'Die Biegungen an beiden Enden der Geraden {1} überlappen ({2} mm zu kurz). Das Teil vor dem Export eines Volumenkörpers korrigieren.',
     ],
     ['The wire has no length.', 'Der Draht hat keine Länge.'],
+    /* design-core.js */
+    [
+      'A wire can have up to {n} points, this one would have {n}.',
+      'Ein Draht kann bis zu {1} Punkte haben, dieser hätte {2}.',
+    ],
+    [
+      'A point can be up to {n} m from the origin.',
+      'Ein Punkt kann bis zu {1} m vom Nullpunkt entfernt sein.',
+    ],
     /* ui.js */
     ['Not saved: {} ({})', 'Nicht gespeichert: {1} ({2})'],
+    [
+      'The last change could not be saved: the storage of the app is full or blocked. It is lost when the app closes.',
+      'Die letzte Änderung konnte nicht gespeichert werden: Der Speicher der App ist voll oder gesperrt. Sie geht verloren, wenn die App geschlossen wird.',
+    ],
     /* feel.js */
     ['Working', 'Arbeitet'],
     /* diag.js */

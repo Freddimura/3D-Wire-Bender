@@ -171,3 +171,27 @@ test('an imported setup keeps the parts that are already here', () => {
     ],
   );
 });
+
+test('a version keeps the corrections, tolerances, family table and closed outline of its shape', () => {
+  const own = {
+    corr: { 1: 1.5 },
+    corrLog: { 1: [{ m: 89, d: 1, t: 1 }] },
+    tol: { crit: { 'len:a': true } },
+    family: { rows: [{ name: 'Small', v: { W: 20 } }] },
+    closed: true,
+  };
+  const prev = { name: 'Frame', updated: 5, pts: pts(0, 1), ...own };
+  const [version] = L.versionsAfterSave(prev, pts(0, 2));
+  for (const [key, value] of Object.entries(own)) assert.deepEqual(version[key], value, key);
+});
+
+test('a library of any size is imported whole', () => {
+  const file = Array.from({ length: 1500 }, (_, i) => ({
+    id: `p${i}`,
+    name: `Part ${i}`,
+    pts: pts(0, i + 1),
+  }));
+  const out = L.importRecords(file, new Set(), () => 'new', 1);
+  assert.equal(out.length, 1500);
+  assert.equal(out[1499].rec.name, 'Part 1499');
+});

@@ -205,7 +205,7 @@
     }
     const library = [];
     if (Array.isArray(o.library)) {
-      for (const r of o.library.slice(0, 1000)) {
+      for (const r of o.library) {
         if (!isPlainObject(r) || !Array.isArray(r.pts)) continue;
         const cleanRec = stripUnsafeKeys(r);
         if (
