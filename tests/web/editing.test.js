@@ -4,20 +4,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { open, skipTour, openExample, plan } = require('./helpers');
+const { onPage, openExample, plan } = require('./helpers');
 
-/** @param {(page: import('playwright').Page) => Promise<void>} run */
-async function onPage(run) {
-  const { page, errors, url, close } = await open();
-  try {
-    await page.goto(url);
-    await skipTour(page);
-    await run(page);
-    assert.deepEqual(errors, []);
-  } finally {
-    await close();
-  }
-}
 /** Types a value into a field and leaves it, as the Tab key does. */
 const change = (page, selector, value) =>
   page.evaluate(

@@ -46,10 +46,17 @@
   const P = S.cleanProfile(LS.get('wirecam.program'));
   const PUNDO = [];
   let pLast = JSON.stringify(P),
-    pUT = 0;
+    pUT = 0,
+    setupNo = 0;
+  /* the settings or the machine changed: what was simulated with the ones before no longer counts (Design's check) */
+  function setupChanged() {
+    setupNo++;
+    window.dispatchEvent(new Event('wb:setup'));
+  }
   function saveP() {
-    const now = JSON.stringify(P);
-    if (now !== pLast) {
+    const now = JSON.stringify(P),
+      changed = now !== pLast;
+    if (changed) {
       if (Date.now() - pUT > 800) {
         PUNDO.push(pLast);
         if (PUNDO.length > 50) PUNDO.shift();
@@ -58,6 +65,7 @@
       pLast = now;
     }
     LS.set('wirecam.program', P);
+    if (changed) setupChanged();
   }
 
   /* ---------- machine meshes (kept in this browser; the collision boxes travel with the profile) ---------- */
@@ -175,6 +183,7 @@
       };
       S.setBuiltinModel(j.model);
       planningWorkers.setModel(j.model);
+      setupChanged();
       if (!P.machine && !(P.model && P.model.length)) {
         invalidate();
         if (R) buildMachine(R.M);
@@ -4684,6 +4693,8 @@
     planCurrent: () => Boolean(R) && !stale && !running,
     gcode: () => G,
     profile: () => P,
+    /* goes up with every change of the settings or the machine */
+    setupNo: () => setupNo,
     rpDbg: () => ({
       tau,
       playing,
@@ -4716,6 +4727,7 @@
       Object.assign(P, S.cleanProfile(prev));
       pLast = JSON.stringify(P);
       LS.set('wirecam.program', P);
+      setupChanged();
       try {
         renderSettings();
       } catch (e) {

@@ -3852,8 +3852,6 @@
       machCheck();
     }, SETTLED);
     try {
-      if (FXA.st === 'busy' && FXA.base !== JSON.stringify(part.pts) && FX && FX.headless)
-        fxAutoCancel();
       fixChipRender();
     } catch (e) {
       /* the fix chip is an extra: the check result is shown without it */
@@ -3864,6 +3862,15 @@
       /* the range overlay is an extra: the check result is shown without it */
     }
   }
+  /* a setting or the machine was changed in Program: the checks start again, at the latest when Design is shown */
+  let checkedSetup = 0;
+  function recheckSetup() {
+    if (checkedSetup === setupNo() || document.body.matches('.ws-program, .ws-control')) return;
+    checkedSetup = setupNo();
+    update();
+  }
+  window.addEventListener('wb:setup', recheckSetup);
+  window.addEventListener('wb:ws', recheckSetup);
   function machCheck() {
     const el = $('#dMach');
     if (!el) return;
@@ -3871,7 +3878,7 @@
       el.hidden = true;
       return;
     }
-    const sig = JSON.stringify([part.pts, part.wireD, part.material, part.corr]);
+    const sig = curSig();
     if (sig === mcSig && mcRes) {
       if (mcJob) {
         const job = mcJob;
@@ -4066,7 +4073,10 @@
   /* Clearance colours and hover details come from the live check. Safe ranges use background probes. */
   const INS = { col: true, rng: true, reach: true, ...LS.get('wirecam.ins') };
   const insSave = () => LS.set('wirecam.ins', { col: INS.col, rng: INS.rng, reach: INS.reach });
-  const curSig = () => JSON.stringify([part.pts, part.wireD, part.material, part.corr]);
+  /* what a check on the machine depends on: the part, and the machine and settings of Program (a number that goes up with
+     every change of them) */
+  const setupNo = () => (window.WBProgram && WBProgram.setupNo ? WBProgram.setupNo() : 0);
+  const curSig = () => JSON.stringify([part.pts, part.wireD, part.material, part.corr, setupNo()]);
   function insOK() {
     return INS.col && !!(mcRes && mcRes.ins) && !mcJob && mcSig === curSig();
   }
@@ -4859,6 +4869,7 @@
       );
   }
   function update(live) {
+    fxAutoStale();
     if (!live) setTimeout(addSegVis, 0);
     if (!live) machCheckSoon();
     if (part.cons && part.cons.length && live) consSolve(sel >= 0 ? sel : 0);
@@ -6914,7 +6925,7 @@
    Same search as the dialog (smallest length, angle, plane or radius change; two changes together; a split), but it
    draws and changes nothing; Program lists what it found with Apply buttons (undoable). ---------- */
   let FXT = 1;
-  const FXA = { st: 'idle', key: null, base: null, cands: [], split: null, second: null };
+  const FXA = { st: 'idle', key: null, sig: '', cands: [], split: null, second: null };
   function fxaEmit() {
     try {
       FXA.st === 'busy' ? WBBusy.set('fix', null) : WBBusy.clear('fix');
@@ -6954,9 +6965,9 @@
     if (!fixBad()) return;
     fixChipT = setTimeout(() => {
       if (!fixBad() || rngDragging() || (FX && !FX.headless)) return;
-      const b = JSON.stringify(part.pts);
-      if (FXA.base === b && FXA.st !== 'idle') return fixChipRender();
-      fxAuto('D:' + b);
+      const wanted = curSig();
+      if (FXA.sig === wanted && FXA.st !== 'idle') return fixChipRender();
+      fxAuto('D:' + wanted);
     }, SETTLED);
   }
   function fixChipAt() {
@@ -6969,7 +6980,7 @@
     const b = JSON.stringify(part.pts),
       show =
         fixBad() &&
-        FXA.base === b &&
+        FXA.sig === curSig() &&
         FXA.st !== 'idle' &&
         !(FX && !FX.headless) &&
         fixChipNo !== b &&
@@ -7040,8 +7051,13 @@
     }
     if (FXA.st === 'busy') FXA.st = 'idle';
   }
+  /* the search reads the part while it runs: a change, also one that is only previewed, ends it */
+  function fxAutoStale() {
+    if (FX && FX.headless && FXA.sig !== curSig()) fxAutoCancel();
+  }
   function fxAuto(key) {
-    if (FXA.key === key && FXA.st !== 'idle') return;
+    const wanted = curSig();
+    if (FXA.key === key && FXA.sig === wanted && FXA.st !== 'idle') return;
     if (FX && !FX.headless) return;
     fxAutoCancel();
     if (part.pts.length < 3 || !window.WBProgram || !WBProgram.check) return;
@@ -7056,7 +7072,14 @@
       headless: true,
     };
     FX = me;
-    Object.assign(FXA, { st: 'busy', key, base: me.base, cands: [], split: null, second: null });
+    Object.assign(FXA, {
+      st: 'busy',
+      key,
+      sig: wanted,
+      cands: [],
+      split: null,
+      second: null,
+    });
     fxaEmit();
     fxDiag();
     const tm = setInterval(() => {
@@ -7071,7 +7094,7 @@
       if (!['list', 'done', 'design'].includes(me.st)) return;
       clearInterval(tm);
       FX = null;
-      if (JSON.stringify(part.pts) !== me.base) {
+      if (FXA.sig !== curSig()) {
         FXA.st = 'idle';
         fxaEmit();
         return;
@@ -7090,7 +7113,7 @@
   }
   function fxAutoApply(k) {
     const c = FXA.cands[k];
-    if (!c || FXA.base !== JSON.stringify(part.pts)) return false;
+    if (!c || FXA.sig !== curSig()) return false;
     part.pts = JSON.parse(JSON.stringify(c.pts));
     sel = -1;
     commit(c.desc);

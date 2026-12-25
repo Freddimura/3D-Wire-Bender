@@ -6,6 +6,13 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Design checks again after a change in Program (2026-12-25)
+
+- **Design went on saying "Machine: clears" when a setting, the tooling, the springback or the machine was changed in Program.** Its check on the machine knew the part it was made for, but not the machine and settings: with the disc's travel set to 60° a part that can't be bent any more still "cleared", also in the hover tips, the safe ranges, "Where next" and the next step, until the part itself was changed. Program counts every change of its settings and of the machine now, and Design checks the open part again, at the latest when you go back to it. The plan in Program and the G-code were always made with the settings of the moment.
+- **The changes the geometry helper offers belong to the machine they were tried on.** With another setting, wire or material the ones found before stayed on the list, and Apply put them on the drawing. They are worked out again, and until then nothing can be applied.
+- A shape dialog could end in "Something went wrong in the app (… setting 'L')": the helper was still looking at the part before, and the preview had fewer points. Any change of the part ends its search now, also one that is only previewed.
+- Tests: `tests/web/stale.test.js`.
+
 ## The German interface is German throughout (2026-12-25)
 
 - **Many messages were half English in the German interface, safety messages among them:** „Referenzfahrt abgelehnt: the lid is open“, the reasons in the safety bar, Design's tips at the wire. A sentence looked up a name or a reason inside it only in its own word list. It asks all of them now, and the labels too. What had no German at all has it now: messages about collisions close to the machine, notes of the planner, import and setup dialogs, the states GRBL reports, the undo list, the rest of Control's log.
