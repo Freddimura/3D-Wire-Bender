@@ -5,8 +5,9 @@
    dimension locks (cons) are solved by consSolve with values that may be expressions of the part's parameters. */
 (function (root) {
   'use strict';
-  const THREE =
-    root.THREE || (typeof require !== 'undefined' ? require('./vendor/three/three.min.js') : null);
+  const load = typeof require !== 'undefined' ? require : null;
+  const THREE = root.THREE || load('./vendor/three/three.min.js');
+  const { bendSides, outOfTravel, turnWithinTravel } = root.WBSimTravel || load('./sim-travel.js');
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
   const fmt = (v, d = 2) => {
     if (v == null || !isFinite(v)) return '—';
@@ -210,6 +211,21 @@
     return p1.clone().addScaledVector(d1, s).distanceTo(p2.clone().addScaledVector(d2, t));
   }
 
+  const BOTH_WAYS =
+      'Switch on two-sided bending in Program › Settings: then ±90° is enough for every part.',
+    TURN_CLOSER =
+      'Turn this bend closer to the plane of the others, or raise the head rotation limit in Program › Settings if the machine allows it. ±90° is enough for every part.';
+  /* The bends the head can't turn to, however the wire goes in: the planner puts it in the way that leaves the fewest.
+     A limit of 0 is endless here, but the head can't turn at all when Program gives it (locked). */
+  function outOfHeadTravel(V, M, locked) {
+    if (!(M.rotLimit > 0) && !locked.has('rotLimit')) return [];
+    const bends = V.map((v, i) => ({ i, plane: v.cum, sides: bendSides(M.bidir) })).filter(
+      ({ i }) => V[i].theta > EPS,
+    );
+    const turn = turnWithinTravel(bends, M.rotLimit, 0);
+    return outOfTravel(bends, M.rotLimit, turn).map(({ i }) => i);
+  }
+
   function compute(part, M, opt = {}) {
     const locked = opt.locked || new Set(),
       stepTool = opt.stepTool;
@@ -258,8 +274,7 @@
       }
     if (!m) m = perp(d0);
     const m0 = m.clone();
-    let cum = 0,
-      maxCum = 0;
+    let cum = 0;
     for (let i = 1; i < n - 1; i++) {
       const v = V[i],
         d = segs[i - 1].dir;
@@ -286,7 +301,6 @@
       v.A = A / DEG;
       cum += v.R;
       v.cum = cum;
-      maxCum = Math.max(maxCum, Math.abs(cum));
       m = tg.clone();
     }
     /* cont: between two step-bent curves; eff: the straight plus what the steps on each side feed */
@@ -400,7 +414,8 @@
           lenFix,
         );
     });
-    const off = [];
+    const off = [],
+      outOfReach = outOfHeadTravel(V, M, locked);
     V.forEach((v, i) => {
       if (i === 0 || i === n - 1) return;
       const a = v.theta / DEG,
@@ -450,12 +465,12 @@
         );
       /* a radius larger than the machine's is step bent in Program: nothing to report */
       else if (locked.has('defR') && v.r < M.defR - 0.01) off.push(i);
-      if (M.rotLimit > 0 && Math.abs(v.cum) > M.rotLimit)
+      if (outOfReach.includes(i))
         add(
           'warn',
           { v: i },
-          `Point ${i}: total rotation reaches ${fmt(v.cum, 1)}°, past the ±${fmt(M.rotLimit)}° limit.`,
-          'The Program workspace keeps the head within its limit by bending from either side, so this only matters with two-sided bending off.',
+          `Point ${i}: the head can't turn far enough for this bend, its limit is ±${fmt(M.rotLimit)}°.`,
+          M.bidir ? TURN_CLOSER : BOTH_WAYS,
         );
     });
     if (off.length)
@@ -488,7 +503,7 @@
           }
         }
     iss.sort((a, b) => rank[b.lvl] - rank[a.lvl]);
-    return { P, V, S, segs, d0, m0, dev, bends, maxB, minS, maxCum, iss, n };
+    return { P, V, S, segs, d0, m0, dev, bends, maxB, minS, iss, n };
   }
   function pieces(C) {
     const { V, segs, n } = C,

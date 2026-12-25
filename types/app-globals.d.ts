@@ -33,6 +33,7 @@ interface Window {
   WBImp: unknown;
   WBSim: unknown;
   WBSimVector: unknown;
+  WBSimTravel: unknown;
   WBSimNest: unknown;
   WBSimAccuracy: unknown;
   WBSimDistance: unknown;

@@ -49,6 +49,7 @@
     "app/diag.js",
     "app/machproc.js",
     "app/sim-vector.js",
+    "app/sim-travel.js",
     "app/sim-nest.js",
     "app/sim-accuracy.js",
     "app/sim-distance.js",

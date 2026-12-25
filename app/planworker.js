@@ -2,6 +2,7 @@
 'use strict';
 importScripts(
   'sim-vector.js',
+  'sim-travel.js',
   'sim-nest.js',
   'sim-accuracy.js',
   'sim-kinematics.js',
