@@ -6,6 +6,15 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The queue's rods, and parts that lie flat on the bend disc (2026-12-25)
+
+- **Control › Job queue, _Plan rod use…_ and "This order: … rods":** both follow the rule that the run itself uses at the joint between two rods. A part has to end 1 mm before the joint, and the joint is cut off with 3 mm of the next rod. Before, the plan filled a rod to its last millimetre, and the run then cut off a whole part's wire as scrap: 7 parts of 250 mm were shown as 2 rods of 1000 mm and need 3. Of 2,000 random orders 47 needed more rods than shown, up to 4 more; now none does.
+- "The current order is already as good" was only ever shown when everything fitted on one rod: for every joint the count had 3 mm more scrap than the plan of the same order.
+- 3D parts on rods that are not longer than their loose end (419 mm, where the old rod is only pushed): the count added an unused rod for every part, and the plan put one part on each rod, although the run never starts a 3D part there. The plan now says so and what helps: longer rods, or the setting that allows 3D parts from the loose end.
+- A part that is too long for the rods: the message names the length that can be used of each rod. With rods that are not pushed through one another it said "longer than one rod" for a part of 430 mm on a rod of 1000 mm.
+- **Collision check:** a cylinder that lies flat on the bend disc was taken for much shorter than it is, so its far end moved faster than the check thought. While the head turned, the check could step right over a contact. Only a machine model written by hand can have such a part. The built-in machine and every STEP import are made of boxes, and their plans are the same as before.
+- Tests: `tests/sim-nest.test.js` compares the count and the plan with the run's own decision (`jointCheck` in `feed-core.js`), `tests/sim-moves.test.js` checks for every kind of move that no machine part moves faster than the collision check takes it.
+
 ## Plans for a head with little travel (2026-12-25)
 
 - With a _Head rotation limit_ below ±90° (Program › Settings), or below ±180° with two-sided bending off, the planner reported "no head angle" for bends that the machine can make. It always put the wire in so that the first bend is made with the head at 0°, and when it tried other ways to put it in, it did not look at such errors.

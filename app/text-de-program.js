@@ -492,8 +492,14 @@
       'Der Sicherheitsabstand kann nicht unter 0 mm liegen',
     ],
     /* sim-nest.js */
-    ['part longer than a rod', 'Teil länger als eine Stange'],
-    ['A part is longer than one rod.', 'Ein Teil ist länger als eine Stange.'],
+    [
+      'A part is longer than the {} mm that can be used of each rod.',
+      'Ein Teil ist länger als die {1} mm, die von jeder Stange nutzbar sind.',
+    ],
+    [
+      "A 3D part can't be made from a {} mm rod: it has to start before the last {} mm, where the rod is only pushed. Use longer rods, or allow 3D parts from the loose end in the feed monitor settings.",
+      'Ein 3D-Teil lässt sich nicht aus einer Stange von {1} mm biegen: Es muss vor den letzten {2} mm beginnen, wo die Stange nur noch geschoben wird. Längere Stangen nehmen oder in den Einstellungen der Vorschubmessung 3D-Teile aus dem losen Ende erlauben.',
+    ],
     [
       'Looking for the smallest change to the part that makes it bendable…',
       'Die kleinste Änderung am Teil wird gesucht, die es biegbar macht…',

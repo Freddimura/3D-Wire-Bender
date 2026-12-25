@@ -31,21 +31,21 @@ random 77-17 (errors 2) | far end 7.436189, worst corner 7.436189 | springback 0
 rods of 1000: 6 a of 386 3D | scrap 684.000 | aa aa aa
 rods of 2000: 11 a of 45.326 3D, 0 b of 96.717, 2 c of 383.635, 3 d of 69.898, 4 e of 764 3D, 8 f of 249.339, 5 g of 570 3D, 5 h of 162.735 | scrap 1810.063 | eeaahddd eeaahh gggf ggaaaaaaaff cfffffhh c
 rods of 3000: 4 a of 597.385, 6 b of 182.368 3D, 9 c of 413.608, 1 d of 338.907, 2 e of 79, 0 f of 44.821, 3 g of 532.315 | scrap 2699.928 | bbbbbbggcde ccccccce aaaag c
-rods of 6000: 10 a of 262.599, 4 b of 300.507, 10 c of 502, 4 d of 802.694, 5 e of 469.261, 5 f of 496.165 3D, 2 g of 825.336, 10 h of 83.147 | scrap 4631.934 | fffffceebbbbaaah cccccceeeaaaaaa ggdddccahhhhhhhh dch
+rods of 6000: 10 a of 262.599, 4 b of 300.507, 10 c of 502, 4 d of 802.694, 5 e of 469.261, 5 f of 496.165 3D, 2 g of 825.336, 10 h of 83.147 | scrap 4631.934 | fffffccceeebb ggddceebbaahh ddccccccaaahhhhhhh aaaaah
 rods of 1000: 9 a of 818.225, 6 b of 792.12 3D, 2 c of 559.565 3D, 11 d of 338.295 3D, 9 e of 145.408 3D, 9 f of 88.689 | scrap 4936.007 | bff bff bff bff bf b cd cd dd dd dd dd dee eeee eee a a a a a a a a a
 rods of 2000: 10 a of 399 | scrap 10.000 | aaaaa aaaaa
 rods of 3000: 11 a of 599 3D, 2 b of 448, 2 c of 269, 4 d of 439.212, 4 e of 739.327 3D | scrap 2262.844 | eeee aaaaa aaaaa abbddcc dd
 rods of 6000: 6 a of 178.226, 10 b of 174.979 3D, 3 c of 697.447 3D, 4 d of 861.691 3D, 5 e of 652.734 3D, 3 f of 30.34 3D, 1 g of 174.551 3D, 10 h of 24.175 3D | scrap 5870.758 | ddddcccba eeeeebbbbbbbbbgfffhhhhhhhhhhaaa aa
 rods of 1000: 9 a of 65.627 3D, 7 b of 553.219 | scrap 3536.824 | aaaaaaaaa b b b b b b b
 rods of 2000: 7 a of 301.635, 9 b of 514.057, 11 c of 533.176, 10 d of 857.727 3D | scrap 4819.836 | dd dd dd dd dd ccaaa ccaaa ccca ccc cbb bbb bbb b
-rods of 3000: 11 a of 582, 11 b of 745, 4 c of 425.268 3D, 8 d of 109 3D, 10 e of 173, 11 f of 781.158, 9 g of 618.342, 5 h of 298.965 | scrap 1447.287 | ccccddddddddee bbaaee bbaaee bbaaee bbaaee ggaahh bbgah fffg fffg fffg fgggh fbh
+rods of 3000: 11 a of 582, 11 b of 745, 4 c of 425.268 3D, 8 d of 109 3D, 10 e of 173, 11 f of 781.158, 9 g of 618.342, 5 h of 298.965 | scrap 1447.287 | ccccddddddddee ggggeee ggggeee bahhhhhe bbbae bbbb fffg fffa fffa aaaaa ffba bba
 rods of 6000: 9 a of 506.379 | scrap 1442.589 | aaaaaaaaa
 rods of 1000: 11 a of 22 3D, 1 b of 810.055, 11 c of 332, 8 d of 842.912, 6 e of 571.476 | scrap 4123.793 | aaaaaaaaaaacc ccc ccc ccc d d d d d d d d b e e e e e e
 rods of 2000: 4 a of 341.507 3D | scrap 633.972 | aaaa
-rods of 3000: 1 a of 79.556 3D, 11 b of 16.692, 2 c of 514.113, 8 d of 573.182, 2 e of 568.442 | scrap 1986.266 | addeecbbbbbbb dddddbbbb dc
+rods of 3000: 1 a of 79.556 3D, 11 b of 16.692, 2 c of 514.113, 8 d of 573.182, 2 e of 568.442 | scrap 1986.266 | addeccbbbbbbbbbb dddddb de
 rods of 6000: 7 a of 613.617, 7 b of 312.038 | scrap 5520.415 | aaaaaabbbbbbb a
-rods of 1000: 8 a of 38.515, 2 b of 580.723, 5 c of 203, 2 d of 46, 2 e of 823, 0 f of 574.614 3D, 2 g of 26.713 | scrap 724.008 | bddaaaaaaagg bcc ea e ccc
-rods of 2000: 5 a of 25.491, 11 b of 789.432, 3 c of 533.173, 3 d of 136, 9 e of 457, 7 f of 600.99, 5 g of 191.335, 5 h of 844.111 | scrap 3684.114 | fceddd beegaaaa bcega fffg fffg bceg eeee hh hh hb bb bb bb b
+rods of 1000: 8 a of 38.515, 2 b of 580.723, 5 c of 203, 2 d of 46, 2 e of 823, 0 f of 574.614 3D, 2 g of 26.713 | scrap 724.008 | ccccddagg bcaaaaa eaa e b
+rods of 2000: 5 a of 25.491, 11 b of 789.432, 3 c of 533.173, 3 d of 136, 9 e of 457, 7 f of 600.99, 5 g of 191.335, 5 h of 844.111 | scrap 3684.114 | bcega ffgggga bcedaaa bff bff bfed hced eeee hh hh bb bb bb e
 rods of 3000: 6 a of 589 3D, 11 b of 302, 0 c of 853.354 | scrap 2144.000 | aaaaa abbbbbbb bbbb
 rods of 6000: 4 a of 514.448, 5 b of 123.684, 1 c of 7 3D | scrap 3316.788 | caaaabbbbb
 rods of 1000: 0 a of 121 3D, 11 b of 78.506, 8 c of 392.588, 3 d of 269.507, 1 e of 265.796 3D | scrap 921.413 | ebbbbbbbbb dddbb cc cc cc cc
