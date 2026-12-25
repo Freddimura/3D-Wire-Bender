@@ -227,6 +227,14 @@
     return outOfTravel(bends, M.rotLimit, turn).map(({ i }) => i);
   }
 
+  /**
+   * Up to which radius an imported bend is a rounded corner, which may take the machine's own radius instead. A wider one
+   * is a curve that was drawn on purpose.
+   * @param {number} machineR the radius the machine bends this wire to (mm)
+   * @param {number} wireD
+   */
+  const widestCorner = (machineR, wireD) => Math.max(2 * machineR, 3 * wireD);
+
   /* A curve wider than the machine's own bend is made in small steps: such bends get their step plan. Returns the machine
      profile, or nothing when the check runs without the machine's tooling. */
   function planSteps(V, stepTool) {
@@ -743,6 +751,7 @@
     sang,
     segDist,
     largestAngle,
+    widestCorner,
     compute,
     bendTable,
     pieces,

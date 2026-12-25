@@ -1,5 +1,5 @@
-/* Curves and the straights beside them: arcs drawn end to end (an S, an arc of 120° or more, which an import cuts in two)
-   just touch, and the rounding of the points must not make a mistake of it. Arcs that need more room than they have are
+/* Curves and the straights beside them: arcs drawn end to end (an S, an arc of more than 155°, which an import cuts in
+   two) just touch, and the rounding of the points must not make a mistake of it. Arcs that need more room than they have are
    one, in Design and in Program alike: the steps of a curve would still fit, but another part would come out. */
 'use strict';
 const test = require('node:test');
@@ -57,7 +57,7 @@ test('arcs drawn end to end are no mistake: not in Design, not in Program, not f
   for (let i = 0; i < 40; i++) {
     const r = 15 + i * 1.237,
       turn = 40 + ((i * 7.3) % 50),
-      long = 125 + ((i * 11) % 55),
+      long = 156 + ((i * 11) % 24),
       parts = [
         [{ line: 70 }, { arc: r, turn }, { arc: r, turn: -turn }, { line: 70 }],
         [{ line: 70 }, { arc: r, turn: long }, { line: 70 }],

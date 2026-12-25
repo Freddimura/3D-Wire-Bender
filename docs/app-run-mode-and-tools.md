@@ -6,6 +6,16 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Imports read what CAD programs really save (2026-12-25)
+
+- **A STEP wire whose bends touch, or that ends in a bend, was refused or came in wrong.** The reader looked for straights and guessed the bends between them. Three arcs in a row (R 10, 50, 10) became one bend, 2.9 mm off, and the app could not read back its own STEP file of an S. It follows the round faces now, from one flat end of the wire to the other: arcs that touch, half circles, arcs at the ends, a ring with a gap, faces cut lengthwise or across. Of 56 wires made with a CAD kernel (Open CASCADE) 47 were refused or wrong before; now all are right within 0.0002 mm. Bends with free-form faces are still worked out from the straights beside them.
+- **A tight hook of 120 to 155° from a STEP, DXF or SVG file can be made.** The import cut such an arc into two bends with nothing between them, and Program said that no straight sticks out for the second one. An arc up to 155° stays one bend, also when the drawing holds it in two pieces. Wider ones become parts of up to 120° as before.
+- **A closed outline with round corners opens in the middle of its longest straight.** It opened at its first point, often at the end of a corner. Then both ends touched (corners up to R 6), or the wire ended inside the last corner and the part had an error. An outline that starts on a straight or at a sharp corner still opens there. STEP takes closed frames too: a path, and a solid without ends when nothing else is in the file.
+- The import window sets only corners to the machine's radius: up to twice that radius, or three times the wire if that is more. Wider curves keep theirs; a curve of R 30 became a sharp corner before.
+- A wire comes in with its exact diameter (12 AWG is 2.0523 mm; it was rounded to 2.05). A path without a solid takes the machine's radius at sharp corners and a gap that suits the wire, as DXF and SVG do.
+- A STEP file with missing data said "Cannot read properties of null"; other faces were called "null faces". The import window speaks German throughout.
+- Tests: `tests/stepwire-solids.test.js` with a file made by Open CASCADE, `tests/importers.test.js`, `tests/web/import.test.js`.
+
 ## The app calls the parts of the v5 machine by their names (2026-12-25)
 
 - **Messages named a part of the v5 machine as its CAD does:** "the wire hits the head / hd-02 nose", also in the German interface. Design, Program, Control and the comments in the G-code now say "nose", in German „Düsennase“. A part of an imported machine keeps its own name, without group, drawing number and sizes. `partName` in `sim-model.js` is the one place that makes these names, the German is in `text-de.js`.

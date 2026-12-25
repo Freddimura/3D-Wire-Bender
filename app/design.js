@@ -8491,7 +8491,14 @@
       d = flat ? part.wireD : snap ? g : r.wireD;
     const t = window.WBTool ? window.WBTool(d, part.material || '') : null,
       mr = t ? +t.Rc.toFixed(3) : null,
-      diff = mr != null && r.radii.some((x) => Math.abs(x - mr) > 0.01);
+      widest = mr != null ? DCore.widestCorner(mr, d) : 0,
+      diff = mr != null && r.radii.some((x) => x <= widest && Math.abs(x - mr) > 0.01);
+    const radHints = [
+      step ? '' : 'Leave it off to keep the drawn radii; larger ones are step-bent.',
+      r.radii.some((x) => x > widest)
+        ? `Curves wider than R ${fmt(widest, 2)} keep their radius; the machine makes them in small steps.`
+        : '',
+    ].filter(Boolean);
     stepPending = { name: name.replace(/\.\w+$/, ''), r, d, mr };
     openModal(
       flat ? 'Wire path found' : 'Wire part found',
@@ -8506,7 +8513,7 @@
     ${!snap ? `<p class="hint" style="color:var(--warn)">Ø${fmt(r.wireD, 3)} isn't one of the machine's gauges (0.5 to 5 mm in 0.25 steps). It imports as drawn; pick a gauge at the top to bend it.</p>` : ''}
     ${r.notes.length ? `<ul class="hint" style="padding-left:18px">${r.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
     <p class="hint">Units in the file: ${esc(r.units)}.</p>
-    ${diff ? `<label class="chk"><input type="checkbox" id="stepRad"${step ? ' checked' : ''}> Set every bend to the machine radius R ${fmt(mr, 2)} (bend points stay put)</label>${step ? '' : '<p class="hint" style="margin-top:2px">Leave it off to keep the drawn radii; larger ones are step-bent.</p>'}` : ''}
+    ${diff ? `<label class="chk"><input type="checkbox" id="stepRad"${step ? ' checked' : ''}> Set every bend to the machine radius R ${fmt(mr, 2)} (bend points stay put)</label>${radHints.map((h) => `<p class="hint" style="margin-top:2px">${h}</p>`).join('')}` : ''}
     <label class="chk"><input type="checkbox" id="stepOrigin"${step ? '' : ' checked'}> Move the start point to the origin</label>
     <div class="row" style="margin-top:10px"><button class="btn pri" data-stepimp="1">Import as a new part</button><button class="btn" data-close="1">Cancel</button></div>`,
     );
@@ -8517,7 +8524,10 @@
     const rad = $('#stepRad'),
       org = $('#stepOrigin');
     const pts = s.r.pts.map((q) => ({ ...q }));
-    if (rad && rad.checked) pts.forEach((q) => (q.r = s.mr));
+    if (rad && rad.checked) {
+      const widest = DCore.widestCorner(s.mr, s.d);
+      for (const q of pts) if (q.r <= widest) q.r = s.mr;
+    }
     if (org && org.checked) {
       const o = { ...pts[0] };
       pts.forEach((q) => {
@@ -8533,12 +8543,13 @@
     commit('Import ' + s.name);
     fit(HOME);
     closeModal();
-    toast(`Imported “${part.name}”: ${s.r.bends} bends`);
+    toast(`Imported “${part.name}”: ${s.r.bends} bend${s.r.bends === 1 ? '' : 's'}`);
   }
   $('#imp').onchange = async (e) => {
     const f = e.target.files[0];
     e.target.value = '';
     if (!f) return;
+    const iopt = { defR: M.defR, gap: Math.max(2, part.wireD * 1.5) };
     if (/\.(step|stp)$/i.test(f.name)) {
       if (f.size > 80e6) return toast('That STEP file is over 80 MB');
       try {
@@ -8546,7 +8557,7 @@
         stepDialog(
           f.name,
           window.WBStep
-            ? window.WBStep.findWire(t)
+            ? window.WBStep.findWire(t, iopt)
             : { ok: false, reason: 'The STEP reader did not load. Reload the page.' },
         );
       } catch (err) {
@@ -8554,8 +8565,7 @@
       }
       return;
     }
-    const iopt = { defR: M.defR, gap: Math.max(2, part.wireD * 1.5) },
-      ext = (f.name.match(/\.(\w+)$/) || ['', ''])[1].toLowerCase();
+    const ext = (f.name.match(/\.(\w+)$/) || ['', ''])[1].toLowerCase();
     if (['dxf', 'svg', 'lra'].includes(ext)) {
       if (f.size > 40e6) return toast('That file is over 40 MB');
       try {

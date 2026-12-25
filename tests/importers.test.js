@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const I = require('../app/importers.js');
 const STEP = require('../app/stepwire.js');
 const { translate } = require('../app/text-de-design.js');
+const { loadSim } = require('./helpers');
 
 const pts = (r) => r.pts.map((p) => [p.x, p.y, p.z]);
 const dxfOf = (...ents) =>
@@ -105,13 +106,37 @@ test('DXF: tangent arc between two lines becomes a bend with the arc radius', ()
   assert.ok(Math.abs(r.length - (40 + 40 + 10 * (Math.PI / 2))) < 1e-3);
 });
 
-test('DXF: arcs of 120° or more are split into multiple bends with a note', () => {
+test('DXF: an arc the machine can bend in one go stays one bend, whole or cut in two', () => {
+  // a hook: 60 mm, 135° left with R 2.5, 40 mm straight on
+  const turn = (3 * Math.PI) / 4,
+    end = [60 + 2.5 * Math.sin(turn), 2.5 - 2.5 * Math.cos(turn)],
+    tip = [end[0] + 40 * Math.cos(turn), end[1] + 40 * Math.sin(turn)];
+  const legs = [line(0, 0, 60, 0), line(end[0], end[1], tip[0], tip[1])];
+  for (const arcs of [
+    [arc(60, 2.5, 2.5, 270, 405)],
+    [arc(60, 2.5, 2.5, 270, 330), arc(60, 2.5, 2.5, 330, 405)],
+  ]) {
+    const r = I.dxf(dxfOf(legs[0], ...arcs, legs[1]), { defR: 2.5 });
+    assert.equal(r.ok, true, r.reason);
+    assert.equal(r.bends, 1);
+    assert.deepEqual(r.notes, []);
+    assert.ok(Math.abs(r.length - (100 + 2.5 * turn)) < 1e-3);
+    /* two bends with no straight between them could not be made: the second has nothing to push on */
+    const S = loadSim(),
+      part = { name: 'Hook', material: 'Mild steel', wireD: 2, pts: r.pts },
+      plan = S.plan(part, S.cleanProfile(null), { optimize: false });
+    assert.deepEqual(plan.errors, []);
+    assert.equal(S.summarize(plan).coll, 0);
+  }
+});
+
+test('DXF: arcs of more than 155° are split into multiple bends with a note', () => {
   // 180° U-turn arc of radius 10 joining two parallel legs
   const r = I.dxf(dxfOf(line(0, 0, 40, 0), arc(40, 10, 10, 270, 90), line(40, 20, 0, 20)));
   assert.equal(r.ok, true, r.reason);
   assert.equal(r.bends, 2);
   assert.deepEqual(r.radii, [10]);
-  assert.ok(r.notes.some((n) => /120° or more/.test(n)));
+  assert.ok(r.notes.some((n) => /more than 155°/.test(n)));
 });
 
 test('DXF: LWPOLYLINE supports straight vertices, bulge fillets, and elevation', () => {
@@ -255,7 +280,132 @@ test('DXF: closed LWPOLYLINE leaves the closing gap and adds a note', () => {
     [0, 40, 0],
     [0, 3, 0],
   ]);
-  assert.ok(r.notes.some((n) => /outline is closed.*3 mm short/i.test(n)));
+  assert.ok(r.notes.some((n) => /outline is closed.*first point.*3 mm short/i.test(n)));
+});
+
+test('DXF: a closed outline with round corners opens in the middle of its longest straight', () => {
+  /* 80 × 50 mm with R 5 corners; the drawing may start at any of its pieces */
+  const outline = [
+    line(5, 0, 75, 0),
+    arc(75, 5, 5, 270, 360),
+    line(80, 5, 80, 45),
+    arc(75, 45, 5, 0, 90),
+    line(75, 50, 5, 50),
+    arc(5, 45, 5, 90, 180),
+    line(0, 45, 0, 5),
+    arc(5, 5, 5, 180, 270),
+  ];
+  const S = loadSim();
+  for (let first = 0; first < outline.length; first++) {
+    const r = I.dxf(dxfOf(...outline.slice(first), ...outline.slice(0, first)), {
+      defR: 2.5,
+      gap: 3,
+    });
+    assert.equal(r.ok, true, r.reason);
+    assert.equal(r.bends, 4);
+    assert.deepEqual(r.radii, [5]);
+    const [start, , , , , end] = r.pts;
+    assert.equal(r.pts.length, 6);
+    assert.equal(start.x, 40);
+    assert.deepEqual(
+      [end.y, Math.abs(end.x - start.x)],
+      [start.y, 3],
+      `starts with piece ${first}`,
+    );
+    assert.ok(Math.abs(r.length - (140 + 80 + 10 * Math.PI - 3)) < 1e-3);
+    assert.deepEqual(r.notes, [
+      "The outline is closed. It starts in the middle of its longest straight and stops 3 mm short so the ends don't touch.",
+    ]);
+    assert.ok(translate(r.notes[0]));
+    const part = { name: 'Frame', material: 'Mild steel', wireD: 2, pts: r.pts };
+    assert.deepEqual(S.plan(part, S.cleanProfile(null), { optimize: false }).errors, []);
+  }
+  /* drawn from the middle of a straight: that is where it stays */
+  const drawn = I.dxf(dxfOf(line(60, 0, 75, 0), ...outline.slice(1), line(5, 0, 60, 0)), {
+    gap: 3,
+  });
+  assert.deepEqual(
+    [drawn.pts[0], drawn.pts[5]].map((p) => [p.x, p.y]),
+    [
+      [60, 0],
+      [57, 0],
+    ],
+  );
+  assert.match(drawn.notes[0], /It starts at its first point and stops 3 mm short/);
+});
+
+test('a closed outline of curves alone loses the gap at its end', () => {
+  /* two half circles of R 30 */
+  const ring = I.dxf(dxfOf(arc(0, 0, 30, 0, 180), arc(0, 0, 30, 180, 360)), { gap: 3 });
+  assert.equal(ring.ok, true, ring.reason);
+  assert.deepEqual(ring.radii, [30]);
+  assert.ok(Math.abs(ring.length - (60 * Math.PI - 3)) < 1e-3, `length ${ring.length}`);
+  const last = ring.pts[ring.pts.length - 1];
+  assert.ok(Math.abs(Math.hypot(last.x, last.y) - 30) < 1e-3, 'it ends on the circle');
+  /* four round corners of a drawn curve that touch: the last one keeps its place with a smaller radius */
+  const blob = (r) => {
+    const corner = (a, k, b) => ({ t: 'K', a: [...a, 0], k: [...k, 0], b: [...b, 0], r });
+    const prims = [
+      corner([0, r], [r, r], [r, 0]),
+      corner([r, 0], [r, -r], [0, -r]),
+      corner([0, -r], [-r, -r], [-r, 0]),
+      corner([-r, 0], [-r, r], [0, r]),
+    ];
+    const { pts: got } = I.toPts({ prims, closed: true }, { defR: 2, gap: 5 });
+    return got.slice(1).map((p) => [p.x, p.y, p.r]);
+  };
+  assert.deepEqual(blob(20), [
+    [20, 20, 20],
+    [20, -20, 20],
+    [-20, -20, 20],
+    [-20, 20, 15],
+    [-5, 20, 2],
+  ]);
+  /* one that is smaller than the gap goes */
+  assert.deepEqual(blob(3), [
+    [3, 3, 3],
+    [3, -3, 3],
+    [-3, -3, 3],
+    [-3, 0, 2],
+  ]);
+  /* pieces shorter than the gap go as a whole */
+  const tiny = [
+    { t: 'L', a: [0, 0, 0], b: [4, 0, 0] },
+    { t: 'L', a: [4, 0, 0], b: [4, 4, 0] },
+    { t: 'L', a: [4, 4, 0], b: [0, 4, 0] },
+    { t: 'L', a: [0, 4, 0], b: [0, 0, 0] },
+  ];
+  assert.deepEqual(
+    I.toPts({ prims: tiny, closed: true }, { defR: 2, gap: 5 }).pts.map((p) => [p.x, p.y]),
+    [
+      [0, 0],
+      [4, 0],
+      [4, 4],
+      [1, 4],
+    ],
+  );
+});
+
+test('arcs of one radius that follow each other stay two bends when they lie on different circles', () => {
+  const flat = { t: 'A', r: 10, phi: Math.PI / 2 };
+  /* two humps side by side: the same plane, another centre */
+  const h = 10 * Math.SQRT1_2,
+    hump = (x) => ({ ...flat, a: [x - h, h, 0], b: [x + h, h, 0], c: [x, 0, 0], n: [0, 0, -1] });
+  /* two edges of an eighth of a ball: the same centre, another plane */
+  const edges = [
+    { ...flat, a: [10, 0, 0], b: [0, 10, 0], c: [0, 0, 0], n: [0, 0, 1] },
+    { ...flat, a: [0, 10, 0], b: [0, 0, 10], c: [0, 0, 0], n: [1, 0, 0] },
+  ];
+  for (const prims of [[hump(0), hump(2 * h)], edges]) {
+    const { pts: got, notes } = I.toPts({ prims, closed: false }, { defR: 3 });
+    assert.deepEqual(
+      got.map((p) => p.r),
+      [3, 10, 3, 10, 3],
+    );
+    assert.deepEqual(notes, [
+      '1 joint between a curve and a line not tangent: a sharp bend there.',
+    ]);
+  }
 });
 
 test('LRA: feed / rotation / bend rows build the part; the bend point sits a tangent length past the straight', () => {

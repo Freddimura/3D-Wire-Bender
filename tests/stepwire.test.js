@@ -86,6 +86,27 @@ test('STEP curve path: 3D POLYLINE and inch conversion scale coordinates to mm',
   );
 });
 
+test('STEP curve path: a sharp corner takes the radius that is asked for, and a closed path its gap', () => {
+  const corners = [
+    [0, 0, 0],
+    [60, 0, 0],
+    [60, 40, 0],
+    [0, 40, 0],
+  ];
+  const path = (list) =>
+    stepDoc(
+      `${list.map((p, i) => `#${10 + i}=CARTESIAN_POINT('',(${p.map((v) => v.toFixed(1))}));`).join('\n')}
+#30=POLYLINE('',(${list.map((_, i) => `#${10 + i}`)}));`,
+    );
+  const open = path(corners);
+  assert.deepEqual(STEP.findWire(open).radii, [2]);
+  assert.deepEqual(STEP.findWire(open, { defR: 3.5 }).radii, [3.5]);
+  const closed = path([...corners, corners[0]]);
+  const end = (r) => r.pts[r.pts.length - 1].y;
+  assert.equal(end(STEP.findWire(closed)), 2);
+  assert.equal(end(STEP.findWire(closed, { gap: 4.5 })), 4.5);
+});
+
 test('STEP curve path: TRIMMED_CURVE with parameter values and degree-1 B_SPLINE_CURVE extract legs', () => {
   const text = stepDoc(`
 #10=CARTESIAN_POINT('',(0.,0.,0.));
