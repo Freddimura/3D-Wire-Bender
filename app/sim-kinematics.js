@@ -225,9 +225,29 @@
       w0 = cross ?? 0;
     flatStart();
     for (const [u, v] of xy) flatAdd(u[0], u[1], v[0], v[1]);
-    const zp = firstTouch(w0 - s * 70, s, gs, T, P),
-      zt = firstTouch(w0 - s * 70, s, 0, T, P);
+    const zp = firstTouch(w0 - s * FIND, s, gs, T, P),
+      zt = firstTouch(w0 - s * FIND, s, 0, T, P);
     return { zs: zp - s * P.pinAng, lost: Math.abs(zp - zt), zp, reach: cross != null };
+  }
+  /**
+   * The disc travel (deg) from the pusher's start until it holds the wire bent al degrees further: where it touches the
+   * wire bent that far. The disc turns about its axis and the wire about the die, and the pin pushes on a curve, so this
+   * is not the travel to the first touch plus al.
+   * @param {{p: number[][], lam: number[]}} W the wire before the step
+   * @param {number} al how far the step bends it (deg, springback included)
+   * @param {{A: number, s: number, zp: number, lost: number}} from head angle, bend side, the pusher's start angle and
+   *   its travel to the first touch (pusherAlign)
+   * @param {any} T tooling
+   * @param {any} P machine profile
+   * @returns {number} lost + al when the pin starts inside the wire or does not find it once it is bent
+   */
+  function pusherHold(W, al, { A, s, zp, lost }, T, P) {
+    if (!(lost > 0)) return al;
+    flatStart();
+    for (const [u, v] of pinSlabXY(bentW(W, al * DEG, s, A, T), A, T, P))
+      flatAdd(u[0], u[1], v[0], v[1]);
+    const travel = Math.abs(firstTouch(zp, s, 0, T, P) - zp);
+    return travel > lost && travel < FIND ? travel : lost + al;
   }
   /* is the pusher at angle z closer than target to the wire? The next angles are within span degrees of z. PUSH.gap:
      how close it is */
@@ -242,18 +262,19 @@
     if (Math.abs(gap - target) > NOISE) return gap < target;
     return exactDist(NEAR[0], x, y) - T.hr - T.wr < target;
   }
-  /* from far0, turn toward the wire in 1° steps (at most 70) to the first angle within target of it, then bisect that
+  /* from far0, turn toward the wire in 1° steps (at most FIND) to the first angle within target of it, then bisect that
      step: the first contact the pusher makes, even where the curve doubles back. The pin's gap can't close faster than
      the pin moves, so steps that can't reach the target yet are passed over. */
+  const FIND = 70;
   function firstTouch(far0, s, target, T, P) {
     nearAll(NEAR[0]);
-    if (closerThan(far0, target, 71, T, P)) return far0;
+    if (closerThan(far0, target, FIND + 1, T, P)) return far0;
     const perDeg = P.pinR * DEG;
     let k = 0;
     for (;;) {
       k += Math.max(1, Math.floor((PUSH.gap - target) / perDeg - 1e-6));
-      if (k > 70) return far0 + s * 70;
-      if (closerThan(far0 + s * k, target, 71 - k, T, P)) break;
+      if (k > FIND) return far0 + s * FIND;
+      if (closerThan(far0 + s * k, target, FIND + 1 - k, T, P)) break;
     }
     const near = far0 + s * k;
     let far = k > 1 ? far0 + s * (k - 1) : far0;
@@ -582,6 +603,7 @@
     liftToHead,
     pusherAlign,
     pusherCross,
+    pusherHold,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBSimKinematics = API;

@@ -40,6 +40,9 @@
     return a;
   };
   const onAx = (p) => Math.abs(p[1]) < 1e-7 && Math.abs(p[2]) < 1e-7;
+  /* Arcs drawn end to end (an S, a long arc cut in two by an import, a coil) only touch, but points rounded to 0.0001 mm
+     may put them a hair into each other. Bends that overlap by less than this (mm) count as touching. */
+  const TOUCHING = 0.01;
 
   const API = {
     add,
@@ -55,6 +58,7 @@
     perp,
     rotAx,
     sub,
+    TOUCHING,
     wrap180,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

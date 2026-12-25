@@ -1,6 +1,7 @@
 /* Step bending: the pushing pin must be on the wire while the planner bends it. On a coil the curve made so far
    crosses the pin circle past 60° and a few millimetres out of the bend plane; the pusher used to lose it there and
-   the simulation bent the wire with the pin in the air. */
+   the simulation bent the wire with the pin in the air. And where a step ends, the pin must hold the wire at the angle
+   the step is for: the disc used to stop up to 10 % early, so curves came out short. */
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -57,15 +58,15 @@ function pinGap(st, P, T) {
   );
 }
 
-/* every bend move of a plan with no errors has a pin on the wire */
+/* every bend move of a plan with no errors has a pin on the wire, and touching it where the move ends */
 function assertPinOnWire(P, R) {
   const bends = R.moves.filter((m) => m.kind === 'bend' && m.end.bend);
   assert.ok(bends.length > 40, `a two-turn coil is step bent (${bends.length} bends)`);
   bends.forEach((m, k) => {
-    for (const t of [0.6, 1]) {
-      const g = pinGap(m.at(t), P, R.T);
-      assert.ok(g < 0.5, `bend move ${k + 1} at ${t}: the pin is ${g.toFixed(2)} mm off the wire`);
-    }
+    const off = (t) =>
+      `bend move ${k + 1} at ${t}: the pin is ${pinGap(m.at(t), P, R.T)} mm off the wire`;
+    assert.ok(pinGap(m.at(0.6), P, R.T) < 0.5, off(0.6));
+    assert.ok(Math.abs(pinGap(m.at(1), P, R.T)) < 0.02, off(1));
   });
 }
 

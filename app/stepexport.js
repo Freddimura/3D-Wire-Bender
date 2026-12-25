@@ -22,14 +22,31 @@
   const DEG = Math.PI / 180;
   const EPS_ANG = 1e-6; // a smaller turn is a straight through the point (Design uses the same)
   const EPS_LEN = 1e-6; // mm
+  const TOUCHING = 0.01; // mm: arcs that overlap by less only touch (sim-vector.js, for Design and Program)
   /* turn v about the unit axis k by angle a (Rodrigues) */
   const rot = (v, k, a) => {
     const c = Math.cos(a),
       s = Math.sin(a);
     return add(add(mul(v, c), mul(cross(k, v), s)), mul(k, dot(k, v) * (1 - c)));
   };
+  /* the angle between two unit vectors (rad) */
+  const angleOf = (a, b) => Math.atan2(len(cross(a, b)), Math.max(-1, Math.min(1, dot(a, b))));
   /* a unit vector at right angles to d */
   const perp = (d) => norm(cross(d, Math.abs(d[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
+
+  /* The radius of the bend at each point. Arcs drawn end to end overlap by a hair when their points were rounded: they give
+     way until they touch, so the solid closes. turns: how far the wire turns there (rad); lens: the straights after the
+     points, corner to corner. */
+  function fittedRadii(radii, turns, lens) {
+    const takes = radii.map((r, i) => r * Math.tan(turns[i] / 2)),
+      fitted = radii.slice();
+    lens.forEach((room, i) => {
+      const need = takes[i] + takes[i + 1];
+      if (need <= room || need > room + TOUCHING) return;
+      for (const j of [i, i + 1]) fitted[j] = Math.min(fitted[j], (radii[j] * room) / need);
+    });
+    return fitted;
+  }
 
   /* the wire as straights and bends: [{kind:'line', a, b, d} | {kind:'arc', a, b, o, k, R, th}]
      Same geometry as the Design view: each bend is a fillet of radius r tangent to both straights. */
@@ -59,12 +76,13 @@
       dirs.push(norm(v));
     }
     /* bends at the inner points */
-    const bend = [];
+    const turns = P.map((_, i) => (i > 0 && i < n - 1 ? angleOf(dirs[i - 1], dirs[i]) : 0)),
+      radii = fittedRadii(Rr, turns, lens),
+      bend = [];
     for (let i = 1; i < n - 1; i++) {
       const a = dirs[i - 1],
         b = dirs[i],
-        c = cross(a, b),
-        th = Math.atan2(len(c), Math.max(-1, Math.min(1, dot(a, b))));
+        th = turns[i];
       if (!(th > EPS_ANG)) {
         bend[i] = null;
         continue;
@@ -74,14 +92,14 @@
           ok: false,
           reason: `Point ${i + 1} turns the wire straight back on itself (180°).`,
         };
-      const r = Rr[i];
-      if (!(r > rho * 1.0001))
+      const r = radii[i];
+      if (!(Rr[i] > rho * 1.0001))
         return {
           ok: false,
-          reason: `The bend at point ${i + 1} has a radius of ${+r.toFixed(3)} mm. A solid needs more than half the wire diameter (${+rho.toFixed(3)} mm).`,
+          reason: `The bend at point ${i + 1} has a radius of ${+Rr[i].toFixed(3)} mm. A solid needs more than half the wire diameter (${+rho.toFixed(3)} mm).`,
         };
       const t = r * Math.tan(th / 2),
-        k = norm(c),
+        k = norm(cross(a, b)),
         A = sub(P[i], mul(a, t)),
         B = add(P[i], mul(b, t)),
         u = norm(sub(b, mul(a, dot(a, b)))), // from the bend start towards the centre
@@ -93,7 +111,7 @@
       const s = bend[i] ? bend[i].b : P[i],
         e = bend[i + 1] ? bend[i + 1].a : P[i + 1],
         straight = lens[i] - (bend[i] ? bend[i].t : 0) - (bend[i + 1] ? bend[i + 1].t : 0);
-      if (straight < -1e-4)
+      if (straight < -EPS_LEN)
         return {
           ok: false,
           reason: `The bends at both ends of straight ${i + 1} overlap (${(-straight).toFixed(2)} mm too short). Fix the part before exporting a solid.`,
