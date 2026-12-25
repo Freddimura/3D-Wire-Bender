@@ -31,6 +31,7 @@
     looks: 0 /* at a pair, so far */,
     open: false /* something stayed undecided */,
     ends: false /* the wire is that far away at both ends of the move: only what is in between is in question */,
+    rests: false /* the leg is where it ends up already before the end of the move */,
     arc: 0 /* the number of the arc round the die: it comes after the wire's chunks */,
   };
 
@@ -413,8 +414,8 @@
       (ACROSS.now < want - 2 * TOL ? NOT_BEHIND : 0)
     );
   }
-  /* an end of the move where the distance is known */
-  const isEnd = (at) => WORK.ends && (at.t === 0 || at.t === 1);
+  /* An end of the move where the distance is known. Wire that rests at the end is as close some time before it. */
+  const isEnd = (at) => WORK.ends && (at.t === 0 || (at.t === 1 && !WORK.rests));
   /* the pieces of chunk c that count against a shape at some moment of the stretch: from A to B by the usual rule, from
      PA to A with a pin the wire lies beside */
   const PART = { pa: 0, a: 0, b: 0 };
@@ -887,6 +888,7 @@
     WORK.groups = groups;
     WORK.all = groups;
     WORK.looks = 0;
+    WORK.rests = false;
     setMove(path, ctx);
   }
   function whole(path) {
@@ -932,6 +934,7 @@
       }
     }
     WORK.groups = WORK.all;
+    WORK.rests = legAt(1 - 1e-9) === legAt(1);
     MOVE.bent = true;
     if (!bendable(path)) return OPEN;
     const r2 = during(t, 1);

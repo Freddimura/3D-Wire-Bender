@@ -589,7 +589,7 @@
     let best = first;
     for (const dr of [180, 90, -90]) {
       const run = yield* runPlan(job, geo, -a1 + dr, p0, pw);
-      if (scoresBelow(run.out, best.out, !job.opt.verdict)) best = run;
+      if (scoresBelow(run.out, best.out, !job.opt.verdict, false)) best = run;
       if (!run.coll && !run.warn) break;
     }
     return best;

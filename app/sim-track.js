@@ -47,12 +47,23 @@
     const { sV, vel, shapes } = MOVE.F;
     return sV[s] === sV[s] ? sV[s] : (sV[s] = vel.p(shapes[s]));
   }
-  /* The pair measured last. kind; lb: distance of their boxes; d: distance (Infinity when it doesn't count), at which
-     place of the segment (0 to 1); f: how far the move can go on; vw, rq, base: the speeds that was worked out with;
-     real: the distance also when it doesn't count (-1: not measured). */
-  const ONE = { kind: 0, lb: 0.5, d: 0.5, at: 0.5, f: 0.5, vw: 0.5, rq: 0.5, base: 0.5, real: 0.5 };
-  /* the gap between the box of segment i and shape s, along each axis (GAP) and in all */
-  const GAP = { x: 0.5, y: 0.5, z: 0.5 };
+  /* The pair measured last. kind; lb: distance of their boxes (lb2: squared); d: distance (Infinity when it doesn't
+     count), at which place of the segment (0 to 1); f: how far the move can go on; vw, rq, base: the speeds that was
+     worked out with; real: the distance also when it doesn't count (-1: not measured). */
+  const ONE = {
+    kind: 0,
+    lb: 0.5,
+    lb2: 0.5,
+    d: 0.5,
+    at: 0.5,
+    f: 0.5,
+    vw: 0.5,
+    rq: 0.5,
+    base: 0.5,
+    real: 0.5,
+  };
+  /* the gap between the box of segment i and shape s, along each axis (GAP; sq: squared, in all) and in all */
+  const GAP = { x: 0.5, y: 0.5, z: 0.5, sq: 0.5 };
   function boxGap(q, i, b, o) {
     const j = 3 * i,
       ax = q[j],
@@ -73,7 +84,8 @@
     GAP.x = x;
     GAP.y = y;
     GAP.z = z;
-    return Math.sqrt(x * x + y * y + z * z);
+    GAP.sq = x * x + y * y + z * z;
+    return Math.sqrt(GAP.sq);
   }
   /* Wire segment i, already placed in the frame of group g, and shape s of that group. Only the boxes when these are
      `far` apart or more. Returns whether it was measured. */
@@ -85,6 +97,7 @@
       q = FRAME[g];
     ONE.lb = boxGap(q, i, F.sBox, 6 * s);
     if (ONE.lb >= far) return false;
+    ONE.lb2 = GAP.sq;
     ONE.d = Infinity;
     ONE.f = Infinity;
     ONE.real = -1;
@@ -159,6 +172,7 @@
     entry: new Int32Array(ROOM) /* where it is in the window, -1: nowhere */,
     key: new Float64Array(ROOM) /* place in the order of the walk */,
     lb: new Float64Array(ROOM),
+    lb2: new Float64Array(ROOM),
     d: new Float64Array(ROOM),
     at: new Float64Array(ROOM),
     f: new Float64Array(ROOM),
@@ -176,6 +190,7 @@
     M.entry[k] = entry;
     M.key[k] = (g * 65536 + i) * 65536 + s;
     M.lb[k] = ONE.lb;
+    M.lb2[k] = ONE.lb2;
     M.d[k] = ONE.d;
     M.at[k] = ONE.at;
     M.f[k] = ONE.f;
@@ -593,6 +608,36 @@
     if (f < at.h && f > WIDE.f) WIDE.f = f;
     return -1;
   }
+  /* The same for the box of measured pair k's own shape. The walk compares squares there (sim-distance.js outOfReach):
+     whether two boxes that are just as far count as closer is a matter of rounding. */
+  function goesOnToShape(k) {
+    const b = Math.min(NOW.b, LIM.d),
+      h = Math.min(NOW.h, NOW.m, LIM.f);
+    if (M.lb2[k] < b * b || inReach(k, h)) return 1;
+    const closer = M.lb2[k] < NOW.b * NOW.b,
+      sooner = inReach(k, NOW.h);
+    if (!closer && !sooner) return 0;
+    if (closer) WIDE.d = Math.max(WIDE.d, M.lb[k]);
+    if (sooner) WIDE.f = Math.max(WIDE.f, stepAt(k));
+    return -1;
+  }
+  /* how long a step the shape's box allows */
+  function stepAt(k) {
+    const c = M.lb[k] - RUN.wr,
+      v = M.vw[k] + pairV(M.base[k], M.rq[k], c);
+    return v > 0 ? allowFor(c) / v : Infinity;
+  }
+  /* is that less than h? */
+  function inReach(k, h) {
+    const v = M.vw[k] + M.base[k];
+    if (v <= 0) return false;
+    if (!RUN.rx) {
+      const a = v * h,
+        lim = RUN.wr + Math.max(2 * a, a + RUN.reach);
+      if (M.lb2[k] >= lim * lim) return false;
+    }
+    return stepAt(k) < h;
+  }
   const both = (a, b) => (a && b ? Math.min(a, b) : 0);
   /* does the walk look at measured pair k? 1 yes, 0 no, -1 can't be told */
   function seen(k) {
@@ -605,7 +650,7 @@
       const f = M.f[k] * (1 + 1e-9);
       if (f < NOW.h && f < NOW.m && f < LIM.f) return 1;
     }
-    const own = counts ? goesOn(lb, M.base[k], M.vw[k], M.rq[k], NOW) : 1;
+    const own = counts ? goesOnToShape(k) : 1;
     return own ? both(own, reached(M.g[k], M.i[k], M.s[k], k)) : 0;
   }
   const BOX = new Float64Array(6);

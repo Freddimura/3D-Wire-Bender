@@ -5,6 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { examplePart, loadExamples, loadSim, randomParts } = require('./helpers');
+const { buildModel } = require('../app/sim-model.js');
 const Moves = require('../app/sim-moves.js');
 const Track = require('../app/sim-track.js');
 const { closestPoint, RUN } = require('../app/sim-distance.js');
@@ -92,6 +93,29 @@ test('the same for a coil, whose wire has many short segments', () => {
     return { x: 20 * Math.sin(a), y: 20 - 20 * Math.cos(a), z: 1.5 * k, r: 18 };
   });
   assert.ok(followPlans([{ name: 'Coil', material: 'Mild steel', wireD: 2, pts }]) > 400);
+});
+
+test('of two shapes whose boxes are just as far, the walk may look at the second one only by rounding', () => {
+  /* The box around the rod and the block are both 2 mm and 1 mm from the wire. Squared again, that distance is a little
+     over 5, so the walk goes on to the rod, which is just outside the margin and only allows a short step. */
+  const model = [
+      { t: 'box', min: [100, 102, 1], max: [150, 120, 20] },
+      { t: 'cyl', ax: 0, c: [102.25, 1.25], r: 0.25, lo: 160, hi: 200 },
+    ].map((q) => ({ n: 'Holder', part: 'Holder', g: 'fixed', ...q })),
+    near = { ...P, model, margin: 1.25 },
+    T = S.tooling(near, 2, 'Mild steel'),
+    ctx = { P: near, T, M: buildModel(near, T), quick: false },
+    p = [
+      [-T.rn, 0, 0],
+      [400, 0, 0],
+      [400, 100, 0],
+      [0, 100, 0],
+    ],
+    W = { p, lam: [-T.rn, 400, 500, 900] },
+    start = { X: 0, Y: 0, Z: 0, A: 0, W, arcEnd: null, forkLen: 0 };
+  const { steps, wrong } = follow(Moves.mvFeed(start, 5, ctx), ctx);
+  assert.deepEqual(wrong, []);
+  assert.equal(steps, 51, 'the rod allows 0.1 mm at a time');
 });
 
 test('what the quick way can not follow is left to the walk', () => {
