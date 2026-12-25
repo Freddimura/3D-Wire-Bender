@@ -79,11 +79,11 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
   }
   const bgMax = Math.max(1, Math.floor(POOL.n / 2)),
     bgBusy = () => POOL.ws.filter((w) => w.busy && w.busy.bg).length;
-  /* As many workers as background jobs may use start ahead of the first plan, one after the other while the page is idle:
-     each warms up (planworker.js) before the next one starts, so that takes no more than one core. */
+  /* The workers start ahead of the first plan, one after the other while the page is idle: each warms up (planworker.js)
+     before the next one starts, so that takes no more than one core. */
   function bootSoon() {
     const boot = () => {
-      if (!POOL.ok || POOL.ws.length >= bgMax) return;
+      if (!POOL.ok || POOL.ws.length >= POOL.n) return;
       try {
         POOL.ws.push(poolWorker());
       } catch (e) {
