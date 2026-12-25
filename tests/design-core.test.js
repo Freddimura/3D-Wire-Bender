@@ -102,6 +102,40 @@ test('compute: a bend in another plane rotates the head', () => {
   near(Math.abs(C.V[2].A), 90, 1e-9);
 });
 
+test('compute: a bend the head cannot turn to is named, with what helps', () => {
+  const turns = (points, limits, opt) =>
+      D.compute(mk(points), D.cleanM(limits), opt).iss.filter(({ msg }) => /can't turn/.test(msg)),
+    /* two bends in planes 90° apart */
+    corner = [
+      [0, 0, 0],
+      [60, 0, 0],
+      [60, 60, 0],
+      [60, 60, 60],
+    ];
+  assert.deepEqual(turns(corner, { rotLimit: 45 }), [], 'one bend at -45°, one at 45°');
+  const [issue, more] = turns(corner, { rotLimit: 40 });
+  assert.equal(more, undefined);
+  assert.deepEqual([issue.lvl, issue.v], ['warn', 2]);
+  assert.equal(
+    issue.msg,
+    "Point 2: the head can't turn far enough for this bend, its limit is ±40°.",
+  );
+  assert.match(issue.rec, /^Turn this bend closer to the plane of the others/);
+  assert.match(turns(corner, { rotLimit: 40, bidir: false })[0].rec, /^Switch on two-sided/);
+  /* 0 is endless, but not when it comes from Program: there the head can't turn at all */
+  assert.deepEqual(turns(corner, { rotLimit: 0 }), []);
+  assert.equal(turns(corner, { rotLimit: 0 }, { locked: new Set(['rotLimit']) }).length, 1);
+  /* a wire that winds on and on in the same sense: the head goes back the other way, all bends are reached */
+  const helix = Array.from({ length: 12 }, (_, i) => {
+    const a = (i * 100 * Math.PI) / 180;
+    return [60 * Math.cos(a), 60 * Math.sin(a), 25 * i];
+  });
+  const cum = D.compute(mk(helix), D.cleanM({ bidir: false })).V.map((v) => Math.abs(v.cum));
+  assert.ok(Math.max(...cum) > 180, `the rotations add up to ${Math.max(...cum)}°`);
+  assert.deepEqual(turns(helix, { rotLimit: 180, bidir: false }), []);
+  assert.deepEqual(turns(helix, { rotLimit: 90 }), []);
+});
+
 test('compute: the check finds each problem and offers its fix', () => {
   // straight between the bends below the minimum
   let C = D.compute(

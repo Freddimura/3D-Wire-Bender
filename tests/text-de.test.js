@@ -174,19 +174,21 @@ test("Design's check: every problem and every recommendation has German words", 
       [60, 60, 0, 6],
       [120, 60, 0],
     ]),
-    /* the head turning past its limit with two-sided bending off */
-    issues(
-      [
-        [0, 0, 0],
-        [60, 0, 0],
-        [60, 60, 0],
-        [60, 60, 60],
-        [120, 60, 60],
-        [120, 0, 60],
-        [120, 0, 0],
-        [180, 0, 0],
-      ],
-      D.cleanM({ rotLimit: 20, bidir: false }),
+    /* bends the head can't turn to, with two-sided bending off and on */
+    ...[false, true].map((bidir) =>
+      issues(
+        [
+          [0, 0, 0],
+          [60, 0, 0],
+          [60, 60, 0],
+          [60, 60, 60],
+          [120, 60, 60],
+          [120, 0, 60],
+          [120, 0, 0],
+          [180, 0, 0],
+        ],
+        D.cleanM({ rotLimit: 20, bidir }),
+      ),
     ),
     ...EX.map((example) => issues(example.p)),
   ];

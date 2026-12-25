@@ -71,6 +71,7 @@ const APP_GLOBALS = Object.fromEntries(
     'WBSetup',
     'WBSim',
     'WBSimVector',
+    'WBSimTravel',
     'WBSimNest',
     'WBSimAccuracy',
     'WBSimDistance',

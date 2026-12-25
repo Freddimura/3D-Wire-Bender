@@ -55,11 +55,10 @@
    * @param {any} a
    * @param {any} b
    * @param {boolean} exactly false: equals stay equal
-   * @param {boolean} [errors] false: errors don't count
    * @returns {boolean}
    */
-  function scoresBelow(a, b, exactly, errors = true) {
-    const points = (r) => (errors ? r.errors.length * 1e9 : 0) + r.coll * 1e6 + r.warn * 1e3,
+  function scoresBelow(a, b, exactly) {
+    const points = (r) => r.errors.length * 1e9 + r.coll * 1e6 + r.warn * 1e3,
       pa = points(a),
       pb = points(b);
     if (Math.abs(pa - pb) > 2) return pa < pb;
@@ -155,6 +154,7 @@
     countTrouble,
     cutsCritical,
     fullScore,
+    hasTrouble,
     isClean,
     later,
     leastOf,

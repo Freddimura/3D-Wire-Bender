@@ -35,6 +35,15 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - **Everywhere:** one Enter answers one question (a second question that followed was answered by the same key press); Settings opens with every section after a search; the German interface shows `$$` and not `$`.
 - Tested in the browser tests (`tests/web/editing.test.js`, `tests/web/control.test.js`) and the engine tests; each new test fails on the code before. Control was tested on the simulator only. Homing, streaming, the `$` values and the firmware are unchanged; the batch pause and the first setup are in the protected code and were changed with the owner's go-ahead.
 
+## Plans for a head with little travel (2026-12-25)
+
+- With a _Head rotation limit_ below ±90° (Program › Settings), or below ±180° with two-sided bending off, the planner reported "no head angle" for bends that the machine can make. It always put the wire in so that the first bend is made with the head at 0°, and when it tried other ways to put it in, it did not look at such errors.
+- Now it turns the wire at the start by as little as leaves the fewest bends without a head angle, and a plan with fewer errors always wins. The start angles that _Find a better plan_ tries keep to the travel as well.
+- A curve made in steps that the head can't reach is one error. Before, only its first step was left out, and the other steps were bent in the plane of the bend before.
+- With the machine's full travel (±180°, two-sided bending on) plans stay as they are. Only parts that can't be made anyway can get another plan, one with fewer errors.
+- Design warned "total rotation reaches …, past the ±… limit" for parts that the machine can make, also with its full travel, because it added up all rotations from bend to bend. It names a bend now only when the planner has no head angle for it, and says what helps.
+- The rule is in `app/sim-travel.js`, for the planner and Design's live check. Tests: `tests/sim-head-travel.test.js`, `tests/design-core.test.js`.
+
 ## The calculations are 10 to 30 times faster (2026-12-25)
 
 - Plans, the live check and its hover distances, the safe ranges and _Where next_ are worked out by a new collision check. Every plan, G-code, clearance, collision and cycle time is the same as before, to the last digit.
