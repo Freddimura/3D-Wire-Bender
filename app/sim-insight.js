@@ -10,7 +10,7 @@
     root.WBSimDistance || load('./sim-distance.js');
   const FRAMES = [INDISC, INLIFT, INHEAD, WORLD];
 
-  const FAR = 30 /* mm: nothing farther away than this is reported */,
+  const FAR = 30 /* mm: nothing is reported when even its box is farther away than this */,
     MOMENTS = 6 /* of each move, */,
     APART = 0.04; /* at least this much of the move apart */
 
@@ -126,6 +126,11 @@
     for (let g = 0; g < 4; g++) if (F.tree.root[g] >= 0) walk(F, g, a, b, hint);
     return LOOK.s;
   }
+  /* may all of these segments touch the parts at the die? */
+  function atDie(a, b) {
+    for (let i = a; i < b; i++) if (Math.min(LAM[i], LAM[i + 1]) > RUN.dieZone) return false;
+    return true;
+  }
   /* what is still worth finding: closer than lim; s: the closest shape so far */
   const LOOK = { lim: 0.5, s: -1 };
   function walk(F, g, a, b, hint) {
@@ -134,7 +139,7 @@
       { wr } = RUN,
       /* a long straight piece has a big box around nothing: its own distance to the box of a node says more */
       leg = b - a === 1,
-      nearDie = LAM[b - 1] <= RUN.dieZone;
+      nearDie = atDie(a, b);
     boxAround(q, a, b);
     let top = 1;
     STACK[0] = T.root[g];
@@ -144,7 +149,7 @@
         continue;
       if (leg) {
         exactBox(q, a, T.box, 6 * v);
-        if (RUN.d - wr > Math.min(FAR, LOOK.lim) + 1e-9) continue;
+        if (RUN.d - wr > LOOK.lim + 1e-9) continue;
       }
       if (T.right[v] < 0) {
         leaf(F, v, q, a, b, hint);

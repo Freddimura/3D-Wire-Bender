@@ -73,6 +73,13 @@ function randomParts(S, P, seed, count) {
   });
 }
 
+/* The same part at another size. Much smaller, and its bends overlap: that is an error, but it is planned all the same. */
+const smaller = (part, factor) => ({
+  ...part,
+  name: `${part.name} at ${factor}`,
+  pts: part.pts.map((q) => ({ ...q, x: q.x * factor, y: q.y * factor, z: q.z * factor })),
+});
+
 /* Round every number so tiny float noise across platforms does not break a snapshot. */
 function roundDeep(v, dp = 4) {
   if (typeof v === 'number') return Number.isFinite(v) ? +v.toFixed(dp) : String(v);
@@ -94,5 +101,6 @@ module.exports = {
   randomFrom,
   randomParts,
   slug,
+  smaller,
   roundDeep,
 };

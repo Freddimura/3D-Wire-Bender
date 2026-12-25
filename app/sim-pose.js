@@ -24,6 +24,7 @@
       this.beg = new Int32Array(room);
       this.end = new Int32Array(room);
       this.axis = 0; // the wire lies on the feed axis up to this point
+      this.folds = false; // the length goes back somewhere: two bends overlap (such a part has an error)
       /* chunks: short runs of wire that are looked at together. The first ones (straight) are on the feed axis. */
       this.nc = 0;
       this.straight = 0;
@@ -94,6 +95,7 @@
     w.xyz[3 * i + 1] = y;
     w.xyz[3 * i + 2] = z;
     w.lam[i] = l;
+    if (i && l < w.lam[i - 1]) w.folds = true;
   }
   /* the next point of the wire, with the long way there cut into pieces */
   function putNext(w, q, l) {
@@ -121,6 +123,7 @@
       last = p.length - 1,
       w = recycled(p.length + 2 + Math.ceil(lam[last] / CUT));
     w.n = 0;
+    w.folds = false;
     let i = 0;
     if (fed) {
       putPoint(w, -rn, 0, 0, 0);

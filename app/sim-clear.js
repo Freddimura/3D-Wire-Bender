@@ -894,6 +894,9 @@
   function whole(path) {
     /* there is no room for the arc, and for the pair that sim-notice.js looks at */
     if (MOVE.wire.nc > CHUNKS - 3) return OPEN;
+    /* Which wire counts goes by its length from the die. Where two bends overlap, that goes back along the wire, or it
+       does once the wire is pulled back. */
+    if (MOVE.wire.folds || MOVE.wire.lam[1] + MOVE.x < 0) return OPEN;
     if (path.dX && Math.abs(path.dX) < 1e-5) return OPEN;
     return path.bend ? bendKeeps(path) : path.dY && path.fork > 0 ? liftKeeps(path) : during(0, 1);
   }

@@ -813,6 +813,13 @@
     HEAP[p] = k;
     return out;
   }
+  /* is any wire of chunk c past the die's end now? What is in the nozzle doesn't count. */
+  function outside(c) {
+    const nozzle = MOVE.rn + 0.5;
+    span(c);
+    for (let i = SPAN.lo; i < SPAN.hi; i++) if (LAM[i] > nozzle || LAM[i + 1] > nozzle) return true;
+    return false;
+  }
   /* The closest pair in the front from place `from` on, at this step; and, with `moving`, the shortest step. false: the
      front has no room for all it takes. */
   function search(from, moving) {
@@ -820,7 +827,7 @@
     BEST.f = moving ? Infinity : 0;
     BEST.i = BEST.s = -1;
     heap = 0;
-    for (let k = from; k < front; k++) push(k);
+    for (let k = from; k < front; k++) if (outside(FC[k])) push(k);
     while (heap) {
       const k = pop();
       if (!promising(k, FG[k])) {
@@ -873,6 +880,7 @@
     /** @type {any} */ ctx: null,
     live: false /* false: the walk does every step */,
     first: true,
+    none: false /* no part that moves against the wire counts at this step */,
     goesOn: false /* something limits the step, be it after the end of the move */,
     last: { best: -1, limit: -1 } /* pairs of the window that set the last step */,
     /* what the parts that don't move against the wire are away from it: worked out once */
@@ -918,6 +926,10 @@
   /* false: it takes more than there is room for, or doesn't come to an end (then the walk does the rest of the move) */
   function follow() {
     if (!limits()) return false;
+    if (JOB.none) {
+      LAST.best = LAST.limit = -1;
+      return finish();
+    }
     const { f } = LIM;
     for (let round = 0; round < 12; round++) {
       if ((!covered() || WIN.t - AT.t > 3 * STEPS * f) && !plan(f)) return false;
@@ -941,9 +953,11 @@
       if (M.d[k] < d) d = M.d[k];
       if (M.f[k] < f) f = M.f[k];
     }
+    JOB.none = false;
     if (d === Infinity || f === Infinity) {
       front = 0;
       if (!addRoots(MOVE.groups) || !search(0, true)) return false;
+      JOB.none = BEST.d === Infinity && BEST.f === Infinity;
       d = Math.min(d, BEST.d);
       f = Math.min(f, BEST.f);
     }

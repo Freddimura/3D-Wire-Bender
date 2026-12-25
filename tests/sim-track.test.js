@@ -4,7 +4,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { examplePart, loadExamples, loadSim, randomParts } = require('./helpers');
+const { examplePart, loadExamples, loadSim, randomParts, smaller } = require('./helpers');
 const { buildModel } = require('../app/sim-model.js');
 const Moves = require('../app/sim-moves.js');
 const Track = require('../app/sim-track.js');
@@ -93,6 +93,11 @@ test('the same for a coil, whose wire has many short segments', () => {
     return { x: 20 * Math.sin(a), y: 20 - 20 * Math.cos(a), z: 1.5 * k, r: 18 };
   });
   assert.ok(followPlans([{ name: 'Coil', material: 'Mild steel', wireD: 2, pts }]) > 400);
+});
+
+test('the same for parts whose bends overlap: the wire goes back into the nozzle', () => {
+  const parts = randomParts(S, P, 36, 8).map((part) => smaller(part, 0.2));
+  assert.ok(followPlans(parts) > 1500);
 });
 
 test('of two shapes whose boxes are just as far, the walk may look at the second one only by rounding', () => {

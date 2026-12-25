@@ -5,6 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { examplePart, loadExamples, loadSim, randomParts } = require('./helpers');
 const Clear = require('../app/sim-clear.js');
+const { mvFeed, mvLift, mvRot } = require('../app/sim-moves.js');
 const { distanceAt, simulate } = require('../app/sim-result.js');
 
 const S = loadSim();
@@ -98,4 +99,35 @@ test('groups: only the parts that are asked about count', () => {
     if (all < 0 && Clear.keeps(m, ctx, 8, 8) > 0) apart++;
   }
   assert.ok(apart > 5, `${apart} moves come close to a part that moves, but not to a fixed one`);
+});
+
+test('where two bends overlap, the length along the wire goes back: that is left to the simulation', () => {
+  const { T, M } = S.plan(examplePart(S, P, 'L bracket'), P, { optimize: false }),
+    ctx = { P, T, M, quick: false },
+    /* wire from the die to x, then a long leg */
+    wire = (x) => ({
+      p: [
+        [-T.rn, 0, 0],
+        [x, 0, 0],
+        [x + 80, -30, 0],
+      ],
+      lam: [0, x + T.rn, x + T.rn + Math.hypot(80, 30)],
+    }),
+    start = (x, Y, forkLen) => ({ X: 0, Y, Z: 0, A: 0, W: wire(x), arcEnd: null, forkLen });
+  for (const m of [
+    /* the long leg hits a pin, unless it starts between the pins: then it lies beside them */
+    mvLift(start(-20, 2, -100), P.lift, ctx),
+    mvRot(start(-20, P.lift, -100), 1, ctx),
+    mvLift(start(-20, 2, -10), P.lift, ctx),
+    mvRot(start(-20, P.lift, -10), 1, ctx),
+    /* pulled back that far */
+    mvFeed(start(10, P.lift, 0), -30, ctx),
+  ]) {
+    const full = simulate(m, ctx, 'end');
+    for (const mm of [0, P.margin, 4]) {
+      const r = Clear.keeps(m, ctx, mm);
+      assert.equal(r, 0, `${m.kind}, ${mm} mm: says ${r}, the simulation finds ${full.min}`);
+    }
+    assert.equal(Clear.between(m, ctx, Math.max(full.min, 0)), 0);
+  }
 });
