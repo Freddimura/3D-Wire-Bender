@@ -20,11 +20,14 @@
     forkReach,
     lamMax,
     legAngle,
+    legLead,
     liftArm,
     liftPose,
     liftToHead,
     headToLift,
   } = root.WBSimKinematics || load('./sim-kinematics.js');
+  const Model = root.WBSimModel || load('./sim-model.js');
+  const { buildModel, cleanModel, DEFAULT_MODEL } = Model;
   const { stepPlan } = root.WBSimPart || load('./sim-part.js');
   const { fx } = root.WBSimNotes || load('./sim-notes.js');
   const { connect: connectPlanner, planGen, clearPrefix } = root.WBSimPlan || load('./sim-plan.js');
@@ -191,56 +194,17 @@
     fit('margin', 0, Infinity, () => 'The clearance margin cannot be below 0 mm');
     return notes;
   }
-  const DEFAULT_MODEL = [
-    /* CAD v2.1 head outline (design doc, 6 Dec 2026) with simple blocks for the rotation module and cabinet */
-    { n: 'Nozzle holder', g: 'head', t: 'cyl', ax: 0, c: [0, 0], r: 8, lo: -20, hi: -7, die: true },
-    {
-      n: 'Nozzle holder',
-      g: 'head',
-      t: 'cyl',
-      ax: 0,
-      c: [0, 0],
-      r: 9,
-      lo: -37.4,
-      hi: -20,
-      die: true,
-    },
-    { n: 'Nozzle holder cone', g: 'head', t: 'cyl', ax: 0, c: [0, 0], r: 15.1, lo: -60, hi: -37.4 },
-    { n: 'Nozzle holder cone', g: 'head', t: 'cyl', ax: 0, c: [0, 0], r: 21.2, lo: -83, hi: -60 },
-    { n: 'Nozzle holder cone', g: 'head', t: 'cyl', ax: 0, c: [0, 0], r: 29, lo: -112, hi: -83 },
-    { n: 'Head plate', g: 'head', t: 'box', min: [-127, -51, -366], max: [-112, 51, -12] },
-    { n: 'Head plate boss', g: 'head', t: 'cyl', ax: 0, c: [0, 0], r: 50, lo: -127, hi: -112 },
-    { n: 'Tower cover', g: 'head', t: 'cyl', ax: 2, c: [0, 0], r: 40, lo: -366, hi: -11 },
-    { n: 'Tower cover', g: 'head', t: 'cyl', ax: 2, c: [0, 0], r: 51, lo: -366, hi: -22 },
-    { n: 'Tower cover', g: 'head', t: 'box', min: [-80, -51, -366], max: [0, 51, -22] },
-    { n: 'Tower cover', g: 'head', t: 'box', min: [-112, -51, -366], max: [-80, 51, -31] },
-    { n: 'Quill flange', g: 'head', t: 'cyl', ax: 0, c: [0, 0], r: 40, lo: -142, hi: -127 },
-    { n: 'Quill', g: 'head', t: 'cyl', ax: 0, c: [0, 0], r: 28, lo: -170, hi: -142 },
-    { n: 'Quill housing', g: 'fixed', t: 'cyl', ax: 0, c: [0, 0], r: 75, lo: -276, hi: -170 },
-    { n: 'Cabinet', g: 'fixed', t: 'box', min: [-620, -265, -540], max: [-250, 140, 123] },
-  ];
-
   /* the machine from CAD that ships with the app (set by the page once loaded) */
   /* part names in sentences: lower case, but keep part codes like BH-03 */
   const S_lc = (n) =>
     /^[A-Z]{2}-\d/.test(n)
       ? n.replace(/^(\S+)\s+(.*)$/, (a, c, r) => c + ' ' + r.toLowerCase())
       : n.toLowerCase();
-  let BUILTIN_MODEL = null,
-    MODEL_GEN = 0;
-  const MODEL_CACHE = new Map(),
-    MODEL_CACHE_MAX = 16;
-  function setBuiltinModel(m) {
-    MODEL_GEN++;
-    MODEL_CACHE.clear();
-    try {
-      clearPrefix();
-      MOVES.clear();
-    } catch (e) {
-      /* nothing cached yet */
-    }
-    BUILTIN_MODEL = Array.isArray(m) && m.length ? cleanModel(m) : null;
-    return !!BUILTIN_MODEL;
+  /* another built-in machine: nothing planned with the old one is used again */
+  function setBuiltinModel(list) {
+    clearPrefix();
+    MOVES.clear();
+    return Model.setBuiltinModel(list);
   }
   function cleanProfile(o) {
     const p = JSON.parse(JSON.stringify(PDEF));
@@ -348,57 +312,6 @@
       };
     return p;
   }
-  function cleanModel(a) {
-    const out = [];
-    for (const q of a.slice(0, 4000)) {
-      if (!q || typeof q !== 'object') continue;
-      if (q.g === 'ignore') continue;
-      const g = ['head', 'lift', 'fixed', 'disc'].includes(q.g) ? q.g : 'fixed',
-        n = String(q.n || 'Part').slice(0, 60);
-      const fl = {};
-      if (q.die) fl.die = true;
-      if (q.part != null) fl.part = String(q.part).slice(0, 80);
-      if (
-        q.t === 'box' &&
-        Array.isArray(q.min) &&
-        Array.isArray(q.max) &&
-        q.min.length === 3 &&
-        q.max.length === 3 &&
-        q.min.concat(q.max).every((v) => isFinite(+v))
-      ) {
-        const mn = q.min.map(Number),
-          mx = q.max.map(Number);
-        out.push({
-          n,
-          g,
-          t: 'box',
-          min: mn.map((v, i) => Math.min(v, mx[i])),
-          max: mx.map((v, i) => Math.max(v, mn[i])),
-          ...fl,
-        });
-      } else if (
-        q.t === 'cyl' &&
-        [0, 1, 2].includes(+q.ax) &&
-        Array.isArray(q.c) &&
-        q.c.length === 2 &&
-        [q.r, q.lo, q.hi, ...q.c].every((v) => isFinite(+v)) &&
-        +q.r > 0
-      )
-        out.push({
-          n,
-          g,
-          t: 'cyl',
-          ax: +q.ax,
-          c: q.c.map(Number),
-          r: +q.r,
-          lo: Math.min(+q.lo, +q.hi),
-          hi: Math.max(+q.lo, +q.hi),
-          ...fl,
-        });
-    }
-    return out;
-  }
-
   /* ---------------- material model: springback and bending force ---------------- */
   const gkey = (d) => String(+(+d).toFixed(2));
   const calKey = (material, wireD) => `${material}|${gkey(wireD)}`;
@@ -837,226 +750,6 @@
     return Math.round(clamp(F, lo, hi) / 10) * 10;
   }
 
-  /* ---------------- model ---------------- */
-  /* Cache built collision models by their geometric inputs so flatModel(M) and primR() hit across plans. */
-  const CUSTOM_MODEL_IDS = new WeakMap();
-  let customModelSeq = 0;
-  function modelCacheKey(P, T) {
-    let baseId = 'd';
-    if (P.model && P.model.length) {
-      let cid = CUSTOM_MODEL_IDS.get(P.model);
-      if (!cid) {
-        cid = ++customModelSeq;
-        CUSTOM_MODEL_IDS.set(P.model, cid);
-      }
-      baseId = 'c' + cid;
-    } else if (!P.simpleModel && BUILTIN_MODEL) baseId = 'b' + MODEL_GEN;
-    return `${baseId}|${P.pinR}|${P.pinAng}|${P.pinTop}|${P.lift}|${P.liftPivotX}|${P.liftPivotZ}|${P.discR}|${P.discTop}|${P.discThk}|${P.bushOut}|${P.tableZ}|${P.tableEdge}|${T.bushOD}|${T.hr}`;
-  }
-  function buildModel(P, T) {
-    const ck = modelCacheKey(P, T),
-      hit = MODEL_CACHE.get(ck);
-    if (hit) return hit;
-    const M = buildModel0(P, T);
-    MODEL_CACHE.set(ck, M);
-    if (MODEL_CACHE.size > MODEL_CACHE_MAX) MODEL_CACHE.delete(MODEL_CACHE.keys().next().value);
-    return M;
-  }
-  function buildModel0(P, T) {
-    const base = (
-      P.model && P.model.length
-        ? P.model
-        : !P.simpleModel && BUILTIN_MODEL
-          ? BUILTIN_MODEL
-          : DEFAULT_MODEL
-    ).map((q) => ({ ...q }));
-    const ps = P.pinR * Math.sin(P.pinAng * DEG),
-      pc = P.pinR * Math.cos(P.pinAng * DEG);
-    base.push({
-      n: 'Nozzle bushing (die)',
-      g: 'head',
-      t: 'cyl',
-      ax: 0,
-      c: [0, 0],
-      r: T.bushOD / 2,
-      lo: -P.bushOut,
-      hi: 0,
-      die: true,
-      gen: true,
-    });
-    base.push({
-      n: 'Bend disc',
-      g: 'disc',
-      t: 'cyl',
-      ax: 2,
-      c: [0, 0],
-      r: P.discR,
-      lo: P.discTop - P.discThk,
-      hi: P.discTop,
-      gen: true,
-    });
-    base.push({
-      n: 'Pin +Y',
-      g: 'disc',
-      t: 'cyl',
-      ax: 2,
-      c: [pc, ps],
-      r: T.hr,
-      lo: P.discTop,
-      hi: P.pinTop,
-      pin: true,
-      gen: true,
-    });
-    base.push({
-      n: 'Pin −Y',
-      g: 'disc',
-      t: 'cyl',
-      ax: 2,
-      c: [pc, -ps],
-      r: T.hr,
-      lo: P.discTop,
-      hi: P.pinTop,
-      pin: true,
-      gen: true,
-    });
-    base.push({
-      n: 'Table',
-      g: 'fixed',
-      t: 'box',
-      min: [-4000, -4000, P.tableZ - 500],
-      max: [P.tableEdge, 4000, P.tableZ],
-      gen: true,
-      table: true,
-    });
-    base.forEach((q, i) => {
-      q.id = i;
-      if (q.t === 'cyl') {
-        const o = [0, 1, 2].filter((k) => k !== q.ax);
-        q.i1 = o[0];
-        q.i2 = o[1];
-        q.bmin = [0, 0, 0];
-        q.bmax = [0, 0, 0];
-        q.bmin[q.ax] = q.lo;
-        q.bmax[q.ax] = q.hi;
-        q.bmin[q.i1] = q.c[0] - q.r;
-        q.bmax[q.i1] = q.c[0] + q.r;
-        q.bmin[q.i2] = q.c[1] - q.r;
-        q.bmax[q.i2] = q.c[1] + q.r;
-      } else {
-        q.bmin = q.min;
-        q.bmax = q.max;
-      }
-    });
-    const groups = { fixed: [], head: [], lift: [], disc: [] };
-    base.forEach((q) => groups[q.g].push(q));
-    /* clusters: boxes of one imported part share a bounding box, so far-away parts are skipped in one test */
-    const clusters = { fixed: [], head: [], lift: [], disc: [] };
-    for (const g in groups) {
-      const by = new Map();
-      for (const q of groups[g]) {
-        const key = q.part != null ? 'p' + q.part : 'q' + q.id;
-        let c = by.get(key);
-        if (!c) {
-          c = { g, bmin: q.bmin.slice(), bmax: q.bmax.slice(), prims: [] };
-          by.set(key, c);
-          clusters[g].push(c);
-        }
-        c.prims.push(q);
-        for (let k = 0; k < 3; k++) {
-          c.bmin[k] = Math.min(c.bmin[k], q.bmin[k]);
-          c.bmax[k] = Math.max(c.bmax[k], q.bmax[k]);
-        }
-      }
-    }
-    /* parts made of many boxes get sub-clusters of up to 10 boxes (split at the median along the longest side), so a
-     wire segment near one corner of the head plate doesn't test every box of it */
-    const split = (prims, g) => {
-      const c = {
-        g,
-        bmin: [Infinity, Infinity, Infinity],
-        bmax: [-Infinity, -Infinity, -Infinity],
-        prims,
-      };
-      for (const q of prims)
-        for (let k = 0; k < 3; k++) {
-          c.bmin[k] = Math.min(c.bmin[k], q.bmin[k]);
-          c.bmax[k] = Math.max(c.bmax[k], q.bmax[k]);
-        }
-      if (prims.length <= 10) return [c];
-      const ax = [0, 1, 2].reduce(
-          (a, k) => (c.bmax[k] - c.bmin[k] > c.bmax[a] - c.bmin[a] ? k : a),
-          0,
-        ),
-        mid = (q) => (q.bmin[ax] + q.bmax[ax]) / 2,
-        s2 = prims.slice().sort((p, q) => mid(p) - mid(q)),
-        h = s2.length >> 1;
-      return [...split(s2.slice(0, h), g), ...split(s2.slice(h), g)];
-    };
-    for (const g in clusters)
-      for (const c of clusters[g]) if (c.prims.length > 12) c.kids = split(c.prims, g);
-    /* motion bounds */
-    let Rhead = 0,
-      Rdisc = 0,
-      Klift = 1;
-    const L = P.lift,
-      arm = liftArm(P),
-      px = P.liftPivotX || 0,
-      pz = P.liftPivotZ || 0;
-    for (const q of base) {
-      if (q.g === 'fixed') continue;
-      if (q.g === 'disc') {
-        const rr =
-          q.t === 'cyl'
-            ? Math.hypot(q.c[0], q.c[1]) + q.r
-            : Math.max(
-                ...[0, 1].flatMap((i) =>
-                  [0, 1].map((j) =>
-                    Math.hypot(i ? q.bmax[0] : q.bmin[0], j ? q.bmax[1] : q.bmin[1]),
-                  ),
-                ),
-              );
-        Rdisc = Math.max(Rdisc, rr);
-        /* a tilting arm moves a point by its distance from the pivot times the tilt (lk per mm of Y) */
-        q.lk = arm
-          ? Math.hypot(
-              rr + Math.abs(px),
-              Math.max(Math.abs(q.bmin[2] - pz), Math.abs(q.bmax[2] - pz)),
-            ) / arm
-          : 1;
-        const up = arm ? L * q.lk : 0;
-        for (const z of [q.bmin[2] - L * q.lk, q.bmax[2] + up])
-          Rhead = Math.max(Rhead, Math.hypot(rr, z));
-      } else {
-        let dmax = 0;
-        if (q.g === 'lift' && arm)
-          for (let i = 0; i < 4; i++)
-            dmax = Math.max(
-              dmax,
-              Math.hypot(
-                (i & 1 ? q.bmax[0] : q.bmin[0]) - px,
-                (i & 2 ? q.bmax[2] : q.bmin[2]) - pz,
-              ),
-            );
-        if (q.g === 'lift') q.lk = arm ? dmax / arm : 1;
-        const dn = q.g === 'lift' ? L * q.lk : 0,
-          up = q.g === 'lift' && arm ? dn : 0;
-        for (let i = 0; i < 8; i++) {
-          const y = i & 1 ? q.bmax[1] : q.bmin[1],
-            z = i & 2 ? q.bmax[2] + (i & 4 ? up : 0) : q.bmin[2] - (i & 4 ? dn : 0);
-          Rhead = Math.max(Rhead, Math.hypot(y, z));
-        }
-      }
-      if (q.lk > Klift) Klift = q.lk;
-    }
-    /* clusters move as fast as their fastest shape */
-    const clusterLk = (c) => {
-      c.lk = Math.max(...c.prims.map((q) => q.lk || 1));
-      if (c.kids) c.kids.forEach(clusterLk);
-    };
-    for (const g of ['lift', 'disc']) clusters[g].forEach(clusterLk);
-    return { prims: base, groups, clusters, Rhead, Rdisc, Klift };
-  }
-
   /* ---------------- moves ---------------- */
   /* exact text for a move cache key: numbers in full (preserving -0, NaN and Infinity), without walking the
    immutable wire array through JSON.stringify on every move. Each wire W is keyed once and cached in WIRE_KEY. */
@@ -1342,6 +1035,7 @@
         amax,
         leg,
         contact: bd.exact ? discFor(0, T, ctx.P) : lost,
+        lead: bd.exact ? legLead(T, ctx.P) : 1,
       },
       usesR: true,
       w: (l, r) => w * (2 * T.Rc + T.rn + (r != null ? Math.min(l, r) : l)),
@@ -1403,19 +1097,8 @@
         return true;
       }
       c.tried = mm;
-      if (Track.CLR.low < c.low) c.low = Track.CLR.low;
+      if (Track.CLR.seen) c.over = Math.min(c.over, mm);
       return false;
-    }
-    /* is a sample of the simulation certain to be closer than mm? Between two samples no part moves further than the
-       step rule (allowFor) lets it at the first of them, so from mm or more it can't get below what is left of it */
-    under(mm) {
-      const { low, ctx } = this.core,
-        mg = ctx.P.margin,
-        half = Math.min(mm / 2, mm - 0.1);
-      let left = half;
-      if (ctx.quick) left = Math.min(half, 0.1);
-      else if (mm > mg) left = Math.min(Math.max(mm / 2, mg), mm - 0.1);
-      return low < left - 1e-6;
     }
     /* the simulation up to the first hit (the whole move when there is none) */
     trial() {
@@ -1437,9 +1120,8 @@
       if (c.full) return c.full.min >= mm;
       if (!c.first) {
         if (mm <= c.sure) return true;
-        if (this.under(mm)) return false;
-        if (this.quick(mm)) return true;
-        if (this.under(mm)) return false;
+        if (mm < c.over && this.quick(mm)) return true;
+        if (mm >= c.over) return false;
       }
       return this.trial().min >= mm;
     }
@@ -1448,7 +1130,7 @@
       if (c.full) return c.full.hit;
       if (c.first) return true;
       if (c.sure >= 0) return false;
-      if (this.under(0)) return true;
+      if (c.over <= 0) return true;
       /* whether it keeps the margin is asked next, so try that first */
       return !(this.quick(c.ctx.P.margin) || this.clears(0));
     }
@@ -1560,7 +1242,7 @@
     return s;
   }
   function cachedMove(m, ctx, stopOnHit) {
-    const fresh = () => ({ m, ctx: { P: ctx.P, T: ctx.T, M: ctx.M, quick: ctx.quick }, sure: -Infinity, tried: Infinity, low: Infinity, full: null, first: null });
+    const fresh = () => ({ m, ctx: { P: ctx.P, T: ctx.T, M: ctx.M, quick: ctx.quick }, sure: -Infinity, tried: Infinity, over: Infinity, full: null, first: null });
     const ck = MOVE_KEY.get(m);
     if (!ck || !ctx.mkey) return new Finding(fresh(), stopOnHit);
     const key = ctx.mkey + '|' + m.kind + '|' + argsKey(ck[0]) + '|' + stateKey(ck[1]);
@@ -1658,7 +1340,7 @@
     mvMulti,
     mvBend,
     lc: S_lc,
-    modelGen: () => MODEL_GEN,
+    machineId: Model.machineId,
   });
   function plan(part, P, opt) {
     const g = planGen(part, P, opt);

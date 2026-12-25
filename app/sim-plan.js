@@ -39,14 +39,14 @@
     mvMulti,
     mvBend,
     S_lc,
-    modelGen;
+    machineId;
   /**
    * Hands the planner the machine side it plans with. sim.js calls this once when it loads.
    * @param {{tooling: Function, buildModel: Function, simMove: Function, moveName: Function, moveDur: Function,
    *   moveRange: Function, mvFeed: Function, mvLift: Function, mvDisc: Function, mvRot: Function, mvMulti: Function,
-   *   mvBend: Function, lc: Function, modelGen: () => number}} machine tooling and model builders, the move
-   *   builders and their simulation, a machine part's name in lower case, and the collision model's generation
-   *   (it changes when another model is loaded, which makes cached moves and part states stale)
+   *   mvBend: Function, lc: Function, machineId: (P: any) => string}} machine tooling and model builders, the
+   *   move builders and their simulation, a machine part's name in lower case, and the machine a profile asks for as a
+   *   short text (cached moves and part states belong to one machine)
    */
   function connect(machine) {
     ({
@@ -64,7 +64,7 @@
       mvMulti,
       mvBend,
       lc: S_lc,
-      modelGen,
+      machineId,
     } = machine);
   }
   /* the prefix cache (see prefixKeys); hits counts the plans that started from a cached bend */
@@ -79,6 +79,10 @@
       h2 = Math.imul(h2 ^ c, 2246822519);
     }
     return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
+  }
+  /* the profile as text, an imported machine by its number instead of its thousands of shapes */
+  function settingsKey(P) {
+    return JSON.stringify(P.model ? { ...P, model: null } : P) + '|' + machineId(P);
   }
   /* the chosen candidate keys of a plan's bends before bend i (the whole-part search keeps them) */
   function keysBefore(result, i) {
@@ -101,9 +105,8 @@
     }
     if (opt.quick) ctx.quick = true;
     /* what a move's result depends on besides the move itself: the settings, the wire (tooling), quick and the machine */
-    ctx.mkey = hashStr(
-      JSON.stringify([P, wireD, part.material || '', !!opt.quick]) + '|' + modelGen(),
-    );
+    const settings = settingsKey(P);
+    ctx.mkey = hashStr(JSON.stringify([settings, wireD, part.material || '', !!opt.quick]));
     /* prefix cache (see PREFIX below): disabled during recording/replay of a single pass, but enabled inside
      wholePartSearch even when opt.record is set (recordChosen records the winning sequence cleanly afterwards) */
     const pcAllow = !opt.replay && opt.cache !== false,
@@ -111,7 +114,7 @@
       pcBase = pcAllow
         ? hashStr(
             JSON.stringify([
-              P,
+              settings,
               wireD,
               part.material || '',
               part.corr || {},
@@ -751,9 +754,7 @@
         '|' +
         (FORCE ? (FORCE.rev ? 'r' : 'f') : '-') +
         '|' +
-        ndb +
-        '|' +
-        modelGen(),
+        ndb,
     );
     const forcedAt = (j) =>
       FORCE

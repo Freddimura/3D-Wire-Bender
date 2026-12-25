@@ -14,169 +14,8 @@
   const TUNE = { leaf: 2, spread: 20, steps: 4, grow: 1.6, chunkLen: 12, chunkMax: 8 };
   const COUNT = { fast: 0, exact: 0, pairs: 0, evals: 0, hot: 0, list: 0, plans: 0, nodes: 0, why: {} };
 
-  /* ---------------- a tree of boxes over each group's shapes ---------------- */
-  const TREES = new WeakMap();
   function hypot(a, b) {
     return Math.sqrt(a * a + b * b);
-  }
-  function buildTree(F, M, lift) {
-    const ns = F.ns,
-      order = new Int32Array(ns),
-      cap = 2 * ns + 8,
-      T = {
-        n: 0,
-        order,
-        box: new Float64Array(6 * cap),
-        right: new Int32Array(cap).fill(-1),
-        from: new Int32Array(cap),
-        to: new Int32Array(cap),
-        group: new Uint8Array(cap),
-        pin: new Uint8Array(cap),
-        /* farthest from the head axis, from the disc axis, and per mm of lift */
-        ra: new Float64Array(cap),
-        rz: new Float64Array(cap),
-        lk: new Float64Array(cap),
-        root: [-1, -1, -1, -1],
-        kidOf: new Int32Array(ns),
-        clusterOf: new Int32Array(F.nk),
-      };
-    for (let s = 0; s < ns; s++) order[s] = s;
-    for (let k = 0; k < F.nk; k++) for (let s = F.kShape[k]; s < F.kShape[k + 1]; s++) T.kidOf[s] = k;
-    for (let c = 0; c < F.nc; c++) for (let k = F.cKid[c]; k < F.cKid[c + 1]; k++) T.clusterOf[k] = c;
-    const { sBox } = F,
-      sra = new Float64Array(ns),
-      srz = new Float64Array(ns),
-      slk = new Float64Array(ns);
-    F.shapes.forEach((q, s) => {
-      const o = 6 * s,
-        ax = Math.max(Math.abs(sBox[o]), Math.abs(sBox[o + 3])),
-        ay = Math.max(Math.abs(sBox[o + 1]), Math.abs(sBox[o + 4])),
-        az = Math.max(Math.abs(sBox[o + 2]), Math.abs(sBox[o + 5]));
-      if (q.g === 'fixed') return;
-      const lk = q.lk || 0;
-      if (q.g === 'disc') {
-        srz[s] = hypot(ax, ay) + EPS;
-        sra[s] = Math.min(M.Rhead, hypot(srz[s], az + lift * lk)) + EPS;
-        slk[s] = lk;
-      } else if (q.g === 'lift') {
-        sra[s] = hypot(ay, az) + lift * lk + EPS;
-        slk[s] = lk;
-      } else sra[s] = hypot(ay, az) + EPS;
-    });
-    const mid = (s, a) => (sBox[6 * s + a] + sBox[6 * s + a + 3]) / 2;
-    const BINS = 12,
-      binN = new Int32Array(BINS),
-      binB = new Float64Array(6 * BINS),
-      cost = new Float64Array(BINS);
-    const area = (b, o) => {
-      const x = b[o + 3] - b[o] + TUNE.spread,
-        y = b[o + 4] - b[o + 1] + TUNE.spread,
-        z = b[o + 5] - b[o + 2] + TUNE.spread;
-      return x * y + y * z + z * x;
-    };
-    const grow = (b, o, c, p) => {
-      for (let a = 0; a < 3; a++) {
-        if (c[p + a] < b[o + a]) b[o + a] = c[p + a];
-        if (c[p + a + 3] > b[o + a + 3]) b[o + a + 3] = c[p + a + 3];
-      }
-    };
-    const empty = (b, o) => {
-      b[o] = b[o + 1] = b[o + 2] = Infinity;
-      b[o + 3] = b[o + 4] = b[o + 5] = -Infinity;
-    };
-    const acc = new Float64Array(6);
-    function split(lo, hi) {
-      let best = Infinity,
-        bestA = -1,
-        bestK = 0,
-        bestLo = 0,
-        bestW = 1;
-      for (let a = 0; a < 3; a++) {
-        let c0 = Infinity,
-          c1 = -Infinity;
-        for (let i = lo; i < hi; i++) {
-          const c = mid(order[i], a);
-          if (c < c0) c0 = c;
-          if (c > c1) c1 = c;
-        }
-        if (!(c1 - c0 > 1e-9)) continue;
-        const w = BINS / (c1 - c0) / (1 + 1e-9);
-        binN.fill(0);
-        for (let k = 0; k < BINS; k++) empty(binB, 6 * k);
-        for (let i = lo; i < hi; i++) {
-          const k = Math.floor((mid(order[i], a) - c0) * w);
-          binN[k]++;
-          grow(binB, 6 * k, sBox, 6 * order[i]);
-        }
-        let n = 0;
-        empty(acc, 0);
-        for (let k = BINS - 1; k > 0; k--) {
-          n += binN[k];
-          grow(acc, 0, binB, 6 * k);
-          cost[k] = n ? n * area(acc, 0) : Infinity;
-        }
-        n = 0;
-        empty(acc, 0);
-        for (let k = 0; k < BINS - 1; k++) {
-          n += binN[k];
-          grow(acc, 0, binB, 6 * k);
-          const c = n ? n * area(acc, 0) + cost[k + 1] : Infinity;
-          if (c < best) {
-            best = c;
-            bestA = a;
-            bestK = k + 1;
-            bestLo = c0;
-            bestW = w;
-          }
-        }
-      }
-      if (bestA < 0) return (lo + hi) >> 1;
-      let i = lo,
-        j = hi - 1;
-      while (i <= j) {
-        if (Math.floor((mid(order[i], bestA) - bestLo) * bestW) < bestK) i++;
-        else {
-          const x = order[i];
-          order[i] = order[j];
-          order[j--] = x;
-        }
-      }
-      return i > lo && i < hi ? i : (lo + hi) >> 1;
-    }
-    function node(lo, hi, g) {
-      const v = T.n++,
-        o = 6 * v;
-      empty(T.box, o);
-      T.group[v] = g;
-      T.from[v] = lo;
-      T.to[v] = hi;
-      for (let i = lo; i < hi; i++) {
-        const s = order[i];
-        grow(T.box, o, sBox, 6 * s);
-        if (sra[s] > T.ra[v]) T.ra[v] = sra[s];
-        if (srz[s] > T.rz[v]) T.rz[v] = srz[s];
-        if (slk[s] > T.lk[v]) T.lk[v] = slk[s];
-        if (F.sFlag[s] & 2) T.pin[v] = 1;
-      }
-      if (hi - lo > (g === 0 ? 1 : TUNE.leaf)) {
-        const m = split(lo, hi);
-        node(lo, m, g);
-        T.right[v] = node(m, hi, g);
-      }
-      return v;
-    }
-    for (let g = 0; g < 4; g++) {
-      const G = F.groups[g];
-      if (G.c1 > G.c0) T.root[g] = node(F.kShape[F.cKid[G.c0]], F.kShape[F.cKid[G.c1]], g);
-    }
-    /* the disc itself is round about its own axis: turning it changes nothing */
-    T.round = new Uint8Array(T.n);
-    for (let v = 0; v < T.n; v++)
-      if (T.group[v] === 0 && T.right[v] < 0 && T.to[v] - T.from[v] === 1) {
-        const s = order[T.from[v]];
-        if (F.sAxis[s] === 2 && F.sCyl[5 * s] === 0 && F.sCyl[5 * s + 1] === 0) T.round[v] = 1;
-      }
-    return T;
   }
 
   /* ---------------- the move being followed ---------------- */
@@ -1163,13 +1002,7 @@
     const path = m.vel.path,
       F = flatModel(ctx.M),
       T = ctx.T;
-    if (!F.tree) {
-      F.tree = buildTree(F, ctx.M, ctx.P.lift);
-      const end = (g) => F.kShape[F.cKid[F.groups[g].c1]];
-      F.discEnd = end(0);
-      F.liftEnd = end(1);
-      F.headEnd = end(2);
-    }
+    [F.discEnd, F.liftEnd, F.headEnd] = F.sEnd;
     MV.path = path;
     MV.F = F;
     MV.tree = F.tree;
@@ -1296,8 +1129,9 @@
     else remember();
   }
   /* ---------------- does a whole move keep its distance? (prototype) ---------------- */
-  const CLR = { target: 0.5, pinTarget: 0.5, fork: 0.5, h: 0.5, da: 0.5, ta: 0.5, tb: 0.5, tests: 0, evals: 0, poses: 0, depth: 0, witness: 0.5, at: 0.5, tilt: 0.5, low: 0.5, groups: 15, wi: -1, ws: -1, budget: 0 };
-  const CTUNE = { maxDepth: 18, budget: 20000, split: 1.0, plus: 2, leaf: 20, look: 1 };
+  const CLR = { target: 0.5, pinTarget: 0.5, fork: 0.5, h: 0.5, da: 0.5, ta: 0.5, tb: 0.5, tests: 0, evals: 0, poses: 0, depth: 0, witness: 0.5, at: 0.5, tilt: 0.5, seen: false, open: false, from: 0.5, to: 0.5, groups: 15, wi: -1, ws: -1, budget: 0 };
+  const TOL = 1e-8;
+  const CTUNE = { raw: 1, maxDepth: 40, budget: 4000, split: 1.0, plus: 2, leaf: 20, look: 1 };
   const QC = new Int32Array(1 << 18),
     QN = new Int32Array(1 << 18);
   /* kind of the pair over the whole interval [ta, tb]: 0 only when it never counts */
@@ -1474,14 +1308,18 @@
           d = RUN.d;
           if (d >= tg) continue;
         }
-        if (d + size < tg - 1e-5) {
+        /* is the pair itself too close at this moment? */
+        if (d + size < tg || size < CTUNE.raw) {
           const k = pairKind(i, s);
-          if (k === 1 || (k && d + size < CLR.pinTarget - 1e-5)) {
-            CLR.witness = d + size;
-            CLR.at = AT.t;
-            CLR.wi = i;
-            CLR.ws = s;
-            return -1;
+          if (k) {
+            exact(q, i, F, s);
+            CLR.evals++;
+            if (RUN.d < (k === 1 ? CLR.target : CLR.pinTarget) - 2 * TOL) {
+              CLR.at = AT.t;
+              CLR.wi = i;
+              CLR.ws = s;
+              return -1;
+            }
           }
         }
         out = 0;
@@ -1557,9 +1395,11 @@
     }
     if (top === hi) return 1;
     if (depth >= CTUNE.maxDepth || CLR.tests > CTUNE.budget) return 0;
+    /* a part that stays undecided doesn't end the search: the other half may show that the pair is too close */
     const r = clearSpan(ta, tm, aa, am, hi, top, depth + 1);
-    if (r <= 0) return r;
-    return clearSpan(tm, tb, am, ab, hi, top, depth + 1);
+    if (r < 0) return r;
+    const r2 = clearSpan(tm, tb, am, ab, hi, top, depth + 1);
+    return r2 < 0 ? r2 : r && r2;
   }
   /* the largest sine of the arm's tilt during the move */
   function liftTilt(path, P) {
@@ -1582,60 +1422,212 @@
     return clearSpan(ta, tb, MV.bent ? bendAngle(MV.path, ta) : 0, MV.bent ? bendAngle(MV.path, tb) : 0, 0, n, 0);
   }
   /** 1: the wire keeps at least `level` mm from everything that counts during the whole move; -1: it comes closer (CLR
-      has where); 0: not decided */
+      has where, and in seen whether the simulation is sure to take a sample there); 0: not decided */
   function clears(m, ctx, level, groups = 15) {
     const path = m.vel && m.vel.path;
-    CLR.low = Infinity;
+    CLR.seen = false;
     if (!path) return 0;
     CLR.groups = groups;
     const r = clearsMove(m, ctx, path, level);
-    if (r < 0) CLR.low = deepest(path);
+    if (r < 0) CLR.seen = sampled(path, level, !!ctx.quick);
     return r;
   }
-  /* a closest approach the simulation is sure to notice: the pair that came too close, followed to where it is closest.
-     Only where nothing but this pair's distance decides that a sample falls near it (counted from the start of the move,
-     its speed bound exact); else Infinity */
-  function deepest(path) {
-    const { wi: i, ws: s } = CLR,
-      wr = RUN.wr;
-    if (path.bend || i < 0) return Infinity;
-    const pin = MV.F.sFlag[s] & 2;
-    if (pin && MV.y > 0 && path.fork > 0) return Infinity;
-    pose(0);
-    const g = groupOf(s);
-    const at = (t) => {
-      pose(t);
-      place(g, i, i + 1);
-      const kind = pairKind(i, s);
-      exact(FRAME[g], i, MV.F, s);
-      return kind === 1 ? RUN.d - wr : kind ? (RUN.d - wr < -0.35 ? -1 : 10) : 1e9;
+  /* the longest step (as movement of the pair) that can leave out a stretch in which it is closer than mm, when every
+     sample is at mm or more: from a gap c the step rule allows allowFor(c) at most, and c - mm of it is gone before the
+     pair is at mm. ratio: how much slower the pair really is than the rule's speed for it, at least */
+  function mostMissed(mm, quick, mg, ratio, cMax) {
+    const at = (c) => {
+      const up = Math.max(c, mm),
+        a = quick
+          ? up > 0.2
+            ? up - 0.1
+            : 0.1
+          : up > mg
+            ? Math.max(Math.min(up / 2, up - mg), 0.1)
+            : Math.max(up / 2, 0.1);
+      return a - (up - mm) * ratio;
     };
-    if (at(0) > 1e8) return Infinity;
-    let t = CLR.at,
-      best = at(t);
-    if (best > 1e8) return Infinity;
-    for (let h = 1 / 16; h > 1e-3 && best > -0.5; ) {
-      const a = t - h >= 0 ? at(t - h) : Infinity,
-        b = t + h <= 1 ? at(t + h) : Infinity;
+    let most = mm > 0 ? 0 : 1;
+    for (const c of [mm, 0.2, mg, 2 * mg, cMax]) most = Math.max(most, at(c), at(c + 1e-9));
+    return most;
+  }
+  const HERE = { c: 0.5, kind: 0, i: 0 };
+  /* the pair of the last failed check at time t: HERE.c below 0 when it is closer than it should be */
+  function pairAt(t, q, s, g, mm) {
+    pose(t);
+    let i = q;
+    if (MV.bent) {
+      if (q < AT.j0) return false;
+      i = q + AT.off;
+    }
+    place(g, i, i + 1);
+    const kind = pairKind(i, s);
+    HERE.kind = kind;
+    HERE.i = i;
+    if (!kind) return false;
+    exact(FRAME[g], i, MV.F, s);
+    HERE.c = RUN.d - RUN.wr - (kind === 1 ? mm : -0.1);
+    return true;
+  }
+  /* The pair that came too close: is it that close for so long that the simulation can't step over it? Its samples are
+     no further apart than the step rule allows from where the pair is still at mm, and one is at each end of the move. */
+  function sampled(path, mm, quick) {
+    const { ws: s } = CLR,
+      t0 = CLR.at,
+      g = groupOf(s),
+      F = MV.F,
+      from = CLR.from;
+    pose(t0);
+    const q = MV.bent ? CLR.wi - AT.off : CLR.wi;
+    if (!pairAt(t0, q, s, g, mm) || !(HERE.c < -1e-7)) return false;
+    const c0 = HERE.c,
+      kind0 = HERE.kind;
+    /* the pair's speed as the step rule takes it (at least), and as it really can be (at most) */
+    speedsOf(HERE.i, s, path, q, kind0);
+    const { v, u } = PAIRV;
+    /* counted from the start of the move on, or only from some moment in between? */
+    const always =
+      path.bend && from > 0 ? kind0 === 1 && !(onAxis(q) && onAxis(q + 1)) : pairAt(0, q, s, g, mm);
+    const need =
+      always && v > 0 ? mostMissed(kind0 === 1 ? mm : 0, quick, RUN.mgOf, v / u, mm + u) / v + 1e-9 : Infinity;
+    /* the closest moment near by, and whether the pair stays too close for that long around it */
+    const T0 = deepest(t0, c0, q, s, g, mm, kind0);
+    if (staysClose(T0, need, q, s, g, mm, kind0)) return true;
+    if (!pairAt(T0, q, s, g, mm)) return false;
+    let lo = T0,
+      hi = T0,
+      cLo = HERE.c,
+      cHi = HERE.c;
+    for (let k = 0; k < 40; k++) {
+      if (hi >= 1 || (lo <= 0 && from === 0)) return true;
+      if (hi - lo > need) return true;
+      let moved = false;
+      if (cHi < -1e-6) {
+        const t = u > 0 ? Math.min(CLR.to, hi - (cHi * 0.999) / u) : CLR.to;
+        if (t > hi && pairAt(t, q, s, g, mm) && HERE.kind === kind0 && HERE.c < 0) {
+          hi = t;
+          cHi = HERE.c;
+          moved = true;
+        } else cHi = 0;
+      }
+      if (cLo < -1e-6) {
+        const t = u > 0 ? Math.max(from, lo + (cLo * 0.999) / u) : from;
+        if (t < lo && pairAt(t, q, s, g, mm) && HERE.kind === kind0 && HERE.c < 0) {
+          lo = t;
+          cLo = HERE.c;
+          moved = true;
+        } else cLo = 0;
+      }
+      if (!moved) return hi >= 1 || (lo <= 0 && from === 0) || hi - lo > need;
+    }
+    return false;
+  }
+  function deepest(t0, c0, q, s, g, mm, kind) {
+    const { from, to } = CLR;
+    let t = t0,
+      best = c0;
+    const at = (x) => (x >= from && x <= to && pairAt(x, q, s, g, mm) && HERE.kind === kind ? HERE.c : Infinity);
+    for (let h = (to - from) / 16; h > 1e-4; ) {
+      const a = at(t - h),
+        b = at(t + h);
       if (a < best && a <= b) {
         best = a;
         t -= h;
       } else if (b < best) {
         best = b;
         t += h;
-      } else h /= 2;
+      } else h /= 3;
     }
-    return best;
+    return t;
+  }
+  const SMALL = new Float64Array(6);
+  /* Is the pair too close all the time from t - w/2 to t + w/2? The shape, smaller by the movement in half that time
+     along each of its axes, must still be too close to the wire at t. */
+  function staysClose(t, w, q, s, g, mm, kind) {
+    const { from, to } = CLR,
+      F = MV.F;
+    let lo = Math.max(from, t - w / 2),
+      hi = Math.min(to, lo + w);
+    if (hi - lo < w) lo = Math.max(from, hi - w);
+    if (hi < 1 && !(lo <= 0 && from === 0) && hi - lo < w) return false;
+    const tm = (lo + hi) / 2;
+    if (!pairAt(lo, q, s, g, mm) || HERE.kind !== kind) return false;
+    const a0 = AT.alpha;
+    if (!pairAt(hi, q, s, g, mm) || HERE.kind !== kind) return false;
+    const a1 = AT.alpha;
+    if (!pairAt(tm, q, s, g, mm) || HERE.kind !== kind || !(HERE.c < 0)) return false;
+    CLR.h = (hi - lo) / 2 + 1e-12;
+    CLR.da = MV.bent ? Math.max(Math.abs(AT.alpha - a0), Math.abs(a1 - AT.alpha)) + 1e-12 : 0;
+    let c = 0;
+    while (!(q >= CA[c] && q < CB[c] && CKIND[c] !== 2)) if (++c >= MV.nc) return false;
+    shiftOf(c, MV.tree.leafOf[s]);
+    const o = 6 * s,
+      { x, y, z } = SH;
+    if (F.sAxis[s] < 0) {
+      for (let k = 0; k < 6; k++) SMALL[k] = F.sBox[o + k];
+      SMALL[0] += x;
+      SMALL[1] += y;
+      SMALL[2] += z;
+      SMALL[3] -= x;
+      SMALL[4] -= y;
+      SMALL[5] -= z;
+      if (SMALL[0] > SMALL[3] || SMALL[1] > SMALL[4] || SMALL[2] > SMALL[5]) return false;
+      exactBox(FRAME[g], HERE.i, SMALL, 0);
+    } else {
+      const a = F.sAxis[s],
+        o5 = 5 * s,
+        mu = a === 0 ? x : a === 1 ? y : z,
+        mv = a === 0 ? y : x,
+        mw = a === 2 ? y : z;
+      SMALL[0] = F.sCyl[o5];
+      SMALL[1] = F.sCyl[o5 + 1];
+      SMALL[2] = F.sCyl[o5 + 2] - Math.sqrt(mv * mv + mw * mw);
+      SMALL[3] = F.sCyl[o5 + 3] + mu;
+      SMALL[4] = F.sCyl[o5 + 4] - mu;
+      if (SMALL[2] < 0 || SMALL[3] > SMALL[4]) return false;
+      exactCyl(FRAME[g], HERE.i, a, SMALL, 0);
+    }
+    return RUN.d - RUN.wr - (kind === 1 ? mm : -0.1) < -1e-9;
+  }
+  const PAIRV = { v: 0.5, u: 0.5 };
+  function speedsOf(i, s, path, q, kind) {
+    const { vel } = MV.F,
+      base = shapeSpeed(s);
+    if (path.bend) {
+      if (!MV.bent) {
+        PAIRV.u = PAIRV.v = base;
+        return;
+      }
+      const { Rc, rn } = MV,
+        far = (La) =>
+          Math.max(
+            hypot(BX[q] + rn - La, hypot(BY[q], BZ[q])),
+            hypot(BX[q + 1] + rn - La, hypot(BY[q + 1], BZ[q + 1])),
+          ),
+        a = far(0),
+        b = far(Rc * path.amax * DEG);
+      PAIRV.v = MV.bend * Math.max(2 * Rc + rn, Math.min(a, b) - Rc * path.amax * DEG) + base;
+      PAIRV.u = MV.bend * path.lead * Math.max(a, b) + base;
+      return;
+    }
+    if (kind === 2) PAIRV.v = PAIRV.u = vel.pAx ? vel.pAx(MV.F.shapes[s]) : vel.rx ? 0 : base;
+    else if (vel.rx) PAIRV.v = PAIRV.u = Math.min(base, vel.rx * Math.max(headRadius(3 * i), headRadius(3 * i + 3)));
+    else PAIRV.v = PAIRV.u = vel.w(0, 0) + base;
   }
   function clearsMove(m, ctx, path, level) {
     const wr = ctx.T.wr;
-    CLR.target = wr + level + 1e-6;
-    CLR.pinTarget = wr - 0.1 + 1e-6;
+    CLR.target = wr + level + TOL;
+    CLR.pinTarget = wr - 0.1 + TOL;
     CLR.tests = CLR.evals = CLR.poses = CLR.depth = 0;
     RUN.wr = wr;
+    RUN.mgOf = ctx.P.margin;
     RUN.bending = path.pushing;
     CLR.tilt = liftTilt(path, ctx.P);
     prepare(m, ctx, null);
+    Sweep.useSpeeds(MV.F, m.vel);
+    CLR.from = 0;
+    CLR.to = 1;
+    CLR.open = false;
     let ta = 0;
     if (path.bend) {
       CLR.fork = path.Y > 0.01 ? path.fork - 1e-6 : -Infinity;
@@ -1643,12 +1635,16 @@
         const tc = Math.min(1, (path.contact - path.z0) / path.dz);
         if (tc > 0) {
           if (!layout(0)) return 0;
+          CLR.to = tc;
           const r = clearRange(0, tc);
-          if (r <= 0) return r;
+          if (r < 0) return r;
+          if (!r) CLR.open = true;
           ta = tc;
         }
       }
-      if (ta >= 1) return 1;
+      if (ta >= 1) return CLR.open ? 0 : 1;
+      CLR.from = ta;
+      CLR.to = 1;
       if (!layout((ta + 1) / 2)) return 0;
       if (!MV.bent) return 0;
     } else if (!layout(0)) return 0;
@@ -1660,12 +1656,14 @@
         const tc = (0.01 - path.Y) / path.dY;
         CLR.fork = path.Y > 0.01 ? up : -Infinity;
         const r = clearRange(0, tc);
-        if (r <= 0) return r;
+        if (r < 0) return r;
         CLR.fork = path.Y > 0.01 ? -Infinity : up;
-        return clearRange(tc, 1);
+        const r2 = clearRange(tc, 1);
+        return r2 < 0 ? r2 : r && r2;
       }
     } else if (MV.y > 0) CLR.fork = -Infinity;
-    return clearRange(ta, 1);
+    const r = clearRange(ta, 1);
+    return r > 0 && CLR.open ? 0 : r;
   }
   const API = { clears, CLR, CTUNE, start, step, resume, COUNT, TUNE, MV, DEBUG: { PAIR, PI, PS, PL, LIM, LIST, LC, LN, LD, LS, LV, CQ, CA, CB, reached, gapTo, limitOf, turnLimit, look, ONE, AT } };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

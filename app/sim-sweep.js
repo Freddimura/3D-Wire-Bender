@@ -6,110 +6,9 @@
   const { DEG } = root.WBSimVector || load('./sim-vector.js');
   const { liftPose } = root.WBSimKinematics || load('./sim-kinematics.js');
 
-  const GROUPS = ['disc', 'lift', 'head', 'fixed'];
+  const { flatModel } = root.WBSimShapes || load('./sim-shapes.js');
   const PIECE = 8,
     CAP = 40;
-
-  /* ---------------- flat machine model ---------------- */
-  const FLAT = new WeakMap();
-  function putBox(a, o, q) {
-    for (let k = 0; k < 3; k++) {
-      a[o + k] = +q.bmin[k];
-      a[o + 3 + k] = +q.bmax[k];
-    }
-  }
-  function flatModel(M) {
-    let F = FLAT.get(M);
-    if (F) return F;
-    const clusters = [],
-      kids = [],
-      shapes = [],
-      groups = [];
-    GROUPS.forEach((g, gi) => {
-      const c0 = clusters.length,
-        box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
-      for (const c of M.clusters[g]) {
-        const kid0 = kids.length;
-        for (const kid of c.kids || [c]) {
-          kids.push({ src: kid, s0: shapes.length, own: kid !== c && kid.prims.length > 1 });
-          shapes.push(...kid.prims);
-        }
-        clusters.push({ src: c, k0: kid0, k1: kids.length, multi: c.prims.length > 1 });
-        for (let k = 0; k < 3; k++) {
-          box[k] = Math.min(box[k], c.bmin[k]);
-          box[k + 3] = Math.max(box[k + 3], c.bmax[k]);
-        }
-      }
-      groups.push({
-        g,
-        gi,
-        bit: 1 << gi,
-        c0,
-        c1: clusters.length,
-        x0: box[0],
-        y0: box[1],
-        z0: box[2],
-        x1: box[3],
-        y1: box[4],
-        z1: box[5],
-      });
-    });
-    const nc = clusters.length,
-      nk = kids.length,
-      ns = shapes.length;
-    F = {
-      groups,
-      clusters: clusters.map((c) => c.src),
-      kids: kids.map((k) => k.src),
-      shapes,
-      nc,
-      nk,
-      ns,
-      cBox: new Float64Array(6 * nc),
-      cMulti: new Uint8Array(nc),
-      cKid: new Int32Array(nc + 1),
-      kBox: new Float64Array(6 * nk),
-      kOwn: new Uint8Array(nk),
-      kPlain: new Uint8Array(nk),
-      kShape: new Int32Array(nk + 1),
-      sBox: new Float64Array(6 * ns),
-      sAxis: new Int8Array(ns),
-      sCyl: new Float64Array(5 * ns),
-      sFlag: new Uint8Array(ns),
-      kMid: new Float64Array(6 * nk),
-      cV: new Float64Array(nc),
-      kV: new Float64Array(nk),
-      sV: new Float64Array(ns),
-      gV: new Float64Array(4),
-      vel: null,
-    };
-    clusters.forEach((c, i) => {
-      putBox(F.cBox, 6 * i, c.src);
-      F.cMulti[i] = c.multi ? 1 : 0;
-      F.cKid[i] = c.k0;
-    });
-    F.cKid[nc] = nk;
-    kids.forEach((k, i) => {
-      putBox(F.kBox, 6 * i, k.src);
-      for (let a = 0; a < 3; a++) {
-        F.kMid[6 * i + a] = (F.kBox[6 * i + a + 3] + F.kBox[6 * i + a]) / 2;
-        F.kMid[6 * i + a + 3] = (F.kBox[6 * i + a + 3] - F.kBox[6 * i + a]) / 2;
-      }
-      F.kOwn[i] = k.own ? 1 : 0;
-      F.kShape[i] = k.s0;
-      F.kPlain[i] = k.src.prims.some((q) => q.die || q.pin) ? 0 : 1;
-    });
-    F.kShape[nk] = ns;
-    shapes.forEach((q, i) => {
-      putBox(F.sBox, 6 * i, q);
-      const cyl = q.t === 'cyl';
-      F.sAxis[i] = cyl ? q.ax : -1;
-      if (cyl) F.sCyl.set([+q.c[0], +q.c[1], +q.r, +q.lo, +q.hi], 5 * i);
-      F.sFlag[i] = (q.die ? 1 : 0) | (q.pin ? 2 : 0);
-    });
-    FLAT.set(M, F);
-    return F;
-  }
 
   /* ---------------- state of one call ---------------- */
   const CAPACITY = 1 << 14;
@@ -985,6 +884,7 @@
     allowFor,
     pairV,
     groupSpeed,
+    useSpeeds,
     clusterSpeedOf: (F, c) => (F.cV[c] === F.cV[c] ? F.cV[c] : clusterSpeed(F, c)),
     kidSpeedOf: (F, k) => (F.kV[k] === F.kV[k] ? F.kV[k] : kidSpeed(F, k)),
     onAx: (root.WBSimVector || load('./sim-vector.js')).onAx,

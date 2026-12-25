@@ -326,6 +326,19 @@
     return -1;
   }
   /**
+   * How much faster than the disc the leg can turn in a plain bend, at most. With d = phi - al the leg's rate is
+   * pinR cos(d) / (pinR cos(d) + rn cos(al) - Rc sin(al)), and sin(d) is limited by the gap being 0.
+   * @param {{hr: number, wr: number, rn: number, Rc: number}} T tooling
+   * @param {{pinR: number}} P machine profile
+   * @returns {number} Infinity when there is no such limit
+   */
+  function legLead(T, P) {
+    const e = Math.hypot(T.rn, T.Rc),
+      sd = (e + T.Rc + T.hr + T.wr) / P.pinR,
+      q = sd < 1 ? P.pinR * Math.sqrt(1 - sd * sd) : 0;
+    return q > e ? 1 / (1 - e / q) : Infinity;
+  }
+  /**
    * The disc travel (deg) that bends the leg to al (deg, springback included): the inverse of legAngle.
    * @param {number} al leg angle (deg)
    * @param {{hr: number, wr: number, rn: number, Rc: number}} T tooling
@@ -480,6 +493,7 @@
     headToLift,
     lamMax,
     legAngle,
+    legLead,
     liftArm,
     liftPose,
     liftToHead,
