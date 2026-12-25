@@ -60,6 +60,42 @@
     { n: 'Cabinet', g: 'fixed', t: 'box', min: [-620, -265, -540], max: [-250, 140, 123] },
   ];
 
+  /* ---------------- a part's name in a sentence ---------------- */
+  /* the parts of this machine that have only their drawing number as a name in the CAD */
+  const NUMBERED = new Map([
+      ['EL-01', 'cabinet side +Y'],
+      ['EL-02', 'cabinet side -Y'],
+      ['CV-01', 'cabinet cover'],
+      ['CV-02', 'cabinet back'],
+      ['CV-03', 'cabinet front'],
+    ]),
+    GROUP = /^(head|lift|disc|fixed|ignore)$/i,
+    /* what CAD programs call a body that nobody named */
+    UNNAMED =
+      /^(body|solid|part|component|mesh|körper|bauteil|komponente)[\s_:-]*\d*( v\d+)?(:\d+)?$/i;
+  /**
+   * A machine part as a message names it, "head / HD-01 head plate 15 mm" as "head plate": without its group, drawing and
+   * product numbers and sizes, in lower case except for axes and short forms (+Y, DIN).
+   * @param {string} name a shape's name (n)
+   */
+  function partName(name) {
+    const levels = name
+      .split(' / ')
+      .map((level) => level.trim())
+      .filter((level) => level && !GROUP.test(level) && !UNNAMED.test(level));
+    const own = levels.pop();
+    if (!own) return name.trim().toLowerCase();
+    const words = own
+      .replace(/ with .*$/i, '')
+      .replace(/\b\d+([.,]\d+)? ?mm\b/gi, '')
+      .split(/\s+/)
+      .filter((word) => /^\d+$|^\D+$/.test(word));
+    if (!words.some((word) => /[a-zäöü]{2}/i.test(word))) return NUMBERED.get(own) || own;
+    return words
+      .map((word) => (/^[A-ZÄÖÜ][a-zäöüß]/.test(word) ? word.toLowerCase() : word))
+      .join(' ');
+  }
+
   /* the machine from CAD that ships with the app (set by the page once loaded) */
   let builtin = null,
     generation = 0;
@@ -201,7 +237,12 @@
     if (P.model && P.model.length) return 'c' + idOf(P.model);
     return !P.simpleModel && builtin ? 'b' + generation : 'd';
   }
-  const shapesOf = (P) =>
+  /**
+   * The shapes of the machine a profile asks for.
+   * @param {any} P
+   * @returns {any[]}
+   */
+  const machineShapes = (P) =>
     P.model && P.model.length ? P.model : !P.simpleModel && builtin ? builtin : DEFAULT_MODEL;
 
   /* ---------------- shapes, clusters and how far they reach ---------------- */
@@ -350,7 +391,7 @@
     const key = [machineId(P), P.lift, P.liftPivotX, P.liftPivotZ, liftArm(P)].join('|');
     return remember(SHARED, key, () =>
       assemble(
-        shapesOf(P).map((q, i) => withBox({ ...q }, i)),
+        machineShapes(P).map((q, i) => withBox({ ...q }, i)),
         P,
       ),
     );
@@ -434,7 +475,16 @@
     });
   }
 
-  const API = { DEFAULT_MODEL, buildModel, cleanModel, machineId, modelGen, setBuiltinModel };
+  const API = {
+    DEFAULT_MODEL,
+    buildModel,
+    cleanModel,
+    machineId,
+    machineShapes,
+    modelGen,
+    partName,
+    setBuiltinModel,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBSimModel = API;
 })(typeof window !== 'undefined' ? window : globalThis);

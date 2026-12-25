@@ -452,7 +452,7 @@ test(
           await page.setViewportSize({ width, height: 900 });
           await page.goto(url);
           await skipTour(page);
-          /* an unsaved part whose next step has a long hint: "Fix: Bend at point 1 hits the head / …" */
+          /* an unsaved part whose next step has a long hint: "Fix: Bend at point 1 hits the …" */
           await page.getByRole('button', { name: /^(SHAPES|FORMEN)/ }).click();
           await page.getByRole('button', { name: /^(Examples|Beispiele)$/ }).click();
           await page
@@ -463,6 +463,8 @@ test(
             .click();
           await page.locator('#bNext.err').waitFor({ timeout: 30_000 });
           const problems = await page.evaluate(() => {
+            /* a part of an imported machine may have a long name */
+            document.querySelector('#bNextT').firstChild.nodeValue += ' cover of the bend unit';
             const box = (selector) => document.querySelector(selector).getBoundingClientRect();
             const found = [];
             const tabs = box('nav.steps');
@@ -701,13 +703,13 @@ test(
       const [chip, next] = await page.evaluate(() =>
         ['#dMach', '#bNextT'].map((part) => document.querySelector(part).firstChild.textContent),
       );
-      assert.match(chip, /^Machine: Bend at point 1 hits the head/);
+      assert.match(chip, /^Machine: Bend at point 1 hits the nozzle block$/);
       assert.equal(chip, `Machine: ${next}`);
       const bad = await shown();
       assert.equal(bad.list.length, 1);
       assert.match(
         bad.list[0],
-        /^The bend at point 1 \(3rd in the bending order\): the wire hits the head/,
+        /^The bend at point 1 \(3rd in the bending order\): the wire hits the nozzle block/,
       );
       assert.match(bad.foot, /1 error/);
       assert.match(bad.tab, /1 error/);

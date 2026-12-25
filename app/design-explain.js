@@ -30,12 +30,6 @@
           ? LEVEL.WARN
           : LEVEL.OK;
 
-  /**
-   * A machine part's name without its drawing number ("BH-02 nozzle holder" → "nozzle holder").
-   * @param {string} [name]
-   */
-  const machinePartName = (name) => String(name || 'machine').replace(/^[A-Z]{2}-\d+\s+/, '');
-
   /* when it happens, by the kind of machine move */
   const WHEN = {
     feed: (b) => `while the wire feeds out for bend ${b}`,
@@ -47,7 +41,7 @@
   };
   /* where the wire is at that moment */
   const WHERE = {
-    below: ' At that moment it hangs below the wire, over the bend tower.',
+    below: ' At that moment it hangs below the wire, over the bend head.',
     behind: ' At that moment it swings back towards the head.',
     side: ' At that moment it passes beside the head.',
   };
@@ -76,7 +70,7 @@
     if (!clearance) return `${what} stays more than 30 mm from the machine all the way.`;
     const o = clearance,
       where = Object.hasOwn(WHERE, o.where) ? WHERE[o.where] : '',
-      part = machinePartName(o.prim),
+      part = o.prim || 'machine',
       level = clearanceLevel(o);
     if (level === LEVEL.ERR)
       return `${what} hits the ${part} ${whenText(o)} (${fmt(-o.c, 1)} mm into it).${where}`;
@@ -191,7 +185,6 @@
     NEAR_MM,
     LEVEL,
     clearanceLevel,
-    machinePartName,
     whenText,
     clearanceText,
     rangeText,

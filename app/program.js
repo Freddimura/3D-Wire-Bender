@@ -1315,7 +1315,7 @@
     const m = R.moves[st.k],
       b = R.bends.find((z) => z.i === m.bend);
     e.querySelector('.pvt').innerHTML =
-      `<b>${mmss(t)}</b>${b ? ` · bend ${b.dn}` : m.tail ? ' · tail' : ''} · ${esc(S.moveName(m, R))}<span class="${lvl}">${c.prim ? (lvl === 'err' ? 'hits the ' + esc(S.lc(c.prim.n)) : lvl === 'warn' ? fx(c.c, 1) + ' mm to the ' + esc(S.lc(c.prim.n)) : '') : ''}</span>`;
+      `<b>${mmss(t)}</b>${b ? ` · bend ${b.dn}` : m.tail ? ' · tail' : ''} · ${esc(S.moveName(m, R))}<span class="${lvl}">${c.prim ? (lvl === 'err' ? 'hits the ' + esc(S.partName(c.prim.n)) : lvl === 'warn' ? fx(c.c, 1) + ' mm to the ' + esc(S.partName(c.prim.n)) : '') : ''}</span>`;
   }
   function pvSoon(t) {
     PV.want = t;
@@ -1652,7 +1652,7 @@
     r.hidden = false;
     setHtml(
       r,
-      `<div><b>X</b>${fx(s.X, 2)} mm</div><div><b>Y</b>${fx(s.Y, 2)} mm</div><div><b>Z</b>${fx(s.Z, 2)}°</div><div><b>A</b>${fx(s.A, 2)}°</div><div class="cl ${lvl}">${c.prim ? `${lvl === 'err' ? 'Touching' : 'Clearance ' + fx(c.c, 1) + ' mm to'} the ${esc(S.lc(c.prim.n))}` : 'Nothing nearby'}</div>`,
+      `<div><b>X</b>${fx(s.X, 2)} mm</div><div><b>Y</b>${fx(s.Y, 2)} mm</div><div><b>Z</b>${fx(s.Z, 2)}°</div><div><b>A</b>${fx(s.A, 2)}°</div><div class="cl ${lvl}">${c.prim ? `${lvl === 'err' ? 'Touching' : 'Clearance ' + fx(c.c, 1) + ' mm to'} the ${esc(S.partName(c.prim.n))}` : 'Nothing nearby'}</div>`,
     );
     const curDn = grp ? grp.dn : null;
     if (curDn !== lastCurDn) {
@@ -2390,7 +2390,7 @@
       crit = acc ? acc.dims.filter((d) => d.crit) : [],
       critBad = crit.filter((d) => d.ok === false).length;
     e.innerHTML = `<div class="tile st ${st.cls}"><span>Simulation</span><b>${esc(st.t)}</b><small>shape within ${R.shapeDev < 0.01 ? '0.01' : fx(R.shapeDev, 3)} mm of the drawing</small></div>
-  <div class="tile ${ccls}"><span>Closest approach <i class="tip" tabindex="0" data-tip="The smallest gap between the wire and any machine part over the whole run, found by checking every move continuously (${R.moves.reduce((a, m) => a + m.res.samples.length, 0).toLocaleString()} samples spaced so no contact can fall between them). Margin ${fx(P.margin)} mm.">?</i></span><b class="c ${ccls}">${clr}${mi && mi.res.min >= 0 ? ' mm' : ''}</b><small>${mi ? esc(S.moveName(mi, R) + ' · ' + (mi.res.prim ? S.lc(mi.res.prim.n) : '')) : ''}</small></div>
+  <div class="tile ${ccls}"><span>Closest approach <i class="tip" tabindex="0" data-tip="The smallest gap between the wire and any machine part over the whole run, found by checking every move continuously (${R.moves.reduce((a, m) => a + m.res.samples.length, 0).toLocaleString()} samples spaced so no contact can fall between them). Margin ${fx(P.margin)} mm.">?</i></span><b class="c ${ccls}">${clr}${mi && mi.res.min >= 0 ? ' mm' : ''}</b><small>${mi ? esc(S.moveName(mi, R) + ' · ' + (mi.res.prim ? S.partName(mi.res.prim.n) : '')) : ''}</small></div>
   <div class="tile"><span>Run time</span><b>${mmss(R.time)}</b><small>${fx(R.U, 1)} mm of wire · from the ${R.rev ? 'last' : 'first'} point</small></div>
   ${T.force && T.force.lvl !== 'ok' ? forceTile(T) : ''}
   ${critBad ? `<button type="button" class="paccbad" id="pAccBad">Accuracy: ${critBad} of ${crit.length} critical out of tolerance</button>` : ''}`;
@@ -2507,15 +2507,11 @@
     renderSearch();
     $('#pWarnBlk').hidden = !L.length && $('#pSearch').hidden;
   }
-  /* what usually helps when the wire hits a given machine part */
+  /* what usually helps when the wire hits this machine part */
   function advText(x, b) {
-    const m = R.moves[x.move],
-      n = m && m.res.prim ? S.lc(m.res.prim.n) : '';
-    if (/head plate|quill|cabinet|housing|rail|motor|leg|bracket/.test(n))
-      return `<small class="hint" style="display:block;margin-top:4px">The leg made so far swings into the ${esc(n)}. A shorter leg before bend ${b.dn}, or a different bend order (other start end), usually clears it.</small>`;
-    if (/pin|disc/.test(n))
-      return `<small class="hint" style="display:block;margin-top:4px">The wire meets the bend tooling. A longer straight before bend ${b.dn} gives the pins room.</small>`;
-    return '';
+    const m = R.moves[x.move];
+    if (!m || !m.res.prim) return '';
+    return `<small class="hint" style="display:block;margin-top:4px">${esc(S.hitAdvice(m.res.prim, b, R.T))}</small>`;
   }
   const SBSRC = {
     calibrated: 'calibrated for this wire',
@@ -2551,12 +2547,6 @@
     hwSave(stats);
     if (visible()) renderHW();
   }
-  /* the collision model the machine changes start from */
-  const hwBase = () => (P.model && P.model.length ? P.model : planningWorkers.model);
-  function hwModel(v) {
-    const base = hwBase();
-    return base ? Insights.variantModel(base, v) : null;
-  }
   let hwRun = null;
   function hwCancel() {
     if (!hwRun) return;
@@ -2572,7 +2562,7 @@
     const d = hwLoad(),
       parts = Insights.recentParts(d, Insights.MAX_PARTS_TRIED);
     if (!parts.length) return;
-    const vars = Insights.variantsToTry(P.pinR, !!hwBase());
+    const vars = Insights.variantsToTry(P.pinR, S.machineShapes(P));
     const me = {
       n: 0,
       cur: 0,
@@ -2602,10 +2592,10 @@
     const one = async (v, q) => {
       const PP = {
         ...P,
-        model: Insights.changesModel(v) ? hwModel(v) : P.model,
+        model: Insights.changesModel(v) ? Insights.variantModel(S.machineShapes(P), v) : P.model,
         ...(v.pinR ? { pinR: v.pinR } : {}),
       };
-      me.now = `${v.label}: ${q.name}`;
+      me.now = `Trying on “${q.name}”: ${v.label}`;
       const job = planJob(q.part, PP, { stopAtHit: true }, (f) => {
         me.run.set(job, f);
         upd();
@@ -2671,7 +2661,7 @@
         '<p class="hint" style="margin:0">Plan a few parts. The app keeps track of what the wire hits on each one, so you can see which machine part gets in the way most and try changes to it here.</p>';
       return;
     }
-    const { n, clean, rows } = Insights.hitSummary(parts);
+    const { n, clean, rows } = Insights.hitSummary(parts, S.partName);
     let h = `<p class="hwsum">${n} part${n > 1 ? 's' : ''} planned recently · <b>${clean}</b> bend without collisions</p>`;
     if (rows.length)
       h +=
@@ -2679,7 +2669,7 @@
         rows
           .map(
             ([k, a]) =>
-              `<div class="hwbar"><span>${esc(S.lc(k))}${a.gen ? ' <small class="hint">(tooling)</small>' : ''}</span><span class="tr"><i style="width:${Math.round((a.c / n) * 100)}%"></i></span><span>${a.c} part${a.c === 1 ? '' : 's'}${a.w ? ` <small class="hint">+${a.w} close</small>` : ''}</span></div>`,
+              `<div class="hwbar"><span><span data-de="machine part">${esc(k)}</span>${a.gen ? ' <small class="hint">(tooling)</small>' : ''}</span><span class="tr"><i style="width:${Math.round((a.c / n) * 100)}%"></i></span><span>${a.c} part${a.c === 1 ? '' : 's'}${a.w ? ` <small class="hint">+${a.w} close</small>` : ''}</span></div>`,
           )
           .join('');
     h += `<div class="row" style="margin-top:10px"><button class="btn sm pri" id="hwGo">Try machine changes on ${Math.min(Insights.MAX_PARTS_TRIED, n)} recent part${n > 1 ? 's' : ''}</button><button class="btn sm" id="hwClear">Forget these parts</button></div>`;
@@ -2702,7 +2692,7 @@
             return `<tr class="${x.best ? 'best' : ''}"><td>${esc(x.label)}</td><td><b>${x.clean}</b> of ${L.n}${delta}</td><td>${fixed}${x.broke ? ` <span class="dn">· breaks ${x.broke}</span>` : ''}</td></tr>`;
           })
           .join('') +
-        `</tbody></table><p class="hint" style="margin:6px 0 0">Simulated ${new Date(L.t).toLocaleString()} on ${L.n} parts. "Nozzle nose longer" moves everything behind 20 mm from the nozzle face back (the nose and the carriage get longer); the bend unit stays at the nozzle.</p>`;
+        `</tbody></table><p class="hint" style="margin:6px 0 0">Simulated ${new Date(L.t).toLocaleString()} on ${L.n} part${L.n === 1 ? '' : 's'}. "Nozzle nose longer" moves everything behind 20 mm from the nozzle face back (the nose and the arm get longer); the bend unit stays at the nozzle.</p>`;
     }
     el.innerHTML = h;
     $('#hwGo').onclick = hwSimulate;
@@ -4393,7 +4383,7 @@
     bar.className = 'riskbar';
     bar.setAttribute('role', 'dialog');
     bar.setAttribute('aria-label', 'Check the closest moment');
-    bar.innerHTML = `<div><b>Closest moment</b> — ${esc(S.moveName(m, R))}: the wire ${gap} the ${esc(m.res.prim ? S.lc(m.res.prim.n) : 'machine')}. ${reduce ? 'Shown paused.' : 'Playing slowly in a loop.'}</div>
+    bar.innerHTML = `<div><b>Closest moment</b> — ${esc(S.moveName(m, R))}: the wire ${gap} the ${esc(m.res.prim ? S.partName(m.res.prim.n) : 'machine')}. ${reduce ? 'Shown paused.' : 'Playing slowly in a loop.'}</div>
   <label class="chk"><input type="checkbox" id="pRiskSkip"> Don't show this again</label><div class="row"><button class="btn" id="pRiskNo">Back</button><button class="btn pri" id="pRiskGo">Looks right — send</button></div>`;
     $('#pvp').appendChild(bar);
     WBU.placeToast();

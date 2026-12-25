@@ -164,14 +164,46 @@
       '· grün: Der nächste Punkt kann dorthin · rot: Die Maschine würde treffen · grau: nicht biegbar',
     ],
     ['The machine model is not loaded yet', 'Das Maschinenmodell ist noch nicht geladen'],
-    ['its top is {} mm under the wire{?}', 'seine Oberkante liegt {1} mm unter dem Draht{2}'],
-    ['(round, R {}, around the bend axis)', '(rund, R {1}, um die Biegeachse)'],
-    ['it sits under the wire', 'sie liegt unter dem Draht'],
     [
-      'The nozzle holder is Ø{} at the front and widens to Ø{} {} mm behind the nozzle',
-      'Der Düsenhalter ist vorn Ø{1} und weitet sich {3} mm hinter der Düse auf Ø{2}',
+      'The part is bent at the nozzle and swings around it with every bend and every turn of the head. On this machine ({t}, Ø{n} wire, tooling set {}) almost every collision is one of these. The drawings show the head from above or along the wire; red is a leg that hits, blue one that clears.',
+      'Das Teil wird an der Düse gebogen und schwenkt bei jeder Biegung und jeder Drehung des Kopfs um sie herum. Auf dieser Maschine ({1}, Draht Ø{2}, Werkzeugsatz {3}) ist fast jede Kollision eine von diesen. Die Zeichnungen zeigen den Kopf von oben oder entlang des Drahts; rot ist ein Schenkel, der trifft, blau einer, der frei bleibt.',
     ],
-    ['The nozzle holder widens behind the nozzle', 'Der Düsenhalter weitet sich hinter der Düse'],
+    ['{} (SIM lite: visible parts)', '{1} (SIM lite: sichtbare Teile)'],
+    ['Fix:', 'Abhilfe:'],
+    [
+      'keep the straight before such a bend at {} mm or more, or turn that leg up or down instead of sideways.',
+      'die Gerade vor so einer Biegung mindestens {1} mm lang machen oder den Schenkel nach oben oder unten statt zur Seite drehen.',
+    ],
+    ['The bend head is under the wire.', 'Der Biegekopf liegt unter dem Draht.'],
+    [
+      'The bend head is under the wire; its top is {} mm under the wire.',
+      'Der Biegekopf liegt unter dem Draht, seine Oberkante {1} mm darunter.',
+    ],
+    [
+      'The bend head is under the wire; its top is {} mm under the wire (round, R {}, around the bend axis).',
+      'Der Biegekopf liegt unter dem Draht, seine Oberkante {1} mm darunter (rund, R {2}, um die Biegeachse).',
+    ],
+    [
+      'A leg that points down when the head turns, or that the head turns towards it, swings into it.',
+      'Ein Schenkel, der nach unten zeigt, wenn der Kopf dreht, oder zu dem der Kopf hindreht, schwenkt hinein.',
+    ],
+    [
+      "draw the part so legs point up or sideways while the following bends are made; make the hanging leg the last one (bend from the other end); or keep it shorter than the head's top below the wire.",
+      'das Teil so zeichnen, dass die Schenkel nach oben oder zur Seite zeigen, während die folgenden Biegungen entstehen; den hängenden Schenkel zuletzt biegen (vom anderen Ende aus); oder ihn kürzer halten als den Abstand vom Draht zur Oberkante des Kopfs.',
+    ],
+    [
+      'The nose of the nozzle is Ø{} at the front and widens to Ø{} {} mm behind the nozzle.',
+      'Die Düsennase ist vorn Ø{1} und weitet sich {3} mm hinter der Düse auf Ø{2}.',
+    ],
+    ['The nose widens behind the nozzle.', 'Die Düsennase weitet sich hinter der Düse.'],
+    [
+      'The head plate starts {} mm behind the nozzle.',
+      'Die Kopfplatte beginnt {1} mm hinter der Düse.',
+    ],
+    [
+      'The head plate starts {} mm behind the nozzle with a Ø{} boss around the wire.',
+      'Die Kopfplatte beginnt {1} mm hinter der Düse, mit einem Bund Ø{2} um den Draht.',
+    ],
     [
       'Hover a coloured piece in Design to see where it comes close or hits. Coils are checked by the Coil tool for each size.',
       'Ein farbiges Stück in Entwurf überfahren, um zu sehen, wo es nahe kommt oder trifft. Spiralen prüft das Werkzeug Spirale für jede Größe.',
@@ -192,21 +224,16 @@
     ],
     ['Along the wire: the head under the wire', 'Entlang des Drahts: der Kopf unter dem Draht'],
     [
-      'Legs bent back towards the head reach the cone and the head plate',
-      'Schenkel, die zum Kopf zurückgebogen sind, erreichen den Konus und die Kopfplatte',
+      'Legs bent back towards the head reach the nose and the head plate',
+      'Schenkel, die zum Kopf zurückgebogen sind, erreichen die Düsennase und die Kopfplatte',
     ],
     [
-      '{}{}. A leg bent back (more than 90°) and longer than its distance from the wire reaches them.',
-      '{1}{2}. Ein zurückgebogener Schenkel (mehr als 90°), der länger ist als sein Abstand zum Draht, erreicht sie.',
+      'A leg bent back (more than 90°) and longer than its distance from the wire reaches them.',
+      'Ein zurückgebogener Schenkel (mehr als 90°), der länger ist als sein Abstand zum Draht, erreicht sie.',
     ],
     [
-      ', and the head plate starts {} mm behind it{?}',
-      ', und die Kopfplatte beginnt {1} mm dahinter{2}',
-    ],
-    ['with a Ø{} boss around the wire', 'mit einem Bund Ø{1} um den Draht'],
-    [
-      'From above: a leg bent back over the cone',
-      'Von oben: ein über den Konus zurückgebogener Schenkel',
+      'From above: a leg bent back over the nose',
+      'Von oben: ein über die Düsennase zurückgebogener Schenkel',
     ],
     [
       'open the bend to 90° or less, keep back-pointing legs short, or make them the last bend.',
@@ -222,8 +249,8 @@
       'Von oben: ein Rahmen, der sich an der Düse schließt',
     ],
     [
-      'leave a gap where the shape closes, make the side that ends up beside the wire long (it then passes outside the cone), or split the part in two and join it.',
-      'eine Lücke lassen, wo sich die Form schließt, die Seite, die am Ende neben dem Draht liegt, lang machen (sie läuft dann außen am Konus vorbei), oder das Teil in zwei teilen und verbinden.',
+      'leave a gap where the shape closes, make the side that ends up beside the wire long (it then passes outside the nose), or split the part in two and join it.',
+      'eine Lücke lassen, wo sich die Form schließt, die Seite, die am Ende neben dem Draht liegt, lang machen (sie läuft dann außen an der Düsennase vorbei), oder das Teil in zwei teilen und verbinden.',
     ],
     ['✕ can’t be bent with this wire', '✕ mit diesem Draht nicht biegbar'],
     ['No part yet', 'Noch kein Teil'],
@@ -387,13 +414,22 @@
     ['Running…', 'Läuft…'],
     ['Storage works', 'Speicher funktioniert'],
     ['Design checks a reference part', 'Entwurf prüft ein Referenzteil'],
+    ['{n} bends, {n} mm', '{1} Biegungen, {2} mm'],
     ['Simulation plans the reference part', 'Die Simulation plant das Referenzteil'],
+    ['{n} moves, {n} collision{s}', '{1} Bewegungen, {2} {2:Kollision|Kollisionen}'],
     ['Replay gives the same plan', 'Die Wiederholung ergibt denselben Plan'],
     [
       'Coordinated moves keep each axis inside its range',
       'Koordinierte Bewegungen halten jede Achse in ihrem Bereich',
     ],
+    ['{n} coordinated', '{1} koordiniert'],
+    [
+      'G-code is plain ASCII with a feed on every move',
+      'Der G-Code ist reines ASCII mit einem Vorschub in jeder Bewegung',
+    ],
+    ['{n} lines', '{1} Zeilen'],
     ['A worker plans in the background', 'Ein Worker plant im Hintergrund'],
+    ['collisions {n}, closest {n} mm', 'Kollisionen: {1}, kleinster Abstand {2} mm'],
     ['no answer in 30 s', 'keine Antwort in 30 s'],
     [
       'Coil shape builds and passes the checks',
@@ -818,8 +854,8 @@
     ['while the pins move for bend {}', 'während die Stifte für Biegung {1} fahren'],
     ['while the disc moves for bend {}', 'während die Scheibe für Biegung {1} fährt'],
     [
-      'At that moment it hangs below the wire, over the bend tower.',
-      'In diesem Moment hängt es unter dem Draht, über dem Biegeturm.',
+      'At that moment it hangs below the wire, over the bend head.',
+      'In diesem Moment hängt es unter dem Draht, über dem Biegekopf.',
     ],
     [
       'At that moment it swings back towards the head.',
@@ -875,8 +911,8 @@
       'Zwei Biegungen andersherum. Dieselbe Stiftregel wie beim U clip.',
     ],
     [
-      'The tip points back towards the head but is short (25 mm) and 35 mm out, so it passes beside the cone (rule 3).',
-      'Die Spitze zeigt zurück zum Kopf, ist aber kurz (25 mm) und 35 mm außen, sie läuft also neben dem Konus vorbei (Regel 3).',
+      'The tip points back towards the head but is short (25 mm) and 35 mm out, so it passes beside the nose (rule 3).',
+      'Die Spitze zeigt zurück zum Kopf, ist aber kurz (25 mm) und 35 mm außen, sie läuft also neben der Düsennase vorbei (Regel 3).',
     ],
     [
       'Legs bent up out of the drawing plane: nothing hangs below the wire while the head turns (rule 2).',
@@ -887,16 +923,16 @@
       'Ein niedrigerer, breiterer Bügel mit kurzen Füßen. Er läuft aus demselben Grund frei.',
     ],
     [
-      'A hook folded back over the first leg, 50 mm up: it stays clear of the cone.',
-      'Ein Haken, über den ersten Schenkel zurückgefaltet, 50 mm hoch: Er bleibt frei vom Konus.',
+      'A hook folded back over the first leg, 50 mm up: it stays clear of the nose.',
+      'Ein Haken, über den ersten Schenkel zurückgefaltet, 50 mm hoch: Er bleibt frei von der Düsennase.',
     ],
     [
       'Two 90° bends with a 35 mm offset: the long legs stay in front of and behind the bend zone.',
       'Zwei 90°-Biegungen mit 35 mm Versatz: Die langen Schenkel bleiben vor und hinter der Biegezone.',
     ],
     [
-      'A 3D hook: up, sideways, then back. Each leg points away from the tower when the next bend is made.',
-      'Ein 3D-Haken: nach oben, zur Seite, dann zurück. Jeder Schenkel zeigt vom Turm weg, wenn die nächste Biegung gemacht wird.',
+      'A 3D hook: up, sideways, then back. Each leg points away from the bend head when the next bend is made.',
+      'Ein 3D-Haken: nach oben, zur Seite, dann zurück. Jeder Schenkel zeigt vom Biegekopf weg, wenn die nächste Biegung gemacht wird.',
     ],
     [
       'A 45° jog, then a drop and a run: bent from the first point, the dropped leg is made after the jog.',
@@ -1127,6 +1163,8 @@
   /* rows whose English the code joins from pieces ('Collision' + ' in bend ' + n): a search for the sentence
      cannot find them in the code, so the test looks for their words */
   const JOINED = [
+    'The bend head is under the wire; its top is {} mm under the wire (round, R {}, around the bend axis).',
+    'The head plate starts {} mm behind the nozzle with a Ø{} boss around the wire.',
     'Drawing from the first point',
     'Drawing from the last point',
     'Kept {n} change{s}. Undo reverts it.',

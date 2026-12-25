@@ -3979,7 +3979,7 @@
             if (!mc || o.c < mc.c) mc = o;
           }
         el.title = mc
-          ? `Closest ${fmt(mc.c, 1)} mm, to the ${primName(mc.prim)}. Simulated on the machine in the background.`
+          ? `Closest ${fmt(mc.c, 1)} mm, to the ${mc.prim}. Simulated on the machine in the background.`
           : r.ins
             ? 'Nothing of the machine comes within 30 mm. Simulated on the machine in the background.'
             : `Closest ${fmt(r.minC, 1)} mm${r.minPrim ? ' to the ' + r.minPrim : ''}. Simulated on the machine in the background.`;
@@ -4075,9 +4075,6 @@
     return level === Explain.LEVEL.ERR ? TH.err : level === Explain.LEVEL.WARN ? TH.warn : TH.wire;
   }
   /* function declarations (hoisted): code above this section calls them while the page starts */
-  function primName(n) {
-    return Explain.machinePartName(n);
-  }
   function insSay(k, o) {
     return Explain.clearanceText(k, o);
   }
@@ -4758,21 +4755,25 @@
       },
     ];
     const rule = (n, t, body, pic, fix) =>
-      `<section class="rule"><div class="rpic">${pic}</div><div><h4>${n}. ${t}</h4><p>${body}</p><p class="fix"><b>Fix:</b> ${fix}</p></div></section>`;
+      `<section class="rule"><div class="rpic">${pic}</div><div><h4>${n}. <span>${t}</span></h4><p>${body}</p><p class="fix"><b>Fix:</b> ${fix}</p></div></section>`;
     const decks = d.decks.length
-      ? `its top is ${d.decks.map((z) => f(-z)).join(', ')} mm under the wire${d.twR ? ` (round, R ${f(d.twR)}, around the bend axis)` : ''}`
-      : 'it sits under the wire';
+      ? `; its top is ${d.decks.map((z) => f(-z)).join(', ')} mm under the wire${d.twR ? ` (round, R ${f(d.twR)}, around the bend axis)` : ''}`
+      : '';
     const nose =
-      d.noseF && d.noseM
-        ? `The nozzle holder is Ø${f(d.noseF.r * 2)} at the front and widens to Ø${f(d.noseM.r * 2)} ${f(-d.noseM.lo)} mm behind the nozzle`
-        : 'The nozzle holder widens behind the nozzle';
+        d.noseF && d.noseM
+          ? `The nose of the nozzle is Ø${f(d.noseF.r * 2)} at the front and widens to Ø${f(d.noseM.r * 2)} ${f(-d.noseM.lo)} mm behind the nozzle`
+          : 'The nose widens behind the nozzle',
+      plate =
+        d.plX != null
+          ? `<span>The head plate starts ${f(-d.plX)} mm behind the nozzle${d.boss ? ` with a Ø${f(d.boss.r * 2)} boss around the wire` : ''}.</span> `
+          : '';
     openModal(
       'How this machine collides',
       `<p class="hint" style="margin-top:0">The part is bent at the nozzle and swings around it with every bend and every turn of the head. On this machine (${esc(WBProgram.machineName ? WBProgram.machineName() : 'built-in model')}, Ø${fmt(+part.wireD || 2, 2)} wire, tooling set ${T.set || '?'}) almost every collision is one of these. The drawings show the head from above or along the wire; red is a leg that hits, blue one that clears.</p>
    ${rule(1, 'A leg lying where the pins rise', `For the next bend the pins rise next to the wire, ${fmt(T.pinX, 1)} mm in front of the nozzle, ${fmt(T.hr * 2, 1)} mm across. A leg bent sideways less than about <b>${d.pinClear} mm</b> before the next bend lies right over them, so they come up into it.`, svg('top', [...pinW, ...pinOK], [-50, 70, -40, 60], 'From above: pins and a sideways leg'), `keep the straight before such a bend at ${d.pinClear} mm or more, or turn that leg up or down instead of sideways.`)}
-   ${rule(2, 'Legs hanging below the wire hit the bend head', `The bend head is under the wire; ${decks}. A leg that points down when the head turns, or that the head turns towards it, swings into the tower.`, svg('end', [...hang, ...up], [-90, 90, -120, 70], 'Along the wire: the head under the wire'), `draw the part so legs point up or sideways while the following bends are made; make the hanging leg the last one (bend from the other end); or keep it shorter than the head's top below the wire.`)}
-   ${rule(3, 'Legs bent back towards the head reach the cone and the head plate', `${nose}${d.plX != null ? `, and the head plate starts ${f(-d.plX)} mm behind it${d.boss ? ` with a Ø${f(d.boss.r * 2)} boss around the wire` : ''}` : ''}. A leg bent back (more than 90°) and longer than its distance from the wire reaches them.`, svg('top', back, [-140, 60, -40, 110], 'From above: a leg bent back over the cone'), `open the bend to 90° or less, keep back-pointing legs short, or make them the last bend.`)}
-   ${rule(4, 'Shapes that come round meet the nozzle', `Closed or nearly closed shapes (frames, rings, hooks that curl in) bring the first leg back to the nozzle when the last bends are made.`, svg('top', round, [-90, 60, -40, 70], 'From above: a frame closing on the nozzle'), `leave a gap where the shape closes, make the side that ends up beside the wire long (it then passes outside the cone), or split the part in two and join it.`)}
+   ${rule(2, 'Legs hanging below the wire hit the bend head', `<span>The bend head is under the wire${decks}.</span> <span>A leg that points down when the head turns, or that the head turns towards it, swings into it.</span>`, svg('end', [...hang, ...up], [-90, 90, -120, 70], 'Along the wire: the head under the wire'), `draw the part so legs point up or sideways while the following bends are made; make the hanging leg the last one (bend from the other end); or keep it shorter than the head's top below the wire.`)}
+   ${rule(3, 'Legs bent back towards the head reach the nose and the head plate', `<span>${nose}.</span> ${plate}<span>A leg bent back (more than 90°) and longer than its distance from the wire reaches them.</span>`, svg('top', back, [-140, 60, -40, 110], 'From above: a leg bent back over the nose'), `open the bend to 90° or less, keep back-pointing legs short, or make them the last bend.`)}
+   ${rule(4, 'Shapes that come round meet the nozzle', `Closed or nearly closed shapes (frames, rings, hooks that curl in) bring the first leg back to the nozzle when the last bends are made.`, svg('top', round, [-90, 60, -40, 70], 'From above: a frame closing on the nozzle'), `leave a gap where the shape closes, make the side that ends up beside the wire long (it then passes outside the nose), or split the part in two and join it.`)}
    <p class="hint">Hover a coloured piece in Design to see where it comes close or hits. Coils are checked by the Coil tool for each size.</p>`,
     );
   }
@@ -6392,10 +6393,10 @@
       return c.iss.some((x) => x.lvl === 'err') ? false : `${g.N} arcs`;
     });
     await t('Machine model loaded', () => {
-      const r = R1 && R1.M && R1.M.prims ? R1.M.prims.length : 0;
-      return r >= 25 &&
-        R1.M.prims.some((q) => /tower cover|BH-21/i.test(q.n) || /^(BH-|RQ-)/.test(q.n))
-        ? `${r} collision shapes`
+      /* the simple model stands in for a machine that didn't load, or it was chosen */
+      const shapes = WBSim.machineShapes(P);
+      return shapes !== WBSim.DEFAULT_MODEL || P.simpleModel
+        ? `${shapes.length} collision shapes`
         : false;
     });
     show();

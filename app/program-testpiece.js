@@ -50,7 +50,7 @@
   /* why a plan can't be made, in words */
   function problemOf(plan) {
     const hit = plan.moves.find((m) => m.res.hit);
-    if (hit) return `The wire would hit the ${sim().lc(hit.res.prim.n)}.`;
+    if (hit) return `The wire would hit the ${sim().partName(hit.res.prim.n)}.`;
     return plan.errors.length ? plan.errors[0].msg : '';
   }
 

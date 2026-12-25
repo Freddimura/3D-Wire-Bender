@@ -87,7 +87,7 @@ test('next step: every step the button can show has German words', () => {
       machineCheck: {
         coll: true,
         errors: [],
-        hit: { pt: 2, prim: 'head / hd-04 nozzle block 18 mm' },
+        hit: { pt: 2, prim: 'nozzle block' },
       },
     },
     { machineCheck: { coll: false, errors: ['x'] } },
@@ -231,9 +231,7 @@ test('geometry helper: every kind of change has German words', () => {
   );
   de('· lengths any · angles ±2° · plane kept · radii kept');
   de('· lengths ±1 mm · angles kept · plane ±5° · radii may change · 2 critical');
-  de(
-    'The bend at point 1 (3rd in the bending order): the wire hits the head / hd-04 nozzle block 18 mm',
-  );
+  de('The bend at point 1 (3rd in the bending order): the wire hits the nozzle block');
   de("The bend at point 2 can't be made");
 });
 
@@ -284,15 +282,12 @@ test('Program: tiles, readout, bend list, details and accuracy', () => {
     ['shape within 0.01 mm of the drawing', 'Form innerhalb von 0.01 mm der Zeichnung'],
     ['98.9 mm of wire · from the first point', '98.9 mm Draht · vom ersten Punkt aus'],
     ['Bend 1, pins down · pin +y', 'Biegung 1, Stifte runter · „Stift +Y“'],
-    [
-      'Bend 3, bending · head / hd-04 nozzle block 18 mm',
-      'Biegung 3, Biegen · „head / hd-04 nozzle block 18 mm“',
-    ],
+    ['Bend 3, bending · nozzle block', 'Biegung 3, Biegen · „Düsenblock“'],
     ['Clearance 9 mm to the bend disc', 'Abstand 9 mm zu „Biegescheibe“'],
     ['Touching the pin −y', 'Berührt „Stift −Y“'],
     [
-      'Bend 3, release: the wire hits the head / hd-04 nozzle block 18 mm.',
-      'Biegung 3, Entlasten: Der Draht kollidiert mit „head / hd-04 nozzle block 18 mm“.',
+      'Bend 3, release: the wire hits the stage housing 2.',
+      'Biegung 3, Entlasten: Der Draht kollidiert mit „Gehäuse 2 des A-Drehtischs“.',
     ],
     ['Bend 3 from the + side', 'Biegung 3 von der +-Seite'],
     ['disc -98.4°', 'Scheibe -98.4°'],
@@ -333,17 +328,18 @@ test('Design: tab status, machine chip, footer and messages', () => {
     ["Machine: Bend at point 2 can't be made", 'Maschine: Biegung an Punkt 2 ist nicht machbar'],
     ["Machine: The part can't be bent", 'Maschine: Das Teil ist nicht biegbar'],
     ["✕ Bend at point 2 can't be made", '✕ Biegung an Punkt 2 ist nicht machbar'],
-    ['✕ Bend at point 1 hits the bend tower', '✕ Biegung an Punkt 1 kollidiert mit „bend tower“'],
+    /* a part of an imported machine keeps the name its CAD gives it */
+    ['✕ Bend at point 1 hits the bend tower', '✕ Biegung an Punkt 1 kollidiert mit „Bend tower“'],
     [
-      'Machine: Bend at point 1 hits the head / hd-04 nozzle block 18 mm',
-      'Maschine: Biegung an Punkt 1 kollidiert mit „head / hd-04 nozzle block 18 mm“',
+      'Machine: Bend at point 1 hits the head cover lower -Y',
+      'Maschine: Biegung an Punkt 1 kollidiert mit „Kopfabdeckung unten, −Y“',
     ],
     [
       'Machine: clears · 0:11 · finding safe ranges 78 %',
       'Maschine: frei · 0:11 · sichere Bereiche werden gesucht 78 %',
     ],
     ['Opened “L bracket”', '„L bracket“ geöffnet'],
-    ['The wire hits the bend tower', 'Der Draht kollidiert mit „bend tower“'],
+    ['The wire hits the Winkel40', 'Der Draht kollidiert mit „Winkel40“'],
     ['No collisions, 1 close call.', 'Keine Kollision, 1 Engstelle.'],
     ['No collisions, 2 close calls.', 'Keine Kollision, 2 Engstellen.'],
     ['Fix all (2)', 'Alle korrigieren (2)'],

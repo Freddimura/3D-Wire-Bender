@@ -17,9 +17,9 @@
   const { mvBend, mvDisc, mvFeed, mvLift, mvMulti, mvRot, moveDur, moveRange } =
     root.WBSimMoves || load('./sim-moves.js');
   const { forget, simMove, traceOf } = root.WBSimResult || load('./sim-result.js');
-  const { buildModel, cleanModel, DEFAULT_MODEL } = Model;
+  const { buildModel, cleanModel, DEFAULT_MODEL, machineShapes, partName } = Model;
   const { stepPlan } = root.WBSimPart || load('./sim-part.js');
-  const { fx } = root.WBSimNotes || load('./sim-notes.js');
+  const { fx, hitAdvice } = root.WBSimNotes || load('./sim-notes.js');
   const { closestPlaces } = root.WBSimInsight || load('./sim-insight.js');
   const { connect: connectPlanner, planGen, clearPrefix } = root.WBSimPlan || load('./sim-plan.js');
 
@@ -186,11 +186,6 @@
     return notes;
   }
   /* the machine from CAD that ships with the app (set by the page once loaded) */
-  /* part names in sentences: lower case, but keep part codes like BH-03 */
-  const S_lc = (n) =>
-    /^[A-Z]{2}-\d/.test(n)
-      ? n.replace(/^(\S+)\s+(.*)$/, (a, c, r) => c + ' ' + r.toLowerCase())
-      : n.toLowerCase();
   /* another built-in machine: nothing planned with the old one is used again */
   function setBuiltinModel(list) {
     clearPrefix();
@@ -750,7 +745,6 @@
     mvRot,
     mvMulti,
     mvBend,
-    lc: S_lc,
     machineId: Model.machineId,
   });
   function plan(part, P, opt) {
@@ -820,11 +814,12 @@
     const go = (build, ax, to, F) => {
       if (Math.abs(to - S[ax]) < 1e-3) return;
       const m = build(S, to, ctx),
-        r = simMove(m, ctx, false);
-      out.moves.push({ ax, to, F, min: r.min, hit: r.hit, prim: r.prim ? r.prim.n : null });
+        r = simMove(m, ctx, false),
+        prim = r.prim ? partName(r.prim.n) : null;
+      out.moves.push({ ax, to, F, min: r.min, hit: r.hit, prim });
       if (r.min < out.min) {
         out.min = r.min;
-        out.prim = r.prim ? r.prim.n : null;
+        out.prim = prim;
       }
       if (r.hit) out.hit = true;
       S = m.end;
@@ -885,7 +880,9 @@
       Fv = Math.max(1, Math.round((Lv / Math.max(1e-6, m.dur)) * 60)),
       words = ax.map(([a, v]) => a + f3(v)).join(' ');
     ax.forEach(([a, v]) => (cur[a] = v));
-    return `G1 ${words} F${Fv}${' '.repeat(Math.max(1, 14 - words.length))}; ${S_lc(moveName(m, R).replace(/^Bend \d+, /, ''))}`;
+    return `G1 ${words} F${Fv}${' '.repeat(Math.max(1, 14 - words.length))}; ${moveName(m, R)
+      .replace(/^Bend \d+, /, '')
+      .toLowerCase()}`;
   }
   /* one axis, or null when it is there already */
   function singleLine(m, to, cur) {
@@ -972,7 +969,7 @@
         `; Step bending: ${R.stepNote.bends} curve${R.stepNote.bends > 1 ? 's' : ''} as ${R.stepNote.steps} small bends, within ${fx(R.stepNote.dev, 2)} mm of the drawn arcs`,
       );
     L.push(
-      `; Simulated: ${R.coll ? R.coll + ' collision(s)' : 'no collisions'}, closest ${fx(R.minC)} mm${R.minAt != null && R.moves[R.minAt] && R.moves[R.minAt].res.prim ? ' (' + R.moves[R.minAt].res.prim.n + ')' : ''}; shape within ${R.shapeDev < 0.01 ? '0.01' : fx(R.shapeDev, 3)} mm of the design`,
+      `; Simulated: ${R.coll ? R.coll + ' collision(s)' : 'no collisions'}, closest ${fx(R.minC)} mm${R.minAt != null && R.moves[R.minAt] && R.moves[R.minAt].res.prim ? ' (' + partName(R.moves[R.minAt].res.prim.n) + ')' : ''}; shape within ${R.shapeDev < 0.01 ? '0.01' : fx(R.shapeDev, 3)} mm of the design`,
     );
     L.push(
       '; Before running: home ($H) and check G54: Z0 = pins straddle the wire, A0 = bend plane horizontal.',
@@ -1082,7 +1079,7 @@
       rho: Q.rho,
       cut: !!Q.cut,
       errors: Q.errors.map((e) => e.msg || String(e)),
-      minPrim: mn && mn.res.prim ? S_lc(mn.res.prim.n) : '',
+      minPrim: mn && mn.res.prim ? partName(mn.res.prim.n) : '',
       bends: Q.bends.map((b) => ({ i: b.i, pt: b.pt, dn: b.dn, s: b.s })),
       hitDn: hb ? hb.dn : null,
       errAt: eb ? { pt: eb.pt, dn: eb.dn } : null,
@@ -1091,7 +1088,7 @@
             pt: hb ? hb.pt : null,
             dn: hb ? hb.dn : null,
             step: hb && hb.step ? hb.step.k : null,
-            prim: hit.res.prim ? S_lc(hit.res.prim.n) : 'machine',
+            prim: hit.res.prim ? partName(hit.res.prim.n) : 'machine',
             tool: !!(hit.res.prim && (hit.res.prim.pin || hit.res.prim.g === 'disc')),
             kind: hit.kind,
             move: moveName(hit, Q),
@@ -1111,7 +1108,7 @@
         bend = m.bend != null && R.bends ? R.bends.find((b) => b.i === m.bend) : null;
       out[key] = {
         c: x.c,
-        prim: S_lc(x.shape.n),
+        prim: partName(x.shape.n),
         mi: x.mi,
         t: +x.t.toFixed(4),
         what: moveName(m, R),
@@ -1135,7 +1132,7 @@
     summarize,
     moveDur,
     moveRange,
-    lc: S_lc,
+    partName,
     ascii,
     MATPROP,
     strength,
@@ -1155,6 +1152,7 @@
     DEFAULT_MODEL,
     cleanProfile,
     cleanModel,
+    machineShapes,
     tooling,
     buildModel,
     plan,
@@ -1162,6 +1160,7 @@
     moveLines,
     resumeMoves,
     clearance,
+    hitAdvice,
     fx,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

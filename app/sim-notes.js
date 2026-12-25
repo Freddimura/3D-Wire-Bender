@@ -1,9 +1,12 @@
 /* Wire Bender planner (sim.js), part: what the planner says about a plan in words: the notes and warnings
-   about the part and its tooling, what the whole-part search changed and why, and the bend speed per leg.
+   about the part and its tooling, what the whole-part search changed and why, the bend speed per leg, and what helps
+   against a collision.
    No DOM; also runs in Node and in the planning worker. Split out of planGen in sim.js (code quality plan,
    step 11): the words and numbers are unchanged, which the golden files check. */
 (function (root) {
   'use strict';
+  const load = typeof require !== 'undefined' ? require : null;
+  const { partName } = root.WBSimModel || load('./sim-model.js');
 
   /**
    * A number for a sentence: at most d decimals, no trailing zeros, '—' when not finite.
@@ -158,7 +161,21 @@
     }
   }
 
-  const API = { fx, partNotes, explainChanges, searchNote, bendSpeedNote };
+  /**
+   * What usually helps when the wire hits a machine part at a bend.
+   * @param {{n: string, g: string, pin?: boolean}} shape the part's shape in the machine model
+   * @param {{dn: number, theta: number}} bend
+   * @param {{maxDesign: number}} T tooling (sim.js tooling)
+   */
+  function hitAdvice(shape, bend, T) {
+    if (shape.pin || shape.g === 'disc')
+      return `The wire meets the bend tooling. A longer straight before bend ${bend.dn} gives the pins room.`;
+    if (bend.theta > T.maxDesign)
+      return `This wire can be bent to ${fx(T.maxDesign, 1)}° in one bend. A larger radius goes farther: such a curve is made in small steps.`;
+    return `The leg made so far swings into the ${partName(shape.n)}. A shorter leg before bend ${bend.dn}, or a different bend order (other start end), usually clears it.`;
+  }
+
+  const API = { fx, partNotes, explainChanges, searchNote, bendSpeedNote, hitAdvice };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBSimNotes = API;
 })(typeof window !== 'undefined' ? window : globalThis);

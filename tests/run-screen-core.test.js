@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const RS = require('../app/run-screen-core.js');
 const { JOB } = require('../app/grbl-sender.js');
+const { partName } = require('../app/sim-model.js');
 
 const facts = (over = {}) => ({
   connected: true,
@@ -127,15 +128,13 @@ test('the bends list adds up a stepped curve and marks done and current bends', 
 });
 
 test('the Now line names the nearest machine part', () => {
-  assert.equal(RS.clearanceOf({ lvl: 'ok', c: null }), null);
-  assert.deepEqual(RS.clearanceOf({ lvl: 'warn', c: { c: 1.26, prim: { n: 'Bend Pin' } } }), {
+  const near = (lvl, c) => RS.clearanceOf({ lvl, c }, partName);
+  assert.equal(near('ok', null), null);
+  assert.deepEqual(near('warn', { c: 1.26, prim: { n: 'head / HD-02 nose' } }), {
     lead: 'Clearance 1.3 mm to the ',
-    part: 'bend pin',
+    part: 'nose',
   });
-  assert.equal(
-    RS.clearanceOf({ lvl: 'err', c: { c: 0, prim: { n: 'Head' } } })?.lead,
-    'Touching the ',
-  );
+  assert.equal(near('err', { c: 0, prim: { n: 'Pin +Y' } })?.lead, 'Touching the ');
 });
 
 test('resume options and the status line', () => {

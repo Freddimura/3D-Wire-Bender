@@ -1,6 +1,6 @@
 /* Shared pieces of the browser tests: the page served over http in Chromium. Set WB_CHROMIUM to a Chromium binary to
    use it instead of Playwright's own. */
-/* global window */
+/* global window, document, NodeFilter */
 const { chromium } = require('playwright');
 const { createServer } = require('../../web/serve');
 
@@ -61,4 +61,27 @@ async function plan(page) {
   await page.waitForFunction(() => window.WBProgram?.planCurrent());
 }
 
-module.exports = { open, skipTour, openExample, plan };
+/** In the German interface: the pieces of an element's text that still read like English once i18n.js has gone over it. */
+async function englishIn(page, selector) {
+  const left = (at) => {
+    const walk = document.createTreeWalker(document.querySelector(at), NodeFilter.SHOW_TEXT),
+      found = [];
+    while (walk.nextNode()) {
+      const text = walk.currentNode.nodeValue.replace('Wire Bender', '').trim();
+      if (
+        /\b(?:the|of|and|with|or|is|are|bends?|moves?|lines?|leg|wire|hits?|part|none)\b/i.test(
+          text,
+        )
+      )
+        found.push(text);
+    }
+    return found;
+  };
+  for (let tries = 0; tries < 20; tries++) {
+    if (!(await page.evaluate(left, selector)).length) return [];
+    await page.waitForTimeout(100);
+  }
+  return page.evaluate(left, selector);
+}
+
+module.exports = { open, skipTour, openExample, plan, englishIn };

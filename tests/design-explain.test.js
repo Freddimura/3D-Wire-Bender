@@ -14,12 +14,6 @@ test('clearance level: into the machine, within 5 mm, or clear', () => {
   assert.deepEqual(Object.values(E.LEVEL), ['ok', 'warn', 'err'], 'the CSS classes');
 });
 
-test('machine part names lose their drawing number', () => {
-  assert.equal(E.machinePartName('BH-02 nozzle holder'), 'nozzle holder');
-  assert.equal(E.machinePartName('bend tower'), 'bend tower');
-  assert.equal(E.machinePartName(undefined), 'machine');
-});
-
 test('when it happens, for each kind of machine move', () => {
   assert.equal(E.whenText({ tail: true, kind: 'bend', bend: 3 }), 'while the tail feeds out');
   assert.equal(E.whenText({ kind: 'feed', bend: 2 }), 'while the wire feeds out for bend 2');
@@ -37,14 +31,20 @@ test('when it happens, for each kind of machine move', () => {
 });
 
 test('the hover tip: hits, comes close, clears, or stays far', () => {
-  const hit = { c: -1.25, prim: 'BH-02 nozzle holder', kind: 'bend', bend: 2, where: 'behind' };
+  const hit = { c: -1.25, prim: 'nozzle holder', kind: 'bend', bend: 2, where: 'behind' };
   assert.equal(
     E.clearanceText('s1', hit),
     'This straight (1–2) hits the nozzle holder while bend 2 is made (1.3 mm into it). At that moment it swings back towards the head.',
   );
   assert.equal(
-    E.clearanceText('p3', { c: 2.04, prim: 'bend tower', kind: 'rot', bend: 4, where: 'below' }),
-    'The bend at point 3 comes within 2 mm of the bend tower while the head turns for bend 4. At that moment it hangs below the wire, over the bend tower.',
+    E.clearanceText('p3', {
+      c: 2.04,
+      prim: 'head cover front panel',
+      kind: 'rot',
+      bend: 4,
+      where: 'below',
+    }),
+    'The bend at point 3 comes within 2 mm of the head cover front panel while the head turns for bend 4. At that moment it hangs below the wire, over the bend head.',
   );
   assert.equal(
     E.clearanceText('s0', { c: 12.6, prim: 'pin', kind: 'feed', bend: 1, where: 'side' }),

@@ -1,7 +1,7 @@
 /* Wire Bender: Program's hardware insights (no DOM; also runs in Node for the tests). Each planned part is
    recorded with what the wire hits; the panel shows which machine parts get in the way most, and "Try
-   machine changes" plans the recent parts again on changed machines (a longer nozzle nose, a slimmer cone,
-   a smaller pin circle, lower tower decks) and counts the parts each change makes clean.
+   machine changes" plans the recent parts again on changed machines (a longer nozzle nose, a smaller pin circle; on
+   the simple machine model also a slimmer cone and lower tower decks) and counts the parts each change makes clean.
 
    Stored under wirecam.hwstats: {parts: {<sig>: record}, last: the last "Try machine changes" run | null}.
    program.js plans the parts, stores the statistics and draws the panel. */
@@ -14,13 +14,13 @@
   const MAX_PARTS_TRIED = 20;
   /* the panel lists this many machine parts the wire hits */
   const MAX_HIT_ROWS = 8;
-  /* the machine parts entirely behind this X (mm from the nozzle face) move back when the nose gets longer */
+  /* what lies behind this X (mm from the nozzle face) moves back when the nose gets longer */
   const NOSE_X = -20;
   /* the id of the machine as it is */
   const CURRENT = 'now';
 
-  /* machine variants: parts entirely behind X −20 move back (longer nozzle nose and carriage), a slimmer
-     holder flange, a smaller pin circle */
+  /* machine variants: what lies behind X −20 moves back (longer nozzle nose and carriage), a slimmer holder
+     flange, a smaller pin circle, lower tower decks */
   const VARIANTS = Object.freeze([
     { id: CURRENT, label: 'The machine as it is' },
     { id: 'n10', label: 'Nozzle nose 10 mm longer', nose: 10 },
@@ -172,41 +172,50 @@
   }
 
   /**
-   * A longer nose: what lies entirely behind NOSE_X moves back; a cylinder along X that reaches past it
-   * gets longer.
+   * A longer nose: what lies behind NOSE_X moves back, and what reaches across it gets longer, so no gap opens in a part
+   * that is made of many boxes.
    * @param {any} q
    * @param {number} nose mm
    */
   function moveBack(q, nose) {
+    /** @param {number} x */
+    const back = (x) => (x <= NOSE_X ? x - nose : x);
     if (q.t === 'box') {
-      if (q.max[0] <= NOSE_X) {
-        q.min[0] -= nose;
-        q.max[0] -= nose;
-      }
+      q.min[0] = back(q.min[0]);
+      q.max[0] = back(q.max[0]);
     } else if (q.t === 'cyl') {
       if (+q.ax === 0) {
-        if (q.hi <= NOSE_X) {
-          q.lo -= nose;
-          q.hi -= nose;
-        } else if (q.lo < NOSE_X) q.lo -= nose;
+        q.lo = back(q.lo);
+        q.hi = back(q.hi);
       } else if (q.c[0] + q.r <= NOSE_X) q.c[0] -= nose;
     }
   }
 
+  /* what a variant can change in the model */
+  const MODEL_CHANGES = /** @type {const} */ (['nose', 'flange', 'tower']);
   /** @param {Variant} variant */
-  const changesModel = (variant) => !!(variant.nose || variant.flange || variant.tower);
+  const changesModel = (variant) => MODEL_CHANGES.some((key) => !!variant[key]);
 
   /**
-   * The variants worth trying: a smaller pin circle only when it is smaller than the machine's, and model
-   * changes only when there is a model.
+   * The variants that change something on this machine: a pin circle smaller than its own, and in the model only what it
+   * has (the v5 machine has no cone and no tower).
    * @param {number} pinR the machine's pin circle radius
-   * @param {boolean} hasModel
+   * @param {any[]} base the collision model's shapes
    * @returns {Variant[]}
    */
-  const variantsToTry = (pinR, hasModel) =>
-    VARIANTS.filter((v) => !v.pinR || v.pinR < pinR - 0.5).filter(
-      (v) => (!v.nose && !v.flange) || hasModel,
+  function variantsToTry(pinR, base) {
+    const before = base.map((q) => JSON.stringify(q));
+    /** @param {Variant} variant */
+    const differs = (variant) =>
+      variantModel(base, variant).some((q, i) => JSON.stringify(q) !== before[i]);
+    return VARIANTS.filter(
+      (v) =>
+        (!v.pinR || v.pinR < pinR - 0.5) &&
+        MODEL_CHANGES.every(
+          (key) => !v[key] || differs({ id: v.id, label: v.label, [key]: v[key] }),
+        ),
     );
+  }
 
   /**
    * A part's result on a variant: clean, or what it hit, or its first error.
@@ -250,18 +259,28 @@
    * The panel's summary of the recorded parts: how many bend clean, and the machine parts the wire hits
    * most (parts hit, then parts close).
    * @param {PartRecord[]} parts
+   * @param {(name: string) => string} partName a machine part as messages name it (sim-model.js)
    * @returns {{n: number, clean: number, rows: [string, {c: number, w: number, gen: boolean}][]}}
    */
-  function hitSummary(parts) {
+  function hitSummary(parts, partName) {
     /** @type {Record<string, {c: number, w: number, gen: boolean}>} */
     const agg = {};
-    for (const q of parts)
-      for (const k in q.hits) {
-        const h = q.hits[k],
-          a = agg[k] || (agg[k] = { c: 0, w: 0, gen: h.gen });
+    for (const q of parts) {
+      /* two shapes with the same name count once for a part */
+      /** @type {Record<string, HitCount>} */
+      const hits = {};
+      for (const [name, h] of Object.entries(q.hits)) {
+        const k = partName(name),
+          sum = hits[k] || (hits[k] = { c: 0, w: 0, gen: h.gen });
+        sum.c += h.c;
+        sum.w += h.w;
+      }
+      for (const [k, h] of Object.entries(hits)) {
+        const a = agg[k] || (agg[k] = { c: 0, w: 0, gen: h.gen });
         if (h.c) a.c++;
         else if (h.w) a.w++;
       }
+    }
     const rows = Object.entries(agg)
       .sort((a, b) => b[1].c - a[1].c || b[1].w - a[1].w)
       .slice(0, MAX_HIT_ROWS);

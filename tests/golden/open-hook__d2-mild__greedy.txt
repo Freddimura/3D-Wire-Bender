@@ -17,7 +17,7 @@
   "errors": [],
   "hit": null,
   "minC": 1.8579,
-  "minPrim": "pin +y",
+  "minPrim": "pin +Y",
   "ok": true,
   "rev": false,
   "rho": -90,
@@ -28,7 +28,7 @@
 ; Open hook  (Wire Bender)
 ; Wire D2 mm Mild steel | tooling set T2 (pin head D13, $100 63.17) | nozzle bore 2.1 mm, exit R 1.5 | bend R 2.5 (centreline)
 ; Springback 0.82 % + 2.07 deg (physics) | lost motion 1.2 deg | developed length 147.9 mm
-; Simulated: no collisions, closest 1.86 mm (Pin +Y); shape within 0.01 mm of the design
+; Simulated: no collisions, closest 1.86 mm (pin +Y); shape within 0.01 mm of the design
 ; Before running: home ($H) and check G54: Z0 = pins straddle the wire, A0 = bend plane horizontal.
 ; X counts the wire fed from the tip at the nozzle exit (G92 X0 below).
 G21 G90 G94

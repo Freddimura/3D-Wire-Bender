@@ -27,7 +27,7 @@
   /** @param {string|number} n */
   const closeCalls = (n) => count(n, 'Engstelle', 'Engstellen');
 
-  /* the built-in tooling and model parts (sim.js), lower case as the messages quote them */
+  /* the parts of the machine as messages name them (partName in sim-model.js), in lower case; # stands for a number */
   /** @type {Record<string, string>} */
   const PRIM = {
     machine: 'Maschine',
@@ -45,9 +45,42 @@
     'quill flange': 'Pinolenflansch',
     table: 'Tisch',
     cabinet: 'Gehäuse',
+    /* the v5 machine */
+    nose: 'Düsennase',
+    'nozzle block': 'Düsenblock',
+    arm: 'Arm der Biegeeinheit',
+    'head cover upper -y': 'Kopfabdeckung oben, −Y',
+    'head cover upper +y': 'Kopfabdeckung oben, +Y',
+    'head cover lower -y': 'Kopfabdeckung unten, −Y',
+    'head cover lower +y': 'Kopfabdeckung unten, +Y',
+    'head cover front panel': 'Kopfabdeckung vorn',
+    'front plate': 'Frontplatte',
+    'stage table': 'A-Drehtisch',
+    'stage housing #': 'Gehäuse # des A-Drehtischs',
+    'a homing sensor inductive': 'Referenzsensor der A-Achse',
+    'cabinet side +y': 'Schrankseite +Y',
+    'cabinet side -y': 'Schrankseite −Y',
+    'cabinet cover': 'Schrankhaube',
+    'cabinet back': 'Schrankrückwand',
+    'cabinet front': 'Schrankfront',
+    'cabinet fan': 'Schranklüfter',
+    'floor beam front': 'Bodenprofil vorn',
+    'floor beam rear': 'Bodenprofil hinten',
+    'foot # pad': 'Stellfuß #',
+    'foot # stud': 'Gewindestange von Stellfuß #',
+    'foot # nut': 'Mutter von Stellfuß #',
   };
-  /** a machine part: the built-in ones in German, a CAD name as it is. Always in quotes. @param {string} name */
-  const prim = (name) => `„${PRIM[name.trim().toLowerCase()] || name.trim()}“`;
+  /** The German of a machine part's name, or null for a part the machine doesn't have. @param {string} name */
+  function partGerman(name) {
+    const key = name.trim().toLowerCase();
+    if (Object.hasOwn(PRIM, key)) return PRIM[key];
+    const number = /\b\d+\b/.exec(key),
+      row = number ? key.replace(number[0], '#') : '';
+    return Object.hasOwn(PRIM, row) ? PRIM[row].replace('#', number[0]) : null;
+  }
+  /** a machine part in a sentence, in quotes: a part of an imported machine as its CAD names it. @param {string} name */
+  const prim = (name) =>
+    `„${partGerman(name) || name.trim().replace(/^./, (first) => first.toUpperCase())}“`;
 
   /* the homed axes as the homing dialog names them (control.js) */
   /** @type {Record<string, string>} */
@@ -935,11 +968,7 @@
       /^(.+) · (.+)$/,
       (_, name, part) => {
         const de = move(name);
-        return de && PRIM[part.trim().toLowerCase()] !== undefined
-          ? `${de} · ${prim(part)}`
-          : de && /\S+ \/ \S+/.test(part)
-            ? `${de} · ${prim(part)}`
-            : null;
+        return de && `${de} · ${prim(part)}`;
       },
     ],
     [/^(.+)$/, (_, name) => move(name) || fix(name)],
@@ -967,7 +996,7 @@
     return null;
   }
 
-  const API = { EXACT, PRIM, MOVE, translate };
+  const API = { EXACT, PRIM, MOVE, partGerman, translate };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else /** @type {any} */ (root).WBTextDE = API;
 })(typeof window !== 'undefined' ? window : globalThis);

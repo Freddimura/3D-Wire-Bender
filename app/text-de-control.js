@@ -444,12 +444,8 @@
       'Die App weiß nicht, wo die Biegescheibe (Z) und der Kopf (A) zuletzt standen (erste Referenzfahrt, oder die letzte Bewegung wurde abgebrochen). Jede Achse im Tippbetrieb verfahren, bis ihr Schraubenkopf höchstens etwa {1}° von seinem Sensor entfernt ist (Karte Tippbetrieb), mit den Stiften unten. Die App sucht dann bis zu {2}° in jede Richtung.',
     ],
     [
-      'No resume program: the way from here to bend {} hits {t}. Stop, take the part out and start a new one.',
-      'Kein Programm zum Fortsetzen: Der Weg von hier zu Biegung {1} trifft {2}. Stoppen, das Teil herausnehmen und ein neues beginnen.',
-    ],
-    [
-      'No resume program: the way from here to bend {} hits the machine. Stop, take the part out and start a new one.',
-      'Kein Programm zum Fortsetzen: Der Weg von hier zu Biegung {1} trifft die Maschine. Stoppen, das Teil herausnehmen und ein neues beginnen.',
+      'No resume program: the way from here to bend {} hits the {t}. Stop, take the part out and start a new one.',
+      'Kein Programm zum Fortsetzen: Der Weg von hier zu Biegung {1} kollidiert mit „{2}“. Stoppen, das Teil herausnehmen und ein neues beginnen.',
     ],
     ['Batch: part {} of {} starts in 2 s.', 'Serie: Teil {1} von {2} beginnt in 2 s.'],
     [
@@ -851,7 +847,7 @@
       'the machine is not homed (since connecting, a driver alarm or the E-stop). Home ($H) first',
       'die Maschine ist nicht referenziert (seit dem Verbinden, einem Treiberalarm oder dem Not-Halt). Zuerst Referenzfahrt ($H)',
     ],
-    ['{} {} instead of {}', '{1} {2} statt {3}'],
+    ['{} {} instead of {n}', '{1} {2} statt {3}'],
     ['an arc move (G2)', 'eine Bogenbewegung (G2)'],
     ['an arc move (G3)', 'eine Bogenbewegung (G3)'],
     ['a work offset change (G10)', 'eine Änderung der Nullpunktverschiebung (G10)'],
