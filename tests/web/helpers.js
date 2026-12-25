@@ -1,6 +1,7 @@
 /* Shared pieces of the browser tests: the page served over http in Chromium. Set WB_CHROMIUM to a Chromium binary to
    use it instead of Playwright's own. */
 /* global window, document, NodeFilter */
+const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { createServer } = require('../../web/serve');
 
@@ -37,6 +38,22 @@ async function open(options = {}) {
     await new Promise((resolve) => server.close(resolve));
   };
   return { context, page, errors, url, close };
+}
+
+/**
+ * Runs a test on the page after the first-run tour, and fails on any error the page had.
+ * @param {(page: import('playwright').Page) => Promise<void>} run
+ */
+async function onPage(run) {
+  const { page, errors, url, close } = await open();
+  try {
+    await page.goto(url);
+    await skipTour(page);
+    await run(page);
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
 }
 
 async function skipTour(page) {
@@ -84,4 +101,4 @@ async function englishIn(page, selector) {
   return page.evaluate(left, selector);
 }
 
-module.exports = { open, skipTour, openExample, plan, englishIn };
+module.exports = { open, onPage, skipTour, openExample, plan, englishIn };
