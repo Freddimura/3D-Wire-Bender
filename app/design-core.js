@@ -8,6 +8,7 @@
   const load = typeof require !== 'undefined' ? require : null;
   const THREE = root.THREE || load('./vendor/three/three.min.js');
   const { bendSides, outOfTravel, turnWithinTravel } = root.WBSimTravel || load('./sim-travel.js');
+  const { TOUCHING } = root.WBSimVector || load('./sim-vector.js');
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
   const fmt = (v, d = 2) => {
     if (v == null || !isFinite(v)) return '—';
@@ -379,7 +380,7 @@
           `Remove the duplicate point ${i + 1 < n - 1 ? i + 1 : i}.`,
           { k: 'del', i: i + 1 < n - 1 ? i + 1 : i },
         );
-      else if (s.straight < -1e-6)
+      else if (s.straight < -TOUCHING)
         add(
           'err',
           { s: i },

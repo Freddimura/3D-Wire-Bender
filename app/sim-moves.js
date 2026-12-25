@@ -237,7 +237,21 @@
       },
     );
   }
-  /* bend: disc from zs to zs+s*zc; the wire follows the pushing pin after the lost motion */
+  /* How the wire follows the pushing pin while the disc turns z degrees from the start of a bend. A plain bend: by the
+     exact geometry. A step pushes on the curve made so far: from the first touch (lost) to where the pin holds the wire
+     as far round as the step needs (hold), evenly in between. leg: the angle for z; contact: the disc travel to the first
+     touch; lead: how much faster than the disc the leg turns, at most. */
+  function follow({ lost, hold }, amax, T, P) {
+    if (hold == null)
+      return {
+        leg: (z) => legAngle(z, T, P),
+        contact: discFor(0, T, P),
+        lead: legLead(T, P),
+      };
+    const rate = amax / (hold - lost);
+    return { leg: (z) => (z - lost) * rate, contact: lost, lead: rate };
+  }
+  /* bend: disc from zs to zs+s*zc; the wire follows the pushing pin after the lost motion. hold: null for a plain bend */
   function mvBend(S, bd, ctx) {
     const { T, M } = ctx,
       B = S.W,
@@ -247,9 +261,9 @@
       s = bd.s,
       zc = bd.zcmd,
       amax = bd.theta + bd.sb,
-      lost = bd.lost != null ? bd.lost : T.lost,
-      /* a plain bend: the leg follows the pin by the exact geometry; a step pushes on the curve (constant lost) */
-      leg = bd.exact ? (z) => legAngle(z, T, ctx.P) : (z) => z - lost;
+      step = bd.hold != null,
+      { leg, contact, lead } = follow(bd, amax, T, ctx.P),
+      swift = step ? Math.max(1, lead) : 1;
     const V = zc * DEG * (M.Rdisc + 2 * T.Rc + lm);
     const at = (t) => {
       const z = zc * t,
@@ -278,13 +292,13 @@
           floor,
           amax,
           leg,
-          contact: bd.exact ? discFor(0, T, ctx.P) : lost,
-          lead: bd.exact ? legLead(T, ctx.P) : 1,
+          contact,
+          lead,
         },
-        made: [kind, s, zc, bd.theta, bd.sb, lost, bd.exact ? 1 : 0],
+        made: [kind, s, zc, bd.theta, bd.sb, bd.lost, step ? bd.hold : 0],
         from: S,
         usesR: true,
-        w: (l, r) => w * (2 * T.Rc + T.rn + (r != null ? Math.min(l, r) : l)),
+        w: (l, r) => w * swift * (2 * T.Rc + T.rn + (r != null ? Math.min(l, r) : l)),
         p: (pr) => (pr.g === 'disc' ? w * primR(pr, 'z') : 0),
       };
     };
@@ -299,8 +313,9 @@
       V,
       vb(KIND.bend, 0, zc, -Infinity),
     );
-    /* release to the middle of the free window, the fork centred on the sprung-back leg: both pins clear it */
-    const zr = bd.exact ? forkOn(bd.theta, T, ctx.P) : bd.theta;
+    /* release to the middle of the free window, the fork centred on the sprung-back leg: both pins clear it. After a step
+       the pusher goes back to at least the gap it started with. */
+    const zr = step ? bd.theta / swift : forkOn(bd.theta, T, ctx.P);
     const at2 = (t) => {
       const z = zc + (zr - zc) * t,
         al = clamp(Math.max(bd.theta, leg(z)), 0, amax);

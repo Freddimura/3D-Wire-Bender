@@ -128,6 +128,35 @@ test('bends back to back, a straight through a point, and a 3D path', async () =
   assert.ok(Math.abs((await occtVolume(o3.text)).vol / o3.volume - 1) < 0.002);
 });
 
+test('arcs that overlap by a hair, from rounded points, give way until they touch', async () => {
+  /* three arcs of R 20 end to end, 60° each, with every radius a little too large for its corner */
+  const corner = 2 * 20 * Math.tan(Math.PI / 6),
+    at = [[-50, 0, 0]];
+  for (let i = 0, to = 0; i < 4; i++, to += Math.PI / 3) {
+    const [x, y] = at[i],
+      go = i === 0 ? 50 : i === 3 ? 50 : corner;
+    at.push([x + go * Math.cos(to), y + go * Math.sin(to), 0]);
+  }
+  for (const more of [0.00005, 0.003, 0.008]) {
+    const part = asPart('hook', at, 20 + more),
+      { sec } = X.sections(part),
+      out = X.toStep(part);
+    assert.ok(out.ok, `${more} mm: ${out.reason}`);
+    for (let i = 1; i < sec.length; i++)
+      assert.ok(
+        Math.hypot(...sec[i].a.map((v, k) => v - sec[i - 1].b[k])) < 1e-9,
+        `${more} mm: piece ${i + 1} starts where the one before it ends`,
+      );
+    const arcs = sec.filter((s) => s.kind === 'arc');
+    assert.equal(arcs.length, 3);
+    for (const arc of arcs) assert.ok(Math.abs(arc.R - 20) < 0.01);
+    const { meshes, vol } = await occtVolume(out.text);
+    assert.equal(meshes, 1);
+    assert.ok(Math.abs(vol / out.volume - 1) < 0.002);
+  }
+  assert.match(X.toStep(asPart('hook', at, 20.05)).reason, /overlap/, 'a real overlap is refused');
+});
+
 test('parts that cannot be a solid are refused with a reason', () => {
   assert.match(X.toStep(asPart('one', [[0, 0, 0]])).reason, /two points/);
   assert.match(

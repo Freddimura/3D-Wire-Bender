@@ -67,7 +67,7 @@ test('no part of the machine moves faster than the collision check takes it, in 
         Moves.mvDisc(start, start.Z + 60, ctx),
         Moves.mvRot(start, 80, ctx),
         Moves.mvMulti(start, { X: 5, Y: lift - start.Y, Z: start.Z - 40, A: -70 }, ctx),
-        ...Moves.mvBend(start, { theta: 40, sb: 2, s: 1, zcmd: 50, lost: 8 }, ctx),
+        ...Moves.mvBend(start, { theta: 40, sb: 2, s: 1, zcmd: 50, lost: 8, hold: 50 }, ctx),
       ];
     for (const m of moves)
       for (const q of ctx.M.prims) {
