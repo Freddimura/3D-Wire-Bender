@@ -10,7 +10,7 @@
   const { WORLD, LAM, RUN, CAP, ...Distance } = root.WBSimDistance || load('./sim-distance.js');
   const { exact, allowFor, pairV, groupSpeed, clusterSpeed, kidSpeed } = Distance;
   const { MOVE, AT, setMove, layout, bentAt, legAt, pose, place, onAxis, BL, FRAME, ...Wire } =
-    root.WBSimTrackWire || load('./sim-track-wire.js');
+    root.WBSimWire || load('./sim-wire.js');
   const { AXIS, ARC, FACETS, CKIND, CDIE, CW, CQ, CBOX, chunkBox, span, SPAN } = Wire;
   const { movement, closing, RATE } = Wire;
   const EPS = 1e-7,

@@ -40,6 +40,17 @@ interface Window {
   WBSimPart: unknown;
   WBSimNotes: unknown;
   WBSimPlan: unknown;
+  WBSimModel: unknown;
+  WBSimShapes: unknown;
+  WBSimPose: unknown;
+  WBSimNotice: unknown;
+  WBSimClear: unknown;
+  WBSimWire: unknown;
+  WBSimTrack: unknown;
+  WBSimMoves: unknown;
+  WBSimResult: unknown;
+  WBSimInsight: unknown;
+  WBSimScore: unknown;
   WBStep: unknown;
   WBStepOut: unknown;
 }

@@ -45,11 +45,11 @@
     machineId;
   /**
    * Hands the planner the machine side it plans with. sim.js calls this once when it loads.
-   * @param {{tooling: Function, buildModel: Function, simMove: Function, moveName: Function, moveDur: Function,
-   *   moveRange: Function, mvFeed: Function, mvLift: Function, mvDisc: Function, mvRot: Function, mvMulti: Function,
-   *   mvBend: Function, lc: Function, machineId: (P: any) => string}} machine tooling and model builders, the
-   *   move builders and their simulation, a machine part's name in lower case, and the machine a profile asks for as a
-   *   short text (cached moves and part states belong to one machine)
+   * @param {{tooling: Function, buildModel: Function, simMove: Function, traceOf: Function, moveName: Function,
+   *   moveDur: Function, moveRange: Function, mvFeed: Function, mvLift: Function, mvDisc: Function, mvRot: Function,
+   *   mvMulti: Function, mvBend: Function, lc: Function, machineId: (P: any) => string}} machine tooling and model
+   *   builders, the move builders, their simulation and its record, a machine part's name in lower case, and the machine
+   *   a profile asks for as a short text (cached moves and part states belong to one machine)
    */
   function connect(machine) {
     ({

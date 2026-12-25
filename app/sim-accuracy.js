@@ -229,8 +229,10 @@
       dph.fill(0);
       dl.fill(0);
       for (let k = 0; k < n; k++) {
-        if (use.a) for (let i = 0; i < th.length; i++) if (th[i] > 0) dth[i] = list[at++] * spread.angle;
-        if (use.r) for (let i = 0; i < th.length; i++) if (th[i] > 0) dph[i] = list[at++] * spread.plane;
+        if (use.a)
+          for (let i = 0; i < th.length; i++) if (th[i] > 0) dth[i] = list[at++] * spread.angle;
+        if (use.r)
+          for (let i = 0; i < th.length; i++) if (th[i] > 0) dph[i] = list[at++] * spread.plane;
         if (use.f) for (let j = 0; j < m; j++) dl[j] = list[at++] * spread.legs[j];
         if (use.a || use.r) this.build(this.out, null);
         else this.stretch(this.out);

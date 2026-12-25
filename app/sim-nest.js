@@ -38,7 +38,8 @@
       if (x.threeD) continue;
       const u = Math.max(1, Math.ceil(x.U));
       /* one more of the same part, until that reaches no new length (then more of them don't either) */
-      for (let k = 0; k < x.n && (k + 1) * u <= cap; k++) if (!addPart(reached, last, x, u, cap)) break;
+      for (let k = 0; k < x.n && (k + 1) * u <= cap; k++)
+        if (!addPart(reached, last, x, u, cap)) break;
       if (isReached(cap)) break;
     }
     let mm = cap;

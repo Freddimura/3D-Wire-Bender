@@ -545,5 +545,5 @@
     SPAN,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
-  else root.WBSimTrackWire = API;
+  else root.WBSimWire = API;
 })(typeof window !== 'undefined' ? window : globalThis);

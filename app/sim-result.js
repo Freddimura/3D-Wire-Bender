@@ -255,8 +255,20 @@
   }
   /* a finished result: plain data, with the same questions */
   class Result {
+    /**
+     * @param {{min: number, prim: any, p: number[] | null, t: number, n?: number, samples: number[][], hit: boolean,
+     *   partial?: boolean, capped?: boolean}} r
+     */
     constructor(r) {
-      Object.assign(this, r);
+      this.min = r.min;
+      this.prim = r.prim;
+      this.p = r.p;
+      this.t = r.t;
+      this.n = r.n;
+      this.samples = r.samples;
+      this.hit = r.hit;
+      this.partial = r.partial;
+      this.capped = r.capped;
     }
     clears(mm) {
       return this.min >= mm;
