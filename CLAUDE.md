@@ -160,7 +160,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `operator-core.js` | `WBOperator` | What Control's keys, safety bar and run screen buttons do in each machine and job state | **yes** |
 | `bringup-core.js` | `WBBringup` | Bring-up checklist: steps, automatic checks from machine snapshots, slow-mode override bytes, report | **yes** |
 | `bringup.js` | `WBBringupUI` | Control › *Bring-up checklist…*: watches the machine, draws the checklist, opens the first setup and machine tests | no |
-| `sim-nest.js` | `WBSimNest` | Planner part: nesting parts on feed rods (`rodSim`, `nestRods`) | **yes** |
+| `sim-nest.js` | `WBSimNest` | Planner part: nesting parts on feed rods (`rodSim`, `nestRods`), by the rule the run uses at a rod joint (`jointCheck` in `feed-core.js`; a test compares them) | **yes** |
 | `sim-accuracy.js` | `WBSimAccuracy` | Planner part: predicted accuracy of a part (`tolPredict`, Monte Carlo) | **yes** |
 | `sim-kinematics.js` | `WBSimKinematics` | Planner part: feeding, fork and pins around the wire, the wire bent round the die, the pose of the tilting pin lift arm (`liftPose`) | **yes** |
 | `sim-model.js` | `WBSimModel` | Planner part: the machine as the collision check sees it: boxes and cylinders of the built-in, imported or default machine, and the five shapes that depend on the tooling | **yes** |

@@ -128,7 +128,7 @@ function setup(shape, corners) {
   return { ctx, start: { X: 0, Y: 0, Z: 0, A: 0, W: { p, lam }, arcEnd: null, forkLen: 0 } };
 }
 
-test('a rod that lies flat on the disc: its far end moves faster than the step rule takes it', () => {
+test('the same for a rod that lies flat on the disc, whose far end moves much more than the rest', () => {
   const rod = { n: 'Rod', g: 'disc', t: 'cyl', ax: 0, c: [-5, -5], r: 2, lo: -20, hi: 85 },
     { ctx, start } = setup(rod, [
       [30, 0, 0],
