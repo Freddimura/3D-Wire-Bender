@@ -12,6 +12,7 @@
     root.WBSimTravel || load('./sim-travel.js');
   const { axisEnd, crossAt, discFor, forkAngle, forkReach, pusherAlign, pusherCross, pusherHold } =
     root.WBSimKinematics || load('./sim-kinematics.js');
+  const { keeps } = root.WBSimClear || load('./sim-clear.js');
   const {
     camGeometry,
     designToMachine,
@@ -105,8 +106,9 @@
     return keys;
   }
   /* One plan's fixed inputs and the state its phases share: the settings, tooling and machine model, the move context,
-   the prefix cache key, the part's corrections, the forced sequence the next run must follow (job.force) and the
-   directions already planned. */
+   the prefix cache key, the part's corrections, the forced sequence the next run must follow (job.force), the
+   directions already planned, and for shiftIfHit: whether a bend that hits had spare candidates (mayShift) and whether
+   such a bend uses them (spare). */
   function planJob(part, P, opt) {
     const wireD = +part.wireD || 2,
       T = tooling(P, wireD, part.material || ''),
@@ -157,6 +159,8 @@
       force: forced,
       base: null,
       planned: new Set(),
+      mayShift: false,
+      spare: false,
     };
   }
   /* the design points in bending order: as drawn, or from the last point */
@@ -195,12 +199,9 @@
     partNotes(res, part, job.T, base, job.wireD);
     if (opt.verdict) return yield* verdict(job, dirs, res);
     const canOpt = opt.optimize !== false && !job.forced && !opt.stopAtHit && !job.ctx.replay,
-      sc = canOpt ? 0.4 : 1;
-    let best = yield* planEachDirection(job, dirs, sc);
-    best = yield* preferCutEnd(job, dirs, best, res);
-    let srch = null;
-    if (canOpt && worthSearching(job, best))
-      ({ best, srch } = yield* wholePartSearch(job, dirs, best, shape, sc));
+      found = yield* shiftIfHit(job, () => bestPlan(job, dirs, res, shape, canOpt)),
+      { srch } = found;
+    let { best } = found;
     const forceOut = chosenSequence(best);
     res.sides = best && best.bends.length ? best.bends.map((b) => b.s) : null;
     if (canOpt && srch && job.ctx.rec && forceOut) best = yield* recordChosen(job, best, forceOut);
@@ -212,14 +213,45 @@
     finishResult(job, res, best, srch, forceOut, t0);
     return res;
   }
+  /* the greedy pass from each end, then the whole-part search if there is something to gain */
+  function* bestPlan(job, dirs, res, shape, canOpt) {
+    const sc = canOpt ? 0.4 : 1;
+    let best = yield* planEachDirection(job, dirs, sc);
+    best = yield* preferCutEnd(job, dirs, best, res);
+    if (canOpt && worthSearching(job, best))
+      return yield* wholePartSearch(job, dirs, best, shape, sc);
+    return { best, srch: null };
+  }
+  /* A part that hits the machine is planned once more, now with the pin shift for bends that hit without it: with both
+   pins to one side of the wire the disc stops 37° earlier. The better of the two plans counts. */
+  function* shiftIfHit(job, makePlan) {
+    const first = yield* makePlan();
+    if (!first.best.coll || !job.mayShift) return first;
+    job.spare = true;
+    job.planned.clear();
+    const again = makePlan();
+    let step = again.next();
+    while (!step.done) {
+      yield { progress: 0.99 };
+      step = again.next();
+    }
+    const second = step.value;
+    if (scoresBelow(second.best, first.best, !job.opt.verdict)) return second;
+    job.spare = false;
+    return first;
+  }
   /* a clean plan with full clearance is left as it is unless a search is asked for (Find a better plan) */
   const worthSearching = ({ P, opt }, best) =>
     !!best && best.bends.length > 0 && (!isClean(best, P) || typeof opt.optimize === 'object');
   /* opt.verdict asks only whether the part bends without a hit or an error (safe ranges and Where next ask that for
    hundreds of parts): the result has the same hits and errors as a full plan, and no moves, distances or warnings. */
   function* verdict(job, dirs, res) {
-    if (yield* bendsFreely(job, dirs, res)) return res;
-    return verdictOf(res, yield* planEachDirection(job, dirs, 1));
+    const free = res.errors.length ? null : yield* bendsFreely(job, dirs);
+    if (free) return verdictOf(res, free);
+    const { best } = yield* shiftIfHit(job, function* () {
+      return { best: yield* planEachDirection(job, dirs, 1) };
+    });
+    return verdictOf(res, best);
   }
   function verdictOf(res, run) {
     res.errors = res.errors.concat(run.errors);
@@ -233,11 +265,11 @@
     });
   }
   /* Moves run one after the other are enough to tell that a part bends: a coordinated move that hits is never kept, so
-   when none of the separate moves hits, the plan has no hit. True with the result filled in when one of the ends works;
-   otherwise the plan is worked out the usual way, because running moves together may still avoid a hit. */
-  function* bendsFreely(job, dirs, res) {
-    if (res.errors.length) return false;
+   when none of the separate moves hits, the plan has no hit. The pass from the first end that works, or null: then the
+   plan is worked out the usual way, because running moves together may still avoid a hit. */
+  function* bendsFreely(job, dirs) {
     job.light = true;
+    job.spare = true;
     try {
       for (let k = 0; k < dirs.length; k++) {
         const run = yield* planDir(
@@ -247,14 +279,13 @@
           k / dirs.length,
           1 / dirs.length,
         );
-        if (run.cut || run.coll || run.errors.length || run.moves.length >= 1000) continue;
-        verdictOf(res, run);
-        return true;
+        if (!run.cut && !run.coll && !run.errors.length && run.moves.length < 1000) return run;
       }
     } finally {
       job.light = false;
+      job.spare = false;
     }
-    return false;
+    return null;
   }
   /* the result before planning: the part's tooling problem, if any */
   function emptyResult(job) {
@@ -671,6 +702,7 @@
     flushCarry(run, nb);
     yield { progress: p0 + (pw * nb) / (nb + 1) };
     if (!run.out.cut) planTail(job, geo, run);
+    if (run.out.split) job.mayShift = true;
     countTrouble(job.P, run.out);
     if (!job.light) shapeCheck(job, geo, run, rho);
     const out = run.out;
@@ -689,6 +721,7 @@
         minAt: null,
         coll: 0,
         warn: 0,
+        split: false,
       },
       S: {
         X: 0,
@@ -742,7 +775,8 @@
    of the same part with a change further on (safe ranges, the geometry helper, edits) starts from there. A forced
    choice (the whole-part search) only shapes its own bend, so each bend's forced side and key go into the key at that
    bend: the search's candidates then share the bends before the one they change. The part's bend count goes in too,
-   because every bend record carries it. */
+   because every bend record carries it. A plan with spare candidates (shiftIfHit) shares the states up to the first bend
+   that needs them; from there on the two go their own ways (out.split). */
   function prefixKeys(job, geo, rho) {
     const { pcBase, corr } = job,
       FORCE = job.force,
@@ -788,19 +822,21 @@
     }
     return pk;
   }
+  const ownKey = (job, key) => key + (job.spare ? '|spare' : '|usual');
   /* start from the latest cached bend of this part, if any */
   function restorePrefix(job, geo, rho, run) {
     const pk = prefixKeys(job, geo, rho);
     run.pk = pk;
     for (let j = geo.nb; j >= 2; j--) {
-      const c = PREFIX.get(pk[j]);
+      const key = [ownKey(job, pk[j]), pk[j]].find((k) => PREFIX.has(k)),
+        c = PREFIX.get(key);
       if (c) {
         run.S = c.S;
         run.prevBend = c.prevBend;
         run.carry = c.carry.slice();
         run.out = copyOut(c.out);
-        PREFIX.delete(pk[j]);
-        PREFIX.set(pk[j], c);
+        PREFIX.delete(key);
+        PREFIX.set(key, c);
         run.i0 = j;
         PREFIX.hits = (PREFIX.hits || 0) + 1;
         break;
@@ -809,9 +845,9 @@
   }
   /* cache the state at the start of bend i (not for the first bend planned in this pass) */
   function savePrefix(job, run, i) {
-    const pk = run.pk;
-    if (!job.pcOn || i <= run.i0 || !pk[i] || PREFIX.has(pk[i])) return;
-    PREFIX.set(pk[i], {
+    const key = run.out.split ? ownKey(job, run.pk[i]) : run.pk[i];
+    if (!job.pcOn || i <= run.i0 || !run.pk[i] || PREFIX.has(key)) return;
+    PREFIX.set(key, {
       S: run.S,
       prevBend: run.prevBend,
       carry: run.carry.slice(),
@@ -829,9 +865,9 @@
     const keep = keepPins(job, geo, i, b.step);
     if (!leftOut(run, b)) reachErrors(job, geo, run, b);
     const cands = candidates(job, geo, run, b, step.rho),
-      firstStep = !(b.step && b.step.k > 1 && run.prevBend);
-    if (firstStep) forceChoice(job, b, cands);
-    const bc = { job, b, cands, stayLow: keep.low, yLow: run.yLow, at: step.at };
+      firstStep = !(b.step && b.step.k > 1 && run.prevBend),
+      spares = firstStep ? forceChoice(job, b, cands) : [];
+    const bc = { job, run, b, cands, spares, stayLow: keep.low, yLow: run.yLow, at: step.at };
     let pick = yield* choose(bc, run.S, keep.up);
     /* pins kept up didn't work out: lower them after the feed and do this step the plain way */
     if (pick && pick.hit && (run.S.Y > 1e-9 || keep.up))
@@ -1026,18 +1062,19 @@
       cands.push({ s: prevBend.s, A: prevBend.A, shift: false, order: 'down', cost: 0 });
       return cands;
     }
-    const shifts = !P.allowShift || st ? [false] : shiftOptions(zc, T.direct);
+    const shifts = !P.allowShift || st ? [{ shift: false }] : shiftOptions(zc, T.direct);
     for (const s of bendSides(P.bidir, ov[pt])) {
       const b0 = headAngle(G.a[i], rho, s);
       for (const w of [0, 360, -360]) {
         const A = b0 + w;
         if (!withinTravel(A, P.rotLimit)) continue;
-        for (const shift of shifts)
+        for (const { shift, spare = false } of shifts)
           for (const order of st ? ['down'] : ['down', 'up'])
             cands.push({
               s,
               A,
               shift,
+              spare,
               order,
               cost:
                 Math.abs(A - run.S.A) +
@@ -1050,16 +1087,17 @@
     cands.sort((a, c) => a.cost - c.cost);
     return cands;
   }
-  /* pin shift: needed near the direct reach, tried as well a little below it */
+  /* pin shift: needed near the direct reach, tried as well a little below it. Farther below it is spare: only for a bend
+   that hits the machine without it. */
   function shiftOptions(zc, direct) {
-    if (zc > direct - 0.05) return [true];
-    if (zc > direct - 5) return [false, true];
-    return [false];
+    if (zc > direct - 0.05) return [{ shift: true }];
+    return [{ shift: false }, { shift: true, spare: zc <= direct - 5 }];
   }
   function candKey(c) {
     return `${c.s}|${+c.A.toFixed(3)}|${c.shift ? 1 : 0}|${c.order}`;
   }
-  /* the whole-part search's forced side or candidate at this bend; the bend keeps the list of its choices (alts) */
+  /* the whole-part search's forced side or candidate at this bend; the bend keeps the list of its choices (alts). Takes
+   the spare candidates out of the list and returns them. */
   function forceChoice(job, b, cands) {
     const FORCE = job.force,
       i = b.i;
@@ -1071,16 +1109,15 @@
         cands.push(...f);
       }
     }
-    b.alts = cands.map(candKey);
-    const fk = FORCE && FORCE.keys && FORCE.keys[i];
-    if (fk) {
-      const f = cands.find((c) => candKey(c) === fk);
-      if (f) {
-        cands.length = 0;
-        cands.push(f);
-        b.forced = true;
-      }
-    }
+    const spares = cands.filter((c) => c.spare),
+      usual = cands.filter((c) => !c.spare);
+    b.alts = usual.map(candKey);
+    const fk = FORCE && FORCE.keys && FORCE.keys[i],
+      forced = fk && cands.find((c) => candKey(c) === fk);
+    cands.length = 0;
+    cands.push(...(forced ? [forced] : usual));
+    if (forced) b.forced = true;
+    return forced ? [] : spares;
   }
   /* the moves of one candidate from state St: turn the head and set the disc, pins up (or pins up first, then turn),
    bend and release, pins down unless up stays true */
@@ -1140,14 +1177,28 @@
     if (!up) addMove(mvLift(St, stayLow ? yLow : 0, ctx));
     return { seq, end: St, psi: f.psi, zc: zcB, lost: lostB, noReach };
   }
-  /* try the candidates in order (at most 24) and keep the best: no hit, then a later first hit, then more clearance;
-   stop at the first that clears by the margin */
+  /* the best candidate, or one of the spare ones when all others hit the machine and the pin shift may help */
   function* choose(bc, St, up) {
-    const { job, cands } = bc,
+    const { job, run, cands, spares } = bc,
+      hits = [],
+      pick = yield* bestOf(bc, cands, { pick: null, hits }, St, up);
+    if (!pick || !pick.hit || !spares.length || !hits.some((c) => onlyDisc(c, job.ctx)))
+      return pick;
+    run.out.split = true;
+    return job.spare ? yield* bestOf(bc, spares, { pick, hits }, St, up) : pick;
+  }
+  /* Is nothing but the bend disc, with its pins, in the way of the move that hits? With the pin shift the wire goes the
+   same way, so it meets every other part of the machine again. */
+  const ALL_BUT_DISC = 14; // sim-clear.js: the groups lift, head and fixed
+  const onlyDisc = ({ seq, hitAt }, ctx) => keeps(seq[hitAt], ctx, 0, ALL_BUT_DISC) >= 0;
+  /* try the candidates in order (at most 24) and keep the best: no hit, then a later first hit, then more clearance;
+   stop at the first that clears by the margin. pick is the best so far; those that hit go into hits. */
+  function* bestOf(bc, cands, { pick, hits }, St, up) {
+    const { job } = bc,
       { P, ctx } = job;
-    let pick = null;
     for (let ci = 0; ci < cands.length && ci < 24; ci++) {
-      const cand = tryCandidate(ctx, bc, ci, St, up);
+      const cand = tryCandidate(ctx, bc, cands[ci], ci < cands.length - 1, St, up);
+      if (cand.hit) hits.push(cand);
       if (job.opt.verdict && pick && cand.hit && pick.hit && cand.hitAt === pick.hitAt)
         (pick.rivals = pick.rivals || []).push(cand);
       else if (better(cand, pick, P.margin)) pick = cand;
@@ -1156,15 +1207,13 @@
     }
     return pick;
   }
-  /* one candidate's moves, simulated until the first hit */
-  function tryCandidate(ctx, bc, ci, St, up) {
-    const cands = bc.cands,
-      c = cands[ci],
-      { seq, end, psi, zc: zcB, lost: lostB, noReach } = buildBend(bc, c, St, up),
+  /* one candidate's moves, simulated until the first hit (stop: only up to where it is) */
+  function tryCandidate(ctx, bc, c, stop, St, up) {
+    const { seq, end, psi, zc: zcB, lost: lostB, noReach } = buildBend(bc, c, St, up),
       rs = [];
     let hitAt = -1;
     for (let k = 0; k < seq.length; k++) {
-      const r = simMove(seq[k], ctx, ci < cands.length - 1);
+      const r = simMove(seq[k], ctx, stop);
       rs.push(r);
       if (r.hit) {
         hitAt = k;
