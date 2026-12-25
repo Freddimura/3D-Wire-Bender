@@ -1,5 +1,6 @@
 /* Wire Bender planner (sim.js), part: where the wire is, seen from each group of machine parts, at any moment of a move,
-   and which way it goes from there. The whole-move check (sim-clear.js) works from it.
+   which way it goes from there, and how much that way can curve. The whole-move check (sim-clear.js, sim-notice.js) works
+   from it.
    No DOM; also runs in Node and in the planning worker. */
 (function (root) {
   'use strict';
@@ -442,7 +443,127 @@
     }
   }
 
-  const API = { MOVE, STILL, Pose, wireNote, flatWire, setMove, setPose, setSpan, legAt, frame };
+  /* ---------------- points of the wire at that moment ---------------- */
+  const MOST = 64; // points looked at together
+  /* the points and their speeds, in the frame that was asked for: x, y, z side by side */
+  const Q = new Float64Array(3 * MOST),
+    V = new Float64Array(3 * MOST);
+  /** The wire's points a to b (at most MOST - 1 apart) in the frame of group f, into Q and V. */
+  function placeRun(at, f, a, b) {
+    frame(at, f);
+    const { at: m, go: v } = at,
+      { xyz } = MOVE.wire,
+      o = 12 * f;
+    for (let i = a, j = 3 * a, k = 0; i <= b; i++, j += 3, k += 3) {
+      const x = xyz[j],
+        y = xyz[j + 1],
+        z = xyz[j + 2];
+      Q[k] = m[o] * x + m[o + 1] * y + m[o + 2] * z + m[o + 3];
+      Q[k + 1] = m[o + 4] * x + m[o + 5] * y + m[o + 6] * z + m[o + 7];
+      Q[k + 2] = m[o + 8] * x + m[o + 9] * y + m[o + 10] * z + m[o + 11];
+      V[k] = v[o] * x + v[o + 1] * y + v[o + 2] * z + v[o + 3];
+      V[k + 1] = v[o + 4] * x + v[o + 5] * y + v[o + 6] * z + v[o + 7];
+      V[k + 2] = v[o + 8] * x + v[o + 9] * y + v[o + 10] * z + v[o + 11];
+    }
+    if (!MOVE.bent) return;
+    /* wire that has gone into the arc by the start of the stretch is not on the leg any more */
+    const cut = MOVE.Rc * (at.leg0 < at.leg1 ? at.leg0 : at.leg1);
+    if (MOVE.wire.lam[a] < cut) axisPoint(at, f, cut - MOVE.rn, 0);
+  }
+  /** Into place k of Q and V: a point on the feed axis, at x before the move. */
+  function axisPoint(at, f, x, k) {
+    const { at: m, go: v } = at,
+      o = 12 * f;
+    for (let r = 0; r < 3; r++) {
+      Q[3 * k + r] = m[o + 4 * r] * x + m[o + 4 * r + 3];
+      V[3 * k + r] = v[o + 4 * r] * x + v[o + 4 * r + 3];
+    }
+  }
+  /** Into place k of Q: point i of the wire. */
+  function onePoint(at, f, i, k) {
+    const { at: m } = at,
+      { xyz } = MOVE.wire,
+      o = 12 * f,
+      x = xyz[3 * i],
+      y = xyz[3 * i + 1],
+      z = xyz[3 * i + 2];
+    for (let r = 0; r < 3; r++) {
+      const a = o + 4 * r;
+      Q[3 * k + r] = m[a] * x + m[a + 1] * y + m[a + 2] * z + m[a + 3];
+    }
+  }
+  /** Into Q and V: the wire on the feed axis, from the die to its end (two points). */
+  function placeAxis(at, f) {
+    const { wire, fed, x } = MOVE,
+      { at: m } = at,
+      o = 12 * f;
+    frame(at, f);
+    axisPoint(at, f, wire.xyz[3 * wire.axis], 1);
+    axisPoint(at, f, wire.xyz[0] - (fed ? x * at.t : 0), 0);
+    /* its start stays at the die */
+    if (fed) for (let r = 0; r < 3; r++) V[r] -= m[o + 4 * r] * x;
+  }
+
+  /* ---------------- how much the way of a point can curve ---------------- */
+  const CHUNKS = 1 << 12; // chunks of a wire, at most
+  /* The second derivative of a point's way, at most, for each chunk (or whatever a place in here is used for): in each
+     of the four frames along the move (while the wire is bent: along the leg's angle), and then also mixed with the
+     disc's turn and for that turn alone. */
+  const CURVE = new Float64Array(4 * CHUNKS),
+    CURVE_MIX = new Float64Array(CHUNKS),
+    CURVE_DISC = new Float64Array(CHUNKS);
+  /** Into place c: for wire up to q from the feed axis, and up to `along` along it from the die. */
+  function curvesOf(c, q, along) {
+    const { x, bent, Rc, rn, lean, px, pz } = MOVE,
+      wide = along + Math.abs(x),
+      toPivot = Math.sqrt((wide + px) * (wide + px) + (q + pz) * (q + pz)),
+      toDisc = Math.sqrt(wide * wide + q * q) + lean * toPivot,
+      o = 4 * c;
+    CURVE_MIX[c] = 0;
+    CURVE_DISC[c] = 0;
+    if (bent) {
+      const far = wide + rn + Rc * MOVE.path.amax * DEG,
+        r = Math.sqrt(far * far + q * q);
+      CURVE.fill(r + Rc, o, o + 4);
+      CURVE_MIX[c] = r;
+      CURVE_DISC[c] = toDisc;
+      return;
+    }
+    const a = Math.abs(MOVE.turn),
+      b = Math.abs(MOVE.tilt),
+      z = Math.abs(MOVE.disc),
+      v = Math.abs(x) + a * q,
+      head = a * a * q,
+      lift = head + 2 * b * v + b * b * toPivot;
+    CURVE[o + FIXED] = 0;
+    CURVE[o + HEAD] = head;
+    CURVE[o + LIFT] = lift;
+    CURVE[o + DISC] = lift + 2 * z * (v + b * toPivot + Math.abs(MOVE.rise)) + z * z * toDisc;
+  }
+
+  const API = {
+    axisPoint,
+    CHUNKS,
+    CURVE,
+    CURVE_DISC,
+    CURVE_MIX,
+    curvesOf,
+    flatWire,
+    frame,
+    legAt,
+    MOVE,
+    onePoint,
+    placeAxis,
+    placeRun,
+    Pose,
+    Q,
+    setMove,
+    setPose,
+    setSpan,
+    STILL,
+    V,
+    wireNote,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBSimPose = API;
 })(typeof window !== 'undefined' ? window : globalThis);
