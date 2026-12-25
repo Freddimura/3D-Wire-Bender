@@ -810,6 +810,21 @@
         RQ[i] = Math.sqrt(WORLD[j + 1] * WORLD[j + 1] + WORLD[j + 2] * WORLD[j + 2]);
     RUN.n = n;
   }
+  /* the settings of a move, for looking at single shapes the way clearance() does */
+  function prepare(ctx, vel) {
+    const F = flatModel(ctx.M),
+      R = RUN;
+    useSpeeds(F, vel);
+    R.quick = !!ctx.quick;
+    R.wr = ctx.T.wr;
+    R.mg = ctx.P.margin;
+    R.reach = R.quick ? 0.1 : R.mg;
+    R.moving = true;
+    R.rx = vel.rx || 0;
+    R.usesR = !!vel.usesR;
+    R.wConst = R.usesR ? 0 : vel.w(0, 0);
+    return F;
+  }
   function clearance(S, ctx, vel, stat, quick) {
     const { P, T } = ctx,
       F = flatModel(ctx.M),
@@ -890,6 +905,7 @@
   const API = {
     CAP,
     placeAll,
+    prepare,
     LAM,
     SKIP,
     clearance,

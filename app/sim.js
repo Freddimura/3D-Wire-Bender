@@ -1312,7 +1312,6 @@
   const Sweep = root.WBSimSweep || load('./sim-sweep.js'),
     Track = root.WBSimTrack || load('./sim-track.js'),
     Clear = root.WBSimClear || load('./sim-clear.js');
-  let CHECK = null;
   /* the closest place the kernel just found, into a result */
   function keepSpot(r, c, F) {
     const R = Sweep.RUN,
@@ -1343,35 +1342,26 @@
     const r = { min: Infinity, prim: null, t: 0, p: null, samples: [], hit: false },
       R = Sweep.RUN,
       wr = ctx.T.wr,
-      keep = (c, F) => keepSpot(r, c, F);
+      F = Sweep.flatModel(ctx.M);
     if (m.V < 1e-12) {
-      const F = Sweep.clearance(m.end, ctx, null, null, !!ctx.quick);
+      Sweep.clearance(m.end, ctx, null, null, !!ctx.quick);
       const c = R.best - wr;
-      keep(c, F);
+      keepSpot(r, c, F);
       r.samples.push([0, c]);
       r.hit = c < 0;
       r.n = 1;
       return r;
     }
-    const sMask = m.vel && m.vel.staticMask ? m.vel.staticMask : 0,
-      stat = sMask
-        ? { mask: sMask, ready: false, best: Infinity, shape: -1, seg: -1, t: 0 }
-        : null;
-    const F = Sweep.flatModel(ctx.M);
-    let on = false;
+    Track.start(m, ctx);
     for (;;) {
-      const quick = on && Track.step(t);
-      if (!quick) Sweep.clearance(m.at(t), ctx, m.vel, stat, !!ctx.quick);
-      if (CHECK) CHECK(m, ctx, t, stat, on);
+      Track.step(t);
       const c = R.best - wr;
       n++;
       r.samples.push([t, c]);
       if (c < r.min) {
-        keep(c, F);
+        keepSpot(r, c, F);
         r.t = t;
       }
-      if (n === 1) on = Track.start(m, ctx, t, stat);
-      else if (on && !quick) Track.resume(t);
       if (c < 0) {
         r.hit = true;
         if (upTo === 'hit' || (upTo === 'deepest' && c <= -wr)) {
@@ -1750,7 +1740,6 @@
     return out;
   }
   const API = {
-    setCheck: (f) => (CHECK = f),
     simMove0,
     HW_TRAVEL,
     clampTravel,
