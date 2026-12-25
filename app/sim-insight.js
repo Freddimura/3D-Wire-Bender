@@ -4,15 +4,15 @@
 (function (root) {
   'use strict';
   const load = typeof require !== 'undefined' ? require : null;
-  const Sweep = root.WBSimSweep || load('./sim-sweep.js');
   const { DIE, PIN, flatModel } = root.WBSimShapes || load('./sim-shapes.js');
   const { lamMax } = root.WBSimKinematics || load('./sim-kinematics.js');
-  const { WORLD, HEAD, LIFT, DISC, LAM, SKIP, RUN, exact, exactBox, placeAll } = Sweep;
-  const FRAMES = [DISC, LIFT, HEAD, WORLD];
+  const { WORLD, INHEAD, INLIFT, INDISC, LAM, SKIP, RUN, exact, exactBox, placeAll } =
+    root.WBSimDistance || load('./sim-distance.js');
+  const FRAMES = [INDISC, INLIFT, INHEAD, WORLD];
 
   const FAR = 30 /* mm: nothing farther away than this is reported */,
     MOMENTS = 6 /* of each move, */,
-    APART = 0.04 /* at least this much of the move apart */;
+    APART = 0.04; /* at least this much of the move apart */
 
   /* ---------------- which piece of the part is it? ---------------- */
   /**
@@ -140,7 +140,8 @@
     STACK[0] = T.root[g];
     while (top) {
       const v = STACK[--top];
-      if ((nearDie && T.die[v]) || gap(T.box, 6 * v) - wr > Math.min(FAR + 1e-9, LOOK.lim)) continue;
+      if ((nearDie && T.die[v]) || gap(T.box, 6 * v) - wr > Math.min(FAR + 1e-9, LOOK.lim))
+        continue;
       if (leg) {
         exactBox(q, a, T.box, 6 * v);
         if (RUN.d - wr > Math.min(FAR, LOOK.lim) + 1e-9) continue;
@@ -162,7 +163,8 @@
     const T = F.tree;
     for (let i = a; i < b; i++) {
       boxAround(q, i, i + 1);
-      for (let k = T.from[v]; k < T.to[v]; k++) if (T.order[k] !== hint) meet(F, q, i, a, T.order[k]);
+      for (let k = T.from[v]; k < T.to[v]; k++)
+        if (T.order[k] !== hint) meet(F, q, i, a, T.order[k]);
     }
   }
   /* wire segment i (its box is in BOX) of the run from a on, and shape s */
@@ -229,8 +231,7 @@
       middle = (i) => lm - (LAM[i] + LAM[i + 1]) / 2;
     placeAll(S, job.ctx);
     let at = P.along.length - 1;
-    for (let a = 0, b = 0; a < RUN.n - 1; a = b) {
-      b = a + 1;
+    for (let a = 0, b = 1; a < RUN.n - 1; a = b++) {
       if (SKIP[a]) continue;
       while (at > 0 && middle(a) < P.along[at].u0) at--;
       const piece = pieceAt(P, middle(a), at);
@@ -245,7 +246,13 @@
           s = NEAR.s[i - a];
         for (const k of piece.keys)
           if (s >= 0 && (!out[k] || c < out[k].c))
-            out[k] = { c: +c.toFixed(2), shape: F.shapes[s], mi, t, where: whereOf(S, i, NEAR.t[i - a]) };
+            out[k] = {
+              c: +c.toFixed(2),
+              shape: F.shapes[s],
+              mi,
+              t,
+              where: whereOf(S, i, NEAR.t[i - a]),
+            };
       }
     }
   }

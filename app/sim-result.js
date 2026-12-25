@@ -6,7 +6,8 @@
 (function (root) {
   'use strict';
   const load = typeof require !== 'undefined' ? require : null;
-  const Sweep = root.WBSimSweep || load('./sim-sweep.js');
+  const { flatModel } = root.WBSimShapes || load('./sim-shapes.js');
+  const { CAP, RUN, closestPoint, scan } = root.WBSimDistance || load('./sim-distance.js');
   const Track = root.WBSimTrack || load('./sim-track.js');
   const Clear = root.WBSimClear || load('./sim-clear.js');
 
@@ -17,25 +18,15 @@
   /* ---------------- simulation ---------------- */
   /* the closest place the kernel just found, into a result */
   function keepSpot(r, c, F) {
-    const R = Sweep.RUN,
-      W = Sweep.WORLD,
-      j = 3 * R.seg;
     r.min = c;
-    r.prim = R.shape >= 0 ? F.shapes[R.shape] : null;
-    r.p =
-      R.shape >= 0
-        ? [
-            W[j] + (W[j + 3] - W[j]) * R.t,
-            W[j + 1] + (W[j + 4] - W[j + 1]) * R.t,
-            W[j + 2] + (W[j + 5] - W[j + 2]) * R.t,
-          ]
-        : null;
+    r.prim = RUN.shape >= 0 ? F.shapes[RUN.shape] : null;
+    r.p = closestPoint();
   }
   /* the exact distance at one moment of a move */
   function distanceAt(m, ctx, t) {
     const r = { min: Infinity, prim: null, t, p: null },
-      F = Sweep.clearance(m.at(t), ctx, null, null, !!ctx.quick);
-    keepSpot(r, Sweep.RUN.best - ctx.T.wr, F);
+      F = scan(m.at(t), ctx, null, null);
+    keepSpot(r, RUN.best - ctx.T.wr, F);
     return r;
   }
   /**
@@ -50,12 +41,11 @@
     let t = 0,
       n = 0;
     const r = { min: Infinity, prim: null, t: 0, p: null, samples: [], hit: false },
-      R = Sweep.RUN,
       wr = ctx.T.wr,
-      F = Sweep.flatModel(ctx.M);
+      F = flatModel(ctx.M);
     if (m.V < 1e-12) {
-      Sweep.clearance(m.end, ctx, null, null, !!ctx.quick);
-      const c = R.best - wr;
+      scan(m.end, ctx, null, null);
+      const c = RUN.best - wr;
       keepSpot(r, c, F);
       r.samples.push([0, c]);
       r.hit = c < 0;
@@ -65,7 +55,7 @@
     Track.start(m, ctx);
     for (;;) {
       Track.step(t);
-      const c = R.best - wr;
+      const c = RUN.best - wr;
       n++;
       r.samples.push([t, c]);
       if (c < r.min) {
@@ -84,7 +74,7 @@
         r.capped = true; // the rest of the move is not checked
         break;
       }
-      const step = R.dt < Infinity ? R.dt : FREE_STEP / m.V;
+      const step = RUN.dt < Infinity ? RUN.dt : FREE_STEP / m.V;
       t = Math.min(1, t + Math.max(step, 1e-6));
     }
     r.n = n;
@@ -118,7 +108,7 @@
     /* one check of the whole move: does it keep mm? false: no, or that can't be told */
     quick(mm) {
       const c = this.core;
-      if (!(mm < c.tried && mm + c.ctx.T.wr < Sweep.CAP && c.m.V < LONG)) return false;
+      if (!(mm < c.tried && mm + c.ctx.T.wr < CAP && c.m.V < LONG)) return false;
       const r = Clear.keeps(c.m, c.ctx, mm);
       if (r > 0) {
         c.sure = mm;
@@ -161,10 +151,7 @@
       if (c.low === undefined) {
         const e = c.m.V < LONG && c.m.V > 1e-12 ? this.ends : null;
         c.low =
-          e &&
-          e.min >= 0 &&
-          e.min + c.ctx.T.wr < Sweep.CAP &&
-          Clear.between(c.m, c.ctx, e.min) > 0
+          e && e.min >= 0 && e.min + c.ctx.T.wr < CAP && Clear.between(c.m, c.ctx, e.min) > 0
             ? e
             : null;
       }
@@ -239,12 +226,25 @@
         hit = over <= 0 || deep ? 1 : 0,
         cut = hit && this.stop ? 1 : 0;
       if (at) return [at.min, at.t, at.p, hit, cut, 0, at.prim ? at.prim.id : -1, [], 0];
-      return [sure > -Infinity ? sure : over < Infinity ? over - 1e-3 : 0, 0, null, hit, cut, 0, -1, [], 0];
+      return [
+        sure > -Infinity ? sure : over < Infinity ? over - 1e-3 : 0,
+        0,
+        null,
+        hit,
+        cut,
+        0,
+        -1,
+        [],
+        0,
+      ];
     }
     /* does the move come closer than mm to a part that doesn't turn with the head, there where it is closest? */
     nearFixed(mm) {
       const c = this.core;
-      if (!this.capped && (this.clears(mm) || (!c.full && c.m.V < LONG && Clear.keeps(c.m, c.ctx, mm, 8) > 0)))
+      if (
+        !this.capped &&
+        (this.clears(mm) || (!c.full && c.m.V < LONG && Clear.keeps(c.m, c.ctx, mm, 8) > 0))
+      )
         return false;
       const { prim } = this;
       return !!prim && prim.g === 'fixed';

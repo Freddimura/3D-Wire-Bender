@@ -1,17 +1,17 @@
 /* Wire Bender planner (sim.js), part: following a move step by step. Each step needs two numbers: the clearance at that
-   moment, and how far the move can go on before anything may touch. A walk over every machine shape (sim-sweep.js) finds
+   moment, and how far the move can go on before anything may touch. A walk over every machine shape (sim-distance.js) finds
    them. Here they come from the few shapes that can matter during the next steps, and they are the same numbers to the
    last bit, also where the walk leaves out a shape because of what it found before: resolve() works that out.
    No DOM; also runs in Node and in the planning worker. */
 (function (root) {
   'use strict';
   const load = typeof require !== 'undefined' ? require : null;
-  const { DEG } = root.WBSimVector || load('./sim-vector.js');
+  const { DEG, onAx } = root.WBSimVector || load('./sim-vector.js');
   const { liftArm, liftPose } = root.WBSimKinematics || load('./sim-kinematics.js');
   const { DISC, LIFT, HEAD, FIXED, DIE, PIN } = root.WBSimShapes || load('./sim-shapes.js');
-  const Sweep = root.WBSimSweep || load('./sim-sweep.js');
-  const { CAP, RUN, LAM, exact, allowFor, pairV } = Sweep;
-  const { WORLD, HEAD: INHEAD, LIFT: INLIFT, DISC: INDISC } = Sweep;
+  const { WORLD, INHEAD, INLIFT, INDISC, LAM, RUN, CAP, ...Distance } =
+    root.WBSimDistance || load('./sim-distance.js');
+  const { exact, allowFor, pairV, groupSpeed, clusterSpeed, kidSpeed } = Distance;
   const FRAME = [INDISC, INLIFT, INHEAD, WORLD];
   const EPS = 1e-7,
     REL = 1e-9;
@@ -1017,15 +1017,15 @@
     GBOX[3] = G.x1;
     GBOX[4] = G.y1;
     GBOX[5] = G.z1;
-    let out = goesOn(gapTo6(GBOX, 0), Sweep.groupSpeed(F, G), vw, rq, PIECE);
+    let out = goesOn(gapTo6(GBOX, 0), groupSpeed(F, G), vw, rq, PIECE);
     if (!out) return 0;
-    const speed = Sweep.clusterSpeedOf(F, c);
+    const speed = clusterSpeed(F, c);
     out = both(out, goesOn(gapTo6(F.cBox, 6 * c), speed, vw, rq, PIECE));
     if (!out) return 0;
     boxes(q, i, i + 1, true);
     if (F.cMulti[c]) out = both(out, goesOn(gapTo6(F.cBox, 6 * c), speed, M.vw[k], M.rq[k], CLUSTER));
     if (out && F.kOwn[kid])
-      out = both(out, goesOn(gapTo6(F.kBox, 6 * kid), Sweep.kidSpeedOf(F, kid), M.vw[k], M.rq[k], KID));
+      out = both(out, goesOn(gapTo6(F.kBox, 6 * kid), kidSpeed(F, kid), M.vw[k], M.rq[k], KID));
     return out;
   }
   /* the measured pairs within the limits, in the order of the walk */
@@ -1193,7 +1193,7 @@
     Object.assign(JOB.still, NOTHING, { mask: staticMask });
     JOB.live = !!path;
     if (!path) return;
-    const F = Sweep.prepare(ctx, m.vel),
+    const F = Distance.prepare(ctx, m.vel),
       { rate } = path;
     Object.assign(MOVE, {
       path,
@@ -1248,7 +1248,7 @@
     if (MOVE.shifts && Math.abs(p.dX) < 1e-5) JOB.live = false;
     if (!JOB.live) return;
     /* as feedW does it */
-    const straight = p.W.p.length > 1 && Sweep.onAx(p.W.p[0]) && Sweep.onAx(p.W.p[1]);
+    const straight = p.W.p.length > 1 && onAx(p.W.p[0]) && onAx(p.W.p[1]);
     MOVE.added = MOVE.shifts && !straight;
     loadWire(p.W, MOVE.shifts && straight ? 1 : 0);
     if (p.bend) {
@@ -1346,7 +1346,7 @@
   /* the same from the walk over all shapes */
   function walk(t) {
     const { m, ctx, last, still } = JOB;
-    Sweep.clearance(m.at(t), ctx, m.vel, still.mask ? still : null, !!ctx.quick);
+    Distance.scan(m.at(t), ctx, m.vel, still.mask ? still : null);
     last.best = last.limit = -1;
     JOB.first = false;
   }

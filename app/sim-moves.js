@@ -45,12 +45,13 @@
 
   /* ---------------- moves ---------------- */
   const KIND = { feed: 1, multi: 2, rot: 3, lift: 4, disc: 5, bend: 6, release: 7 };
-  /* A move of this kind from state S. made: the numbers it was built from. The same numbers from the same state (from)
-     give the same move, so a result can be used again (see sim-result.js). */
-  function mk(kind, S, props, at, V, vel, made, from) {
+  /* A move of this kind from state S. In vel: how fast a place on the wire (w) and a part of the machine (p) move at most,
+     in mm per unit of the move; the way it goes (path); and the numbers it was built from (made) with the state it was
+     built on (from): the same numbers from the same state give the same move, so its result can be used again (see
+     sim-result.js). */
+  function mk(kind, S, props, at, V, vel) {
     const m = { kind, start: S, at, V: Math.max(0, V), vel, ...props };
-    vel.made = made;
-    vel.from = from || S;
+    if (!vel.from) vel.from = S;
     m.end = at(1);
     return m;
   }
@@ -90,8 +91,12 @@
         forkLen: fl,
       }),
       ad,
-      { w: () => ad, p: () => 0, path: pathOf(S, { dX: d, fork: fl }, { x: ad }) },
-      [KIND.feed, d, fl],
+      {
+        w: () => ad,
+        p: () => 0,
+        path: pathOf(S, { dX: d, fork: fl }, { x: ad }),
+        made: [KIND.feed, d, fl],
+      },
     );
   }
   /* one coordinated G1 over several axes: GRBL moves them together, so it takes as long as the slowest */
@@ -154,8 +159,8 @@
           { dX: d.X, dY: d.Y, dZ: d.Z, dA: d.A, fork: 0, pushing: false },
           { x: Math.abs(d.X), a: wA, z: wZ, y: aY },
         ),
+        made: [KIND.multi, d.X, d.Y, d.Z, d.A],
       },
-      [KIND.multi, d.X, d.Y, d.Z, d.A],
     );
   }
   /* start and end of every axis in a move (coordinated moves change several) */
@@ -184,6 +189,7 @@
         w: () => 0,
         rx: w,
         path: pathOf(S, { dA: d }, { a: w }),
+        made: [KIND.rot, d],
         staticMask: 8 /* fixed group does not move relative to the wire during head rotation */,
         p: (pr) =>
           pr.g === 'fixed'
@@ -192,7 +198,6 @@
               ? w * Math.min(ctx.M.Rhead, discRx(pr, L * pr.lk))
               : w * (primR(pr, 'x') + (pr.g === 'lift' ? L * pr.lk : 0)),
       },
-      [KIND.rot, d],
     );
   }
   function mvLift(S, Yt, ctx) {
@@ -207,11 +212,11 @@
       {
         w: () => 0,
         path: pathOf(S, { dY: d }, { y: ad }),
+        made: [KIND.lift, d],
         staticMask: 12 /* head + fixed do not move relative to the wire during pin lift */,
         /* a tilting arm moves each part by its distance from the pivot over the arm length (lk) per mm of Y */
         p: (pr) => (pr.g === 'lift' || pr.g === 'disc' ? ad * pr.lk : 0),
       },
-      [KIND.lift, d],
     );
   }
   function mvDisc(S, Zt, ctx) {
@@ -226,10 +231,10 @@
       {
         w: () => 0,
         path: pathOf(S, { dZ: d }, { z: w }),
+        made: [KIND.disc, d],
         staticMask: 14 /* lift + head + fixed do not move relative to the wire during disc turn */,
         p: (pr) => (pr.g === 'disc' ? w * primR(pr, 'z') : 0),
       },
-      [KIND.disc, d],
     );
   }
   /* bend: disc from zs to zs+s*zc; the wire follows the pushing pin after the lost motion */
@@ -260,36 +265,39 @@
     };
     /* beyond the arc the leg turns rigidly about the bend centre, so a point moves no faster than w × (its distance from
      the axis + 2 Rc + rn); inside the arc the wire-length bound is the tighter one */
-    const vb = (w, z0, dz, floor) => ({
-      path: {
-        ...pathOf(S, { fork: fl, pushing: true }, { z: w, bend: w }),
-        bend: true,
-        s,
-        zs,
-        z0,
-        dz,
-        floor,
-        amax,
-        leg,
-        contact: bd.exact ? discFor(0, T, ctx.P) : lost,
-        lead: bd.exact ? legLead(T, ctx.P) : 1,
-      },
-      usesR: true,
-      w: (l, r) => w * (2 * T.Rc + T.rn + (r != null ? Math.min(l, r) : l)),
-      p: (pr) => (pr.g === 'disc' ? w * primR(pr, 'z') : 0),
-    });
+    const vb = (kind, z0, dz, floor) => {
+      const w = Math.abs(dz) * DEG;
+      return {
+        path: {
+          ...pathOf(S, { fork: fl, pushing: true }, { z: w, bend: w }),
+          bend: true,
+          s,
+          zs,
+          z0,
+          dz,
+          floor,
+          amax,
+          leg,
+          contact: bd.exact ? discFor(0, T, ctx.P) : lost,
+          lead: bd.exact ? legLead(T, ctx.P) : 1,
+        },
+        made: [kind, s, zc, bd.theta, bd.sb, lost, bd.exact ? 1 : 0],
+        from: S,
+        usesR: true,
+        w: (l, r) => w * (2 * T.Rc + T.rn + (r != null ? Math.min(l, r) : l)),
+        p: (pr) => (pr.g === 'disc' ? w * primR(pr, 'z') : 0),
+      };
+    };
     let reach = 0;
     for (const q of B.p) reach = Math.max(reach, Math.hypot(q[0], q[1], q[2]));
-    const Fb = swingF(ctx.P, T, Math.min(lm - T.rn, reach)),
-      made = (kind) => [kind, s, zc, bd.theta, bd.sb, lost, bd.exact ? 1 : 0];
+    const Fb = swingF(ctx.P, T, Math.min(lm - T.rn, reach));
     const m = mk(
       'bend',
       S,
       { ax: 'Z', from: zs, to: zs + s * zc, F: Fb },
       at,
       V,
-      vb(zc * DEG, 0, zc, -Infinity),
-      made(KIND.bend),
+      vb(KIND.bend, 0, zc, -Infinity),
     );
     /* release to the middle of the free window, the fork centred on the sprung-back leg: both pins clear it */
     const zr = bd.exact ? forkOn(bd.theta, T, ctx.P) : bd.theta;
@@ -311,9 +319,7 @@
       { ax: 'Z', from: zs + s * zc, to: zs + s * zr, F: Fb },
       at2,
       Math.abs(zc - zr) * DEG * (M.Rdisc + 2 * T.Rc + lm),
-      vb(Math.abs(zc - zr) * DEG, zc, zr - zc, bd.theta),
-      made(KIND.release),
-      S,
+      vb(KIND.release, zc, zr - zc, bd.theta),
     );
     return [m, r];
   }

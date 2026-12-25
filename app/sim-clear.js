@@ -8,7 +8,7 @@
   const { DEG } = root.WBSimVector || load('./sim-vector.js');
   const { liftPose } = root.WBSimKinematics || load('./sim-kinematics.js');
   const { DISC, LIFT, HEAD, FIXED, DIE, PIN } = root.WBSimShapes || load('./sim-shapes.js');
-  const { exact, exactCyl, RUN } = root.WBSimSweep || load('./sim-sweep.js');
+  const { exact, exactCyl, RUN } = root.WBSimDistance || load('./sim-distance.js');
   const { MOVE, STILL, Pose, wireNote, setMove, setPose, setSpan, legAt, frame } = root.WBSimPose || load('./sim-pose.js');
 
   const TOL = 1e-8 /* mm: what rounding can make of a distance in the simulation, with room to spare */,

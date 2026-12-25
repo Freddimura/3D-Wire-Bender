@@ -228,9 +228,10 @@
   }
 
   /* ---------------- the tree ---------------- */
-  let SPREAD = 20;
   const LEAF = 2 /* shapes in a leaf, at most */,
-    BINS = 12,
+    BINS = 12 /* places to try to cut a node at, along each axis */,
+    DEEP = 60 /* levels; below them nodes are cut in the middle, so that a search never needs much room */,
+    SPREAD = 20 /* mm: about how far from a box the wire still has to look at what is in it */,
     TINY = 1e-7;
   function emptyBox(b, o) {
     b[o] = b[o + 1] = b[o + 2] = Infinity;
@@ -242,18 +243,18 @@
       if (c[p + k + 3] > b[o + k + 3]) b[o + k + 3] = c[p + k + 3];
     }
   }
-  const WHERE = [-20, -70, -60, 90, 70, 60],
-    TREE = { near: 5, area: 20, mode: 1 };
+  /* how often a search looks into this box, next to others: its surface, once the wire's reach is added */
   function boxCost(b, o) {
     const x = b[o + 3] - b[o] + SPREAD,
       y = b[o + 4] - b[o + 1] + SPREAD,
       z = b[o + 5] - b[o + 2] + SPREAD;
-    if (!TREE.mode) return x * y + y * z + z * x;
-    let v = 1;
-    for (let k = 0; k < 3; k++) v *= Math.max(0, Math.min(b[o + 3 + k] + TREE.near, WHERE[k + 3]) - Math.max(b[o + k] - TREE.near, WHERE[k]));
-    return v + TREE.area * (x * y + y * z + z * x) / 6;
+    return x * y + y * z + z * x;
   }
-  const BIN = { n: new Int32Array(BINS), box: new Float64Array(6 * BINS), acc: new Float64Array(6) },
+  const BIN = {
+      n: new Int32Array(BINS),
+      box: new Float64Array(6 * BINS),
+      acc: new Float64Array(6),
+    },
     COST = new Float64Array(BINS);
   /* the cheapest place to cut shapes order[lo..hi-1] along one axis into best, when it beats what is there */
   function tryAxis(F, order, lo, hi, axis, best) {
@@ -374,7 +375,7 @@
     for (let k = 0; k < F.nk; k++) T.kidOf.fill(k, F.kShape[k], F.kShape[k + 1]);
     for (let c = 0; c < F.nc; c++) T.clusterOf.fill(c, F.cKid[c], F.cKid[c + 1]);
     /* the shapes from `tool` on come with the tooling: they stay apart, so another tooling keeps the tree's form */
-    const node = (lo, hi, g, tool) => {
+    const node = (lo, hi, g, tool, depth) => {
       const v = T.n++;
       T.group[v] = g;
       T.from[v] = lo;
@@ -382,9 +383,11 @@
       if (hi > tool) T.tool.push(v);
       fillNode(T, v, F, lift);
       if (hi - lo > (g === DISC ? 1 : LEAF) || (lo < tool && tool < hi)) {
-        const m = lo < tool && tool < hi ? tool : lo >= tool ? lo + 1 : split(F, T.order, lo, hi);
-        node(lo, m, g, tool);
-        T.right[v] = node(m, hi, g, tool);
+        let m = lo + 1;
+        if (lo < tool)
+          m = tool < hi ? tool : depth > DEEP ? (lo + hi) >> 1 : split(F, T.order, lo, hi);
+        node(lo, m, g, tool, depth + 1);
+        T.right[v] = node(m, hi, g, tool, depth + 1);
       } else for (let i = lo; i < hi; i++) T.leafOf[T.order[i]] = v;
       return v;
     };
@@ -392,18 +395,19 @@
       if (G.c1 === G.c0) return;
       const from = gi ? F.sEnd[gi - 1] : 0,
         own = M.shared ? M.shared.groups[GROUPS[gi]].length : F.sEnd[gi] - from;
-      T.root[gi] = node(from, F.sEnd[gi], gi, from + own);
+      T.root[gi] = node(from, F.sEnd[gi], gi, from + own, 0);
     });
-    for (let v = 0; v < T.n; v++) {
-      const s = T.order[T.from[v]];
-      if (T.group[v] === DISC && T.to[v] - T.from[v] === 1 && F.sAxis[s] === 2) {
-        T.round[v] = F.sCyl[5 * s] === 0 && F.sCyl[5 * s + 1] === 0 ? 1 : 0;
-        T.pillar[s] = T.round[v] ? 0 : 1;
-      }
-    }
+    for (let v = 0; v < T.n; v++) markRound(T, v, F);
     anyAngle(T);
     for (let s = F.sEnd[HEAD]; s < ns; s++) T.free = Math.min(T.free, fromDie(F.sBox, 6 * s));
     return T;
+  }
+  /* a leaf on the disc with one upright round shape: round about the disc's axis, or a pillar beside it */
+  function markRound(T, v, F) {
+    const s = T.order[T.from[v]];
+    if (T.group[v] !== DISC || T.to[v] - T.from[v] !== 1 || F.sAxis[s] !== 2) return;
+    T.round[v] = F.sCyl[5 * s] === 0 && F.sCyl[5 * s + 1] === 0 ? 1 : 0;
+    T.pillar[s] = T.round[v] ? 0 : 1;
   }
   function fromDie(b, o) {
     const away = (k) => Math.max(b[o + k], -b[o + 3 + k], 0);
@@ -417,6 +421,7 @@
       T.any[6 * v + 3] = T.any[6 * v + 4] = T.rz[v];
     }
   }
+  /* the same tree for another tooling: only the nodes with its shapes are worked out again, the smallest first */
   function retoolTree(T0, F, M) {
     const T = {
       ...T0,
@@ -425,12 +430,15 @@
       ra: T0.ra.slice(),
       rz: T0.rz.slice(),
       lk: T0.lk.slice(),
+      round: T0.round.slice(),
+      pillar: T0.pillar.slice(),
     };
     for (let k = T.tool.length - 1; k >= 0; k--) {
       const v = T.tool[k],
         r = T.right[v];
       if (r < 0) {
         fillNode(T, v, F, M.lift || 0);
+        markRound(T, v, F);
         continue;
       }
       emptyBox(T.box, 6 * v);
@@ -441,7 +449,7 @@
     return T;
   }
 
-  const API = { GROUPS, DISC, LIFT, HEAD, FIXED, DIE, PIN, flatModel, TREE, SP: (v) => { SPREAD = v; } };
+  const API = { DIE, DISC, FIXED, flatModel, GROUPS, HEAD, LIFT, PIN };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBSimShapes = API;
 })(typeof window !== 'undefined' ? window : globalThis);

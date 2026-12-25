@@ -86,55 +86,53 @@
     return !!builtin;
   }
   const modelGen = () => generation;
-  function cleanModel(a) {
-    const out = [];
-    for (const q of a.slice(0, 4000)) {
-      if (!q || typeof q !== 'object') continue;
-      if (q.g === 'ignore') continue;
-      const g = ['head', 'lift', 'fixed', 'disc'].includes(q.g) ? q.g : 'fixed',
-        n = String(q.n || 'Part').slice(0, 60);
-      const fl = {};
-      if (q.die) fl.die = true;
-      if (q.part != null) fl.part = String(q.part).slice(0, 80);
-      if (
-        q.t === 'box' &&
-        Array.isArray(q.min) &&
-        Array.isArray(q.max) &&
-        q.min.length === 3 &&
-        q.max.length === 3 &&
-        q.min.concat(q.max).every((v) => isFinite(+v))
-      ) {
-        const mn = q.min.map(Number),
-          mx = q.max.map(Number);
-        out.push({
-          n,
-          g,
-          t: 'box',
-          min: mn.map((v, i) => Math.min(v, mx[i])),
-          max: mx.map((v, i) => Math.max(v, mn[i])),
-          ...fl,
-        });
-      } else if (
-        q.t === 'cyl' &&
-        [0, 1, 2].includes(+q.ax) &&
-        Array.isArray(q.c) &&
-        q.c.length === 2 &&
-        [q.r, q.lo, q.hi, ...q.c].every((v) => isFinite(+v)) &&
-        +q.r > 0
-      )
-        out.push({
-          n,
-          g,
-          t: 'cyl',
-          ax: +q.ax,
-          c: q.c.map(Number),
-          r: +q.r,
-          lo: Math.min(+q.lo, +q.hi),
-          hi: Math.max(+q.lo, +q.hi),
-          ...fl,
-        });
+  /**
+   * The shapes in an imported or stored machine, as far as they make sense.
+   * @param {any[]} list
+   * @returns {any[]}
+   */
+  function cleanModel(list) {
+    return list
+      .slice(0, 4000)
+      .map((q) => q && typeof q === 'object' && q.g !== 'ignore' && cleanShape(q))
+      .filter(Boolean);
+  }
+  const numbers = (list) => list.every((v) => isFinite(+v)),
+    three = (a) => Array.isArray(a) && a.length === 3;
+  /* null: not a box or a cylinder */
+  function cleanShape(q) {
+    const g = ['head', 'lift', 'fixed', 'disc'].includes(q.g) ? q.g : 'fixed',
+      n = String(q.n || 'Part').slice(0, 60),
+      own = {
+        ...(q.die ? { die: true } : {}),
+        ...(q.part != null ? { part: String(q.part).slice(0, 80) } : {}),
+      };
+    if (q.t === 'box' && three(q.min) && three(q.max) && numbers([...q.min, ...q.max])) {
+      const from = q.min.map(Number),
+        to = q.max.map(Number);
+      return {
+        n,
+        g,
+        t: 'box',
+        min: from.map((v, i) => Math.min(v, to[i])),
+        max: to.map((v, i) => Math.max(v, from[i])),
+        ...own,
+      };
     }
-    return out;
+    if (q.t !== 'cyl' || ![0, 1, 2].includes(+q.ax) || !Array.isArray(q.c) || q.c.length !== 2)
+      return null;
+    if (!numbers([q.r, q.lo, q.hi, ...q.c]) || !(+q.r > 0)) return null;
+    return {
+      n,
+      g,
+      t: 'cyl',
+      ax: +q.ax,
+      c: q.c.map(Number),
+      r: +q.r,
+      lo: Math.min(+q.lo, +q.hi),
+      hi: Math.max(+q.lo, +q.hi),
+      ...own,
+    };
   }
 
   /* ---------------- which machine a profile asks for ---------------- */
@@ -323,13 +321,7 @@
     return v;
   }
   function sharedModel(P) {
-    const key = [
-      machineId(P),
-      P.lift,
-      P.liftPivotX,
-      P.liftPivotZ,
-      liftArm(P),
-    ].join('|');
+    const key = [machineId(P), P.lift, P.liftPivotX, P.liftPivotZ, liftArm(P)].join('|');
     return remember(SHARED, key, () =>
       assemble(
         shapesOf(P).map((q, i) => withBox({ ...q }, i)),

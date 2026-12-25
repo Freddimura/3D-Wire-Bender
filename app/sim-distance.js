@@ -1,248 +1,221 @@
-/* Wire Bender planner (sim.js), part: the distance from the wire to the machine model: clearance at every time step of a move, and every wire segment's distance for the design insight.
-   No DOM; also runs in Node and in the planning worker. Split out of sim.js along its sections: the code is
-   unchanged, sim.js loads it and re-exports what its callers use. */
+/* Wire Bender planner (sim.js), part: the distance from the wire to the machine at one moment of a move: the closest
+   place, and how far the move can go on before anything may touch. This walk over the whole wire and every machine shape
+   is the reference: the quicker checks (sim-track.js, sim-clear.js) answer the same questions from less work, and have to
+   agree with it to the last digit.
+   It runs many thousand times per plan, so nothing in here allocates: points and shapes are numbers side by side in
+   arrays, and what one call works with is kept in RUN.
+   No DOM; also runs in Node and in the planning worker. */
 (function (root) {
   'use strict';
   const load = typeof require !== 'undefined' ? require : null;
-  const { axpy, DEG, onAx, sub } = root.WBSimVector || load('./sim-vector.js');
+  const { DEG } = root.WBSimVector || load('./sim-vector.js');
   const { headToLift, liftPose } = root.WBSimKinematics || load('./sim-kinematics.js');
+  const { DIE, PIN, DISC, LIFT, HEAD, FIXED, flatModel } =
+    root.WBSimShapes || load('./sim-shapes.js');
 
-  /* ---------------- distance ---------------- */
-  /* clearance() runs at every time step of every move, so nothing in here allocates per call, and the machine model is
-   copied once into records that all have the same fields (the model's own boxes and cylinders have many different
-   layouts, which makes reading them slow). */
-  /* one record per box or cylinder (src = the model's shape), and per cluster of shapes (src = the cluster) */
-  function flatNode(src, id) {
-    const cyl = src.t === 'cyl';
-    return {
-      id,
-      src,
-      x0: +src.bmin[0],
-      y0: +src.bmin[1],
-      z0: +src.bmin[2],
-      x1: +src.bmax[0],
-      y1: +src.bmax[1],
-      z1: +src.bmax[2],
-      cyl,
-      ax: cyl ? src.ax : 0,
-      c0: cyl ? +src.c[0] : 0,
-      c1: cyl ? +src.c[1] : 0,
-      r: cyl ? +src.r : 0,
-      lo: cyl ? +src.lo : 0,
-      hi: cyl ? +src.hi : 0,
-      die: !!src.die,
-      pin: !!src.pin,
-      table: !!src.table,
-      gen: !!src.gen,
-      multi: false /* a cluster of more than one shape: worth testing its box before the shapes in it */,
-      kids: null /* cluster: its sub-clusters, or itself */,
-      prims: null /* cluster or sub-cluster: its shapes */,
-    };
-  }
-  /* A cluster's sub-clusters as a tree walked depth first: each entry is a sub-cluster (kid) or a group of the
-   sub-clusters lo..hi-1 with their common box, and next is the entry after the group. The sub-clusters come in their
-   own order, so a walk that skips a group meets the rest in the same order as a plain loop over them. */
-  const LEAF = 2;
-  function kidWalk(kids, nextId, tested, leaf) {
-    const out = /** @type {any[] & {list?: any[]}} */ ([]);
-    out.list = kids;
-    const entry = (kid, lo, hi, id) => {
-      const e = flatNode(
-        { bmin: [Infinity, Infinity, Infinity], bmax: [-Infinity, -Infinity, -Infinity] },
-        id,
-      );
-      for (let m = lo; m < hi; m++) {
-        e.x0 = Math.min(e.x0, kids[m].x0);
-        e.y0 = Math.min(e.y0, kids[m].y0);
-        e.z0 = Math.min(e.z0, kids[m].z0);
-        e.x1 = Math.max(e.x1, kids[m].x1);
-        e.y1 = Math.max(e.y1, kids[m].y1);
-        e.z1 = Math.max(e.z1, kids[m].z1);
-      }
-      const all = !kid && (tested || kids.slice(lo, hi).every((k) => k.multi));
-      return { ...e, kid, lo, hi, next: 0, all };
-    };
-    const add = (lo, hi) => {
-      if (hi - lo <= leaf) {
-        for (let m = lo; m < hi; m++)
-          out.push({ ...entry(kids[m], m, m + 1, -1), next: out.length + 1 });
-        return;
-      }
-      const at = out.length;
-      out.push(entry(null, lo, hi, nextId()));
-      const mid = (lo + hi) >> 1;
-      add(lo, mid);
-      add(mid, hi);
-      out[at].next = out.length;
-    };
-    add(0, kids.length);
-    return out;
-  }
-  const FLAT = new WeakMap(); // model -> flat copy
-  function flatModel(M) {
-    let F = FLAT.get(M);
-    if (F) return F;
-    let id = 0;
-    const cluster = (c) => {
-      const o = flatNode(c, id++);
-      o.multi = c.prims.length > 1;
-      o.prims = c.prims.map((q) => flatNode(q, id++));
-      o.kids = c.kids ? c.kids.map(cluster) : [o];
-      o.walk = o.kids.length > LEAF ? kidWalk(o.kids, () => id++, false, LEAF) : null;
-      return o;
-    };
-    /* nearest groups first (disc, lift, head, fixed) so the minimum found early prunes the rest */
-    const groups = ['disc', 'lift', 'head', 'fixed'].map((g, idx) => {
-      const cls = M.clusters[g].map(cluster),
-        box = { bmin: [Infinity, Infinity, Infinity], bmax: [-Infinity, -Infinity, -Infinity] };
-      for (const c of M.clusters[g])
-        for (let k = 0; k < 3; k++) {
-          box.bmin[k] = Math.min(box.bmin[k], c.bmin[k]);
-          box.bmax[k] = Math.max(box.bmax[k], c.bmax[k]);
-        }
-      const walk = cls.length > LEAF ? kidWalk(cls, () => id++, true, LEAF) : null;
-      return { g, bit: 1 << idx, cls, walk, box: flatNode(box, -1) };
-    });
-    F = { groups, n: id };
-    FLAT.set(M, F);
-    return F;
-  }
+  /* ---------------- what one call works with ---------------- */
+  const PIECE = 8 /* wire segments are looked at this many at a time */,
+    CAP = 40 /* mm: farther away than this, the distance to a shape's box is close enough */,
+    CAPACITY = 1 << 16; /* wire points, at most */
+  /* the wire's points in the world and as the head, the pin lift's arm and the disc see them: x, y, z side by side */
+  const WORLD = new Float64Array(3 * CAPACITY),
+    INHEAD = new Float64Array(3 * CAPACITY),
+    INLIFT = new Float64Array(3 * CAPACITY),
+    INDISC = new Float64Array(3 * CAPACITY);
+  /* of each point: its place along the wire (from the nozzle), its distance from the machine's zero and from the head's
+     axis */
+  const LAM = new Float64Array(CAPACITY),
+    RAD = new Float64Array(CAPACITY),
+    OFF = new Float64Array(CAPACITY);
+  /* of each wire segment: whether it counts at all */
+  const SKIP = new Uint8Array(CAPACITY),
+    IN_NOZZLE = 1 /* no */,
+    ON_AXIS = 2; /* only against the pins */
+  /* the machine's sub-clusters near the piece of wire being looked at, and the cluster of each */
+  const NEARK = new Int32Array(1 << 14),
+    NEARC = new Int32Array(1 << 14);
+  /* Fields that hold fractions start with one: V8 then keeps them as plain numbers from the start. */
+  const RUN = {
+    /* the settings of the call */
+    n: 0 /* wire points */,
+    wr: 0.5 /* the wire's radius */,
+    mg: 0.5 /* the margin */,
+    reach: 0.5 /* from this clearance on the steps get shorter than the clearance */,
+    quick: false,
+    moving: false /* the speeds of a move are known: work out dt */,
+    rx: 0.5 /* how far the head turns during the move (rad) */,
+    usesR: false /* the wire's speed depends on the place, else it is wConst */,
+    wConst: 0.5,
+    dieZone: 0.5 /* up to this place the wire may touch the die */,
+    forkEnd: 0.5 /* up to this place it stands between the raised pins, on purpose (-Infinity while they are down) */,
+    bending: false,
+    placed: 0 /* frames the wire's points are worked out in */,
+    disc: false /* the shapes being looked at are on the disc */,
+    recStat: false /* they stand still during the move: keep their closest for its next moments */,
+    /* the closest so far: distance from the centre line, shape, wire segment and place on it (0 to 1) */
+    best: 0.5,
+    shape: -1,
+    seg: -1,
+    t: 0.5,
+    /* the time until anything may touch, and what limits it (by the rule for a pin?) */
+    dt: 0.5,
+    dtSeg: -1,
+    dtShape: -1,
+    dtPin: false,
+    /* farther than this can't change the closest any more */
+    bound: 0.5,
+    /* the closest of the parts that stand still */
+    stillBest: 0.5,
+    stillShape: -1,
+    stillSeg: -1,
+    stillT: 0.5,
+    /* the wire segment being checked: its speed, its distance from the head's axis */
+    vw: 0.5,
+    rq: 0.5,
+    /* the last exact distance, and where on the wire segment (0 to 1) */
+    d: 0.5,
+    at: 0.5,
+  };
+  /* the box around the piece of wire being looked at, and the same as middle and half size */
+  const BOX = { x0: 0.5, y0: 0.5, z0: 0.5, x1: 0.5, y1: 0.5, z1: 0.5 },
+    MID = { x: 0.5, y: 0.5, z: 0.5, hx: 0.5, hy: 0.5, hz: 0.5 };
 
-  /* exact segment-to-primitive distance; leaves the place on the segment (0..1) in segT.
-     Module-scoped coordinates avoid passing >6 args to the box and cylinder helpers. */
-  let segT = 0,
-    sAx = 0,
-    sAy = 0,
-    sAz = 0,
-    sDx = 0,
-    sDy = 0,
-    sDz = 0,
-    slabT0 = 0,
-    slabT1 = 1;
-  const bpT = new Float64Array(8);
-  function boxPtDistSq(x, y, z, q) {
-    const dx = x < q.x0 ? q.x0 - x : x > q.x1 ? x - q.x1 : 0,
-      dy = y < q.y0 ? q.y0 - y : y > q.y1 ? y - q.y1 : 0,
-      dz = z < q.z0 ? q.z0 - z : z > q.z1 ? z - q.z1 : 0;
+  /* ---------------- exact distances ---------------- */
+  /* the wire segment: a point and the way to the other end */
+  const SEG = { ax: 0.5, ay: 0.5, az: 0.5, dx: 0.5, dy: 0.5, dz: 0.5 };
+  function putSegment(q, i) {
+    const j = 3 * i,
+      ax = q[j],
+      ay = q[j + 1],
+      az = q[j + 2];
+    SEG.ax = ax;
+    SEG.ay = ay;
+    SEG.az = az;
+    SEG.dx = q[j + 3] - ax;
+    SEG.dy = q[j + 4] - ay;
+    SEG.dz = q[j + 5] - az;
+  }
+  /* ---- to a box (b[o..o+5]): the squared distance is piecewise quadratic between the crossings of its faces ---- */
+  function pointBoxSq(x, y, z, b, o) {
+    const dx = x < b[o] ? b[o] - x : x > b[o + 3] ? x - b[o + 3] : 0,
+      dy = y < b[o + 1] ? b[o + 1] - y : y > b[o + 4] ? y - b[o + 4] : 0,
+      dz = z < b[o + 2] ? b[o + 2] - z : z > b[o + 5] ? z - b[o + 5] : 0;
     return dx * dx + dy * dy + dz * dz;
   }
-  function clipSlab(a0, d, lo, hi) {
-    if (d === 0) return a0 >= lo && a0 <= hi;
-    const u = (lo - a0) / d,
-      v = (hi - a0) / d,
+  /* the part of the segment that is inside the faces looked at so far; false: none */
+  const SLAB = { t0: 0.5, t1: 0.5 };
+  function clip(a, d, lo, hi) {
+    if (d === 0) return a >= lo && a <= hi;
+    const u = (lo - a) / d,
+      v = (hi - a) / d,
       tLo = u < v ? u : v,
       tHi = u < v ? v : u;
-    if (tLo > slabT0) slabT0 = tLo;
-    if (tHi < slabT1) slabT1 = tHi;
-    return slabT0 <= slabT1;
+    if (tLo > SLAB.t0) SLAB.t0 = tLo;
+    if (tHi < SLAB.t1) SLAB.t1 = tHi;
+    return SLAB.t0 <= SLAB.t1;
   }
-  function pushAxisBPs(a0, d, lo, hi, nb) {
-    if (d === 0) return nb;
-    const t0 = (lo - a0) / d,
-      t1 = (hi - a0) / d;
-    if (t0 > 0 && t0 < 1) bpT[nb++] = t0;
-    if (t1 > 0 && t1 < 1) bpT[nb++] = t1;
-    return nb;
+  /* the crossings, sorted, with both ends */
+  const CROSS = new Float64Array(8);
+  function addCrossings(a, d, lo, hi, n) {
+    if (d === 0) return n;
+    const t0 = (lo - a) / d,
+      t1 = (hi - a) / d;
+    if (t0 > 0 && t0 < 1) CROSS[n++] = t0;
+    if (t1 > 0 && t1 < 1) CROSS[n++] = t1;
+    return n;
   }
-  function sortBPs(nb) {
-    for (let i = 1; i < nb; i++) {
-      const v = bpT[i];
+  function sortCrossings(n) {
+    for (let i = 1; i < n; i++) {
+      const v = CROSS[i];
       let j = i - 1;
-      while (j >= 0 && bpT[j] > v) {
-        bpT[j + 1] = bpT[j];
+      while (j >= 0 && CROSS[j] > v) {
+        CROSS[j + 1] = CROSS[j];
         j--;
       }
-      bpT[j + 1] = v;
+      CROSS[j + 1] = v;
     }
   }
-  function boxIntervalBestT(tA, tB, q) {
-    const tm = 0.5 * (tA + tB),
-      mx = sAx + sDx * tm,
-      my = sAy + sDy * tm,
-      mz = sAz + sDz * tm;
+  /* where between two crossings the segment is closest */
+  function bestBetween(tA, tB, b, o) {
+    const { ax, ay, az, dx, dy, dz } = SEG,
+      tm = 0.5 * (tA + tB),
+      mx = ax + dx * tm,
+      my = ay + dy * tm,
+      mz = az + dz * tm;
     let A = 0,
       B = 0;
-    if (mx < q.x0 || mx > q.x1) {
-      A += sDx * sDx;
-      B += sDx * (sAx - (mx < q.x0 ? q.x0 : q.x1));
+    if (mx < b[o] || mx > b[o + 3]) {
+      A += dx * dx;
+      B += dx * (ax - (mx < b[o] ? b[o] : b[o + 3]));
     }
-    if (my < q.y0 || my > q.y1) {
-      A += sDy * sDy;
-      B += sDy * (sAy - (my < q.y0 ? q.y0 : q.y1));
+    if (my < b[o + 1] || my > b[o + 4]) {
+      A += dy * dy;
+      B += dy * (ay - (my < b[o + 1] ? b[o + 1] : b[o + 4]));
     }
-    if (mz < q.z0 || mz > q.z1) {
-      A += sDz * sDz;
-      B += sDz * (sAz - (mz < q.z0 ? q.z0 : q.z1));
+    if (mz < b[o + 2] || mz > b[o + 5]) {
+      A += dz * dz;
+      B += dz * (az - (mz < b[o + 2] ? b[o + 2] : b[o + 5]));
     }
     const t = A > 0 ? -B / A : tA;
     return t < tA ? tA : t > tB ? tB : t;
   }
-  /* exact analytical segment-to-AABB distance: d(t)^2 is piecewise quadratic between face crossings */
-  function segBoxDist(q) {
-    slabT0 = 0;
-    slabT1 = 1;
+  function segBox(b, o) {
+    const { ax, ay, az, dx, dy, dz } = SEG;
+    SLAB.t0 = 0;
+    SLAB.t1 = 1;
     if (
-      clipSlab(sAx, sDx, q.x0, q.x1) &&
-      clipSlab(sAy, sDy, q.y0, q.y1) &&
-      clipSlab(sAz, sDz, q.z0, q.z1)
+      clip(ax, dx, b[o], b[o + 3]) &&
+      clip(ay, dy, b[o + 1], b[o + 4]) &&
+      clip(az, dz, b[o + 2], b[o + 5])
     ) {
-      segT = slabT0;
-      return 0;
+      RUN.at = SLAB.t0;
+      RUN.d = 0;
+      return;
     }
-    let bestSq = boxPtDistSq(sAx, sAy, sAz, q),
-      bt = 0;
-    const fe = boxPtDistSq(sAx + sDx, sAy + sDy, sAz + sDz, q);
-    if (fe < bestSq) {
-      bestSq = fe;
-      bt = 1;
+    let best = pointBoxSq(ax, ay, az, b, o),
+      at = 0;
+    const end = pointBoxSq(ax + dx, ay + dy, az + dz, b, o);
+    if (end < best) {
+      best = end;
+      at = 1;
     }
-    bpT[0] = 0;
-    bpT[1] = 1;
-    let nb = 2;
-    nb = pushAxisBPs(sAx, sDx, q.x0, q.x1, nb);
-    nb = pushAxisBPs(sAy, sDy, q.y0, q.y1, nb);
-    nb = pushAxisBPs(sAz, sDz, q.z0, q.z1, nb);
-    if (nb > 2) sortBPs(nb);
-    for (let k = 0; k < nb - 1; k++) {
-      const tA = bpT[k],
-        tB = bpT[k + 1];
+    CROSS[0] = 0;
+    CROSS[1] = 1;
+    let n = 2;
+    n = addCrossings(ax, dx, b[o], b[o + 3], n);
+    n = addCrossings(ay, dy, b[o + 1], b[o + 4], n);
+    n = addCrossings(az, dz, b[o + 2], b[o + 5], n);
+    if (n > 2) sortCrossings(n);
+    for (let k = 0; k < n - 1; k++) {
+      const tA = CROSS[k],
+        tB = CROSS[k + 1];
       if (tB <= tA) continue;
-      const t = boxIntervalBestT(tA, tB, q),
-        dSq = boxPtDistSq(sAx + sDx * t, sAy + sDy * t, sAz + sDz * t, q);
-      if (dSq < bestSq) {
-        bestSq = dSq;
-        bt = t;
+      const t = bestBetween(tA, tB, b, o),
+        sq = pointBoxSq(ax + dx * t, ay + dy * t, az + dz * t, b, o);
+      if (sq < best) {
+        best = sq;
+        at = t;
       }
     }
-    segT = bt;
-    return Math.sqrt(bestSq);
+    RUN.at = at;
+    RUN.d = Math.sqrt(best);
   }
-  /* exact / safeguarded-Newton segment-to-cylinder distance */
-  let cU0 = 0,
-    cDu = 0,
-    cV0 = 0,
-    cDv = 0,
-    cW0 = 0,
-    cDw = 0;
-  function cylDistAt(t, q) {
-    const u = cU0 + cDu * t,
-      v = cV0 + cDv * t,
-      w = cW0 + cDw * t,
-      rad = Math.sqrt(v * v + w * w) - q.r,
-      a = u < q.lo ? q.lo - u : u > q.hi ? u - q.hi : 0;
-    segT = t;
-    return Math.sqrt((rad > 0 ? rad * rad : 0) + a * a);
+  /* ---- to a cylinder: u along its axis, v and w across it ---- */
+  const CYL = { u: 0.5, du: 0.5, v: 0.5, dv: 0.5, w: 0.5, dw: 0.5, r: 0.5, lo: 0.5, hi: 0.5 };
+  /* the distance at one place on the segment */
+  function cylAt(t) {
+    const u = CYL.u + CYL.du * t,
+      v = CYL.v + CYL.dv * t,
+      w = CYL.w + CYL.dw * t,
+      rad = Math.sqrt(v * v + w * w) - CYL.r,
+      a = u < CYL.lo ? CYL.lo - u : u > CYL.hi ? u - CYL.hi : 0;
+    RUN.at = t;
+    RUN.d = Math.sqrt((rad > 0 ? rad * rad : 0) + a * a);
   }
-  /* safeguarded Newton on 0.5*d/dt(dist^2) = 0 over [lo, hi] where u stays on one side of cap */
-  function cylCapSearch(lo, hi, q, cap, tol) {
-    const r = q.r,
+  /* Newton steps to the closest place between lo and hi, where the segment stays on one side of the end face at cap */
+  function edgeSearch(lo, hi, cap, tol) {
+    const { r, u: u0, du, v: v0, dv, w: w0, dw } = CYL,
       r2 = r * r,
-      u0 = cU0,
-      du = cDu,
-      v0 = cV0,
-      dv = cDv,
-      w0 = cW0,
-      dw = cDw,
       dv2 = dv * dv + dw * dw,
       du2 = du * du;
     let u = u0 + du * lo,
@@ -250,13 +223,13 @@
       w = w0 + dw * lo,
       rho2 = v * v + w * w;
     const gLo = (rho2 > r2 ? (1 - r / Math.sqrt(rho2)) * (v * dv + w * dw) : 0) + (u - cap) * du;
-    if (gLo >= 0) return cylDistAt(lo, q);
+    if (gLo >= 0) return cylAt(lo);
     u = u0 + du * hi;
     v = v0 + dv * hi;
     w = w0 + dw * hi;
     rho2 = v * v + w * w;
     const gHi = (rho2 > r2 ? (1 - r / Math.sqrt(rho2)) * (v * dv + w * dw) : 0) + (u - cap) * du;
-    if (gHi <= 0) return cylDistAt(hi, q);
+    if (gHi <= 0) return cylAt(hi);
     let t = lo + ((hi - lo) * -gLo) / (gHi - gLo);
     for (let k = 0; k < 20 && hi - lo > tol; k++) {
       u = u0 + du * t;
@@ -280,350 +253,224 @@
       const tNext = gp > 1e-18 ? t - g / gp : 0.5 * (lo + hi);
       t = tNext > lo && tNext < hi ? tNext : 0.5 * (lo + hi);
     }
-    return cylDistAt(t, q);
+    cylAt(t);
   }
-  function segCylCap(q, tRad, uRad) {
-    if (Math.abs(cDu) < 1e-15) return cylDistAt(tRad, q);
-    const cap = uRad < q.lo ? q.lo : q.hi,
-      c0 = (q.lo - cU0) / cDu,
-      c1 = (q.hi - cU0) / cDu,
+  /* the segment is closest to the axis at tRad, beyond an end of the cylinder */
+  function beyondEnd(tRad, uRad) {
+    const { u, du, lo: qlo, hi: qhi, r } = CYL;
+    if (Math.abs(du) < 1e-15) return cylAt(tRad);
+    const cap = uRad < qlo ? qlo : qhi,
+      c0 = (qlo - u) / du,
+      c1 = (qhi - u) / du,
       tu0 = Math.max(0, c0 < c1 ? c0 : c1),
       tu1 = Math.min(1, c0 < c1 ? c1 : c0),
       tAx =
-        tu0 <= tu1
-          ? tRad < tu0
-            ? tu0
-            : tu1
-          : Math.abs(cU0 - cap) <= Math.abs(cU0 + cDu - cap)
-            ? 0
-            : 1,
-      rv = cV0 + cDv * tAx,
-      rw = cW0 + cDw * tAx;
-    if (rv * rv + rw * rw <= q.r * q.r) {
-      segT = tAx;
-      return tu0 <= tu1 ? 0 : Math.abs(cU0 + cDu * tAx - cap);
+        tu0 <= tu1 ? (tRad < tu0 ? tu0 : tu1) : Math.abs(u - cap) <= Math.abs(u + du - cap) ? 0 : 1,
+      rv = CYL.v + CYL.dv * tAx,
+      rw = CYL.w + CYL.dw * tAx;
+    if (rv * rv + rw * rw <= r * r) {
+      RUN.at = tAx;
+      RUN.d = tu0 <= tu1 ? 0 : Math.abs(u + du * tAx - cap);
+      return;
     }
     const lo = tRad < tAx ? tRad : tAx,
       hi = tRad < tAx ? tAx : tRad,
-      L = Math.sqrt(sDx * sDx + sDy * sDy + sDz * sDz),
+      L = Math.sqrt(SEG.dx * SEG.dx + SEG.dy * SEG.dy + SEG.dz * SEG.dz),
       tol = L > 1e-9 ? Math.max(1e-7, 0.004 / L) : 1;
-    return cylCapSearch(lo, hi, q, cap, tol);
+    edgeSearch(lo, hi, cap, tol);
   }
-  function segCylDist(q) {
-    const ax = q.ax,
-      u0 = ax === 0 ? sAx : ax === 1 ? sAy : sAz,
-      du = ax === 0 ? sDx : ax === 1 ? sDy : sDz,
-      v0 = (ax === 0 ? sAy : sAx) - q.c0,
-      dv = ax === 0 ? sDy : sDx,
-      w0 = (ax === 2 ? sAy : sAz) - q.c1,
-      dw = ax === 2 ? sDy : sDz,
+  /* c[o..o+4]: the centre across the axis (2), the radius, the low and the high end */
+  function segCyl(axis, c, o) {
+    const S = SEG,
+      u0 = axis === 0 ? S.ax : axis === 1 ? S.ay : S.az,
+      du = axis === 0 ? S.dx : axis === 1 ? S.dy : S.dz,
+      v0 = (axis === 0 ? S.ay : S.ax) - c[o],
+      dv = axis === 0 ? S.dy : S.dx,
+      w0 = (axis === 2 ? S.ay : S.az) - c[o + 1],
+      dw = axis === 2 ? S.dy : S.dz,
       dv2 = dv * dv + dw * dw;
     let tRad = dv2 > 1e-18 ? -(v0 * dv + w0 * dw) / dv2 : 0;
     if (tRad < 0) tRad = 0;
     else if (tRad > 1) tRad = 1;
     const uRad = u0 + du * tRad;
-    /* radial minimum already lies between the cylinder caps -> exact global minimum in 0 iterations */
-    if (uRad >= q.lo && uRad <= q.hi) {
+    if (uRad >= c[o + 3] && uRad <= c[o + 4]) {
       const rv = v0 + dv * tRad,
         rw = w0 + dw * tRad,
-        rad = Math.sqrt(rv * rv + rw * rw) - q.r;
-      segT = tRad;
-      return rad > 0 ? rad : 0;
+        rad = Math.sqrt(rv * rv + rw * rw) - c[o + 2];
+      RUN.at = tRad;
+      RUN.d = rad > 0 ? rad : 0;
+      return;
     }
-    cU0 = u0;
-    cDu = du;
-    cV0 = v0;
-    cDv = dv;
-    cW0 = w0;
-    cDw = dw;
-    return segCylCap(q, tRad, uRad);
+    CYL.u = u0;
+    CYL.du = du;
+    CYL.v = v0;
+    CYL.dv = dv;
+    CYL.w = w0;
+    CYL.dw = dw;
+    CYL.r = c[o + 2];
+    CYL.lo = c[o + 3];
+    CYL.hi = c[o + 4];
+    beyondEnd(tRad, uRad);
   }
-  function segDist(ax, ay, az, bx, by, bz, q) {
-    sAx = ax;
-    sAy = ay;
-    sAz = az;
-    sDx = bx - ax;
-    sDy = by - ay;
-    sDz = bz - az;
-    return q.cyl ? segCylDist(q) : segBoxDist(q);
+  /**
+   * The distance from wire segment i to shape s, into RUN.d (from the centre line) and RUN.at (where on the segment).
+   * @param {Float64Array} q the wire's points in the shape's frame
+   * @param {number} i
+   * @param {any} F the machine (flatModel)
+   * @param {number} s
+   */
+  function exact(q, i, F, s) {
+    putSegment(q, i);
+    if (F.sAxis[s] >= 0) segCyl(F.sAxis[s], F.sCyl, 5 * s);
+    else segBox(F.sBox, 6 * s);
   }
-  /* distance between two boxes: the box x0..x1, y0..y1, z0..z1 (around a piece of wire) and the one around q */
-  function boxGap(x0, y0, z0, x1, y1, z1, q) {
-    const gx = q.x0 > x1 ? q.x0 - x1 : x0 > q.x1 ? x0 - q.x1 : 0,
-      gy = q.y0 > y1 ? q.y0 - y1 : y0 > q.y1 ? y0 - q.y1 : 0,
-      gz = q.z0 > z1 ? q.z0 - z1 : z0 > q.z1 ? z0 - q.z1 : 0;
-    return Math.sqrt(gx * gx + gy * gy + gz * gz);
+  /** The same to any box, b[o] to b[o + 5]. */
+  function exactBox(q, i, b, o) {
+    putSegment(q, i);
+    segBox(b, o);
+  }
+  /** The same to any cylinder along an axis (0 to 2): centre across it, radius, ends in c[o] to c[o + 4]. */
+  function exactCyl(q, i, axis, c, o) {
+    putSegment(q, i);
+    segCyl(axis, c, o);
   }
 
-  /* frames: world point -> group frame */
+  /* ---------------- frames ---------------- */
+  /**
+   * One point of the world as a group of the machine sees it (for drawings; the walk below does the whole wire at once).
+   * @param {number[]} p
+   * @param {string} g 'head', 'lift', 'disc' or 'fixed'
+   * @param {any} S the machine's state
+   * @param {any} P machine profile
+   * @returns {number[]}
+   */
   function toGroup(p, g, S, P) {
     if (g === 'fixed') return p;
     const ca = Math.cos(S.A * DEG),
-      sa = Math.sin(S.A * DEG);
-    const x = p[0],
-      y = p[1] * ca + p[2] * sa;
-    const z = -p[1] * sa + p[2] * ca;
-    if (g === 'head') return [x, y, z];
-    const l = headToLift([x, y, z], liftPose(S.Y, P));
+      sa = Math.sin(S.A * DEG),
+      h = [p[0], p[1] * ca + p[2] * sa, -p[1] * sa + p[2] * ca];
+    if (g === 'head') return h;
+    const l = headToLift(h, liftPose(S.Y, P));
     if (g === 'lift') return l;
     const cz = Math.cos(S.Z * DEG),
       sz = Math.sin(S.Z * DEG);
     return [l[0] * cz + l[1] * sz, -l[0] * sz + l[1] * cz, l[2]];
   }
-  /* scratch space for the wire, grown when a longer one comes along */
-  let scrN = 0,
-    scrQ,
-    scrH,
-    scrR,
-    scrRq,
-    scrSkip;
-  const scrNear = [];
-  function scratch(n) {
-    if (n <= scrN) return;
-    scrN = Math.max(n, 2 * scrN, 256);
-    scrQ = new Float64Array(3 * scrN);
-    scrH = new Float64Array(3 * scrN);
-    scrR = new Float64Array(scrN);
-    scrRq = new Float64Array(scrN);
-    scrSkip = new Uint8Array(scrN);
-  }
-  function wireToHead(pts, S) {
-    const n = pts.length,
-      h = scrH,
-      ca = Math.cos(S.A * DEG),
-      sa = Math.sin(S.A * DEG);
-    for (let i = 0, j = 0; i < n; i++, j += 3) {
-      const p = pts[i];
-      h[j] = p[0];
-      h[j + 1] = p[1] * ca + p[2] * sa;
-      h[j + 2] = -p[1] * sa + p[2] * ca;
+  function toHead(n, A) {
+    const p = WORLD,
+      h = INHEAD,
+      ca = Math.cos(A * DEG),
+      sa = Math.sin(A * DEG);
+    for (let j = 0, e = 3 * n; j < e; j += 3) {
+      const y = p[j + 1],
+        z = p[j + 2];
+      h[j] = p[j];
+      h[j + 1] = y * ca + z * sa;
+      h[j + 2] = -y * sa + z * ca;
     }
   }
-  function wireToGroup(pts, g, S, P) {
-    const n = pts.length,
-      q = scrQ;
-    if (g === 'fixed') {
-      for (let i = 0, j = 0; i < n; i++, j += 3) {
-        const p = pts[i];
-        q[j] = p[0];
-        q[j + 1] = p[1];
-        q[j + 2] = p[2];
-      }
-      return q;
-    }
-    const h = scrH;
-    if (g === 'head') return h;
-    /* into the arm's frame (headToLift, unrolled: this runs for every wire point at every time step) */
-    const L = liftPose(S.Y, P),
-      lc = L.c,
-      ls = L.s,
-      px = L.px,
-      pz = L.pz + L.dz;
-    for (let i = 0, j = 0; i < n; i++, j += 3) {
+  /* headToLift (sim-kinematics.js) for every point */
+  function toLift(n, Y, P) {
+    const h = INHEAD,
+      l = INLIFT,
+      { c, s, px, pz, dz } = liftPose(Y, P),
+      from = pz + dz;
+    for (let j = 0, e = 3 * n; j < e; j += 3) {
       const x = h[j] - px,
-        z = h[j + 2] - pz;
-      q[j] = L.px + x * lc - z * ls;
-      q[j + 1] = h[j + 1];
-      q[j + 2] = L.pz + x * ls + z * lc;
+        z = h[j + 2] - from;
+      l[j] = px + x * c - z * s;
+      l[j + 1] = h[j + 1];
+      l[j + 2] = pz + x * s + z * c;
     }
-    if (g === 'lift') return q;
-    const cz = Math.cos(S.Z * DEG),
-      sz = Math.sin(S.Z * DEG);
-    for (let i = 0, j = 0; i < n; i++, j += 3) {
-      const x = q[j],
-        y = q[j + 1];
-      q[j] = x * cz + y * sz;
-      q[j + 1] = -x * sz + y * cz;
+  }
+  function toDisc(n, Z) {
+    const l = INLIFT,
+      d = INDISC,
+      cz = Math.cos(Z * DEG),
+      sz = Math.sin(Z * DEG);
+    for (let j = 0, e = 3 * n; j < e; j += 3) {
+      const x = l[j],
+        y = l[j + 1];
+      d[j] = x * cz + y * sz;
+      d[j + 1] = -x * sz + y * cz;
+      d[j + 2] = l[j + 2];
     }
-    return q;
+  }
+  /* the wire as group gi sees it. Each frame builds on the one before; RUN.placed says how many are done. */
+  function wireIn(gi, S, P) {
+    if (gi === FIXED) return WORLD;
+    if (RUN.placed < 1) {
+      toHead(RUN.n, S.A);
+      RUN.placed = 1;
+    }
+    if (gi === HEAD) return INHEAD;
+    if (RUN.placed < 2) {
+      toLift(RUN.n, S.Y, P);
+      RUN.placed = 2;
+    }
+    if (gi === LIFT) return INLIFT;
+    toDisc(RUN.n, S.Z);
+    return INDISC;
   }
 
-  /* Minimum clearance (wire surface to machine) in one state. */
-  const CAP = 40;
-  let QUICK = false;
-  function allowFor(c, mg) {
-    if (QUICK) return c > 0.2 ? c - 0.1 : c > 0 ? Math.max(0.5 * c, 0.1) : 1;
+  /* ---------------- step sizes ---------------- */
+  /** How far things may move toward each other at clearance c before the next look (mm). */
+  function allowFor(c) {
+    if (RUN.quick) return c > 0.2 ? c - 0.1 : c > 0 ? Math.max(0.5 * c, 0.1) : 1;
+    const mg = RUN.mg;
     return c > mg ? Math.max(Math.min(0.5 * c, c - mg), 0.1) : c > 0 ? Math.max(0.5 * c, 0.1) : 1;
   }
-  function pairV(rx, base, rqm, lb) {
+  /** A part's speed toward the wire, at most: when the head turns, both turn about its axis, and a part close to a piece
+   *  of wire near the axis (offAxis) can't come at it with its full speed (base). */
+  function pairV(base, offAxis, c) {
+    const rx = RUN.rx;
     return rx && base > 0
-      ? Math.min(base, (rx * rqm * (rqm + Math.max(lb, 0))) / Math.max(0.7 * lb, 0.05))
+      ? Math.min(base, (rx * offAxis * (offAxis + Math.max(c, 0))) / Math.max(0.7 * c, 0.05))
       : base;
   }
-  function speedCache(vel, F) {
-    let c = vel._pc;
-    if (!c || c.F !== F)
-      c = vel._pc = {
-        F,
-        node: new Float64Array(F.n).fill(NaN),
-        group: [NaN, NaN, NaN, NaN],
-      };
-    return c;
+  /* can a part this far away (gap, to the wire's centre line) not touch before RUN.dt? */
+  function tooSlow(base, gap, vw, offAxis) {
+    const c = gap - RUN.wr,
+      v = vw + pairV(base, offAxis, c);
+    return v <= 0 || allowFor(c) / v >= RUN.dt;
   }
-  function partSpeed(vel, pc, node) {
-    let v = pc.node[node.id];
-    if (v !== v) v = pc.node[node.id] = vel.p(node.src);
-    return v;
-  }
-  let pinDt = Infinity,
-    pinD = Infinity;
-  function pinOnly(i, pr, vw, rqs, onAxis) {
-    const q = scrQ,
-      j = 3 * i,
-      { vel, pc, rx } = RUN,
-      wr = kWr,
-      lb0 = boxGap(kX0, kY0, kZ0, kX1, kY1, kZ1, pr),
-      g0 = lb0 - wr + 0.1;
-    let d = -1,
-      t = 0;
-    pinDt = Infinity;
-    pinD = Infinity;
-    if (vel) {
-      const v = onAxis
-        ? vel.pAx
-          ? vel.pAx(pr.src)
-          : vel.rx
-            ? 0
-            : partSpeed(vel, pc, pr)
-        : vw + pairV(rx, partSpeed(vel, pc, pr), rqs, lb0 - wr);
-      if (v > 0 && g0 < CAP) {
-        d = segDist(q[j], q[j + 1], q[j + 2], q[j + 3], q[j + 4], q[j + 5], pr);
-        t = segT;
-        const gap = Math.max(d - wr + 0.1, 0);
-        pinDt = Math.max(Math.min(0.25 * gap, gap), Math.min(0.25, wr * 0.5)) / v;
-      }
-    }
-    if (g0 > 0) return;
-    if (d < 0) {
-      d = segDist(q[j], q[j + 1], q[j + 2], q[j + 3], q[j + 4], q[j + 5], pr);
-      t = segT;
-    }
-    if (d - wr < -0.1) {
-      pinD = d;
-      segT = t;
-    }
-  }
-  /* allowFor's lower bound for any clearance from c up: it drops to 0.1 just above the margin (and at 0.2 in quick
-   mode), so below that only 0.1 is certain */
-  function allowAtLeast(c, mg) {
-    if (QUICK) return c > 0.2 ? c - 0.1 : 0.1;
-    return c > mg ? Math.max(Math.min(0.5 * c, c - mg), 0.1) : 0.1;
-  }
-  /* the fastest sub-cluster of a group (its own speed cache slot, filled on first use in a move) */
-  function groupSpeed(vel, pc, e, kids) {
-    let v = pc.node[e.id];
-    if (v !== v) {
-      v = 0;
-      for (let m = e.lo; m < e.hi; m++) v = Math.max(v, partSpeed(vel, pc, kids[m]));
-      pc.node[e.id] = v;
-    }
-    return v;
-  }
-  /* the wire segment's box for nextKid, and the wire radius and margin of this clearance() call */
-  let kX0 = 0,
-    kY0 = 0,
-    kZ0 = 0,
-    kX1 = 0,
-    kY1 = 0,
-    kZ1 = 0,
-    kWr = 0,
-    kMg = 0;
-  /* The next sub-cluster of cl0 from m on that the segment has to look at (-1: none left). A group is skipped whole
-   only when every sub-cluster in it would be skipped by its own box test in clearance(): its box is no closer, its
-   speed no lower, and allowAtLeast is no more than allowFor. bound and runDt only fall during a group, so a group skipped
-   now holds sub-clusters that would be skipped later too: the result is exactly that of a plain loop. */
-  function nextKid(walk, m, vw) {
-    while (m < walk.length) {
-      const e = walk[m];
-      if (e.kid) return m;
-      m = e.all && groupFar(e, walk.list, vw) ? e.next : m + 1;
-    }
-    return -1;
-  }
-  function groupFar(e, kids, vw) {
-    const lb = boxGap(kX0, kY0, kZ0, kX1, kY1, kZ1, e);
-    if (lb < bound) return false;
-    if (!RUN.vel) return true;
-    const v = vw + groupSpeed(RUN.vel, RUN.pc, e, kids);
-    return v <= 0 || allowAtLeast(lb - kWr, kMg) / v >= runDt;
-  }
-  /* ---- one clearance() call ----
-     What stays the same during the call is in RUN, the running minimums are the variables after it. They are
-     module-scoped for the same reason as the coordinates above: the steps below run for every piece of wire and
-     every machine part at every time step, and pass on only what changes from one to the next. */
-  const RUN = {
-    n: 0,
-    lam: /** @type {number[]} */ ([]),
-    /** @type {any} */
-    vel: null,
-    /** @type {any} */
-    pc: null,
-    rx: 0,
-    usesR: false,
-    wConst: 0,
-    dieZone: 0,
-    /* wire below this place stands between the raised pins, on purpose (-Infinity while they are down) */
-    forkEnd: 0,
-    bending: false,
-    /* the group being checked: is it the disc, and are its results also kept as the stationary parts' minimum */
-    disc: false,
-    recStat: false,
-  };
-  /* the closest so far: distance, machine shape, wire segment, place on it; and the time until it may touch */
-  let runBest = Infinity,
-    runPrim = null,
-    runSeg = -1,
-    runT = 0,
-    runDt = Infinity,
-    /* the same for the stationary parts alone, for the next samples of this move */
-    stillBest = Infinity,
-    stillPrim = null,
-    stillSeg = -1,
-    stillT = 0,
-    /* anything farther than this can't change the minimum the group being checked works on */
-    bound = Infinity;
 
-  /* can a part at this distance not touch before runDt? vNode is its speed, rqm the wire's distance from the head axis */
-  function tooSlow(vNode, gap, vw, rqm) {
-    const v = vw + pairV(RUN.rx, vNode, rqm, gap - kWr);
-    return v <= 0 || allowFor(gap - kWr, kMg) / v >= runDt;
+  /* ---------------- speeds of the machine's parts ---------------- */
+  /* worked out when first asked for, and kept as long as the move is the same */
+  function useSpeeds(F, vel) {
+    if (F.vel === vel) return;
+    F.vel = vel;
+    F.gV.fill(NaN);
+    F.cV.fill(NaN);
+    F.kV.fill(NaN);
+    F.sV.fill(NaN);
   }
-  /* skip this cluster: the piece of wire in kX0..kZ1 is farther than the bound and can't reach it in time */
-  function skipCluster(cl, vw, rqm) {
-    const gap = boxGap(kX0, kY0, kZ0, kX1, kY1, kZ1, cl);
-    if (gap < bound) return false;
-    return !RUN.vel || tooSlow(partSpeed(RUN.vel, RUN.pc, cl), gap, vw, rqm);
+  function shapeSpeed(F, s) {
+    const v = F.sV[s];
+    return v === v ? v : (F.sV[s] = F.vel.p(F.shapes[s]));
   }
-  /* distances of the wire points from the machine's zero and from the head axis, for the speeds */
-  function wireRadii(pts) {
-    if (RUN.usesR)
-      for (let i = 0; i < pts.length; i++) {
-        const p = pts[i];
-        scrR[i] = Math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
-      }
-    if (RUN.rx)
-      for (let i = 0; i < pts.length; i++) {
-        const p = pts[i];
-        scrRq[i] = Math.sqrt(p[1] * p[1] + p[2] * p[2]);
-      }
+  function kidSpeed(F, k) {
+    const v = F.kV[k];
+    return v === v ? v : (F.kV[k] = F.vel.p(F.kids[k]));
   }
-  function largest(a, from, to) {
-    let m = 0;
-    for (let i = from; i <= to; i++) if (a[i] > m) m = a[i];
-    return m;
+  function clusterSpeed(F, c) {
+    const v = F.cV[c];
+    return v === v ? v : (F.cV[c] = F.vel.p(F.clusters[c]));
   }
-  /* which wire segments count: 1 = not at all (inside the bushing), 2 = on the feed axis, only against the pins */
-  function markSegments(pts, lam, T) {
-    for (let i = 0; i < pts.length - 1; i++) {
-      const inside = lam[i + 1] <= T.rn + 0.5 && lam[i] <= T.rn + 0.5;
-      scrSkip[i] = inside ? 1 : nearAxis(pts[i]) && nearAxis(pts[i + 1]) ? 2 : 0;
+  function groupSpeed(F, G) {
+    if (!F.vel) return 0;
+    let v = F.gV[G.gi];
+    if (v !== v) {
+      v = -Infinity;
+      for (let c = G.c0; c < G.c1; c++) v = Math.max(v, clusterSpeed(F, c));
+      F.gV[G.gi] = v;
     }
+    return v;
   }
-  function nearAxis(p) {
-    return Math.abs(p[1]) < 1e-7 && Math.abs(p[2]) < 1e-7;
-  }
-  const exempt = (i) => scrSkip[i] === 1 || (scrSkip[i] === 2 && !RUN.disc);
-  /* the box around the wire segments from..to-1 that count, into kX0..kZ1; false when none does */
+
+  /* ---------------- the piece of wire ---------------- */
+  const exempt = (i) => SKIP[i] === IN_NOZZLE || (SKIP[i] === ON_AXIS && !RUN.disc);
+  /* the box around the wire segments from to to - 1 that count, into BOX and MID; false: none does */
   function pieceBox(q, from, to) {
     let any = false,
       joined = false,
@@ -652,13 +499,20 @@
       }
       joined = true;
     }
-    kX0 = lx;
-    kY0 = ly;
-    kZ0 = lz;
-    kX1 = hx;
-    kY1 = hy;
-    kZ1 = hz;
-    return any;
+    if (!any) return false;
+    BOX.x0 = lx;
+    BOX.y0 = ly;
+    BOX.z0 = lz;
+    BOX.x1 = hx;
+    BOX.y1 = hy;
+    BOX.z1 = hz;
+    MID.x = (lx + hx) / 2;
+    MID.y = (ly + hy) / 2;
+    MID.z = (lz + hz) / 2;
+    MID.hx = (hx - lx) / 2;
+    MID.hy = (hy - ly) / 2;
+    MID.hz = (hz - lz) / 2;
+    return true;
   }
   function segmentBox(q, i) {
     const j = 3 * i,
@@ -668,305 +522,428 @@
       bx = q[j + 3],
       by = q[j + 4],
       bz = q[j + 5];
-    kX0 = ax < bx ? ax : bx;
-    kY0 = ay < by ? ay : by;
-    kZ0 = az < bz ? az : bz;
-    kX1 = ax > bx ? ax : bx;
-    kY1 = ay > by ? ay : by;
-    kZ1 = az > bz ? az : bz;
+    BOX.x0 = ax < bx ? ax : bx;
+    BOX.y0 = ay < by ? ay : by;
+    BOX.z0 = az < bz ? az : bz;
+    BOX.x1 = ax > bx ? ax : bx;
+    BOX.y1 = ay > by ? ay : by;
+    BOX.z1 = az > bz ? az : bz;
   }
-  /* the squared gap between the box in kX0..kZ1 and the one around a shape */
-  function gapSq(pr) {
-    const gx = pr.x0 > kX1 ? pr.x0 - kX1 : kX0 > pr.x1 ? kX0 - pr.x1 : 0,
-      gy = pr.y0 > kY1 ? pr.y0 - kY1 : kY0 > pr.y1 ? kY0 - pr.y1 : 0,
-      gz = pr.z0 > kZ1 ? pr.z0 - kZ1 : kZ0 > pr.z1 ? kZ0 - pr.z1 : 0;
+  /* the squared distance between BOX and the box b[o..o+5] */
+  function gapSq(b, o) {
+    const B = BOX,
+      gx = b[o] > B.x1 ? b[o] - B.x1 : B.x0 > b[o + 3] ? B.x0 - b[o + 3] : 0,
+      gy = b[o + 1] > B.y1 ? b[o + 1] - B.y1 : B.y0 > b[o + 4] ? B.y0 - b[o + 4] : 0,
+      gz = b[o + 2] > B.z1 ? b[o + 2] - B.z1 : B.z0 > b[o + 5] ? B.z0 - b[o + 5] : 0;
     return gx * gx + gy * gy + gz * gz;
   }
-  const larger = (a, b) => (a > b ? a : b);
-  /* the fastest wire point of segment i */
-  function wireSpeed(i) {
-    const { vel, lam } = RUN;
-    if (!vel) return 0;
-    if (!RUN.usesR) return RUN.wConst;
-    return vel.w(larger(lam[i], lam[i + 1]), larger(scrR[i], scrR[i + 1]));
+  function groupGap(G) {
+    const B = BOX,
+      gx = G.x0 > B.x1 ? G.x0 - B.x1 : B.x0 > G.x1 ? B.x0 - G.x1 : 0,
+      gy = G.y0 > B.y1 ? G.y0 - B.y1 : B.y0 > G.y1 ? B.y0 - G.y1 : 0,
+      gz = G.z0 > B.z1 ? G.z0 - B.z1 : B.z0 > G.z1 ? B.z0 - G.z1 : 0;
+    return Math.sqrt(gx * gx + gy * gy + gz * gz);
   }
-  /* the fastest part of a group (kept for the move) */
-  function topSpeed(G, gi) {
-    const { vel, pc } = RUN;
-    if (!vel) return 0;
-    let v = pc.group[gi];
-    if (v !== v) {
-      v = -Infinity;
-      for (const c of G.cls) v = Math.max(v, partSpeed(vel, pc, c));
-      pc.group[gi] = v;
+  function largest(a, from, to) {
+    let m = 0;
+    for (let i = from; i <= to; i++) if (a[i] > m) m = a[i];
+    return m;
+  }
+
+  /* ---------------- the machine parts near it ---------------- */
+  const ROUNDING = 1e-7; // mm: more than the squared tests below can be off
+  /* farther than anything at speed v (wire and part together) can cover before RUN.dt, to the wire's centre line */
+  function covers(v) {
+    const a = v * RUN.dt,
+      { wr, reach } = RUN;
+    return v > 0 ? wr + (a > reach ? 2 * a : a + reach) : 0;
+  }
+  function farCluster(F, c, vw, offAxis) {
+    const gap = Math.sqrt(gapSq(F.cBox, 6 * c));
+    return gap >= RUN.bound && (!RUN.moving || tooSlow(clusterSpeed(F, c), gap, vw, offAxis));
+  }
+  function farKid(F, k, vw) {
+    const { kMid } = F,
+      o = 6 * k,
+      M = MID,
+      x = Math.abs(kMid[o] - M.x) - kMid[o + 3] - M.hx,
+      y = Math.abs(kMid[o + 1] - M.y) - kMid[o + 4] - M.hy,
+      z = Math.abs(kMid[o + 2] - M.z) - kMid[o + 5] - M.hz,
+      gx = x > 0 ? x : 0,
+      gy = y > 0 ? y : 0,
+      gz = z > 0 ? z : 0,
+      far = covers(RUN.moving ? vw + kidSpeed(F, k) : vw),
+      lim = (far < RUN.bound ? RUN.bound : far) + ROUNDING;
+    return gx * gx + gy * gy + gz * gz >= lim * lim;
+  }
+  /* the sub-clusters near the piece of wire in BOX into NEARK, their cluster into NEARC; returns how many */
+  function nearKids(F, G, vw, offAxis) {
+    const { cKid } = F;
+    let count = 0;
+    for (let c = G.c0; c < G.c1; c++) {
+      if (farCluster(F, c, vw, offAxis)) continue;
+      const first = cKid[c],
+        end = cKid[c + 1],
+        /* a cluster without sub-clusters was just tested; while the head turns, speeds depend on the wire segment */
+        all = end - first === 1 || RUN.rx !== 0;
+      for (let k = first; k < end; k++) {
+        if (!all && farKid(F, k, vw)) continue;
+        NEARK[count] = k;
+        NEARC[count++] = c;
+      }
     }
-    return v;
+    return count;
   }
-  /* the shape is at distance d from segment i: keep it when it is the closest */
-  function takePin(d, pr, i) {
-    if (d >= runBest) return;
-    runBest = d;
-    runPrim = pr.src;
-    runSeg = i;
-    runT = segT;
-    if (!RUN.recStat) bound = d;
+
+  /* ---------------- wire segment against shapes ---------------- */
+  function limit(time, i, s, pin) {
+    RUN.dt = time;
+    RUN.dtSeg = i;
+    RUN.dtShape = s;
+    RUN.dtPin = pin;
   }
-  function take(d, pr, i, t) {
-    if (RUN.recStat && d < stillBest) {
-      stillBest = d;
-      stillPrim = pr.src;
-      stillSeg = i;
-      stillT = t;
-      bound = d;
+  /* shape s is at distance d from place t of wire segment i: keep it when it is the closest */
+  function take(d, s, i, t) {
+    if (RUN.recStat && d < RUN.stillBest) {
+      RUN.stillBest = d;
+      RUN.stillShape = s;
+      RUN.stillSeg = i;
+      RUN.stillT = t;
+      RUN.bound = d;
     }
-    if (d >= runBest) return;
-    runBest = d;
-    runPrim = pr.src;
-    runSeg = i;
-    runT = t;
-    if (!RUN.recStat) bound = d;
+    if (d < RUN.best) keepBest(d, s, i, t);
   }
-  /* wire segment i (its box is in kX0..kZ1) against one machine shape */
-  function checkShape(q, i, pr, vw, rqs) {
-    const lb2 = gapSq(pr),
-      far = lb2 >= bound * bound,
-      { vel, rx } = RUN,
-      baseV = vel ? partSpeed(vel, RUN.pc, pr) : 0,
-      v0 = vw + baseV;
-    if (far && (v0 <= 0 || (!rx && outOfReach(lb2, v0 * runDt)))) return;
-    const lb = Math.sqrt(lb2);
-    if (far && tooSlow(baseV, lb, vw, rqs)) return;
+  function keepBest(d, s, i, t) {
+    RUN.best = d;
+    RUN.shape = s;
+    RUN.seg = i;
+    RUN.t = t;
+    if (!RUN.recStat) RUN.bound = d;
+  }
+  /* wire segment i and a shape whose box is lb away and that moves at base */
+  function meet(q, i, F, s, lb, base) {
     let d = lb,
       t = 0.5;
     if (lb <= CAP) {
-      const j = 3 * i;
-      d = segDist(q[j], q[j + 1], q[j + 2], q[j + 3], q[j + 4], q[j + 5], pr);
-      t = segT;
+      exact(q, i, F, s);
+      d = RUN.d;
+      t = RUN.at;
     }
-    if (vel) {
-      const v = vw + pairV(rx, baseV, rqs, lb - kWr);
+    if (RUN.moving) {
+      const { wr, vw, rq, rx } = RUN,
+        v = vw + pairV(base, rq, lb - wr);
       if (v > 0) {
-        const time = allowFor(d - kWr, kMg) / (rx ? vw + pairV(rx, baseV, rqs, d - kWr) : v);
-        if (time < runDt) runDt = time;
+        const time = allowFor(d - wr) / (rx ? vw + pairV(base, rq, d - wr) : v);
+        if (time < RUN.dt) limit(time, i, s, false);
       }
     }
-    take(d, pr, i, t);
+    take(d, s, i, t);
   }
-  /* a quick test before the square root: the squared gap is beyond what the wire can cover before runDt */
-  function outOfReach(lb2, need) {
-    const lim = kWr + Math.max(2 * need, need + (QUICK ? 0.1 : kMg));
-    return lb2 >= lim * lim;
+  /* is a shape too far to matter? Its box is the square root of lb2 away from the wire segment, it moves at base */
+  function outOfReach(lb2, base) {
+    const { bound, vw, rx, dt, wr, reach } = RUN;
+    if (lb2 < bound * bound) return false;
+    const v = vw + base;
+    if (v <= 0) return true;
+    if (!rx) {
+      const a = v * dt,
+        lim = wr + Math.max(2 * a, a + reach);
+      if (lb2 >= lim * lim) return true;
+    }
+    return tooSlow(base, Math.sqrt(lb2), vw, RUN.rq);
   }
-  /* the shapes of one cluster, without those the wire touches by design */
-  function checkShapes(q, i, prims, vw, rqs) {
-    const { lam } = RUN,
-      lamLo = lam[i] < lam[i + 1] ? lam[i] : lam[i + 1],
-      onAxis = scrSkip[i] === 2,
-      nearDie = lamLo <= RUN.dieZone,
-      inFork = lamLo < RUN.forkEnd;
-    for (let h = 0; h < prims.length; h++) {
-      const pr = prims[h];
-      if (nearDie && pr.die) continue;
-      if (!onAxis && !(inFork && pr.pin)) {
-        checkShape(q, i, pr, vw, rqs);
-        continue;
-      }
-      if (onAxis ? !pr.pin : RUN.bending) continue;
-      pinOnly(i, pr, vw, rqs, onAxis);
-      if (pinDt < runDt) runDt = pinDt;
-      takePin(pinD, pr, i);
+  /* the shapes of sub-cluster k, none of which the wire may touch */
+  function plainShapes(q, i, F, k) {
+    const end = F.kShape[k + 1];
+    for (let s = F.kShape[k]; s < end; s++) {
+      const lb2 = gapSq(F.sBox, 6 * s),
+        base = RUN.moving ? shapeSpeed(F, s) : 0;
+      if (!outOfReach(lb2, base)) meet(q, i, F, s, Math.sqrt(lb2), base);
     }
   }
-  /* wire segment i against the clusters scrNear[0..count-1] */
-  function checkSegment(q, i, count) {
-    const vw = wireSpeed(i),
-      rqs = RUN.rx ? larger(scrRq[i], scrRq[i + 1]) : 0;
+  /* shapes with the die or a pin among them, without those the wire touches by design */
+  function toolShapes(q, i, F, k) {
+    const lam = LAM[i] < LAM[i + 1] ? LAM[i] : LAM[i + 1],
+      onAxis = SKIP[i] === ON_AXIS,
+      nearDie = lam <= RUN.dieZone,
+      inFork = lam < RUN.forkEnd,
+      end = F.kShape[k + 1];
+    for (let s = F.kShape[k]; s < end; s++) {
+      const flag = F.sFlag[s],
+        pin = (flag & PIN) !== 0;
+      if (nearDie && flag & DIE) continue;
+      const lb2 = gapSq(F.sBox, 6 * s),
+        base = RUN.moving ? shapeSpeed(F, s) : 0;
+      if (onAxis || (inFork && pin)) {
+        if (onAxis ? pin : !RUN.bending) pinBeside(q, i, F, s, Math.sqrt(lb2), base);
+      } else if (!outOfReach(lb2, base)) meet(q, i, F, s, Math.sqrt(lb2), base);
+    }
+  }
+  /* A pin beside wire that stands in the fork, or beside the straight wire: it touches by design, so it only counts when
+     it cuts more than 0.1 mm into it. */
+  function pinBeside(q, i, F, s, lb, base) {
+    const { wr } = RUN,
+      { vel } = F,
+      near = lb - wr + 0.1;
+    let d = -1,
+      time = Infinity;
+    if (vel) {
+      const v =
+        SKIP[i] === ON_AXIS
+          ? pinSpeedOnAxis(vel, F.shapes[s], base)
+          : RUN.vw + pairV(base, RUN.rq, lb - wr);
+      if (v > 0 && near < CAP) {
+        exact(q, i, F, s);
+        d = RUN.d;
+        const gap = Math.max(d - wr + 0.1, 0);
+        time = Math.max(Math.min(0.25 * gap, gap), Math.min(0.25, wr * 0.5)) / v;
+      }
+    }
+    if (near <= 0) {
+      if (d < 0) {
+        exact(q, i, F, s);
+        d = RUN.d;
+      }
+      if (d - wr < -0.1 && d < RUN.best) keepBest(d, s, i, RUN.at);
+    }
+    if (time < RUN.dt) limit(time, i, s, true);
+  }
+  /* wire on the feed axis stays where it is when the head turns: a pin beside it doesn't come closer */
+  const pinSpeedOnAxis = (vel, pin, base) => (vel.pAx ? vel.pAx(pin) : vel.rx ? 0 : base);
+
+  /* ---------------- the walk ---------------- */
+  function wireSpeed(i, vel) {
+    if (!vel) return 0;
+    if (!RUN.usesR) return RUN.wConst;
+    return vel.w(
+      LAM[i] > LAM[i + 1] ? LAM[i] : LAM[i + 1],
+      RAD[i] > RAD[i + 1] ? RAD[i] : RAD[i + 1],
+    );
+  }
+  /* the wire segment in BOX is too far from this cluster (its box is b[o..o+5], it moves at v) */
+  function skips(b, o, v) {
+    const gap = Math.sqrt(gapSq(b, o));
+    return gap >= RUN.bound && (!RUN.moving || tooSlow(v, gap, RUN.vw, RUN.rq));
+  }
+  /* wire segment i against the sub-clusters NEARK[0..count-1] */
+  function checkSegment(q, i, F, count) {
+    const { moving } = RUN;
+    RUN.vw = wireSpeed(i, F.vel);
+    RUN.rq = RUN.rx ? (OFF[i] > OFF[i + 1] ? OFF[i] : OFF[i + 1]) : 0;
     segmentBox(q, i);
-    for (let k = 0; k < count; k++) {
-      const cl0 = scrNear[k];
-      if (cl0.multi && skipCluster(cl0, vw, rqs)) continue;
-      const { kids, walk } = cl0;
-      if (!walk) {
-        for (let m = 0; m < kids.length; m++) {
-          const cl = kids[m];
-          if (cl !== cl0 && cl.multi && skipCluster(cl, vw, rqs)) continue;
-          checkShapes(q, i, cl.prims, vw, rqs);
-        }
-        continue;
+    let last = -1,
+      skip = false;
+    for (let e = 0; e < count; e++) {
+      const k = NEARK[e],
+        c = NEARC[e];
+      if (c !== last) {
+        last = c;
+        skip = F.cMulti[c] === 1 && skips(F.cBox, 6 * c, moving ? clusterSpeed(F, c) : 0);
       }
-      for (let m = nextKid(walk, 0, vw); m >= 0; m = nextKid(walk, m + 1, vw)) {
-        const cl = walk[m].kid;
-        if (cl !== cl0 && cl.multi && skipCluster(cl, vw, rqs)) continue;
-        checkShapes(q, i, cl.prims, vw, rqs);
-      }
+      if (skip || (F.kOwn[k] === 1 && skips(F.kBox, 6 * k, moving ? kidSpeed(F, k) : 0))) continue;
+      if (!F.kPlain[k]) toolShapes(q, i, F, k);
+      else if (SKIP[i] !== ON_AXIS) plainShapes(q, i, F, k);
     }
-  }
-  /* the group's clusters the piece of wire in kX0..kZ1 may touch, into scrNear; returns how many */
-  function nearClusters(G, vw, rqm) {
-    const { walk, cls } = G;
-    let count = 0;
-    if (!walk) {
-      for (const cl of cls) if (!skipCluster(cl, vw, rqm)) scrNear[count++] = cl;
-      return count;
-    }
-    for (let k = nextKid(walk, 0, vw); k >= 0; k = nextKid(walk, k + 1, vw))
-      if (!skipCluster(walk[k].kid, vw, rqm)) scrNear[count++] = walk[k].kid;
-    return count;
   }
   /* the whole wire against one group, PIECE segments at a time */
-  const PIECE = 8;
-  function checkGroup(G, gi, q) {
-    const { n, vel, rx, lam } = RUN,
-      vg = topSpeed(G, gi);
+  function checkGroup(q, F, G) {
+    const { n, moving } = RUN,
+      { vel } = F,
+      speed = groupSpeed(F, G);
     for (let from = 0; from < n - 1; from += PIECE) {
       const to = Math.min(n - 1, from + PIECE);
       if (!pieceBox(q, from, to)) continue;
-      const rqm = rx ? largest(scrRq, from, to) : 0,
-        vw = RUN.usesR ? vel.w(lam[to], largest(scrR, from, to)) : RUN.wConst,
-        gap = boxGap(kX0, kY0, kZ0, kX1, kY1, kZ1, G.box);
-      if (gap >= bound && (!vel || tooSlow(vg, gap, vw, rqm))) continue;
-      const count = nearClusters(G, vw, rqm);
-      if (!count) continue;
-      for (let i = from; i < to; i++) if (!exempt(i)) checkSegment(q, i, count);
+      const offAxis = RUN.rx ? largest(OFF, from, to) : 0,
+        vw = RUN.usesR ? vel.w(LAM[to], largest(RAD, from, to)) : RUN.wConst,
+        gap = groupGap(G);
+      if (gap >= RUN.bound && (!moving || tooSlow(speed, gap, vw, offAxis))) continue;
+      const count = nearKids(F, G, vw, offAxis);
+      for (let i = from; count && i < to; i++) if (!exempt(i)) checkSegment(q, i, F, count);
     }
   }
-  /* RUN and the running minimums for a new call */
-  function startRun(S, ctx, vel, F) {
-    const { P, T } = ctx,
-      { lam, p } = S.W;
-    RUN.n = p.length;
-    RUN.lam = lam;
-    RUN.vel = vel || null;
-    RUN.pc = vel ? speedCache(vel, F) : null;
-    RUN.rx = (vel && vel.rx) || 0;
-    RUN.usesR = !!(vel && vel.usesR);
-    RUN.wConst = vel && !RUN.usesR ? vel.w(0, 0) : 0;
+
+  /* ---------------- one moment ---------------- */
+  /* the wire's points into WORLD and LAM, with which of its segments count */
+  function loadWire(W, T) {
+    const { p: pts, lam } = W,
+      n = pts.length;
+    if (n > CAPACITY)
+      throw new Error(`The wire has ${n} points; the collision check takes ${CAPACITY} at most.`);
+    for (let i = 0, j = 0; i < n; i++, j += 3) {
+      const p = pts[i];
+      WORLD[j] = p[0];
+      WORLD[j + 1] = p[1];
+      WORLD[j + 2] = p[2];
+      LAM[i] = lam[i];
+    }
+    const nozzle = T.rn + 0.5;
+    for (let i = 0, j = 0; i < n - 1; i++, j += 3)
+      SKIP[i] =
+        LAM[i + 1] <= nozzle && LAM[i] <= nozzle
+          ? IN_NOZZLE
+          : besideAxis(j) && besideAxis(j + 3)
+            ? ON_AXIS
+            : 0;
+    if (RUN.usesR)
+      for (let i = 0, j = 0; i < n; i++, j += 3)
+        RAD[i] = Math.sqrt(
+          WORLD[j] * WORLD[j] + WORLD[j + 1] * WORLD[j + 1] + WORLD[j + 2] * WORLD[j + 2],
+        );
+    if (RUN.rx)
+      for (let i = 0, j = 0; i < n; i++, j += 3)
+        OFF[i] = Math.sqrt(WORLD[j + 1] * WORLD[j + 1] + WORLD[j + 2] * WORLD[j + 2]);
+    RUN.n = n;
+    RUN.placed = 0;
+  }
+  const besideAxis = (j) => Math.abs(WORLD[j + 1]) < 1e-7 && Math.abs(WORLD[j + 2]) < 1e-7;
+  /* RUN for a move with these speeds (null: standing still) */
+  function useMove(ctx, vel) {
+    const R = RUN;
+    R.quick = !!ctx.quick;
+    R.wr = ctx.T.wr;
+    R.mg = ctx.P.margin;
+    R.reach = R.quick ? 0.1 : R.mg;
+    R.moving = !!vel;
+    R.rx = (vel && vel.rx) || 0;
+    R.usesR = !!(vel && vel.usesR);
+    R.wConst = vel && !R.usesR ? vel.w(0, 0) : 0;
+  }
+  /* RUN for the machine's state S: what the wire may touch by design */
+  function useState(S, T) {
     RUN.dieZone = S.arcEnd != null ? S.arcEnd + T.rn + T.bushOD / 2 + 2 : T.rn + 1;
     RUN.forkEnd = S.Y > 0.01 ? S.forkLen - 1e-6 : -Infinity;
     RUN.bending = !!S.bend;
-    kWr = T.wr;
-    kMg = P.margin;
-    runDt = Infinity;
-    stillBest = Infinity;
-    stillPrim = null;
-    stillSeg = -1;
-    stillT = 0;
+    loadWire(S.W, T);
   }
-  /* vel (optional): {w:lamHi=>mm per unit t of a wire point, p:prim=>mm per unit t of a machine part};
-   stat (optional): {mask, ready, best, prim, seg, t} caches stationary groups across samples of one move. */
-  function clearance(S, ctx, vel, stat) {
-    const pts = S.W.p,
-      F = flatModel(ctx.M),
-      known = stat && stat.ready ? stat : null,
-      record = !!(stat && !stat.ready && stat.mask);
-    startRun(S, ctx, vel, F);
-    runBest = known ? known.best : Infinity;
-    runPrim = known ? known.prim : null;
-    runSeg = known ? known.seg : -1;
-    runT = known ? known.t : 0;
-    scratch(pts.length);
-    wireRadii(pts);
-    markSegments(pts, S.W.lam, ctx.T);
-    let headReady = false;
-    for (let gi = 0; gi < F.groups.length; gi++) {
+  /* RUN before the first shape (known: the closest of the parts that stand still, when an earlier moment found it) */
+  function startFrom(known) {
+    const R = RUN;
+    R.dt = Infinity;
+    R.dtSeg = -1;
+    R.dtShape = -1;
+    R.stillBest = Infinity;
+    R.stillShape = -1;
+    R.stillSeg = -1;
+    R.stillT = 0;
+    R.best = known ? known.best : Infinity;
+    R.shape = known ? known.shape : -1;
+    R.seg = known ? known.seg : -1;
+    R.t = known ? known.t : 0;
+  }
+  /**
+   * @typedef {object} Still the closest of the parts that stand still during a move, found at its first moment
+   * @property {number} mask their groups (1 disc, 2 lift, 4 head, 8 fixed)
+   * @property {boolean} ready
+   * @property {number} best
+   * @property {number} [shape]
+   * @property {number} seg
+   * @property {number} t
+   */
+  /**
+   * The whole wire against every machine shape at one moment. The closest place and the time until anything may touch are
+   * in RUN afterwards.
+   * @param {any} S the machine's state then, with the wire in it (W)
+   * @param {any} ctx settings, tooling and machine model; quick: the coarser steps of a quick check
+   * @param {any} vel the speeds during the move (sim-moves.js), null: standing still
+   * @param {Still | null} still
+   * @returns {any} the machine (flatModel)
+   */
+  function scan(S, ctx, vel, still) {
+    const F = flatModel(ctx.M),
+      known = still && still.ready ? still : null,
+      record = !!(still && !still.ready && still.mask),
+      R = RUN;
+    useSpeeds(F, vel);
+    useMove(ctx, vel);
+    useState(S, ctx.T);
+    startFrom(known);
+    for (let gi = 0; gi < 4; gi++) {
       const G = F.groups[gi],
-        still = !!stat && (stat.mask & G.bit) !== 0;
-      if (!G.cls.length || (known && still)) continue;
-      if (G.g !== 'fixed' && !headReady) {
-        wireToHead(pts, S);
-        headReady = true;
-      }
-      RUN.disc = G.g === 'disc';
-      RUN.recStat = record && still;
-      bound = RUN.recStat ? stillBest : runBest;
-      checkGroup(G, gi, wireToGroup(pts, G.g, S, ctx.P));
+        stays = !!still && (still.mask & G.bit) !== 0;
+      if (G.c1 === G.c0 || (known && stays)) continue;
+      R.disc = gi === DISC;
+      R.recStat = record && stays;
+      R.bound = R.recStat ? R.stillBest : R.best;
+      checkGroup(wireIn(gi, S, ctx.P), F, G);
     }
     if (record) {
-      stat.best = stillBest;
-      stat.prim = stillPrim;
-      stat.seg = stillSeg;
-      stat.t = stillT;
-      stat.ready = true;
+      still.best = R.stillBest;
+      still.shape = R.stillShape;
+      still.seg = R.stillSeg;
+      still.t = R.stillT;
+      still.ready = true;
     }
-    const a = pts[runSeg],
-      p = runPrim ? axpy(a, sub(pts[runSeg + 1], a), runT) : null;
-    return { c: runBest - kWr, prim: runPrim, p, seg: runSeg, dt: runDt };
+    return F;
+  }
+  /** The place on the wire that RUN says is closest, null when nothing is. */
+  function closestPoint() {
+    const { shape, seg, t } = RUN,
+      j = 3 * seg;
+    return shape < 0
+      ? null
+      : [
+          WORLD[j] + (WORLD[j + 3] - WORLD[j]) * t,
+          WORLD[j + 1] + (WORLD[j + 4] - WORLD[j + 1]) * t,
+          WORLD[j + 2] + (WORLD[j + 5] - WORLD[j + 2]) * t,
+        ];
+  }
+  /**
+   * The closest approach of the wire (its surface) to the machine at one moment.
+   * @param {any} S the machine's state then, with the wire in it (W)
+   * @param {any} ctx settings, tooling and machine model
+   * @param {any} [vel] the speeds during the move, for dt
+   * @param {Still} [still]
+   * @returns {{c: number, prim: any, p: number[] | null, seg: number, dt: number}} the clearance (mm), the machine part,
+   *   the place, its wire segment, and the share of the move that is certain to be free of contact from here
+   */
+  function clearance(S, ctx, vel, still) {
+    const F = scan(S, ctx, vel || null, still || null);
+    return {
+      c: RUN.best - RUN.wr,
+      prim: RUN.shape >= 0 ? F.shapes[RUN.shape] : null,
+      p: closestPoint(),
+      seg: RUN.seg,
+      dt: RUN.dt,
+    };
+  }
+  /** Gets ready to look at single shapes the way scan does during a move. Returns the machine (flatModel). */
+  function prepare(ctx, vel) {
+    const F = flatModel(ctx.M);
+    useSpeeds(F, vel);
+    useMove(ctx, vel);
+    return F;
+  }
+  /** Puts the wire of one state into every frame, for looking at single shapes. */
+  function placeAll(S, ctx) {
+    useMove(ctx, null);
+    useState(S, ctx.T);
+    wireIn(DISC, S, ctx.P);
   }
 
-  /* Every wire segment's distance to every machine shape within CAPI mm (the same exemptions as clearance()). */
-  const CAPI = 30;
-  /* which wire segments segClear looks at (all but those on the feed axis or inside the bushing); false: none */
-  function markForInsight(pts, lam, T) {
-    let any = false;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const inside = lam[i + 1] <= T.rn + 0.5 && lam[i] <= T.rn + 0.5,
-        skip = (onAx(pts[i]) && onAx(pts[i + 1])) || inside;
-      scrSkip[i] = skip ? 1 : 0;
-      if (!skip) any = true;
-    }
-    return any;
-  }
-  /* wire segment i (its box is in kX0..kZ1) against the shapes near it: the closest found so far, or best */
-  function closestShape(q, i, prims, best) {
-    const { lam } = RUN,
-      lim = CAPI + kWr,
-      lamLo = lam[i] < lam[i + 1] ? lam[i] : lam[i + 1],
-      nearDie = lamLo <= RUN.dieZone,
-      inFork = lamLo < RUN.forkEnd,
-      j = 3 * i;
-    for (const pr of prims) {
-      if (pr.table || (nearDie && pr.die) || gapSq(pr) > lim * lim) continue;
-      const c = segDist(q[j], q[j + 1], q[j + 2], q[j + 3], q[j + 4], q[j + 5], pr) - kWr;
-      if (pr.pin && inFork && (RUN.bending || c > -0.1)) continue;
-      /* the pins, disc and bushing touch the wire by design: they only count when they cut into it */
-      if (pr.gen && c >= 0) continue;
-      if (!best || c < best.c) best = { c, pr, t: segT };
-    }
-    return best;
-  }
-  function segClear(S, ctx) {
-    const { M, P, T } = ctx,
-      pts = S.W.p,
-      n = pts.length,
-      lim = CAPI + T.wr,
-      out = new Array(Math.max(0, n - 1)),
-      F = flatModel(M);
-    startRun(S, ctx, null, F);
-    scratch(n);
-    if (!markForInsight(pts, S.W.lam, T)) return out;
-    RUN.disc = false;
-    /** @type {any[]} */
-    const best = new Array(out.length);
-    let headReady = false;
-    for (const G of F.groups) {
-      if (!G.cls.length) continue;
-      if (G.g !== 'fixed' && !headReady) {
-        wireToHead(pts, S);
-        headReady = true;
-      }
-      const q = wireToGroup(pts, G.g, S, P);
-      pieceBox(q, 0, n - 1);
-      if (boxGap(kX0, kY0, kZ0, kX1, kY1, kZ1, G.box) > lim) continue;
-      for (let i = 0; i < n - 1; i++) {
-        if (exempt(i)) continue;
-        segmentBox(q, i);
-        for (const cl of G.cls)
-          if (boxGap(kX0, kY0, kZ0, kX1, kY1, kZ1, cl) <= lim)
-            best[i] = closestShape(q, i, cl.prims, best[i]);
-      }
-    }
-    for (let i = 0; i < n - 1; i++) {
-      const b = best[i];
-      if (b) out[i] = { c: b.c, prim: b.pr.src, p: axpy(pts[i], sub(pts[i + 1], pts[i]), b.t) };
-    }
-    return out;
-  }
-  /* the planner sets quick mode for a whole move (simMove0) */
-  function setQuick(on) {
-    QUICK = on;
-  }
-
-  const API = { CAPI, clearance, segClear, toGroup, setQuick };
+  const API = {
+    allowFor,
+    CAP,
+    clearance,
+    closestPoint,
+    clusterSpeed,
+    exact,
+    exactBox,
+    exactCyl,
+    groupSpeed,
+    INDISC,
+    INHEAD,
+    INLIFT,
+    kidSpeed,
+    LAM,
+    pairV,
+    placeAll,
+    prepare,
+    RUN,
+    scan,
+    SKIP,
+    toGroup,
+    WORLD,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBSimDistance = API;
 })(typeof window !== 'undefined' ? window : globalThis);

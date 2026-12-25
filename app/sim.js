@@ -10,12 +10,10 @@
   const { clamp, DEG } = root.WBSimVector || load('./sim-vector.js');
   const { nestRods, rodSim } = root.WBSimNest || load('./sim-nest.js');
   const { tolPredict } = root.WBSimAccuracy || load('./sim-accuracy.js');
-  const { CAPI, clearance, segClear, toGroup, setQuick } =
-    root.WBSimDistance || load('./sim-distance.js');
+  const { clearance, toGroup } = root.WBSimDistance || load('./sim-distance.js');
   const {
     discFor,
     legAngle,
-    liftArm,
     liftPose,
     liftToHead,
     headToLift,
