@@ -129,6 +129,8 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `decimal-input.js` | – | Accepts a decimal comma in number fields | no |
 | `design-examples.js` | `WBExamples` | Starter parts shared with the planner tests | **yes** |
 | `setup-backup.js` | `WBSetupBackup` | Setup backup: which settings go in, how each is checked on import | **yes** |
+| `sim-vector.js` | `WBSimVector` | Planner part: vector arithmetic and angle helpers | **yes** |
+| `sim-travel.js` | `WBSimTravel` | Planner part: which bends a head reaches that can't turn all the way round, and how far to turn the wire at the start for that; Design's live check names the bends left out by the same rule | **yes** |
 | `design-core.js` | `WBDesignCore` | Design's part logic: part/machine records, live check (`compute`), bend arcs, parameter expressions, dimension locks | **yes** |
 | `design-shapes.js` | `WBShapes` | Design › Shapes: the parametric shapes and their bend points | **yes** |
 | `design-fix.js` | `WBDesignFix` | Design's geometry helper decisions: which dimensions may change to clear a collision (within the part's tolerances), and the changes in words | **yes** |
@@ -158,7 +160,6 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `operator-core.js` | `WBOperator` | What Control's keys, safety bar and run screen buttons do in each machine and job state | **yes** |
 | `bringup-core.js` | `WBBringup` | Bring-up checklist: steps, automatic checks from machine snapshots, slow-mode override bytes, report | **yes** |
 | `bringup.js` | `WBBringupUI` | Control › *Bring-up checklist…*: watches the machine, draws the checklist, opens the first setup and machine tests | no |
-| `sim-vector.js` | `WBSimVector` | Planner part: vector arithmetic and angle helpers | **yes** |
 | `sim-nest.js` | `WBSimNest` | Planner part: nesting parts on feed rods (`rodSim`, `nestRods`) | **yes** |
 | `sim-accuracy.js` | `WBSimAccuracy` | Planner part: predicted accuracy of a part (`tolPredict`, Monte Carlo) | **yes** |
 | `sim-kinematics.js` | `WBSimKinematics` | Planner part: feeding, fork and pins around the wire, the wire bent round the die, the pose of the tilting pin lift arm (`liftPose`) | **yes** |

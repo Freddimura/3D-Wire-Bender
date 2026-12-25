@@ -29,13 +29,16 @@ test('the examples: the short answer is the one of the full check', () => {
       for (const quick of [true, false]) sameAnswer(examplePart(S, PLAIN, n, wireD), {}, quick);
 });
 
-/* large parts come close to the frame and the table, and then the plan turns the head at the start */
+/* large parts come close to the frame and the table, and then other ways to put the wire in are tried, as they are when
+   the head can't turn all the way round */
 const MACHINES = [
   {},
   { margin: 15 },
   { simpleModel: true, margin: 5 },
   { margin: 5, zMax: 100, zMin: -100 },
   { margin: 15, rotLimit: 85 },
+  { rotLimit: 60 },
+  { rotLimit: 120, bidir: false },
 ];
 
 test('the same for random parts, small and large, also with other limits and another machine model', () => {
@@ -48,9 +51,10 @@ test('the same for random parts, small and large, also with other limits and ano
   assert.ok(seen.clear > 10 && seen.hit > 10 && seen.error > 3, JSON.stringify(seen));
 });
 
-test('a plan with the head turned at the start counts, even when that brings an error', () => {
-  /* the first plan comes close to the frame; turned by 90° nothing does, because no head angle within ±80° is left */
+test('a plan close to the frame counts, also where another start would leave bends without a head angle', () => {
+  /* the first plan comes close to the frame; turned by 90° nothing does, but then no head angle within ±80° is left for
+     some bends */
   const part = smaller(randomParts(S, PLAIN, 2, 4)[3], 2.5);
-  assert.equal(sameAnswer(part, { rotLimit: 80, margin: 15 }, true), 'error');
+  assert.equal(sameAnswer(part, { rotLimit: 80, margin: 15 }, true), 'clear');
   assert.equal(sameAnswer(part, { rotLimit: 180, margin: 15 }, true), 'clear');
 });

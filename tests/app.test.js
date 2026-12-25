@@ -21,6 +21,7 @@ test('scripts and stylesheets referenced by index.html exist on disk', () => {
 test('workspace scripts load after their dependencies', () => {
   const at = (s) => html.indexOf(`<script defer src="${s}"></script>`);
   const dependencies = {
+    'design-core.js': ['sim-vector.js', 'sim-travel.js'],
     'design.js': [
       'design-examples.js',
       'setup-backup.js',
@@ -47,6 +48,7 @@ test('workspace scripts load after their dependencies', () => {
     ],
     'sim.js': [
       'sim-vector.js',
+      'sim-travel.js',
       'sim-nest.js',
       'sim-accuracy.js',
       'sim-kinematics.js',

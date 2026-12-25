@@ -283,8 +283,10 @@
     /* Design's checks (design-core.js) */
     'Add at least two points to make a wire.':
       'Mindestens zwei Punkte hinzufügen, damit ein Draht entsteht.',
-    'The Program workspace keeps the head within its limit by bending from either side, so this only matters with two-sided bending off.':
-      'Das Programm hält den Kopf innerhalb seiner Grenze, indem es von beiden Seiten biegt. Das zählt also nur, wenn beidseitiges Biegen aus ist.',
+    'Switch on two-sided bending in Program › Settings: then ±90° is enough for every part.':
+      'Unter Programm › Einstellungen das zweiseitige Biegen einschalten: Dann reichen ±90° für jedes Teil.',
+    'Turn this bend closer to the plane of the others, or raise the head rotation limit in Program › Settings if the machine allows it. ±90° is enough for every part.':
+      'Diese Biegung näher an die Ebene der anderen drehen, oder unter Programm › Einstellungen die Drehgrenze des Kopfs erhöhen, wenn die Maschine es zulässt. ±90° reichen für jedes Teil.',
     'Problems against this machine': 'Probleme mit dieser Maschine',
     /* the machine chip and the geometry helper (design.js) */
     'Machine: checking…': 'Maschine: Prüfung läuft…',
@@ -589,9 +591,11 @@
         `Punkt ${i}: Der Radius ${r} mm ist kleiner als der Drahtdurchmesser, der Draht kann reißen.`,
     ],
     [
-      new RegExp(`^Point (\\d+): total rotation reaches (${N})°, past the ±(${N})° limit\\.$`),
-      (_, i, a, lim) =>
-        `Punkt ${i}: Die Gesamtdrehung erreicht ${a}° und überschreitet die Grenze von ±${lim}°.`,
+      new RegExp(
+        `^Point (\\d+): the head can't turn far enough for this bend, its limit is ±(${N})°\\.$`,
+      ),
+      (_, i, lim) =>
+        `Punkt ${i}: Der Kopf kann sich für diese Biegung nicht weit genug drehen, seine Grenze ist ±${lim}°.`,
     ],
     [
       new RegExp(

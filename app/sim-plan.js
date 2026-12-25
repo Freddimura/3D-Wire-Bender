@@ -8,6 +8,8 @@
   'use strict';
   const load = typeof require !== 'undefined' ? require : null;
   const { add, DEG, len, sub, wrap180 } = root.WBSimVector || load('./sim-vector.js');
+  const { bendSides, headAngle, turnWithinTravel, withinTravel } =
+    root.WBSimTravel || load('./sim-travel.js');
   const { axisEnd, crossAt, discFor, forkAngle, forkReach, pusherAlign, pusherCross } =
     root.WBSimKinematics || load('./sim-kinematics.js');
   const {
@@ -22,9 +24,17 @@
   } = root.WBSimPart || load('./sim-part.js');
   const { bendSpeedNote, explainChanges, fx, partNotes, searchNote } =
     root.WBSimNotes || load('./sim-notes.js');
-  const { beats, bendMin, closest, countTrouble, cutsCritical, fullScore, isClean, ...Score } =
-    root.WBSimScore || load('./sim-score.js');
-  const { flatModel } = root.WBSimShapes || load('./sim-shapes.js');
+  const {
+    beats,
+    bendMin,
+    closest,
+    countTrouble,
+    cutsCritical,
+    fullScore,
+    hasTrouble,
+    isClean,
+    ...Score
+  } = root.WBSimScore || load('./sim-score.js');
   const { later, leastOf, noteTried, roomier, scoresBelow, settle } = Score;
 
   /* what the planner uses from sim.js, set once by connect() before the first plan */
@@ -146,7 +156,6 @@
       force: forced,
       base: null,
       planned: new Set(),
-      unsure: false,
     };
   }
   /* the design points in bending order: as drawn, or from the last point */
@@ -209,12 +218,7 @@
    hundreds of parts): the result has the same hits and errors as a full plan, and no moves, distances or warnings. */
   function* verdict(job, dirs, res) {
     if (yield* bendsFreely(job, dirs, res)) return res;
-    let run = yield* planEachDirection(job, dirs, 1);
-    if (job.unsure) {
-      job.opt = { ...job.opt, verdict: false };
-      run = yield* planEachDirection(job, dirs, 1);
-    }
-    return verdictOf(res, run);
+    return verdictOf(res, yield* planEachDirection(job, dirs, 1));
   }
   function verdictOf(res, run) {
     res.errors = res.errors.concat(run.errors);
@@ -243,7 +247,6 @@
           1 / dirs.length,
         );
         if (run.cut || run.coll || run.errors.length || run.moves.length >= 1000) continue;
-        if (run.warn && reachesFixed(job, run)) continue; // another head angle may be better (turnHead)
         verdictOf(res, run);
         return true;
       }
@@ -251,19 +254,6 @@
       job.light = false;
     }
     return false;
-  }
-  /* can the wire come close to a part of the machine that doesn't turn with the head? By how far it gets from the die. */
-  function reachesFixed({ T, P, M }, run) {
-    let wire = null,
-      far = 0;
-    for (const { end } of run.moves) {
-      if (end.W === wire) continue;
-      wire = end.W;
-      for (const [x, y, z] of wire.p) far = Math.max(far, x * x + y * y + z * z);
-    }
-    /* while it is bent, it can be farther away than before and after */
-    const swing = 2 * (T.Rc + T.rn) + T.Rc * Math.PI;
-    return Math.sqrt(far) + swing + T.wr + P.margin >= flatModel(M).tree.free;
   }
   /* the result before planning: the part's tooling problem, if any */
   function emptyResult(job) {
@@ -567,19 +557,17 @@
   }
   /* one greedy pass from one end: the CAM geometry, the part's own errors, the moves (runPlan) */
   function* planDir(job, P0s, rev, p0, pw) {
-    const { T, P, opt, force } = job;
+    const { T, P, opt } = job;
     const Pts = expandSteps(P0s, T, P),
       G = camGeometry(Pts, T);
     const { dn, ndb } = designNumbers(Pts);
     G.Rc = T.Rc;
     const nb = G.n - 2,
       errs = geometryErrors(G, Pts, T, P);
-    const a1 = nb > 0 ? G.a[1] : 0,
-      ov = (opt.overrides || {})[rev ? 'rev' : 'fwd'] || {};
+    const ov = (opt.overrides || {})[rev ? 'rev' : 'fwd'] || {};
     const geo = { G, Pts, nb, ov, dn, ndb },
-      rho = force && force.rho != null ? force.rho : -a1 + (+opt.rho || 0),
-      first = yield* runPlan(job, geo, rho, p0, pw),
-      run = mayTurnHead(job, first) ? yield* turnHead(job, geo, first, p0, pw) : first;
+      first = yield* runPlan(job, geo, firstTurn(job, geo), p0, pw),
+      run = mayTurnHead(job, geo, first) ? yield* turnHead(job, geo, first, p0, pw) : first;
     const o = run.out;
     o.errors = errs.concat(o.errors);
     o.rev = rev;
@@ -597,23 +585,41 @@
     }
     return o;
   }
-  /* The wire touches, or nearly touches, a part of the machine that doesn't turn with the head: with the head turned
-   some other way at the start it may not. */
-  function mayTurnHead({ P, opt, force, light }, run) {
-    if (opt.rho != null || light || (force && force.keys)) return false;
-    return run.out.moves.some((m) => m.res.nearFixed(P.margin));
+  /* How far the wire is turned when it goes in (rho, °). Usually so that the first bend is made with the head at 0°;
+   opt.rho asks for more or less than that (Find a better plan tries it). */
+  const usualTurn = ({ G, nb }) => (nb > 0 ? -G.a[1] : 0);
+  function firstTurn({ P, opt, force }, geo) {
+    if (force && force.rho != null) return force.rho;
+    return turnWithinTravel(planesOf(P, geo), P.rotLimit, usualTurn(geo) + (+opt.rho || 0));
   }
-  /* Errors don't count here. So when one of these runs has more of them, opt.verdict has to know for sure which run is
-   better: that takes the exact distances (job.unsure). */
+  /* the bends that choose a head angle: their planes and sides (later steps of a curve stay at the first step's angle) */
+  function planesOf(P, { G, Pts, nb, ov }) {
+    const bends = [];
+    for (let i = 1; i <= nb; i++)
+      if (!Pts.step[i] || Pts.step[i].k === 1)
+        bends.push({ plane: G.a[i], sides: bendSides(P.bidir, ov[Pts.idx[i]]) });
+    return bends;
+  }
+  /* The wire touches, or nearly touches, a part of the machine that doesn't turn with the head: with the wire turned
+   some other way at the start it may not. When the head's travel is what turned it, that also decides which way round
+   the head goes between bends, so then every problem is worth another try. */
+  function mayTurnHead({ P, opt, force, light }, geo, first) {
+    if (opt.rho != null || light || (force && force.keys)) return false;
+    if (first.rho !== usualTurn(geo)) return hasTrouble(first.out);
+    return first.out.moves.some((m) => m.res.nearFixed(P.margin));
+  }
   function* turnHead(job, geo, first, p0, pw) {
-    const a1 = geo.nb > 0 ? geo.G.a[1] : 0,
-      exactly = !job.opt.verdict;
+    const least = first.out.errors.length,
+      bends = planesOf(job.P, geo),
+      tried = [first.rho];
     let best = first;
-    for (const dr of [180, 90, -90]) {
-      const run = yield* runPlan(job, geo, -a1 + dr, p0, pw);
-      if (!exactly && run.out.errors.length !== best.out.errors.length) job.unsure = true;
-      if (scoresBelow(run.out, best.out, exactly, false)) best = run;
-      if (!run.coll && !run.warn) break;
+    for (const by of [180, 90, -90]) {
+      const rho = turnWithinTravel(bends, job.P.rotLimit, usualTurn(geo) + by);
+      if (tried.some((other) => Math.abs(wrap180(rho - other)) < 1e-6)) continue;
+      tried.push(rho);
+      const run = yield* runPlan(job, geo, rho, p0, pw);
+      if (scoresBelow(run.out, best.out, !job.opt.verdict)) best = run;
+      if (!run.coll && !run.warn && run.out.errors.length <= least) break;
     }
     return best;
   }
@@ -813,7 +819,7 @@
     const b = bendFacts(job, geo, i);
     const pre = feedToBend(job, run, b.X);
     const keep = keepPins(job, geo, i, b.step);
-    reachErrors(job, geo, run, b);
+    if (!leftOut(run, b)) reachErrors(job, geo, run, b);
     const cands = candidates(job, geo, run, b, step.rho),
       firstStep = !(b.step && b.step.k > 1 && run.prevBend);
     if (firstStep) forceChoice(job, b, cands);
@@ -850,11 +856,12 @@
   }
   /* an error ends the pass that only asks whether the part bends (bendsFreely) */
   const afterError = (job, run, b) => (job.light && b.errors.length ? cutHere(run) : 'next');
-  /* no head angle works for bend b: it goes in without moves of its own */
+  /* no head angle works for bend b: it goes in without moves of its own. A curve made in steps says so once. */
   function noAngle(job, run, b, pre) {
     flushCarry(run, b.i - 1);
     pre.forEach(([m, r]) => pushMove(run, m, r, b.i));
-    b.errors.push(`${bendName(b)}: no head angle within ±${job.P.rotLimit}°.`);
+    if (!b.step || b.step.k === 1)
+      b.errors.push(`${designBend(b)}: no head angle within ±${job.P.rotLimit}°.`);
     recordBend(run, b);
     return afterError(job, run, b);
   }
@@ -919,13 +926,9 @@
     if (th > 179) bend.errors.push(`${bendName(bend)} folds the wire back on itself.`);
     return bend;
   }
-  /* a bend (or one step of a step-bent curve) in messages */
-  function bendName(b) {
-    const st = b.step;
-    return st
-      ? `Bend ${b.dn} (point ${b.pt}), step ${st.k} of ${st.N}`
-      : `Bend ${b.dn} (point ${b.pt})`;
-  }
+  /* a bend of the drawing in messages, and the one step of it when it is a curve made in steps */
+  const designBend = (b) => `Bend ${b.dn} (point ${b.pt})`;
+  const bendName = (b) => designBend(b) + (b.step ? `, step ${b.step.k} of ${b.step.N}` : '');
   /* the pins may still be up from the previous step of the same curve: feed between them if that clears, else lower them
    first. Returns the moves before the bend ([move, result] pairs). */
   function feedToBend(job, run, Xi) {
@@ -999,6 +1002,9 @@
   function noReachMsg(nm, P) {
     return `${nm}: the wire made so far doesn't reach the pins. Lengthen the straight before this curve, or make the curve larger: the pins are ${fx(P.pinR, 0)} mm from the bend axis.`;
   }
+  /* a later step of a curve whose first step has no head angle: the whole curve is left out */
+  const leftOut = ({ prevBend }, b) =>
+    !!b.step && b.step.k > 1 && !(prevBend && prevBend.i === b.i - 1);
   /* candidates: bend side, head angle wrap, pin order, pin shift, cheapest first. Later steps of a curve repeat the
    first step's choice. */
   function candidates(job, geo, run, b, rho) {
@@ -1007,17 +1013,17 @@
       { prevBend } = run,
       { step: st, zcmd: zc, pt, i } = b;
     const cands = [];
-    if (st && st.k > 1 && prevBend) {
+    if (leftOut(run, b)) return cands;
+    if (st && st.k > 1) {
       cands.push({ s: prevBend.s, A: prevBend.A, shift: false, order: 'down', cost: 0 });
       return cands;
     }
-    const sides = ov[pt] === '+' ? [1] : ov[pt] === '-' ? [-1] : P.bidir ? [1, -1] : [1];
     const shifts = !P.allowShift || st ? [false] : shiftOptions(zc, T.direct);
-    for (const s of sides) {
-      const b0 = wrap180(G.a[i] + rho + (s < 0 ? 180 : 0));
+    for (const s of bendSides(P.bidir, ov[pt])) {
+      const b0 = headAngle(G.a[i], rho, s);
       for (const w of [0, 360, -360]) {
         const A = b0 + w;
-        if (Math.abs(A) > P.rotLimit + 1e-9) continue;
+        if (!withinTravel(A, P.rotLimit)) continue;
         for (const shift of shifts)
           for (const order of st ? ['down'] : ['down', 'up'])
             cands.push({
