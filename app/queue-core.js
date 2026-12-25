@@ -189,6 +189,23 @@
   }
 
   /**
+   * What the end of a run means for a running queue: 'next' or 'finished' when it was the last part of the queue's
+   * item, null when the queue stays where it is (the part was stopped, more parts of the item to make, a check run,
+   * or a program that is not the queue's item).
+   * @param {QueueItem[]} queue
+   * @param {RunState} state
+   * @param {{item?: string, finished: boolean, lastPart: boolean, check: boolean}} run item: the id of the queue
+   *   item the program was loaded for
+   * @returns {'next' | 'finished' | null}
+   */
+  function afterRun(queue, state, run) {
+    const item = queue[state.k];
+    if (!state.on || run.check || !item || run.item !== item.id) return null;
+    if (!run.finished || !run.lastPart) return null;
+    return state.k + 1 >= queue.length ? 'finished' : 'next';
+  }
+
+  /**
    * The run button's words.
    * @param {QueueItem[]} queue
    * @param {RunState} state
@@ -378,6 +395,7 @@
     rodConfig,
     totals,
     itemStatus,
+    afterRun,
     runLabel,
     firstToRun,
     wireGroups,

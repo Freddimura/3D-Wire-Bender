@@ -2048,6 +2048,8 @@
     if (JSON.stringify(part) !== lastSig && WB.fixCancel) WB.fixCancel();
     lastSig = JSON.stringify(part);
     stale = false;
+    if (running && running.job) running.job.cancel();
+    running = null;
     if (!part.pts || part.pts.length < 2) {
       planIdle();
       R = null;
@@ -2057,7 +2059,6 @@
       renderAll();
       return;
     }
-    if (running && running.job) running.job.cancel();
     chip('run', 'Simulating… 0 %');
     status('Simulating…', '');
     try {
@@ -3523,9 +3524,11 @@
   document.addEventListener('change', (e) => {
     const k = e.target instanceof HTMLElement ? e.target.dataset.pk : '';
     if (!k) return;
-    const v = parseFloat(e.target.value);
+    const v = parseFloat(e.target.value),
+      before = P[k],
+      redraw = () => WBU.redraw(document.body, renderSettings);
     if (!isFinite(v)) {
-      renderSettings();
+      redraw();
       return;
     }
     if (k === 'tableZD') P.tableZ = -Math.abs(v);
@@ -3538,7 +3541,13 @@
     const clamped = S.clampTravel(P);
     if (clamped.length) {
       toast(clamped.join('. '));
-      renderSettings();
+      redraw();
+    } else if (S.cleanProfile(P)[k] !== P[k]) {
+      /* a speed of 0 or below: the next start would replace it, and until then it would be in the G-code */
+      P[k] = before;
+      toast('This value must be above 0. The one before is kept.');
+      redraw();
+      return;
     }
     saveP();
     invalidate();
@@ -3890,7 +3899,7 @@
       renderWizard();
     } else if (t.id === 'wzA') {
       wz.angles = t.value;
-      renderWizard();
+      WBU.redraw($('#wizBody'), renderWizard);
     } else if (t.id === 'wzS') {
       wz.small = t.checked;
       renderWizard();
@@ -3950,7 +3959,7 @@
     const v = parseFloat(e.target.value);
     if (isFinite(v)) meas[p] = v;
     else delete meas[p];
-    renderMeasure();
+    WBU.redraw($('#mTab'), renderMeasure);
   });
   $('#mInside').onchange = renderMeasure;
   /* ---------- new wire rod: one 90° test bend gives a springback factor for this rod ---------- */
@@ -4018,7 +4027,7 @@
     toast,
     getBendGroups: () => (R ? bendGroups : []),
     saveAngle: (point, angle) => {
-      meas[point] = angle;
+      meas[point] = Measure.bendAngle(angle, $('#mInside').checked);
     },
     renderMeasure,
   });
@@ -4740,8 +4749,7 @@
       pLast = JSON.stringify(P);
       LS.set('wirecam.program', P);
       try {
-        renderTool();
-        renderMachineTab();
+        renderSettings();
       } catch (e) {
         /* the settings are already restored and saved: the panels redraw on the next change */
       }
@@ -4804,6 +4812,8 @@
     groups() {
       return bendGroups.map((g) => ({ dn: g.dn, pt: g.pt, theta: g.theta, step: !!g.step }));
     },
+    /* measured angles by bend number that are far from the drawing: typos (the numbers of those bends) */
+    measureTypos: (md) => Measure.typos(bendGroups, md),
     /* measured angles from a finished part (design bend number → angle) go into this gauge's calibration */
     /* first-part loop: measured angles (design bend number → angle) become this part's per-bend corrections, as Measure › Apply does */
     applyMeasured(md) {

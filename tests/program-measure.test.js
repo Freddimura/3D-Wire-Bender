@@ -20,6 +20,13 @@ test('a measurement: inside angles are turned round, and far-off values are typo
   assert.equal(M.isTypo(90, 60), true, `${M.MAX_OFF}° off counts as a typo`);
 });
 
+test('typos in measured angles are named by bend number; empty and unknown bends are none', () => {
+  const groups = [group(1, 90), group(2, 45), group(3, 120)];
+  assert.deepEqual(M.typos(groups, { 1: 9, 2: 44, 3: 60 }), [1, 3]);
+  assert.deepEqual(M.typos(groups, { 1: 88.5 }), []);
+  assert.deepEqual(M.typos(groups, { 2: 0, 9: 5 }), []);
+});
+
 test('a table row: difference, correction, runs and the spread of the last three', () => {
   const log = [{ d: 5 }, { d: 1 }, { d: 0.5 }, { d: -0.5 }].map((x) => ({ ...x, m: 0, t: 0 }));
   const row = M.bendRow(group(2, 90), 92, false, { 2: '1.5' }, log);

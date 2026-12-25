@@ -226,8 +226,8 @@
       rec = { ...rec, notes: { ...rec.notes, [t.dataset.buNote]: String(t.value).slice(0, 500) } };
     else return;
     save();
-    t.blur();
-    tick();
+    /* the step list is drawn again with the new value, but not under a click on its way to a button */
+    WBU.redraw($('#buSteps'), tick);
   }
   async function saveReport() {
     const now = Date.now();

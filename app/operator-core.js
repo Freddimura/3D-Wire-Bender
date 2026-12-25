@@ -381,7 +381,7 @@
   /**
    * May a test move of `delta` on `axis`, from work position `pos`, run? Soft and hard limits are off on this
    * machine, so the app keeps Y, Z and A inside their travel itself: the pins 0 (down) to lift, the disc ±zTravel,
-   * the head ±rotLimit (its cables; 0 = endless). The feed (X) has no end.
+   * the head ±rotLimit (its cables; 0 = it may not turn, as in the planner). The feed (X) has no end.
    * @param {string} axis X, Y, Z or A
    * @param {number} pos work position now (mm or degrees)
    * @param {number} delta the move (mm or degrees)
@@ -396,7 +396,7 @@
     const range = /** @type {Record<string, [number, number, string, string]>} */ ({
       Y: [0, num(limits.lift, 10), 'mm', 'the pin lift'],
       Z: [-num(limits.zTravel, 155), num(limits.zTravel, 155), '°', 'the bend disc'],
-      A: [rot > 0 ? -rot : -Infinity, rot > 0 ? rot : Infinity, '°', 'the head'],
+      A: [-rot, rot, '°', 'the head'],
     })[axis];
     if (!range) return 'Unknown axis ' + axis;
     if (!isFinite(pos))

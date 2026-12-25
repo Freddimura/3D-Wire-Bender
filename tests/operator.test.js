@@ -276,7 +276,8 @@ test('a test move stays inside the pin lift, the disc travel and the head cable 
   assert.equal(O.testMoveRoom('A', 0, 180, L), '');
   assert.equal(O.testMoveRoom('A', -150, 180, L), '');
   assert.notEqual(O.testMoveRoom('A', 150, 180, L), '');
-  assert.equal(O.testMoveRoom('A', 0, 720, { ...L, rotLimit: 0 }), '', 'rotLimit 0 = endless');
+  /* 0 is a head that may not turn, as the planner and the pre-flight check read it (it was endless here) */
+  assert.notEqual(O.testMoveRoom('A', 0, 10, { ...L, rotLimit: 0 }), '');
   /* the disc and the pins */
   assert.notEqual(O.testMoveRoom('Z', 100, 90, L), '');
   assert.equal(O.testMoveRoom('Z', -60, 90, L), '');

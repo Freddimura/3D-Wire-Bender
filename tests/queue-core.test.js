@@ -83,6 +83,21 @@ test('totals, row marks, the run button and the first item to run follow the que
   assert.deepEqual(Q.firstToRun(queue, all), { index: 0, restart: true });
 });
 
+test('a run moves the queue on only when it finished the last part of the item it was loaded for', () => {
+  const queue = [item('a', 100), item('b', 0)];
+  const state = { on: true, k: 0, done: new Set() };
+  const run = { item: 'a', finished: true, lastPart: true, check: false };
+  assert.equal(Q.afterRun(queue, state, run), 'next');
+  assert.equal(Q.afterRun(queue, { ...state, k: 1 }, { ...run, item: 'b' }), 'finished');
+  assert.equal(Q.afterRun(queue, state, { ...run, finished: false }), null, 'stopped');
+  assert.equal(Q.afterRun(queue, state, { ...run, lastPart: false }), null, 'more parts to make');
+  assert.equal(Q.afterRun(queue, state, { ...run, check: true }), null, 'a check run');
+  /* a calibration program loaded in between once counted as the item */
+  assert.equal(Q.afterRun(queue, state, { ...run, item: undefined }), null, 'another program');
+  assert.equal(Q.afterRun(queue, { ...state, on: false }, run), null, 'the queue is off');
+  assert.equal(Q.afterRun([], state, run), null, 'the queue was emptied');
+});
+
 test('rod use of the current order counts each wire on its own rods', () => {
   const rods = { rodLen: 1000, loose: 0, tail3D: true };
   const thick = { ...item('t', 600), meta: { wireD: 3, material: 'Steel', U: 600 } };

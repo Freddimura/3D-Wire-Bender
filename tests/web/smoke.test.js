@@ -5,60 +5,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { mkdir, readFile } = require('node:fs/promises');
 const { join } = require('node:path');
-const { chromium } = require('playwright');
-const { createServer } = require('../../web/serve');
+const { open, skipTour, openExample } = require('./helpers');
 const { INPUTS, prepare, scenario, lidNotFitted } = require('../interlock-scenarios');
-
-/** @param {object} [options] more options for the browser context, such as the system language (locale) */
-async function open(options = {}) {
-  const server = createServer();
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const browser = await chromium
-    .launch({
-      ...(process.env.WB_CHROMIUM ? { executablePath: process.env.WB_CHROMIUM } : {}),
-      // CI has no hardware GPU. Select ANGLE's software renderer explicitly.
-      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-    })
-    .catch((error) => {
-      // no browser: a server left open would keep the test run from ever ending
-      server.close();
-      throw error;
-    });
-  const context = await browser.newContext({
-    viewport: { width: 1440, height: 900 },
-    acceptDownloads: true,
-    ...options,
-  });
-  const page = await context.newPage();
-  page.setDefaultTimeout(15_000);
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  const url = `http://127.0.0.1:${server.address().port}/`;
-  const close = async () => {
-    await browser.close();
-    await new Promise((resolve) => server.close(resolve));
-  };
-  return { context, page, errors, url, close };
-}
-
-async function skipTour(page) {
-  await page.locator('#firstRunSkip').click();
-  await page.locator('#firstRunTour').waitFor({ state: 'hidden' });
-}
-
-async function openExample(page, name) {
-  await page.locator('[data-wsbtn="design"]').click();
-  await page.getByRole('button', { name: /^SHAPES/ }).click();
-  await page.getByRole('button', { name: 'Examples', exact: true }).click();
-  await page
-    .locator('.excard')
-    .filter({ hasText: name })
-    .getByRole('button', { name: 'Open' })
-    .click();
-}
 
 test(
   'browser version offers the simulator only and keeps its data in the browser',

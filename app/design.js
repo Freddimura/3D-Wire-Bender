@@ -117,7 +117,11 @@
   let LIN = 0;
   /* a new part starts here (new, example, open, import, mirrored copy): its undo steps share this token, so the
      first Save can give them the part's library ID (see savePart). Not saved: record() lists its own fields. */
-  const newLineage = () => (part.lin = 'L' + ++LIN);
+  const newLineage = () => {
+    cmdDrop();
+    if (msel) msel.clear();
+    part.lin = 'L' + ++LIN;
+  };
   newLineage();
   const hist = [];
   let fut = [],
@@ -548,6 +552,8 @@
     else delete part.corrLog;
   }
   function commit(label) {
+    /* an edit from outside an open bend or shape dialog ends that dialog; the geometry helper goes on */
+    if (cmdS && !cmdS.closing && cmdS.kind !== 'fix') cmdDrop();
     ensureIds();
     if (part.cons && part.cons.length) consSolve(sel >= 0 ? sel : 0);
     if (part.corr || part.corrLog)
@@ -564,6 +570,8 @@
       } catch (e) {
         /* no earlier state to compare: the step gets a general label */
       }
+      /* points came or went: the numbers of the points selected together are others now */
+      if (prev && prev.pts && prev.pts.length !== part.pts.length) msel.clear();
       hist.push({ s: lastSig, l: curLabel });
       if (hist.length > 300) hist.shift();
       fut = [];
@@ -589,21 +597,26 @@
   }
   function afterJump() {
     sel = Math.min(sel, part.pts.length - 1);
+    msel.clear();
     update();
     if (mode === 'draw') drawPreview();
     if (!$('#histPop').hidden) renderHist();
   }
+  /* with a command dialog open, undo and redo take back what it previews: the step before it is another undo */
   function undo() {
+    if (cmdS) return cmdClose(false);
     if (!hist.length) return;
     stepBack();
     afterJump();
   }
   function redo() {
+    if (cmdS) return cmdClose(false);
     if (!fut.length) return;
     stepFwd();
     afterJump();
   }
   function jumpTo(k) {
+    if (cmdS) cmdClose(false);
     if (k === hist.length) return;
     while (hist.length > k && hist.length) stepBack();
     while (hist.length < k && fut.length) stepFwd();
@@ -4856,6 +4869,7 @@
     renderChecks();
     renderFoot();
     if (!live) renderCons();
+    if (!live) showInfo();
     renderTree();
     renderTimeline();
     if (BE) drawHandle();
@@ -5422,6 +5436,8 @@
     bindAppSet();
     setNav(sec || 'machine');
     $('#setQ').value = '';
+    /* the search of the last time would still hide every section */
+    $('#setQ').dispatchEvent(new Event('input'));
     setTimeout(() => $('#setQ').focus(), 0);
   }
   function setNav(k) {
@@ -5777,8 +5793,9 @@
     part.family = f.rows.length ? f : undefined;
     if (!part.family) delete part.family;
     commit('Family table');
-    famOpen();
   }
+  const famRedraw = () =>
+    WBU.redraw($('#mbody'), () => !$('#modal').hidden && $('#famT') && famOpen());
   function famApplyRow(r) {
     for (const q of part.params || []) if (r.v[q.n] != null) q.v = r.v[q.n];
     consSolve(0);
@@ -5797,6 +5814,7 @@
         else delete r.v[t.dataset.fk];
       });
     }
+    if ($('#famT')) famRedraw();
   });
   $('#mbody').addEventListener('click', async (e) => {
     const t = e.target.closest('button');
@@ -5811,6 +5829,7 @@
       famSet((f) => {
         f.rows.splice(+t.dataset.fd, 1);
       });
+    if (t.id === 'famAdd' || t.dataset.fd != null) famRedraw();
     else if (t.dataset.fa != null) {
       const r = (part.family || { rows: [] }).rows[+t.dataset.fa];
       if (!r) return;
@@ -5844,15 +5863,18 @@
   });
   $('#famOpen').onclick = famOpen;
   /* ---------- mirrored copy, duplicate, close the shape ---------- */
-  function newFrom(pts, name, label) {
+  /* full: a copy of the whole part (locks, tolerances, corrections and family too), not only its shape */
+  function newFrom(pts, name, label, full) {
     const keep = part;
     part = {
+      ...(full || {
+        material: keep.material,
+        wireD: keep.wireD,
+        ...(keep.params ? { params: JSON.parse(JSON.stringify(keep.params)) } : {}),
+        ...(keep.closed ? { closed: true } : {}),
+      }),
       name,
-      material: keep.material,
-      wireD: keep.wireD,
       pts,
-      ...(keep.params ? { params: JSON.parse(JSON.stringify(keep.params)) } : {}),
-      ...(keep.closed ? { closed: true } : {}),
     };
     newLineage();
     sel = -1;
@@ -5870,11 +5892,9 @@
   };
   $('#tDup').onclick = () => {
     if (!part.pts.length) return toast('Nothing to copy yet');
-    newFrom(
-      part.pts.map((p) => ({ x: p.x, y: p.y, z: p.z, r: p.r })),
-      part.name + ' ' + WBU.say('copy', 'name'),
-      'Duplicate',
-    );
+    const copy = JSON.parse(JSON.stringify(part));
+    delete copy.id;
+    newFrom(copy.pts, part.name + ' ' + WBU.say('copy', 'name'), 'Duplicate', copy);
   };
   $('#tClose').onclick = () => {
     const n = part.pts.length;
@@ -8012,14 +8032,7 @@
 
   /* ---------- 2D drawing (PDF / SVG) ---------- */
   function drawingSpec(o) {
-    const lra = [];
-    let k = 0;
-    C.V.forEach((v, i) => {
-      if (i > 0 && i < C.n - 1 && v.theta > EPS) {
-        k++;
-        lra.push({ n: k, L: C.S[i - 1].straight, R: v.R || 0, A: v.A || 0 });
-      }
-    });
+    const table = DCore.bendTable(C);
     return {
       name: part.name,
       material: part.material,
@@ -8028,8 +8041,8 @@
       bends: C.bends,
       points: part.pts.map((p) => ({ x: p.x, y: p.y, z: p.z, r: p.r })),
       path: centreline().map((p) => [p.x, p.y, p.z]),
-      lra,
-      tail: C.n >= 2 ? C.S[C.n - 2].straight : null,
+      lra: table.bends.map((b, k) => ({ n: k + 1, L: b.L, R: b.R, A: b.A })),
+      tail: table.tail,
       tolL: o.tolL,
       tolA: o.tolA,
       by: o.by,
@@ -8121,9 +8134,19 @@
           })
           .join('')
       : `<li><div class="t"><b>${all.length ? 'No parts match' : 'No saved parts yet'}</b><span>${all.length ? 'Change the search or the folder.' : 'Save the current part to keep it here.'}</span></div></li>`;
-    $('#piFolder').value = part.folder || '';
-    $('#piTags').value = (part.tags || []).join(', ');
-    $('#piNotes').value = part.notes || '';
+    showInfo();
+  }
+  /* the open part's folder, tags and notes; a field being typed in is left alone */
+  function showInfo() {
+    const info = {
+      piFolder: part.folder || '',
+      piTags: (part.tags || []).join(', '),
+      piNotes: part.notes || '',
+    };
+    for (const [id, text] of Object.entries(info)) {
+      const field = $('#' + id);
+      if (field !== document.activeElement && field.value !== text) field.value = text;
+    }
   }
 
   function record() {
@@ -8417,16 +8440,11 @@
     } else {
       name = base + '_lra.txt';
       text = `# ${part.name} | wire ${fmt(part.wireD)} mm ${part.material || ''} | developed ${fmt(C.dev, 2)} mm\n# bend  feed_mm  rotate_deg  bend_deg  radius_mm\n`;
-      let k = 0;
-      C.V.forEach((v, i) => {
-        if (i > 0 && i < C.n - 1 && v.theta > EPS) {
-          k++;
-          text +=
-            [k, fmt(C.S[i - 1].straight, 3), fmt(v.R, 3), fmt(v.A, 3), fmt(v.r, 3)].join('\t') +
-            '\n';
-        }
+      const table = DCore.bendTable(C);
+      table.bends.forEach((b, k) => {
+        text += [k + 1, ...[b.L, b.R, b.A, b.r].map((x) => fmt(x, 3))].join('\t') + '\n';
       });
-      if (C.n >= 2) text += `tail\t${fmt(C.S[C.n - 2].straight, 3)}\n`;
+      if (table.tail != null) text += `tail\t${fmt(table.tail, 3)}\n`;
     }
     return { name, text };
   }
@@ -8996,10 +9014,20 @@
       d = null;
     });
   })();
+  /* the part was replaced or edited while a dialog was open on it: the dialog closes. Its Cancel puts back the wire
+     it started from (a new part or new points), so it runs on a copy and the part as it is now stays */
+  function cmdDrop() {
+    if (!cmdS) return;
+    const now = part;
+    part = { ...now };
+    cmdClose(false);
+    part = now;
+  }
   function cmdClose(apply) {
     const s = cmdS;
     if (!s) return;
-    if (apply && s.ok && s.ok() === false) return;
+    s.closing = apply;
+    if (apply && s.ok && s.ok() === false) return void (s.closing = false);
     cmdS = null;
     $('#cmd').hidden = true;
     if (!apply && s.cancel) s.cancel();
@@ -9069,6 +9097,7 @@
     if (mode !== 'select') setMode('select');
     sel = i;
     const snapPts = JSON.stringify(part.pts),
+      snapCons = JSON.stringify(part.cons || null),
       r0 = part.pts[i].r;
     BE = { i, snapPts, r0, k: part.pts[i].k };
     cmdOpen(
@@ -9088,6 +9117,8 @@
       },
       () => {
         part.pts = JSON.parse(BE.snapPts);
+        /* a locked angle typed here is the lock's value too */
+        if (part.cons) part.cons = JSON.parse(snapCons);
         BE = null;
         drawHandle();
         update();

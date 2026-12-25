@@ -490,6 +490,24 @@
     iss.sort((a, b) => rank[b.lvl] - rank[a.lvl]);
     return { P, V, S, segs, d0, m0, dev, bends, maxB, minS, maxCum, iss, n };
   }
+  /**
+   * The part as the bender makes it, from its check (compute): for each bend the straight fed before it (L, mm), the
+   * head turn (R, °), the bend angle (A, °) and radius (r, mm), then the straight after the last bend. A point on a
+   * straight has no bend of its own, so the wire on both sides of it counts into one feed.
+   * @param {{V: {theta: number, R?: number, A?: number, r: number}[], S: {straight: number}[], n: number}} check
+   * @returns {{bends: {L: number, R: number, A: number, r: number}[], tail: number | null}}
+   */
+  function bendTable(check) {
+    const bends = [];
+    let feed = 0;
+    check.V.forEach((v, i) => {
+      if (i > 0) feed += check.S[i - 1].straight;
+      if (i === 0 || i === check.n - 1 || !(v.theta > EPS)) return;
+      bends.push({ L: feed, R: v.R || 0, A: v.A || 0, r: v.r });
+      feed = 0;
+    });
+    return { bends, tail: check.n >= 2 ? feed : null };
+  }
   function pieces(C) {
     const { V, segs, n } = C,
       arcs = [],
@@ -698,6 +716,7 @@
     sang,
     segDist,
     compute,
+    bendTable,
     pieces,
     newK,
     ensureIds,

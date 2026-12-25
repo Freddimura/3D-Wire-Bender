@@ -979,6 +979,10 @@
       'Weiter ohne {1}: vom Bediener bestätigt.',
     ],
     ['line {} ({})', 'Zeile {1} ({2})'],
+    [
+      'Bend {}: the measured angle is far from the drawing. Check for a typo; nothing was saved.',
+      'Biegung {1}: Der gemessene Winkel liegt weit neben der Zeichnung. Auf Tippfehler prüfen; nichts wurde gespeichert.',
+    ],
   ];
 
   /* the same in German */

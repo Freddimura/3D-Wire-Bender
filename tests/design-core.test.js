@@ -15,6 +15,11 @@ const mk = (p, r = 5, extra = {}) => ({
 });
 const near = (a, b, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol, `${a} ≠ ${b}`);
 const msgs = (C) => C.iss.map((i) => `${i.lvl}: ${i.msg}`);
+const L_POINTS = [
+  [0, 0, 0],
+  [50, 0, 0],
+  [50, 50, 0],
+];
 
 test('cleanM fills defaults, keeps numbers and refuses negatives', () => {
   assert.deepEqual(D.cleanM(null), D.MDEF);
@@ -182,6 +187,19 @@ test('compute: the check finds each problem and offers its fix', () => {
     M,
   );
   assert.match(msgs(C).join('\n'), /The wire touches itself/);
+});
+
+test('bendTable: a point on a straight adds to the feed before the next bend', () => {
+  const plain = D.bendTable(D.compute(mk(L_POINTS), M));
+  const split = [L_POINTS[0], [20, 0, 0], ...L_POINTS.slice(1, 2), [50, 25, 0], L_POINTS[2]];
+  const table = D.bendTable(D.compute(mk(split), M));
+  assert.equal(table.bends.length, 1);
+  near(table.bends[0].L, 45);
+  near(table.bends[0].A, 90, 1e-6);
+  near(table.tail, 45);
+  near(plain.bends[0].L, 45);
+  near(plain.tail, 45);
+  assert.deepEqual(D.bendTable(D.compute(mk([[0, 0, 0]]), M)), { bends: [], tail: null });
 });
 
 test("compute: a radius larger than the machine's is step bent without a note", () => {
