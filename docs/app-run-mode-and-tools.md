@@ -6,6 +6,17 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The calculations are 10 to 30 times faster (2026-12-25)
+
+- Plans, the live check and its hover distances, the safe ranges and _Where next_ are worked out by a new collision check. Every plan, G-code, clearance, collision and cycle time is the same as before, to the last digit.
+- Times of the calculation alone on a computer with four cores, before and now: planning the example parts with two wires each 1.4 s and 0.09 s, their live checks with the hover distances 7.6 s and 0.44 s, their whole-part search 7.0 s and 0.30 s, a coil of five turns 14.6 s and 0.49 s, the stirrup's safe ranges 1.6 s and 0.12 s, _Where next_ on the cable hook 0.72 s and 0.065 s, an order of 480 parts nested on 3 m rods 14 ms and 0.8 ms. The predicted accuracy is 5 times faster (it took 1.4 ms per part).
+- In the app the live check of the stirrup is there 0.3 s after a change (1.4 s before) and its safe ranges after 0.4 s (2.4 s before). Most of that is a wait on purpose: Design starts a check 0.25 s after the last change (0.5 to 0.9 s before), Program 0.15 s after it (0.35 to 0.45 s before).
+- The whole-part search still has its time limit, so on a large part it can now try more sequences than before and may find a better plan.
+- Safe ranges and _Where next_ only ask whether a part clears, so their check stops at the first collision. The planning workers start and warm up right after the app has opened, while nothing else runs, and get several of these short questions at once.
+- Not faster: importing a machine from STEP (the time goes into the STEP library), and the drawing of the 3D views.
+- How it works: one check of a whole move (`sim-clear.js`) replaces most of the step by step simulations. Where it is not sure, a tracker (`sim-track.js`) follows only the few machine parts near the wire. The old walk over every part (`sim-distance.js`) stays as the reference. See "The collision check" in `CLAUDE.md`.
+- Tested against version 0.2.0: 1,650 plans of random parts, 1,040 short answers as the safe ranges ask for them, the hover distances of 82 parts, and 1,700 plans on made-up machines with parts right beside the wire: no difference. 3.5 million single moments of such moves were compared with the reference walk, also without a difference. The tests in `tests/` compare the new check with the reference and with results recorded from 0.2.0 (`tests/golden/random-parts.txt`, `accuracy-and-nesting.txt`).
+
 ## Feed steps and machine model match the v5 machine after its audit (2026-12-24)
 
 - The feed rolls have new V grooves (CAD version 16, rolls FD-02A and FD-02B), so `$100` is lower for every tooling set: 61.35–67.13 instead of 64.81–70.87 steps/mm. With the old values the new rolls would feed the wire 4 to 8 % too far. Control's pre-flight check and Machine setup show a board that still has an old value; write the settings again there. The values are calculated from the groove radii: measure a feed before the first part.
