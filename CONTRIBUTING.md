@@ -48,7 +48,8 @@ Where things live (in `app/` unless noted):
 | `view-sharpness.js` | How sharp Design's and Program's 3D views draw while moving and when still (no DOM, also runs in Node) |
 | `update-core.js`, `updates.js` | The app's own updates on the page: the words (no DOM, also runs in Node), the messages and the lines in Settings › App |
 | `design-fix.js` | Design's geometry helper decisions: what may change to clear a collision, in words (no DOM, also runs in Node) |
-| `sim.js` | Bend planner and simulator (no DOM, also runs in Node). Its sections load before it: `sim-vector.js`, `sim-nest.js`, `sim-accuracy.js`, `sim-kinematics.js`, `sim-distance.js`, `sim-part.js`, `sim-notes.js`, `sim-plan.js` |
+| `sim.js` | Bend planner and simulator (no DOM, also runs in Node). Its sections load before it: `sim-vector.js`, `sim-nest.js`, `sim-accuracy.js`, `sim-kinematics.js`, `sim-part.js`, `sim-notes.js`, `sim-score.js`, `sim-plan.js`, and the collision check in the next row |
+| `sim-model.js`, `sim-shapes.js`, `sim-distance.js`, `sim-pose.js`, `sim-notice.js`, `sim-clear.js`, `sim-wire.js`, `sim-track.js`, `sim-moves.js`, `sim-result.js`, `sim-insight.js` | The planner's collision check: the machine model, the moves, the distance from the wire to the machine, and the quicker checks that must give the same results (no DOM, also runs in Node; "The collision check" in [CLAUDE.md](CLAUDE.md)) |
 | `program.js` | **Program** workspace (CAM UI, 3D playback, G-code) |
 | `program-workers.js`, `planworker.js` | Worker pool and off-page planning |
 | `program-photo.js` | Bend-angle measurement from photos |

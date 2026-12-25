@@ -1,10 +1,9 @@
 /* Wire Bender planner (sim.js), part: the bend planner. planGen plans a part: the greedy pass from each end
    (planDir, and runPlan with its phases: feed, checks, candidates, the first candidate that clears, moves run
    together, tail, warnings, shape check), the whole-part search over the bends' other choices, and the result.
-   It builds and simulates moves through the machine functions sim.js hands it once (connect), so tooling, the
-   collision model, the move builders and the move cache stay in sim.js; the prefix cache of part states lives here.
-   No DOM; also runs in Node and in the planning worker. Moved out of sim.js (code quality plan, step 11) with the
-   code unchanged, which the golden files check. */
+   It builds and simulates moves through the machine functions sim.js hands it once (connect); the prefix cache of part
+   states lives here.
+   No DOM; also runs in Node and in the planning worker. */
 (function (root) {
   'use strict';
   const load = typeof require !== 'undefined' ? require : null;

@@ -14,6 +14,7 @@ const ROUNDING = 1e-9; // mm
 const modelFor = (profile, wireD) => buildModel(profile, S.tooling(profile, wireD, 'Mild steel'));
 const MACHINES = [
   { name: 'the built-in machine', profile: P },
+  { name: 'a small disc: the pins stick out', profile: S.cleanProfile({ discR: 12 }) },
   ...[2, 9, 18, 28].map((seed) => ({ name: `machine ${seed}`, profile: oddMachine(S, seed).P })),
 ];
 
@@ -41,22 +42,25 @@ function farPoints(q) {
 }
 
 test('a machine with another tooling is the same as one made from scratch', () => {
-  /* the second tooling copies the arrays of the first; a copy of the module knows nothing of the first */
   const key = require.resolve('../app/sim-shapes.js'),
     known = require.cache[key];
-  for (const { name, profile } of MACHINES)
-    for (const [first, second] of [
-      [1, 4],
-      [5, 2],
-    ]) {
-      flatModel(modelFor(profile, first));
-      const got = flatModel(modelFor(profile, second));
-      delete require.cache[key];
-      const scratch = require('../app/sim-shapes.js').flatModel(modelFor(profile, second));
-      require.cache[key] = known;
-      assert.notEqual(got, scratch);
-      assert.deepEqual(got, scratch, `${name}, from ${first} to ${second} mm wire`);
-    }
+  /* a copy of the module that has not made any machine yet */
+  function fromScratch(model) {
+    delete require.cache[key];
+    const copy = require('../app/sim-shapes.js');
+    require.cache[key] = known;
+    return copy.flatModel(model);
+  }
+  for (const { name, profile } of MACHINES) {
+    /* the later ones copy the arrays of the first, which has to stay as it is */
+    const models = [
+        modelFor(profile, 1),
+        modelFor(profile, 4),
+        modelFor({ ...profile, pinR: 40, discR: 30, pinTop: 8 }, 2),
+      ],
+      flat = models.map(flatModel);
+    models.forEach((model, k) => assert.deepEqual(flat[k], fromScratch(model), `${name}, ${k}`));
+  }
 });
 
 test('every shape is in one leaf of its group, and in every box above it', () => {

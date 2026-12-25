@@ -1,6 +1,5 @@
 /* Wire Bender planner (sim.js), part: nesting parts on feed rods: the rods of a part sequence and a nested order that uses them up.
-   No DOM; also runs in Node and in the planning worker. Split out of sim.js along its sections: the code is
-   unchanged, sim.js loads it and re-exports what its callers use. */
+   No DOM; also runs in Node and in the planning worker. sim.js re-exports what its callers use. */
 (function (root) {
   'use strict';
   /* ---------- nesting parts on rods ----------

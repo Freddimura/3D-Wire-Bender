@@ -1,7 +1,7 @@
 /* Wire Bender planner (sim.js), part: the machine's moves. A builder for each kind (feed, head turn, pin lift, disc turn,
    several of these at once, bend and release) makes a move from the state it starts in: the state at any moment of it
    (at), how far anything can travel (V), and how it moves (vel) for the collision check.
-   No DOM; also runs in Node and in the planning worker. Moved out of sim.js. */
+   No DOM; also runs in Node and in the planning worker. */
 (function (root) {
   'use strict';
   const load = typeof require !== 'undefined' ? require : null;

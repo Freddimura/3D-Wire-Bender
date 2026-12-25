@@ -1,7 +1,6 @@
 /* Wire Bender planner (sim.js), part: wire kinematics: feeding, the fork and pins around the wire, the wire bent round the
    die, and the pose of the pin lift arm.
-   No DOM; also runs in Node and in the planning worker. Split out of sim.js along its sections: the code is
-   unchanged, sim.js loads it and re-exports what its callers use. */
+   No DOM; also runs in Node and in the planning worker. sim.js re-exports what its callers use. */
 (function (root) {
   'use strict';
   const load = typeof require !== 'undefined' ? require : null;
