@@ -185,9 +185,11 @@
     res.shape = { kind: shape.kind, label: shape.label, sig: shape.sig };
     partNotes(res, part, T, base, wireD);
     const dirs = directionsOf(job);
+    if (opt.verdict && (yield* bendsFreely(job, dirs, res))) return res;
     const canOpt = opt.optimize !== false && !job.forced && !opt.stopAtHit && !job.ctx.replay,
       sc = canOpt ? 0.4 : 1;
     let best = yield* planEachDirection(job, dirs, sc);
+    if (opt.verdict) return verdictOf(res, best);
     best = yield* preferCutEnd(job, dirs, best, res);
     let srch = null;
     /* a clean plan with full clearance is left as it is unless a search is asked for (Find a better plan) */
@@ -208,6 +210,31 @@
     }
     finishResult(job, res, best, srch, forceOut, t0);
     return res;
+  }
+  /* opt.verdict asks only whether the part bends without a hit or an error (safe ranges and Where next ask that for
+   hundreds of parts). Moves run one after the other are enough for that: a coordinated move that hits is never kept,
+   so when none of the separate moves hits, the plan has no hit. True with the result filled in when one of the ends
+   works; otherwise the plan is worked out the usual way, because running moves together may still avoid a hit. */
+  function* bendsFreely(job, dirs, res) {
+    if (res.errors.length) return false;
+    job.light = true;
+    try {
+      for (let k = 0; k < dirs.length; k++) {
+        const run = yield* planDir(job, pointsFor(job, dirs[k]), dirs[k], k / dirs.length, 1 / dirs.length);
+        if (run.cut || run.coll || run.errors.length || run.moves.length >= 1000) continue;
+        verdictOf(res, run);
+        return true;
+      }
+    } finally {
+      job.light = false;
+    }
+    return false;
+  }
+  /* what opt.verdict returns: hits and errors, and no moves, distances or warnings */
+  function verdictOf(res, run) {
+    res.errors = res.errors.concat(run.errors);
+    res.ok = !run.coll && !res.errors.length;
+    return Object.assign(res, { coll: run.coll, warn: null, minC: null, minAt: null, rev: run.rev });
   }
   /* the result before planning: the part's tooling problem, if any */
   function emptyResult(job) {
@@ -259,7 +286,7 @@
         sc / dirs.length,
       );
       job.planned.add(rev);
-      if (!best || scoresBelow(run, best)) best = run;
+      if (!best || scoresBelow(run, best, !job.opt.verdict)) best = run;
       if (!run.coll && !run.warn && !run.errors.length) break;
     }
     return best;
@@ -560,12 +587,13 @@
     }
     return out.slice(0, 5);
   }
-  /* errors first, then collisions, then close calls; the closest approach only between equals */
-  function scoresBelow(a, b) {
+  /* errors first, then collisions, then close calls; the closest approach only between equals (and only when asked) */
+  function scoresBelow(a, b, exactly) {
     const points = (r) => r.errors.length * 1e9 + r.coll * 1e6 + r.warn * 1e3,
       pa = points(a),
       pb = points(b);
     if (Math.abs(pa - pb) > 2) return pa < pb;
+    if (!exactly) return false;
     return pa - closest(a, 999) / 1000 < pb - closest(b, 999) / 1000;
   }
   /* a bend's closest approach: over the moves tried for it and the ones they were run together as */
@@ -599,10 +627,16 @@
       p0,
       pw,
     );
-    if (opt.rho == null && !(FORCE && FORCE.keys) && hitsFixed(run.out, P.margin))
+    if (
+      opt.rho == null &&
+      !job.light &&
+      !(FORCE && FORCE.keys) &&
+      (!opt.verdict || run.coll || run.out.errors.length) &&
+      hitsFixed(run.out, P.margin)
+    )
       for (const dr of [180, 90, -90]) {
         const r2 = yield* runPlan(job, geo, -a1 + dr, p0, pw);
-        if (scoresBelow(r2.out, run.out)) run = r2;
+        if (scoresBelow(r2.out, run.out, !opt.verdict)) run = r2;
         if (!r2.coll && !r2.warn) break;
       }
     const o = run.out;
@@ -667,7 +701,7 @@
     yield { progress: p0 + (pw * nb) / (nb + 1) };
     if (!run.out.cut) planTail(job, geo, run);
     countTrouble(job.P, run.out);
-    shapeCheck(job, geo, run, rho);
+    if (!job.light) shapeCheck(job, geo, run, rho);
     const out = run.out;
     return { rho, out, coll: out.coll, warn: out.warn };
   }
@@ -747,7 +781,7 @@
       pk = [];
     const h = hashStr(
       pcBase +
-        '|' +
+        (job.light ? 'light|' : '|') +
         (+rho).toFixed(6) +
         '|' +
         JSON.stringify(ov) +
@@ -838,24 +872,63 @@
       pre.forEach(([m, r]) => pushMove(run, m, r, i));
       b.errors.push(`${bendName(b)}: no head angle within ±${P.rotLimit}°.`);
       recordBend(run, b);
-      return 'next';
+      return giveUp(job, run);
     }
+    if (pick.rivals && !job.light) pick = amongRivals(job, run, pre, pick);
     if (pick.rs.length < pick.seq.length || pick.rs.some((r) => r.partial)) {
       pick.rs = pick.seq.map((m) => simMove(m, ctx));
     }
     pick.tried = pick.rs;
-    if (P.combine !== false) combineMoves(job, run, pre, pick);
+    if (P.combine !== false && !job.light) combineMoves(job, run, pre, pick);
     else if (run.carry.length) {
       pre.unshift(...run.carry);
       run.carry = [];
     }
     takePick(job, run, b, pre, pick, firstStep);
+    if (pick.hit || b.errors.length || (job.light && pre.some((x) => x[1].hit))) {
+      if (giveUp(job, run) === 'stop') return 'stop';
+    }
     if (job.opt.stopAtHit && pick.hit) {
       flushCarry(run, i);
       run.out.cut = true;
       return 'stop';
     }
     return 'next';
+  }
+  /* Candidates that all hit in the same move: which of them the plan takes (the one with the most clearance, which
+   needs their exact simulation) matters to opt.verdict only when they don't come to the same thing. The pass ends
+   here, so that is: does a hit remain once moves run together, is there an error, does a fixed part come near. */
+  function amongRivals(job, run, pre, pick) {
+    const all = [pick, ...pick.rivals],
+      ends = all.map((c) => endWith(job, run, pre, c)),
+      same = (f) => {
+        const first = f(ends[0]);
+        return ends.every((e) => f(e) === first);
+      };
+    if (
+      same((e) => e.moves.some((x) => x[1].hit)) &&
+      same((e) => e.noReach) &&
+      same((e) => e.zmax > zLimit(job.P)) &&
+      same((e) => e.moves.some((x) => x[1].nearFixed(job.P.margin)))
+    )
+      return pick;
+    for (const c of pick.rivals) if (roomier(c, pick)) pick = c;
+    return pick;
+  }
+  /* the pass's last moves when this candidate ends it, as takePick would add them */
+  function endWith(job, run, pre, c) {
+    const last = { carry: run.carry.slice() },
+      before = pre.slice(),
+      own = { seq: c.seq, rs: c.seq.map((m) => simMove(m, job.ctx)) };
+    if (job.P.combine !== false) combineMoves(job, last, before, own);
+    const moves = [...before, ...last.carry, ...own.seq.map((m, k) => [m, own.rs[k]])];
+    return { moves, noReach: c.noReach, zmax: discTravel([...before, ...own.seq.map((m) => [m])]) };
+  }
+  /* a hit or an error ends the pass that only asks whether the part bends (bendsFreely) */
+  function giveUp(job, run) {
+    if (!job.light) return 'next';
+    run.out.cut = true;
+    return 'stop';
   }
   /* the bend record before its moves are chosen: angle, springback, disc command, feed position */
   function bendFacts(job, geo, i) {
@@ -1104,7 +1177,9 @@
     let pick = null;
     for (let ci = 0; ci < cands.length && ci < 24; ci++) {
       const cand = tryCandidate(ctx, bc, ci, St, up);
-      if (better(cand, pick, P.margin)) pick = cand;
+      if (job.opt.verdict && pick && cand.hit && pick.hit && cand.hitAt === pick.hitAt)
+        (pick.rivals = pick.rivals || []).push(cand);
+      else if (better(cand, pick, P.margin)) pick = cand;
       if (!cand.hit && cand.rs.every((r) => r.clears(P.margin))) break;
       if (ci % 2 === 1) yield { progress: bc.at };
     }
@@ -1246,19 +1321,21 @@
     pick.seq.forEach((m, k) => pushMove(run, m, pick.rs[k], i));
     run.S = { ...pick.end, forkLen: pick.end.Y > 1e-9 ? pick.end.forkLen : 0, bend: null };
     run.prevBend = b;
-    const zmax = Math.max(
-      0,
-      ...[...pre.map((x) => x[0]), ...pick.seq].map((m) =>
-        Math.max(...moveRange(m).Z.map(Math.abs)),
-      ),
-    );
-    if (zmax > Math.min(-P.zMin, P.zMax) + 1e-6)
+    const zmax = discTravel([...pre, ...pick.seq.map((m) => [m])]);
+    if (zmax > zLimit(P))
       b.errors.push(`${bendName(b)}: the disc would go to ${fx(zmax, 1)}°, past its travel.`);
     /* the head turned for this step (a coil's roll) and took the curve made so far out of the pins' reach */
     const nr = noReachMsg(bendName(b), P);
     if (pick.noReach && !b.errors.includes(nr)) b.errors.push(nr);
     recordBend(run, b);
   }
+  /* the farthest these moves turn the disc, and how far it may turn */
+  function discTravel(list) {
+    let z = 0;
+    for (const [m] of list) for (const at of moveRange(m).Z) z = Math.max(z, Math.abs(at));
+    return z;
+  }
+  const zLimit = (P) => Math.min(-P.zMin, P.zMax) + 1e-6;
   function recordBend(run, b) {
     run.out.bends.push(b);
     run.out.errors.push(...b.errors.map((msg) => ({ bend: b.i, msg })));
