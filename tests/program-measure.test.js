@@ -1,8 +1,11 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const S = require('../app/sim.js');
+const { loadSim } = require('./helpers');
+const { run } = require('./wire-machine');
 const M = require('../app/program-measure.js');
+
+const S = loadSim();
 
 const group = (pt, theta, step = false, zcmd = 95.12345) => ({
   pt,
@@ -65,20 +68,40 @@ test('corrections move all the way the first time, 60 % after that, less the lea
   assert.equal(log[2].length, 1, 'the old log is not changed');
 });
 
-test('the rod test bends 90° plus the calibrated springback and pauses to measure', () => {
-  const P = S.cleanProfile({});
-  const T = S.tooling({ ...P, rod: null }, 2, 'Mild steel');
-  const r = M.rodTest(P, { mat: 'Mild steel', d: 2, T });
-  assert.equal(r.springback, (90 * T.sb.k) / 100 + T.sb.c);
-  assert.equal(r.disc, S.discFor(90 + r.springback, T, P));
-  assert.ok(
-    Math.abs(S.legAngle(r.disc, T, P) - (90 + r.springback)) < 1e-6,
-    'the pin bends the leg that far',
+test('the rod test makes one 90° bend with the calibrated springback, in every wire', () => {
+  for (const mat of ['Mild steel', 'Stainless steel', 'Copper'])
+    for (let d = 0.5; d <= 5; d += 0.5) {
+      const P = S.cleanProfile({ rod: { key: S.calKey(mat, d), f: 1.4 } }),
+        T = S.tooling({ ...P, rod: null }, d, mat),
+        { disc, gcode, problem, springback } = M.rodTest(P, { mat, d, T }),
+        name = `${mat} ${d} mm`;
+      assert.equal(springback, (90 * T.sb.k) / 100 + T.sb.c);
+      assert.equal(disc, S.discFor(90 + springback, T, P));
+      assert.equal(problem, '', name);
+      const { pieces, trouble } = run(gcode, T, P);
+      assert.deepEqual(trouble, [], name);
+      assert.equal(pieces.length, 1, name);
+      assert.ok(Math.abs(pieces[0].strokes[0].angle - 90) < 0.01, name);
+    }
+});
+
+test('the rod test pauses to load the rod, to close the lid and to cut the piece off, and says when it can not be made', () => {
+  const P = S.cleanProfile({ lidMode: 2, dwell: 300 }),
+    rod = (mat, d) => ({ mat, d, T: S.tooling(P, d, mat) }),
+    { gcode } = M.rodTest(P, rod('Mild steel', 2)),
+    lines = gcode.trim().split('\n'),
+    pauses = lines.filter((line) => line.startsWith('M0 '));
+  assert.deepEqual(
+    pauses.map((line) => line.slice(4).split(/[:,.]/)[0]),
+    ['New rod', 'Close the lid of the machine', 'Cut the test piece off at the nozzle'],
   );
-  const lines = r.gcode.trim().split('\n');
-  assert.equal(lines.filter((l) => l.startsWith('M0 ')).length, 2);
+  assert.equal(lines.filter((line) => line.startsWith('G4 P300')).length, 1);
   assert.deepEqual(lines.slice(-2), ['G92.1', 'M30']);
   assert.equal(M.rodProgramName(2, 'Mild steel'), 'rod-test-2-Mild_steel.nc');
+
+  const tooStrong = M.rodTest(P, rod('Music wire', 5));
+  assert.equal(tooStrong.gcode, '');
+  assert.match(tooStrong.problem, /The bend would likely stall\.$/);
 });
 
 test('the rod factor: measured range, a springback worth scaling, and limits', () => {

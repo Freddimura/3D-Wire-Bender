@@ -44,13 +44,10 @@ test('thick wire: a bend that hits a pin is made with the pin shift, and comes o
     assert.equal(S.plan(part, P, { stopAtHit: true, quick: true, verdict: true }).ok, true);
     assert.equal(S.plan(part, P, { optimize: { ms: 600000, max: 8 } }).ok, true);
 
-    const { rn, Rc, hr, wr, sb } = plan.T,
-      { pinR, pinAng, discTop, pinTop } = P,
-      tooling = { rn, Rc, hr, wr, k: sb.k / 100, c: sb.c, pinR, pinAng, discTop, pinTop },
-      machine = run(S.gcode(plan), tooling),
+    const machine = run(S.gcode(plan), plan.T, P),
       points = plan.rev ? part.pts.slice().reverse() : part.pts;
     assert.deepEqual(machine.trouble, []);
-    assert.ok(distanceTo(machine, points, () => Rc) < 0.005, part.name);
+    assert.ok(distanceTo(machine, points, () => plan.T.Rc) < 0.005, part.name);
   }
 });
 

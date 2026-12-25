@@ -24,6 +24,7 @@
     "app/design-library.js",
     "app/next-step.js",
     "app/program-insights.js",
+    "app/program-testpiece.js",
     "app/program-calibration.js",
     "app/program-measure.js",
     "app/preflight-core.js",

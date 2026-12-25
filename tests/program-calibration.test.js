@@ -1,10 +1,16 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const S = require('../app/sim.js');
+const { loadSim } = require('./helpers');
+const { run } = require('./wire-machine');
+const { lookup } = require('./german');
 const Cal = require('../app/program-calibration.js');
 
+const S = loadSim();
 const P = S.cleanProfile({});
+const GAUGES = Array.from({ length: 19 }, (_, k) => 0.5 + k / 4);
+/* the bend a disc angle leaves in this wire */
+const bendFor = (disc, T) => (S.legAngle(disc, T, P) - T.sb.c) / (1 + T.sb.k / 100);
 const L = (x) => ({ x, y: 0, z: 0 });
 
 test('bend angles come from the straights either side of each inner point', () => {
@@ -36,36 +42,142 @@ test('used angles: the open part and library parts of the same wire and material
   assert.equal(Cal.usedAngles(3, 'Steel', current, library).length, 1);
 });
 
-test('test angles: positive, within the disc travel, sorted, no repeats, ten at most', () => {
-  const travel = { zMax: 150, zMin: -140 };
-  assert.deepEqual(Cal.testAngles('90, 20;45  20 -5 0 145 x', false, travel), [20, 45, 90]);
-  assert.deepEqual(Cal.testAngles('20', true, travel), [5, 10, 20]);
-  const many = Array.from({ length: 15 }, (_, i) => i + 1).join(',');
-  assert.equal(Cal.testAngles(many, false, travel).length, Cal.MAX_PIECES);
+test('test angles: positive, sorted, no repeats, 5° and 10° when asked', () => {
+  assert.deepEqual(Cal.testAngles('90, 20;45  20 -5 0 145 x', false), [20, 45, 90, 145]);
+  assert.deepEqual(Cal.testAngles('20, 10', true), [5, 10, 20]);
+  assert.deepEqual(Cal.testAngles('', false), []);
 });
 
-test('the test program bends one piece per angle with a pause after each, and ends with M30', () => {
-  const g = Cal.testProgram(P, 2, 'Mild steel', [20, 90]);
-  const lines = g.trim().split('\n');
-  assert.equal(lines[1], 'G21 G90 G94');
-  assert.equal(lines[2], 'G92 X0');
+test('the pieces of a program, and the angles it leaves out with the reason', () => {
+  const choice = { d: 2, mat: 'Mild steel', angles: '170, 90, 20, 165', small: false },
+    { pieces, angles, wire, leftOut } = Cal.testPlan(P, choice);
+  assert.deepEqual(angles, [20, 90]);
   assert.equal(
-    lines.filter((l) => l.startsWith('M0 ')).length,
-    3,
-    'load the wire, then one per piece',
+    wire,
+    pieces.reduce((sum, piece) => sum + piece.wire, 0),
   );
+  assert.ok(wire > 2 * 80 && wire < 2 * 100, `${wire} mm of wire`);
+  assert.deepEqual(leftOut, [{ problem: 'The pins reach 160.3° at most.', angles: [165, 170] }]);
+
+  /* without the pin shift the front pin stops at the nozzle */
+  const direct = Cal.testPlan({ ...P, allowShift: false }, { ...choice, angles: '120 130' });
+  assert.deepEqual(direct.angles, [120]);
+  assert.deepEqual(direct.leftOut, [{ problem: 'The pins reach 123° at most.', angles: [130] }]);
+
+  const many = Array.from({ length: 12 }, (_, i) => 10 * (i + 1)),
+    full = Cal.testPlan(P, { ...choice, angles: many.join(' ') });
+  assert.deepEqual(full.angles, many.slice(0, 10));
+  assert.deepEqual(full.leftOut, [
+    { problem: 'One program makes 10 pieces at most.', angles: [110, 120] },
+  ]);
+
+  const strong = Cal.testPlan(P, { ...choice, d: 5, mat: 'Music wire', angles: '45' });
+  assert.deepEqual(strong.pieces, []);
+  assert.match(strong.leftOut[0].problem, /The bend would likely stall\.$/);
+});
+
+test('a wire that is not calibrated: the wizard says what it is bent with, in German too', () => {
+  const { german } = lookup();
+  const fitted = [20, 60, 90, 120].map((disc) => [disc, 0.9 * disc, 0, 0]);
+  const other = { [S.calKey('Mild steel', 3)]: { k: 5, c: 1, pts: fitted } };
+  const springback = (profile, material) => S.tooling(profile, 2, material).sb;
+  const sources = {
+    physics: springback(P, 'Mild steel'),
+    model: springback({ ...P, cal: other }, 'Mild steel'),
+    material: springback({ ...P, sb: { 'Mild steel': { k: 5, c: 2 } } }, 'Mild steel'),
+    none: springback(P, 'Unobtainium'),
+  };
+  for (const [source, { src }] of Object.entries(sources)) {
+    assert.equal(src, source);
+    const words = Cal.UNCALIBRATED[src];
+    assert.ok(words, source);
+    const said = german(
+      `Not calibrated yet; the app uses ${words} (3 % + 7°). You need about 9 mm of wire.`,
+    );
+    assert.match(
+      said || '',
+      /^Noch nicht kalibriert; die App verwendet (einen?|die|keine) /,
+      source,
+    );
+    assert.ok(!said?.includes(words), `${source}: ${said}`);
+  }
+  assert.equal(new Set(Object.values(Cal.UNCALIBRATED)).size, 5);
+});
+
+test('every angle the app suggests can be bent, in every wire', () => {
+  for (const mat of Object.keys(S.MATERIALS))
+    for (const d of GAUGES)
+      for (const used of [[], [150]]) {
+        const angles = S.calPlan(P, mat, d, used).disc.join(', '),
+          { leftOut } = Cal.testPlan(P, { d, mat, angles, small: true }),
+          stalls = S.tooling(P, d, mat).force.lvl === 'err';
+        assert.equal(leftOut.length, stalls ? 1 : 0, `${mat} ${d} mm: ${angles}`);
+      }
+});
+
+test('each piece gets the bend its disc angle gives, and no pin runs into the nozzle or holds the wire', () => {
+  for (const mat of ['Mild steel', 'Music wire', 'Aluminium'])
+    for (const d of GAUGES) {
+      const plan = Cal.testPlan(P, {
+          d,
+          mat,
+          angles: '30 90 120 125 130 140 150 155',
+          small: true,
+        }),
+        T = S.tooling(P, d, mat),
+        { pieces, trouble, wire } = run(Cal.testProgram(P, d, mat, plan.pieces), T, P),
+        name = `${mat} ${d} mm`;
+      assert.deepEqual(trouble, [], name);
+      assert.equal(pieces.length, plan.angles.length, name);
+      pieces.forEach(({ strokes }, k) => {
+        const bend = bendFor(plan.angles[k], T),
+          got = strokes.reduce((sum, stroke) => sum + stroke.angle, 0);
+        assert.ok(Math.abs(got - Math.max(0, bend)) < 0.01, `${name}, piece ${k + 1}: ${got}°`);
+        assert.ok(strokes.length <= 1);
+      });
+      assert.equal(wire.length, 2, 'the last piece is cut off');
+    }
+});
+
+test('the test program: a pause to load the wire, to close the lid and to cut each piece off, and the dwell', () => {
+  const profile = S.cleanProfile({ lidMode: 2, dwell: 250 }),
+    { pieces } = Cal.testPlan(profile, {
+      d: 2,
+      mat: 'Mild steel',
+      angles: '20, 130',
+      small: false,
+    }),
+    lines = Cal.testProgram(profile, 2, 'Mild steel', pieces).trim().split('\n'),
+    starts = (text) => lines.filter((line) => line.startsWith(text));
+  assert.deepEqual(lines.slice(1, 6), [
+    'G21 G90 G94',
+    'G92 X0',
+    'G1 Y0 F1200',
+    'G1 Z0 F7200',
+    'G1 A0 F7200',
+  ]);
+  assert.deepEqual(
+    starts('M0 ').map((line) => line.replace(/^M0 \(|\)$/g, '').split(/[.,] /)[0]),
+    [
+      'Fit tooling set T2 and the 2.1 x 6 nozzle bushing',
+      'Close the lid of the machine',
+      'Piece 1 of 2: disc 20 deg',
+      'Close the lid of the machine',
+      'Piece 2 of 2: disc 130 deg',
+    ],
+  );
+  assert.equal(starts('G4 P250').length, 2);
   assert.deepEqual(lines.slice(-2), ['G92.1', 'M30']);
-  assert.ok(lines.includes(`G1 Z90 F${P.bendF}`));
   assert.ok(
-    lines.every((l) => /^[\x20-\x7e]*$/.test(l)),
+    lines.every((line) => /^[\x20-\x7e]*$/.test(line)),
     'plain ASCII',
   );
-  const feeds = lines.filter((l) => /^G1 X/.test(l)).map((l) => +l.split(' ')[1].slice(1));
-  assert.equal(feeds.length, 4);
+  const fed = starts('G1 X').map((line) => Number(line.slice(4).split(' ')[0]));
   assert.ok(
-    feeds.every((x, i) => i === 0 || x > feeds[i - 1]),
+    fed.every((x, i) => i === 0 || x > fed[i - 1]),
     'the wire only moves forward',
   );
+  assert.equal(fed.at(-1), +pieces.reduce((sum, piece) => sum + piece.wire, 0).toFixed(3));
 });
 
 test('measurements become bends; inside angles are turned round; the newest 120 are kept', () => {
@@ -89,8 +201,6 @@ test('measurements become bends; inside angles are turned round; the newest 120 
   assert.deepEqual(Cal.keptBends(undefined, [[20, 18]], 1, 0), [[20, 18, 1, 0]]);
 });
 
-test('the program name and the wire estimate', () => {
+test('the program name', () => {
   assert.equal(Cal.programName(2, 'Stainless (304)'), 'springback-2-Stainless_304_.nc');
-  const tooling = S.tooling(P, 2, 'Mild steel');
-  assert.equal(Cal.wireNeeded(tooling, 2), 2 * (Math.max(tooling.minEnd + 8, 40) + 45));
 });

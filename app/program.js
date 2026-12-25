@@ -3722,9 +3722,7 @@
     }
     return Cal.usedAngles(d, mat, curPart(), library);
   }
-  function calSuggest(d, mat) {
-    return S.calPlan(P, mat, d, usedAngles(d, mat));
-  }
+  const calSuggest = (d, mat) => S.calPlan(P, mat, d, usedAngles(d, mat));
   function openWizard() {
     const p = curPart(),
       d = GAUGES.includes(+p.wireD) ? +p.wireD : 2,
@@ -3744,11 +3742,13 @@
     $('#wiz').hidden = false;
     renderWizard();
   }
-  function wzAngles() {
-    return Cal.testAngles(wz.angles, wz.small, P);
-  }
-  function wzProgram() {
-    return Cal.testProgram(P, wz.d, wz.mat, wzAngles());
+  const wzAngles = () => Cal.testPlan(P, wz).angles;
+  const wzProgram = () => Cal.testProgram(P, wz.d, wz.mat, Cal.testPlan(P, wz).pieces);
+  /* the wire for the test pieces, and the angles that are left out */
+  function wzNeeds() {
+    const { wire, leftOut } = Cal.testPlan(P, wz),
+      deg = (angles) => angles.map((a) => fx(a, 1) + '°').join(', ');
+    return `You need about ${fx(wire, 0)} mm of wire.</p>${leftOut.map((o) => `<p class="hint"><b>Left out: ${deg(o.angles)}.</b> <span>${esc(o.problem)}</span></p>`).join('')}`;
   }
   const LFIG = (
     inside,
@@ -3806,7 +3806,7 @@
     })()}
     <label class="f" style="margin-top:8px">Disc angles for the test pieces (°)<input id="wzA" class="ti" data-nodecimal value="${esc(wz.angles)}"></label>
     <label class="chk"><input type="checkbox" id="wzS"${wz.small ? ' checked' : ''}> Also 5° and 10° (recommended if you use step bending)</label>
-    <p class="hint">${have ? `Ø${fx(wz.d)} ${esc(wz.mat)}: ${fx(have.k, 2)} % + ${fx(have.c, 2)}° from ${(have.pts || []).length} measured bends (last ${new Date(have.date).toLocaleDateString()}). New pieces are added to them${+P.batch ? '; this wire batch counts most' : ''}.` : `Not calibrated yet; the app uses ${T.sb.src === 'preset' ? 'a starting guess' : T.sb.src === 'material' ? 'a per-material value' : 'no correction'} (${fx(T.sb.k, 2)} % + ${fx(T.sb.c, 2)}°).`} You need about ${fx(Cal.wireNeeded(T, wzAngles().length), 0)} mm of wire.</p>
+    <p class="hint">${have ? `Ø${fx(wz.d)} ${esc(wz.mat)}: ${fx(have.k, 2)} % + ${fx(have.c, 2)}° from ${(have.pts || []).length} measured bends (last ${new Date(have.date).toLocaleDateString()}). New pieces are added to them${+P.batch ? '; this wire batch counts most' : ''}.` : `Not calibrated yet; the app uses ${Cal.UNCALIBRATED[T.sb.src]} (${fx(T.sb.k, 2)} % + ${fx(T.sb.c, 2)}°).`} ${wzNeeds()}
     <div class="wnav"><span></span><button class="btn pri" data-wz="1">Next: bend the pieces</button></div>`;
     else if (wz.step === 1)
       b.innerHTML = `<div class="wgrid"><div><p>The test program bends one L-shaped piece per angle (${wzAngles()
@@ -3844,6 +3844,8 @@
   }
   $('#wiz').addEventListener('click', (e) => {
     const n = e.target.closest('[data-wz]');
+    if (n && !wz.step && !wzAngles().length)
+      return toast('Type at least one disc angle that the machine can bend');
     if (n) {
       wz.step = +n.dataset.wz;
       renderWizard();
@@ -3854,15 +3856,9 @@
       return;
     }
     if (e.target.id === 'wzSend') {
-      const g = wzProgram();
-      if (
-        window.WBControl &&
-        window.WBControl.load(Cal.programName(wz.d, wz.mat), g, {
-          calibration: true,
-        })
-      ) {
+      const name = Cal.programName(wz.d, wz.mat);
+      if (window.WBControl && window.WBControl.load(name, wzProgram(), { calibration: true }))
         toast('Test program loaded in Control');
-      }
     }
     if (e.target.id === 'wzDl') saveText(Cal.programName(wz.d, wz.mat), wzProgram());
     if (e.target.id === 'wzUseS' && wz.sugg) {
@@ -3916,7 +3912,6 @@
       else delete wz.meas[t.dataset.wm];
     }
   });
-  $('#wizX').onclick = () => ($('#wiz').hidden = true);
 
   /* ---------- measure and correct ---------- */
   let meas = {},
@@ -3986,10 +3981,12 @@
   function rodProgram() {
     const c = rodCtx(),
       test = Measure.rodTest(P, c);
-    return { g: test.gcode, sbv: test.springback, zc: test.disc, c };
+    return { g: test.gcode, sbv: test.springback, problem: test.problem, c };
   }
   $('#rodSend').onclick = () => {
-    const { g, c } = rodProgram();
+    const { g, c, problem } = rodProgram();
+    if (problem)
+      return ($('#rodMsg').textContent = `The machine can't make the test bend. ${problem}`);
     /* refused only while a program runs: Control says so itself */
     if (window.WBControl.load(Measure.rodProgramName(c.d, c.mat), g, { calibration: true }))
       toast('Test bend loaded in Control');

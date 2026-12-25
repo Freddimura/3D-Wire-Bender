@@ -8,6 +8,10 @@ const DEG = Math.PI / 180;
 const add = (a, b, f = 1) => a.map((v, k) => v + f * b[k]);
 const length = (a) => Math.hypot(...a);
 const onAxis = ({ p }) => Math.abs(p[1]) + Math.abs(p[2]) < 1e-9;
+/* the pins are up from this lift on (mm) */
+const UP = 5;
+/* a pin this deep in the wire only touches it (mm): what the planner allows as well, and the last digit of the G-code */
+const TOUCH = 0.105;
 
 /* ---------------- the wire ---------------- */
 /* While it bends, the wire is seen from the head: x along the feed, h the way it bends, v the height over the bend plane */
@@ -16,6 +20,11 @@ const toHead = ([x, y, z], { A, side }) => {
     s = side * Math.sin(A * DEG);
   return [x, y * c + z * s, z * c - y * s];
 };
+/* a wire that ends at the nozzle */
+const newWire = ({ rn }) => [
+  { p: [-rn, 0, 0], u: 0 },
+  { p: [0, 0, 0], u: rn },
+];
 const fromHead = ([x, h, v], { A, side }) => {
   const c = side * Math.cos(A * DEG),
     s = side * Math.sin(A * DEG);
@@ -109,25 +118,45 @@ function pushedTo(segments, disc, from, head, T) {
   return hi;
 }
 
+/* the nose of the nozzle is a round bar along the feed that ends bushOut before the exit; a pin that is up is level with it */
+function inNose(pin, { pinR, hr, noseR, bushOut }) {
+  const x = pinR * Math.cos(pin * DEG),
+    h = Math.abs(pinR * Math.sin(pin * DEG));
+  return Math.hypot(Math.max(0, x + bushOut), Math.max(0, h - noseR)) < hr - 0.005;
+}
+
 /* ---------------- the machine ---------------- */
+/* its sizes (mm, deg) and the springback of the wire (k: share of the bend, c: deg) */
+const sizes = ({ rn, Rc, hr, wr, sb }, { pinR, pinAng, discTop, pinTop, noseR, bushOut }) => ({
+  rn,
+  Rc,
+  hr,
+  wr,
+  k: sb.k / 100,
+  c: sb.c,
+  pinR,
+  pinAng,
+  discTop,
+  pinTop,
+  noseR,
+  bushOut,
+});
 class Machine {
-  /** @param {any} T the tooling: rn, Rc, hr, wr (mm), k (springback, share of the bend), c (springback, deg), pinR, pinAng,
-   *  discTop, pinTop */
+  /** @param {ReturnType<typeof sizes>} T */
   constructor(T) {
     this.T = T;
     this.at = { X: 0, Y: 0, Z: 0, A: 0 };
-    this.wire = [
-      { p: [-T.rn, 0, 0], u: 0 },
-      { p: [0, 0, 0], u: T.rn },
-    ];
+    this.wire = newWire(T);
+    this.pieces = [];
     this.strokes = [];
     this.trouble = [];
     this.loaded = null;
   }
   move(to, line) {
     const { at } = this,
-      pinsUp = at.Y > 5,
+      pinsUp = at.Y > UP,
       others = to.X !== at.X || to.Y !== at.Y || to.A !== at.A;
+    this.watchNose(to, line);
     if (pinsUp && to.Z !== at.Z && !others) this.turnDisc(to.Z, line);
     else {
       this.letGo(line);
@@ -135,6 +164,34 @@ class Machine {
       if (to.X !== at.X) this.wire = feed(this.wire, to.X - at.X, this.T);
     }
     this.at = to;
+  }
+  /* the operator cuts the piece off at the nozzle */
+  cutOff(line) {
+    this.letGo(line);
+    this.pieces.push({ wire: this.wire, T: this.T, strokes: this.strokes });
+    this.wire = newWire(this.T);
+    this.strokes = [];
+  }
+  watchNose(to, line) {
+    const { at, T } = this,
+      parts = Math.ceil(Math.abs(to.Z - at.Z)) || 1;
+    for (let k = 0; k <= parts; k++) {
+      const [Y, Z] = ['Y', 'Z'].map((axis) => at[axis] + ((to[axis] - at[axis]) * k) / parts);
+      if (Y > UP && [Z - T.pinAng, Z + T.pinAng].some((pin) => inNose(pin, T)))
+        return this.trouble.push(`line ${line}: a pin runs into the nozzle`);
+    }
+  }
+  /* one pin pushes the wire from behind and the other one is in front of it: neither may stand in the wire. While a
+     curve is fed past a pin the wire may press on it a little (TOUCH): it gives way */
+  watchPins(segments, disc, angle, head, line) {
+    const { T, trouble } = this,
+      touch = T.hr + T.wr;
+    for (const pin of [-T.pinAng, T.pinAng]) {
+      const clear = behind(segments, disc + pin, angle, head, T),
+        into = clear > -touch ? -clear : 2 * touch + clear;
+      if (into > TOUCH)
+        trouble.push(`line ${line}: a pin stands ${into.toFixed(2)} mm in the wire`);
+    }
   }
   /* the pins are up: turning the disc bends the wire, or lets it spring back */
   turnDisc(Z, line) {
@@ -145,46 +202,55 @@ class Machine {
         this.sprung(loaded),
         ...loaded.pins.map((pin) => pushedTo(loaded.segments, Z + pin, 0, loaded.head, T)),
       );
+      this.watchPins(loaded.segments, Z, loaded.angle, loaded.head, line);
       return;
     }
     this.letGo(line);
     const head = { A: this.at.A, side },
       segments = besidePins(this.wire, head, T),
       pins = [-T.pinAng, T.pinAng].filter(
-        (pin) => behind(segments, this.at.Z + pin, 0, head, T) > -0.01,
+        (pin) => behind(segments, this.at.Z + pin, 0, head, T) > -TOUCH,
       ),
       turns = Math.ceil(Math.abs(Z - this.at.Z) / 2);
     let angle = 0;
+    this.watchPins(segments, this.at.Z, 0, head, line);
     for (let k = 1; k <= turns; k++) {
       const disc = this.at.Z + ((Z - this.at.Z) * k) / turns;
       for (const pin of pins) angle = pushedTo(segments, disc + pin, angle, head, T);
+      this.watchPins(segments, disc, angle, head, line);
     }
     if (angle > 0) this.loaded = { head, segments, pins, most: angle, angle, line };
   }
+  clear = ({ segments, head }, pin, angle) =>
+    behind(segments, this.at.Z + pin, angle, head, this.T);
   sprung = ({ most }) => Math.max(0, (most - this.T.c) / (1 + this.T.k));
   /* the pins leave the wire: what they bent stays, less the springback */
   letGo() {
     const { loaded } = this;
-    if (!loaded) return;
-    const angle = this.sprung(loaded),
-      held = loaded.angle - angle;
-    if (held > 1e-3)
-      this.trouble.push(`line ${loaded.line}: a pin still holds the wire ${held.toFixed(2)}° back`);
-    this.wire = bend(this.wire, angle, loaded.head, this.T);
-    this.strokes.push({ line: loaded.line, angle, ...loaded.head });
     this.loaded = null;
+    const angle = loaded ? this.sprung(loaded) : 0;
+    if (!angle) return;
+    const { head, line, pins } = loaded,
+      held = Math.max(...pins.map((pin) => -this.clear(loaded, pin, angle)));
+    if (held > TOUCH)
+      this.trouble.push(`line ${line}: a pin still holds the wire back by ${held.toFixed(2)} mm`);
+    this.wire = bend(this.wire, angle, head, this.T);
+    this.strokes.push({ line, angle, ...head });
   }
 }
 /**
- * Bends a wire by a program.
+ * Bends a wire by a program. Where the program stops for a piece to be cut off, the piece goes to `pieces`; what is left at
+ * the end of the program is the wire in the machine.
  * @param {string} gcode
- * @param {any} tooling see Machine
+ * @param {any} T the tooling of the wire
+ * @param {any} P the machine profile
  */
-function run(gcode, tooling) {
-  const machine = new Machine(tooling);
+function run(gcode, T, P) {
+  const machine = new Machine(sizes(T, P));
   gcode.split('\n').forEach((text, k) => {
     const words = text.replace(/;.*|\(.*?\)/g, ''),
       to = { ...machine.at };
+    if (/^M0 .*\bcut the test piece off|^M0 .*\bcut it off/i.test(text)) machine.cutOff(k + 1);
     if (!/^G(1|92) /.test(words)) return;
     for (const [, axis, value] of words.matchAll(/([XYZA])(-?[\d.]+)/g)) to[axis] = +value;
     if (words.startsWith('G92')) machine.at = to;

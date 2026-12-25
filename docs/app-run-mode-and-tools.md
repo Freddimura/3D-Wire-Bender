@@ -6,6 +6,14 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The springback and rod tests bend as parts are bent (2026-12-25)
+
+- **The test program of the springback wizard drove a pin into the nozzle** at disc angles above the direct limit (122 to 127°, by wire size). It turned the disc there without the pin shift, also at angles the app suggested itself for parts with bends of 120° and more. And four of five pieces were let go too early: the pins went down while one of them still pressed on the wire, in the rod test too. The test pieces are now planned and simulated like any part, so they get the pin shift, the speeds, the dwell and the release of real bends. The disc still turns by exactly the typed angle.
+- **The wizard says what it leaves out, and why:** "Left out: 170°, 175°. The pins reach 160.3° at most." Angles past the disc's travel and pieces after the tenth used to vanish without a word. The same goes for a wire that is too strong for the bend motor, also in the rod test (_Program › Measure › New wire rod_).
+- For a wire that isn't calibrated the wizard said "the app uses no correction" with the correction beside it. It names the source now, such as "a value calculated from material data".
+- With _No switch: ask to close the lid before each run_ in Settings, the test programs ask for it too, before each piece.
+- Tests: `tests/program-calibration.test.js` and `tests/program-measure.test.js` run the test programs of every wire size on the separate calculation of the machine (`tests/wire-machine.js`), which now also notices a pin that runs into the nozzle, a pin that stands in the wire and wire let go under load.
+
 ## The pin shift for bends that hit a pin without it (2026-12-25)
 
 - **Thick wire bent far was reported as a collision although the machine can make the bend.** 5 mm wire has no room left between the two pins from about 125° on. With the pin shift both pins stand to one side of the wire and nothing is in the way, but the planner only tried it from 5° below the direct limit of the disc on (122° of 127°), and a bend of 130° needs 118°. Now a part that hits the machine is planned once more, with the pin shift for bends whose only obstacle is a pin or the bend disc, and the better plan counts. Of 700 random parts that could be bent otherwise, 74 were reported as a collision; 19 of them clear now, all with 5 mm wire.

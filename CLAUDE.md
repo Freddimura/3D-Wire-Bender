@@ -183,6 +183,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `program-workers.js` | `WBProgramWorkers` | Planning worker pool and local fallback | no |
 | `program-photo.js` | `WBProgramPhoto` | Bend-angle measurement from a photo | no |
 | `program-insights.js` | `WBProgramInsights` | Program's hardware insights: what the wire hits across parts, the machine changes to try and what they fix | **yes** |
+| `program-testpiece.js` | `WBProgramTestPiece` | The L-shaped test pieces of the springback calibration and of a new wire rod, planned like real parts, and their program (G-code) | **yes** |
 | `program-calibration.js` | `WBProgramCalibration` | The springback calibration wizard: used angles, test angles, the test program (G-code), measured bends | **yes** |
 | `program-measure.js` | `WBProgramMeasure` | Program › Measure: corrections from measured parts, the bends springback learns from, the rod test and its factor | **yes** |
 | `program.js` | `WBProgram`, `WBTool` | **Program** workspace: CAM UI, 3D playback, G-code export | no |
@@ -192,7 +193,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `machine/wb5.json`, `wb5.mesh.txt` | – | Built-in machine (v5 visible parts) for the collision check and the 3D view; rebuild with `node tools/build-machine.js <step> app/machine/wb5` | data |
 
 Pure engine code (`sim.js` and its `sim-*.js` parts, `grblsim.js`, `homing.js`, `grbl-sender.js`, `feed-core.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
-`design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `design-library.js`, `next-step.js`, `view-sharpness.js`, `update-core.js`, `program-insights.js`, `program-calibration.js`, `program-measure.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`, `preflight-core.js`, `run-log-core.js`, `queue-core.js`, `run-screen-core.js`, `machine-settings.js`, `safety-de.js`, `text-de.js`, `text-de-table.js`, `text-de-page.js`, `text-de-program.js`, `text-de-control.js`, `text-de-setup.js`, `text-de-design.js`) uses a UMD footer
+`design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `design-library.js`, `next-step.js`, `view-sharpness.js`, `update-core.js`, `program-insights.js`, `program-testpiece.js`, `program-calibration.js`, `program-measure.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`, `preflight-core.js`, `run-log-core.js`, `queue-core.js`, `run-screen-core.js`, `machine-settings.js`, `safety-de.js`, `text-de.js`, `text-de-table.js`, `text-de-page.js`, `text-de-program.js`, `text-de-control.js`, `text-de-setup.js`, `text-de-design.js`) uses a UMD footer
 (`module.exports` in Node, `window.WB*` in the page) and must not touch the DOM: that is what makes it
 testable. Keep new engine logic there, not in the workspace files.
 

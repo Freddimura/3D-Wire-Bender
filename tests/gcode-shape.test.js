@@ -17,14 +17,9 @@ const PLAIN = 0.005; // mm: the G-code has three decimals
    laying the two on each other) */
 const CURVE = P.stepTol + 0.02;
 
-function toolingOf(R, profile) {
-  const { rn, Rc, hr, wr, sb } = R.T,
-    { pinR, pinAng, discTop, pinTop } = profile;
-  return { rn, Rc, hr, wr, k: sb.k / 100, c: sb.c, pinR, pinAng, discTop, pinTop };
-}
 /* the wire bent by the plan's G-code, and how far it is from the drawing */
 function made(part, profile = P, R = S.plan(part, profile, { optimize: false })) {
-  const machine = run(S.gcode(R), toolingOf(R, profile)),
+  const machine = run(S.gcode(R), R.T, profile),
     points = R.rev ? part.pts.slice().reverse() : part.pts,
     off = distanceTo(machine, points, (i) => Math.max(R.T.Rc, points[i].r || 0));
   return { R, machine, points, off };
@@ -114,7 +109,7 @@ test('the check notices a degree too much, a bend to the other side and a leg th
     gcode = S.gcode(R),
     off = (from, to, pts = points) => {
       assert.match(gcode, from);
-      return distanceTo(run(gcode.replace(from, to), toolingOf(R, P)), pts, () => R.T.Rc);
+      return distanceTo(run(gcode.replace(from, to), R.T, P), pts, () => R.T.Rc);
     };
   assert.ok(off(/$/, '') < PLAIN);
   assert.ok(off(/Z91\.292/, 'Z92.292') > 0.1);
