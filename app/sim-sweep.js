@@ -871,6 +871,7 @@
   }
 
   const API = {
+    CAP,
     clearance,
     RUN,
     WORLD,

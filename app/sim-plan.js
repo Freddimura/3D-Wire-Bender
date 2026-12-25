@@ -203,7 +203,7 @@
     const forceOut = chosenSequence(best);
     res.sides = best && best.bends.length ? best.bends.map((b) => b.s) : null;
     if (canOpt && srch && job.ctx.rec && forceOut) best = yield* recordChosen(job, best, forceOut);
-    settle(best, P);
+    settle(best, job);
     if (srch) {
       if (srch.improved) srch.greedy.minC = closest(srch.greedy, Infinity);
       searchNote(res, srch, best, shape);
@@ -1380,23 +1380,36 @@
       if (r.capped) out.warn++;
     }
   }
-  /* the chosen plan's results in full: every move simulated step by step, the closest approach, the warnings */
-  function settle(out, P) {
-    out.moves.forEach((m, k) => {
-      const r = (m.res = m.res.settle());
-      if (r.min < out.minC) {
-        out.minC = r.min;
-        out.minAt = k;
-      }
+  /* The chosen plan's results: the closest approach and the warnings. A move's own result is worked out when something
+     asks for it; a recorded plan has them all, for the page. */
+  function settle(out, job) {
+    if (job.ctx.rec) for (const m of out.moves) m.res = m.res.settle();
+    const least = closest(out, Infinity),
+      at = least < Infinity ? out.moves.findIndex((m) => !m.res.clears(least + 1e-6) && m.res.min === least) : -1;
+    if (at >= 0) {
+      out.minC = least;
+      out.minAt = at;
+    }
+    out.bends.forEach(job.ctx.rec ? bendMin : bendMinLater);
+    moveWarnings(job.P, out);
+  }
+  /* a bend's closest approach, worked out when it is first asked for */
+  function bendMinLater(b) {
+    if (!TRIED.has(b)) return;
+    const settled = (min) => Object.defineProperty(b, 'min', { value: min, writable: true, enumerable: true, configurable: true });
+    Object.defineProperty(b, 'min', {
+      get: () => (settled(leastOf(TRIED.get(b), Infinity)), TRIED.delete(b), b.min),
+      set: settled,
+      enumerable: true,
+      configurable: true,
     });
-    out.bends.forEach(bendMin);
-    moveWarnings(P, out);
   }
   /* each move's collision, close call or capped check in words */
   function moveWarnings(P, out) {
     out.moves.forEach((m, k) => {
-      const r = m.res,
-        nm = r.prim ? S_lc(r.prim.n) : 'machine';
+      const r = m.res;
+      if (!r.hit && r.clears(P.margin) && !r.capped) return;
+      const nm = r.prim ? S_lc(r.prim.n) : 'machine';
       if (r.min < 0) {
         out.warnings.push({
           move: k,

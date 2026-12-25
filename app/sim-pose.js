@@ -286,9 +286,14 @@
    * @param {number} leg1
    */
   function setPose(at, t0, t1, leg0, leg1) {
-    const t = (t0 + t1) / 2;
     at.done = 0;
-    at.t = t;
+    at.t = (t0 + t1) / 2;
+    at.leg = MOVE.bent ? legAt(at.t) : 0;
+    setSpan(at, t0, t1, leg0, leg1);
+  }
+  /** The same moment, seen as part of another stretch. */
+  function setSpan(at, t0, t1, leg0, leg1) {
+    const { t, leg } = at;
     at.t0 = t0;
     at.t1 = t1;
     at.leg0 = leg0;
@@ -298,13 +303,11 @@
     if (MOVE.bent) {
       const p = MOVE.path,
         dz = p.s * p.dz * DEG;
-      at.leg = legAt(t);
-      at.e0 = leg0 - at.leg;
-      at.e1 = leg1 - at.leg;
+      at.e0 = leg0 - leg;
+      at.e1 = leg1 - leg;
       at.z0 = dz * (t0 - t);
       at.z1 = dz * (t1 - t);
     } else {
-      at.leg = 0;
       at.e0 = t0 - t;
       at.e1 = t1 - t;
     }
@@ -439,7 +442,7 @@
     }
   }
 
-  const API = { MOVE, STILL, Pose, wireNote, flatWire, setMove, setPose, legAt, frame };
+  const API = { MOVE, STILL, Pose, wireNote, flatWire, setMove, setPose, setSpan, legAt, frame };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBSimPose = API;
 })(typeof window !== 'undefined' ? window : globalThis);

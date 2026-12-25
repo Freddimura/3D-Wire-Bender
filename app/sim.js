@@ -1091,39 +1091,66 @@
     }
     quick(mm) {
       const c = this.core;
-      if (!(mm < c.tried && mm < 1e3 && c.m.V < LONG)) return false;
-      if (Track.clears(c.m, c.ctx, mm) > 0) {
+      if (!(mm < c.tried && mm + c.ctx.T.wr < Sweep.CAP && c.m.V < LONG)) return false;
+      const r = Clear.keeps(c.m, c.ctx, mm);
+      if (r > 0) {
         c.sure = mm;
         return true;
       }
       c.tried = mm;
-      if (Track.CLR.seen) c.over = Math.min(c.over, mm);
+      c.even = r === 0;
+      if (Clear.HIT.seen) c.over = Math.min(c.over, mm);
       return false;
     }
     /* the simulation up to the first hit (the whole move when there is none) */
-    trial() {
+    upToHit() {
       const c = this.core;
-      if (c.first || c.full) return c.first || c.full;
+      if (c.first || (c.full && !c.full.hit)) return c.first || c.full;
       const r = simMove0(c.m, c.ctx, true);
       return r.partial ? (c.first = r) : (c.full = r);
     }
     /* the result as simulated: up to the first hit when the move was asked to stop there */
     exact() {
       const c = this.core;
-      if (this.stop && (c.first || !c.full || c.full.hit)) return this.trial();
-      if (!c.full) c.full = simMove0(c.m, c.ctx, false);
-      return c.full;
+      return this.stop ? this.upToHit() : c.full || (c.full = simMove0(c.m, c.ctx, false));
     }
     /** @param {number} mm @returns {boolean} the wire keeps at least mm from the machine */
     clears(mm) {
       const c = this.core;
+      if (mm <= c.sure) return true;
+      /* how deep a hit is depends on where the move stops */
+      if (mm < 0 && this.stop) return this.exact().min >= mm;
       if (c.full) return c.full.min >= mm;
-      if (!c.first) {
-        if (mm <= c.sure) return true;
-        if (mm < c.over && this.quick(mm)) return true;
-        if (mm >= c.over) return false;
+      if (mm >= c.over || (mm >= 0 && c.first)) return false;
+      if (this.quick(mm)) return true;
+      if (mm >= c.over) return false;
+      if (mm >= 0 && c.even && this.low) return this.low.min >= mm;
+      return (mm < 0 ? this.exact() : this.upToHit()).min >= mm;
+    }
+    /* where the wire comes closest when that is at the start or at the end of the move: two exact distances and one check
+       of what is in between. null when it is closer on the way, or when that can't be told. */
+    get low() {
+      const c = this.core;
+      if (c.low === undefined) {
+        const e = c.m.V < LONG && c.m.V > 1e-12 ? this.ends : null;
+        c.low = e && e.min >= 0 && e.min + c.ctx.T.wr < Sweep.CAP && Clear.between(c.m, c.ctx, e.min) > 0 ? e : null;
       }
-      return this.trial().min >= mm;
+      return c.low;
+    }
+    get ends() {
+      const c = this.core;
+      if (!c.ends) {
+        const a = distanceAt(c.m, c.ctx, 0),
+          b = distanceAt(c.m, c.ctx, 1);
+        c.ends = b.min < a.min ? b : a;
+      }
+      return c.ends;
+    }
+    /* the result as far as the closest place goes */
+    get spot() {
+      const c = this.core;
+      if (c.full || c.first || c.over <= 0) return this.exact();
+      return this.low || this.exact();
     }
     get hit() {
       const c = this.core;
@@ -1138,10 +1165,22 @@
       return this.stop && this.hit;
     }
     get min() {
-      return this.exact().min;
+      return this.spot.min;
     }
     get prim() {
-      return this.exact().prim;
+      return this.spot.prim;
+    }
+    get t() {
+      return this.spot.t;
+    }
+    get p() {
+      return this.spot.p;
+    }
+    get n() {
+      return this.exact().n;
+    }
+    get samples() {
+      return this.exact().samples;
     }
     get capped() {
       const c = this.core;
@@ -1152,10 +1191,17 @@
       const c = this.core;
       return c.full || c.first ? this.exact() : null;
     }
+    /* a row of a recorded plan that answers what was asked so far the same way */
+    outline() {
+      const { sure, over, low } = this.core,
+        hit = over <= 0 ? 1 : 0;
+      if (low) return [low.min, low.t, low.p, 0, 0, 0, low.prim ? low.prim.id : -1, [], 0];
+      return [sure > -Infinity ? sure : over < Infinity ? over - 1e-3 : 0, 0, null, hit, hit && this.stop ? 1 : 0, 0, -1, [], 0];
+    }
     /* does the move come closer than mm to a part that doesn't turn with the head, there where it is closest? */
     nearFixed(mm) {
       const c = this.core;
-      if (!this.capped && (this.clears(mm) || (!c.full && c.m.V < LONG && Track.clears(c.m, c.ctx, mm, 8) > 0)))
+      if (!this.capped && (this.clears(mm) || (!c.full && c.m.V < LONG && Clear.keeps(c.m, c.ctx, mm, 8) > 0)))
         return false;
       const { prim } = this;
       return !!prim && prim.g === 'fixed';
@@ -1206,7 +1252,7 @@
     const q = (v) => Math.round(v * 1e4) / 1e4;
     return rec.map((f) => {
       const r = f instanceof Finding ? f.known : f;
-      if (!r) return [f.core.sure, 0, null, 0, 0, 0, -1, [], 0];
+      if (!r) return f.outline();
       const sm =
         r.samples.length > 160
           ? r.samples.filter(
@@ -1242,7 +1288,7 @@
     return s;
   }
   function cachedMove(m, ctx, stopOnHit) {
-    const fresh = () => ({ m, ctx: { P: ctx.P, T: ctx.T, M: ctx.M, quick: ctx.quick }, sure: -Infinity, tried: Infinity, over: Infinity, full: null, first: null });
+    const fresh = () => ({ m, ctx: { P: ctx.P, T: ctx.T, M: ctx.M, quick: ctx.quick }, sure: -Infinity, tried: Infinity, over: Infinity, even: false, full: null, first: null, ends: null, low: undefined });
     const ck = MOVE_KEY.get(m);
     if (!ck || !ctx.mkey) return new Finding(fresh(), stopOnHit);
     const key = ctx.mkey + '|' + m.kind + '|' + argsKey(ck[0]) + '|' + stateKey(ck[1]);
@@ -1255,28 +1301,39 @@
   }
   const FREE_STEP = 1; // mm
   const Sweep = root.WBSimSweep || load('./sim-sweep.js'),
-    Track = root.WBSimTrack || load('./sim-track.js');
+    Track = root.WBSimTrack || load('./sim-track.js'),
+    Clear = root.WBSimClear || load('./sim-clear.js');
   let CHECK = null;
+  /* the closest place the kernel just found, into a result */
+  function keepSpot(r, c, F) {
+    const R = Sweep.RUN,
+      W = Sweep.WORLD,
+      j = 3 * R.seg;
+    r.min = c;
+    r.prim = R.shape >= 0 ? F.shapes[R.shape] : null;
+    r.p =
+      R.shape >= 0
+        ? [
+            W[j] + (W[j + 3] - W[j]) * R.t,
+            W[j + 1] + (W[j + 4] - W[j + 1]) * R.t,
+            W[j + 2] + (W[j + 5] - W[j + 2]) * R.t,
+          ]
+        : null;
+  }
+  /* the exact distance at one moment of a move */
+  function distanceAt(m, ctx, t) {
+    const r = { min: Infinity, prim: null, t, p: null },
+      F = Sweep.clearance(m.at(t), ctx, null, null, !!ctx.quick);
+    keepSpot(r, Sweep.RUN.best - ctx.T.wr, F);
+    return r;
+  }
   function simMove0(m, ctx, stopOnHit) {
     let t = 0,
       n = 0;
     const r = { min: Infinity, prim: null, t: 0, p: null, samples: [], hit: false },
       R = Sweep.RUN,
-      W = Sweep.WORLD,
-      wr = ctx.T.wr;
-    const keep = (c, F) => {
-      r.min = c;
-      r.prim = R.shape >= 0 ? F.shapes[R.shape] : null;
-      const j = 3 * R.seg;
-      r.p =
-        R.shape >= 0
-          ? [
-              W[j] + (W[j + 3] - W[j]) * R.t,
-              W[j + 1] + (W[j + 4] - W[j + 1]) * R.t,
-              W[j + 2] + (W[j + 5] - W[j + 2]) * R.t,
-            ]
-          : null;
-    };
+      wr = ctx.T.wr,
+      keep = (c, F) => keepSpot(r, c, F);
     if (m.V < 1e-12) {
       const F = Sweep.clearance(m.end, ctx, null, null, !!ctx.quick);
       const c = R.best - wr;
