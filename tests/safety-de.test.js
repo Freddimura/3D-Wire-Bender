@@ -9,7 +9,9 @@ const path = require('node:path');
 const DE = require('../app/safety-de.js');
 const PF = require('../app/preflight-core.js');
 const FC = require('../app/feed-core.js');
+const { parseProgram } = require('../app/grbl-sender.js');
 const { APP, loadExamples, loadSim } = require('./helpers');
+const { englishWord, lookup } = require('./german');
 
 const S = loadSim();
 const EX = loadExamples();
@@ -53,7 +55,7 @@ test('every "Before starting" item and every box the operator ticks has its Germ
     { ...base, settings: {}, wco: null },
     { ...base, wco: [0, 1, 2, 3] },
     { ...base, plan: null, calibration: true },
-    { ...base, plan: null, travel: ['line 3: Z 167 beyond ±155'] },
+    { ...base, plan: null, travel: ['line 3: Z167 is outside Z -155 to 155°'] },
     { ...base, plan: { ...R, errors: [{ msg: 'x' }, { msg: 'y' }], coll: 2 } },
     { ...base, plan: { ...R, coll: 0, warn: 1 } },
     { ...base, settings: { ...base.settings, 100: '66' } },
@@ -87,7 +89,7 @@ test('every reason a start, a resume or a move is refused has its German', () =>
     FC.monitorMissing({ simulator: false, connected: false }),
     PF.notHomedReason({}, false),
     PF.programReason({ plan: null }),
-    PF.programReason({ plan: {}, travel: ['line 3: Z 167 beyond ±155'] }),
+    PF.programReason({ plan: {}, travel: ['line 3: Z167 is outside Z -155 to 155°'] }),
     PF.programReason({ plan: { errors: [{ msg: 'x' }] } }),
   ];
   for (const why of reasons) {
@@ -97,7 +99,132 @@ test('every reason a start, a resume or a move is refused has its German', () =>
     de(`Resume refused: ${why}`);
     de(`Interlock: ${why}`);
   }
-  assert.equal(de('Interlock: driver alarm on X, Z'), 'Verriegelung: Treiberalarm an X, Z');
+  assert.equal(
+    de(`Interlock: ${FC.blockReason({ connected: true, alarm: 5 })}`),
+    'Verriegelung: Treiberalarm an X (Vorschub), Z (Biegescheibe)',
+  );
+  for (const axis of FC.AXIS_NAMES)
+    assert.notEqual(DE.reason(`driver alarm on ${axis}`), `Treiberalarm an ${axis}`, axis);
+});
+
+/* the reason was looked up only in a few sentences: "Referenzfahrt abgelehnt: the lid is open". Here every sentence
+   that ends in a reason is asked the way the page asks, and must still be written like that in the code */
+test('every sentence that names a reason is German to the last word, whatever the reason', () => {
+  const { german } = lookup();
+  const files = ['control.js', 'feed.js', 'grbl-sender.js', 'homing.js', 'preflight-core.js'];
+  const code = files.map((file) => fs.readFileSync(path.join(APP, file), 'utf8')).join('\n');
+  const reasons = [
+    ...Object.keys(DE.REASON),
+    ...FC.AXIS_NAMES.map((axis) => `driver alarm on ${axis}`),
+    `driver alarm on ${FC.AXIS_NAMES.join(', ')}`,
+  ];
+  const sentences = [
+    ['Start refused: ', ''],
+    ['Start refused: ', '.'],
+    ['Resume refused: ', ''],
+    ['Resume refused: ', '.'],
+    ['Cycle start refused: ', '.'],
+    ['Homing refused: ', ''],
+    ['Go to zero refused: ', ''],
+    ['Jog refused: ', ''],
+    ['Homing stopped: ', ''],
+    ['Not moving: ', ''],
+    ['Not sent (', '): $J=G91 X5 F600'],
+    ['Homing not accepted: ', '. Clear it, then home again.'],
+    ['Feed hold: ', '.'],
+    ['Reset: ', " (homing can't be held)."],
+    ['Jog cancelled: ', '.'],
+    ["Can't continue: ", '.'],
+    ['Interlock: ', ''],
+  ];
+  for (const [before, after] of sentences) {
+    assert.ok(code.includes(before.trim()), `the code no longer says "${before}…"`);
+    for (const why of reasons) {
+      const found = german(before + why + after);
+      assert.ok(found, `no German for: ${before}${why}${after}`);
+      assert.equal(englishWord(found), null, found);
+    }
+  }
+  /* the safety bar shows the reason as a line of its own */
+  for (const why of reasons) {
+    const line = why.charAt(0).toUpperCase() + why.slice(1),
+      found = german(line);
+    assert.ok(found, `no German for: ${line}`);
+    assert.equal(englishWord(found), null, found);
+  }
+});
+
+test('the state of the board is part of a German sentence, whatever the board reports', () => {
+  /* the states GRBL 1.1 reports, and the ones the app sets itself (grbl-sender.js) */
+  const states = 'Run Hold Jog Alarm Door Check Home Sleep Connecting Disconnected'.split(' ');
+  for (const state of [...states, 'No response'])
+    for (const text of [
+      `GRBL is ${state}`,
+      `GRBL is ${state}. It must be Idle to start.`,
+      `The machine is ${state}. It must be idle (home or unlock first).`,
+      `The machine is ${state}: wait until it is idle`,
+    ]) {
+      const found = de(text);
+      assert.equal(englishWord(found), null, found);
+      assert.doesNotMatch(found, /im Zustand/, text);
+    }
+  assert.equal(
+    de('GRBL is Alarm: home ($H) or unlock ($X) first').split(':')[0],
+    'GRBL ist im Alarm',
+  );
+  assert.equal(de('GRBL is No response'), 'GRBL antwortet nicht');
+  assert.equal(de('GRBL is Tool'), 'GRBL ist im Zustand Tool', 'a state this app does not know');
+});
+
+test('the question before a measured value is written to the board is German line by line', () => {
+  assert.equal(
+    de('Write these settings to the board?\n\n$101=640 (was 639.5)\n$111=2400 (was ?)'),
+    'Diese Einstellungen auf die Platine schreiben?\n\n$101=640 (bisher 639.5)\n$111=2400 (bisher ?)',
+  );
+});
+
+/* the sentence was German around an English list: "Das Programm verlässt …: line 3: Z167 is outside Z -155 to 155°" */
+test('what in a program leaves the travel is German down to the last word', () => {
+  const ENGLISH = /\b(?:line|is|outside|to|a|an|move|on|shifts|command|offset|inches|needs|but)\b/;
+  const limits = PF.travelLimits(S.cleanProfile({}));
+  const program = (/** @type {string[]} */ ...lines) =>
+    PF.travelProblems(parseProgram(lines.join('\n'), true).cmds, limits);
+  const lines = ['G2', 'G3', 'G10', 'G20', 'G28', 'G30', 'G43.1', 'G53', 'G55', 'G59'].map(
+    (g) => `${g} X1`,
+  );
+  /** @type {string[]} */
+  const problems = [
+    ...lines.flatMap((line) => program(line)),
+    ...program('G90 G1 Z167 F900', 'G1 Y-3', 'G1 A400'),
+    ...program('G91 G1 Y1 Z1 F300'),
+    ...program('G92 Y0 Z0'),
+    ...program('$H'),
+  ];
+  assert.ok(problems.length >= 16, problems.join(' | '));
+  const list = de(
+    PF.checkItems({ connected: true, state: 'Idle', settings: {}, travel: problems }).find(
+      (/** @type {{ text: string }} */ item) => /leaves the travel/.test(item.text),
+    ).text,
+  );
+  assert.doesNotMatch(list, ENGLISH);
+  assert.match(list, /Zeile 1: Z167 liegt außerhalb von Z -155 bis 155°/);
+  for (const problem of problems) {
+    const why = DE.reason(PF.programReason({ plan: {}, travel: [problem] }));
+    assert.doesNotMatch(why, ENGLISH, problem);
+  }
+  const soft = PF.softLimitProblems(
+    { X: [0, 10], Y: [0, 10], Z: [-150, 150], A: [-90, 90] },
+    {
+      130: '5',
+      131: '5',
+      132: '20',
+      133: '180',
+    },
+  );
+  assert.equal(soft.length, 3, soft.join(' | '));
+  const stop = `Soft limits ($20=1) would stop the run: ${soft.join('; ')}. Raise the max travel or turn soft limits off for the feed axis.`;
+  assert.doesNotMatch(de(stop), ENGLISH);
+  assert.match(de(stop), /Z braucht 300\.0, aber \$132 ist 20\. Den/);
 });
 
 test('the prompts of a program (M0) have their German, as the run screen shows them', () => {

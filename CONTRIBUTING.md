@@ -57,6 +57,7 @@ Where things live (in `app/` unless noted):
 | `program-testpiece.js` | The test pieces of the springback calibration and of a new wire rod, planned like real parts, and their program (no DOM, also runs in Node) |
 | `program-calibration.js` | The springback calibration wizard's angles, test program and bends (no DOM, also runs in Node) |
 | `program-measure.js` | Program › Measure: corrections, learned bends, the rod test (no DOM, also runs in Node) |
+| `setup-sheet.js` | The setup sheet to print for the operator, in the interface language (no DOM, also runs in Node) |
 | `grblsim.js` | Built-in GRBL simulator (no DOM, also runs in Node) |
 | `homing.js` | Search for the screw-head home targets before `$H` (no DOM, also runs in Node) |
 | `grbl-sender.js` | GRBL sender: streaming, ok/error matching, realtime bytes, alarms, Pause and Stop (no DOM, also runs in Node; protected) |

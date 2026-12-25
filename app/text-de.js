@@ -26,6 +26,8 @@
   const collisions = (n) => count(n, 'Kollision', 'Kollisionen');
   /** @param {string|number} n */
   const closeCalls = (n) => count(n, 'Engstelle', 'Engstellen');
+  /** @param {string|number} n */
+  const turns = (n) => count(n, 'Windung', 'Windungen');
 
   /* the parts of the machine as messages name them (partName in sim-model.js), in lower case; # stands for a number */
   /** @type {Record<string, string>} */
@@ -127,6 +129,88 @@
     return null;
   }
 
+  /** a run in the run log: "Ø2 Spring steel · part 1/3 · from bend 2 · calibration" (control.js). A file opened
+      from disk has no wire and material @param {string} text @returns {string | null} */
+  function runLine(text) {
+    const [wire, ...rest] = ` ${text}`.split(' · ').map((bit) => bit.trim());
+    const what = /^(Ø\S+)(?: (.+))?$/.exec(wire);
+    const out = rest.map((bit) => {
+      const made = /^(part|from bend) (\d+(?:\/\d+)?)$/.exec(bit);
+      if (made) return `${made[1] === 'part' ? 'Teil' : 'ab Biegung'} ${made[2]}`;
+      return bit === 'calibration' ? 'Kalibrierung' : null;
+    });
+    if ((wire && !what) || !out.every(Boolean)) return null;
+    const first = what ? what[1] + (what[2] ? ` ${material(what[2])}` : '') : '';
+    return [first, ...out].join(' · ').trim();
+  }
+  /** what the run screen says about a batch after its count, piece by piece: "made · 0:13 each · 286/h · done about
+      18:55 · 1.4 m of wire · 10 per rod · 2 440 mm left · feed top-ups 2 · stops 1" (run-log-core.js)
+      @param {string} bits @param {string} dot @returns {string | null} */
+  function batchLine(bits, dot) {
+    /** @type {Array<[RegExp, string]>} */
+    const PIECES = [
+      [new RegExp(`^(${T}) each$`), 'je $1'],
+      [/^(\d+\/h)$/, '$1'],
+      [/^done about (.+)$/, 'fertig gegen $1'],
+      [new RegExp(`^(${N}) m of wire$`), '$1 m Draht'],
+      [/^(\d+) per rod$/, '$1 pro Stange'],
+      [/^([\d ,.]+) mm left$/, '$1 mm übrig'],
+      [/^feed top-ups (\d+)$/, 'Nachförderungen $1'],
+      [/^stops (\d+)$/, 'Stopps $1'],
+    ];
+    const out = bits
+      .split(' · ')
+      .slice(1)
+      .map((bit) => {
+        const piece = PIECES.find(([re]) => re.test(bit));
+        return piece ? bit.replace(piece[0], piece[1]) : null;
+      });
+    return out.every(Boolean) ? ['fertig', ...out].join(' · ') + dot : null;
+  }
+  /** the axes off the plan at a feed hold, "X is 12.30 mm, the plan expects 0.00 to 10.00 mm (±3 mm); A is …"
+      (control.js) @param {string} list @returns {string | null} */
+  function offPlan(list) {
+    const axis = new RegExp(
+      `^([XYZA]) is (${N})( mm|°), the plan expects (?:(${N}) to )?(${N})(?: mm|°) \\(±(${N})(?: mm|°)\\)$`,
+    );
+    const out = list.split('; ').map((one) => {
+      const m = axis.exec(one);
+      if (!m) return null;
+      const [, name, at, unit, from, to, tolerance] = m;
+      return `${name} steht auf ${at}${unit}, der Plan erwartet ${from ? `${from} bis ` : ''}${to}${unit} (±${tolerance}${unit})`;
+    });
+    return out.every(Boolean) ? out.join('; ') : null;
+  }
+
+  /* what the board made of a setting written to it (machine-settings.js writeProblems, setup.js) */
+  /** @type {[RegExp, (...m: string[]) => string][]} */
+  const SETTING = [
+    [
+      /^\$(\d+)=(\S+) was refused; the board has (not reported a value|\S+)\.$/,
+      (_, k, v, now) =>
+        `$${k}=${v} wurde abgelehnt; die Platine hat ${now === 'not reported a value' ? 'keinen Wert gemeldet' : now}.`,
+    ],
+    [
+      /^\$(\d+)=(\S+) was accepted, but the board did not report it back\.$/,
+      (_, k, v) => `$${k}=${v} wurde angenommen, aber die Platine hat es nicht zurückgemeldet.`,
+    ],
+    [
+      /^\$(\d+) reads back as (\S+), not (\S+)\.$/,
+      (_, k, now, v) => `$${k} wird als ${now} zurückgelesen, nicht ${v}.`,
+    ],
+  ];
+  /** one such sentence or several @param {string} text @returns {string | null} */
+  function settingProblems(text) {
+    const out = text.split(/(?<=\.) (?=\$)/).map((one) => {
+      for (const [re, de] of SETTING) {
+        const m = re.exec(one);
+        if (m) return de(...m);
+      }
+      return null;
+    });
+    return out.every(Boolean) ? out.join(' ') : null;
+  }
+
   /* a bend as the planner's errors name it (sim-plan.js bendName) */
   const BEND_NAME = String.raw`Bend (\d+) \(point (\d+)\)(?:, step (\d+) of (\d+))?`;
   /** @param {string} n @param {string} pt @param {string} [k] @param {string} [of] */
@@ -143,6 +227,13 @@
     if (m) return `${start ? 'Die' : 'die'} Gerade ${m[1]}`;
     return null;
   }
+  /** where a part is cut in two @param {string} name @returns {string} */
+  function atSegment(name) {
+    const text = segment(name) || name;
+    return /^die Gerade /.test(text)
+      ? text.replace(/^die Gerade /, 'an der Geraden ')
+      : text.replace(/^(?:den|das) /, 'am ');
+  }
   const SEGMENT = String.raw`the lead-in \(\d+–\d+\)|the tail \(\d+–\d+\)|straight \d+–\d+`;
 
   /** what is wrong with a part on the machine (design-explain.js problemText) @param {string} text @returns {string | null} */
@@ -153,6 +244,50 @@
     m = /^(?:Bend at point (\d+)|The wire) hits the (.+)$/.exec(text);
     if (!m) return null;
     return `${m[1] ? `Biegung an Punkt ${m[1]}` : 'Der Draht'} kollidiert mit ${prim(m[2])}`;
+  }
+
+  /* when a piece of the part comes closest to the machine, and where it is at that moment (design-explain.js
+     whenText and WHERE), with # for the bend's number */
+  /** @type {Record<string, string>} */
+  const NEAR_WHEN = {
+    'while the wire feeds out for bend #': 'der Draht für Biegung # gefördert wird',
+    'while the head turns for bend #': 'der Kopf für Biegung # dreht',
+    'while the pins move for bend #': 'die Stifte für Biegung # fahren',
+    'while the disc moves for bend #': 'die Scheibe für Biegung # dreht',
+    'while bend # is made': 'Biegung # gebogen wird',
+    'while bend # springs back': 'Biegung # zurückfedert',
+    'while the machine moves to bend #': 'die Maschine zu Biegung # fährt',
+    'while the tail feeds out': 'das Ende gefördert wird',
+  };
+  /** @type {Record<string, string>} */
+  const NEAR_WHERE = {
+    'At that moment it hangs below the wire, over the bend head':
+      'hängt sie unter dem Draht, über dem Biegekopf',
+    'At that moment it swings back towards the head': 'schwenkt sie zurück zum Kopf',
+    'At that moment it passes beside the head': 'läuft sie neben dem Kopf vorbei',
+  };
+  /** what a straight or a bend does near the machine (design-explain.js clearanceText)
+      @param {string} text @returns {string | null} */
+  function nearMachine(text) {
+    const m = /^(?:This straight \((\d+–\d+)\)|The bend at point (\d+)) (.+)$/.exec(text);
+    if (!m) return null;
+    const what = m[1] ? `Diese Gerade (${m[1]})` : `Die Biegung an Punkt ${m[2]}`;
+    if (m[3] === 'stays more than 30 mm from the machine all the way.')
+      return `${what} bleibt durchgehend mehr als 30 mm von der Maschine entfernt.`;
+    const near = new RegExp(
+      `^(?:hits the (.+?)|comes within (${N}) mm of the (.+?)|clears the machine\\. Closest (${N}) mm, to the (.+?),) (while .+?)(?: \\((${N}) mm into it\\))?\\.(?: (At that moment .+)\\.)?$`,
+    ).exec(m[3]);
+    if (!near) return null;
+    const [, hit, within, nearPart, closest, clearPart, moment, deep, place] = near;
+    const bend = /\d+/.exec(moment),
+      when = NEAR_WHEN[bend ? moment.replace(bend[0], '#') : moment];
+    if (!when || (place && !NEAR_WHERE[place])) return null;
+    const during = `während ${bend ? when.replace('#', bend[0]) : when}`,
+      then = place ? ` In diesem Moment ${NEAR_WHERE[place]}.` : '';
+    if (hit) return `${what} trifft ${prim(hit)}, ${during} (${deep} mm tief).${then}`;
+    if (within)
+      return `${what} kommt bis auf ${within} mm an ${prim(nearPart)} heran, ${during}.${then}`;
+    return `${what} läuft frei von der Maschine. Kleinster Abstand ${closest} mm, zu ${prim(clearPart)}, ${during}.`;
   }
 
   /** one change of the geometry helper (design-fix.js changeText) @param {string} text @returns {string | null} */
@@ -176,7 +311,7 @@
   /** a suggested fix: its changes joined with "and", or a split @param {string} text @returns {string | null} */
   function fix(text) {
     const m = new RegExp(`^Split at (${SEGMENT}) into two parts$`).exec(text);
-    if (m) return `Bei ${segment(m[1], true)} in zwei Teile teilen`;
+    if (m) return `Teil ${atSegment(m[1])} in zwei Teile trennen`;
     const out = text.split(' and ').map(change);
     return out.every(Boolean) ? out.join(' und ') : null;
   }
@@ -207,6 +342,19 @@
     if (text === 'a better overall score') return 'eine bessere Gesamtwertung';
     return null;
   }
+  /** a recognised shape (sim-part.js shapeOf) @param {string} text @returns {string | null} */
+  function shapeName(text) {
+    const hooked = /^(.+) with a hook at the end$/.exec(text);
+    if (!hooked) return EXACT[text] || null;
+    return EXACT[hooked[1]] ? `${EXACT[hooked[1]]} mit einem Haken am Ende` : null;
+  }
+  /* the shape the whole-part search knew, and what it started from for it (sim-notes.js searchNote) */
+  const SEARCH_START = String.raw`(?:Recognised (.+?): started from (?:its usual side pattern|the sequence that worked on this shape before \((\d+)×\))\. )?`;
+  /** @param {string} [shape] @param {string} [times] how often the sequence worked before */
+  const searchStart = (shape, times) =>
+    shape
+      ? `Erkannt: ${shapeName(shape) || shape}. Begonnen mit ${times ? `der Reihenfolge, die bei dieser Form schon funktioniert hat (${times}×)` : 'dem Seitenmuster, das dafür üblich ist'}. `
+      : '';
   /* what the accuracy mostly comes from (program.js) */
   /** @type {Record<string, string>} */
   const SOURCE = {
@@ -360,6 +508,9 @@
     'The part needs at least two points.': 'Das Teil braucht mindestens zwei Punkte.',
     'Bending starts from the last point of the drawing: that direction planned better than starting from the first point.':
       'Das Biegen beginnt am letzten Punkt der Zeichnung: Diese Richtung ließ sich besser planen als der Beginn am ersten Punkt.',
+    /* the bring-up checklist's tick (bringup-core.js), not a driver alarm */
+    'Driver alarm: each of the four drivers reported an alarm once':
+      'Treiberalarm: Jeder der vier Treiber hat einmal einen Alarm gemeldet',
     'a straight piece': 'ein gerades Stück',
     'a coil or curve (step bent)': 'eine Spirale oder Kurve (schrittgebogen)',
     'a hook': 'ein Haken',
@@ -462,6 +613,7 @@
       new RegExp(`^(\\d+) bends? · (${N}) mm of wire$`),
       (_, n, mm) => `${bends(n)} · ${mm} mm Draht`,
     ],
+    [/^an? .+ with a hook at the end$/, (text) => shapeName(text)],
     [/^(\d+) arcs?$/, (_, n) => count(n, 'Bogen', 'Bögen')],
     [new RegExp(`^of (${N})° at R (${N}) ·$`), (_, angle, r) => `von ${angle}° mit R ${r} ·`],
     [/^(\d+) steps?$/, (_, n) => count(n, 'Schritt', 'Schritte')],
@@ -503,8 +655,8 @@
         `Zu eng zum Schrittbiegen: mit Draht Ø${d} ist der Maschinenradius R ${r}, die kleinste Spirale hat also Ø${min} (${{ outside: 'außen', inside: 'innen', mean: 'Mitte' }[where]}). Darunter kommt jeder Bogen mit R ${r2} heraus.`,
     ],
     [
-      new RegExp(`^(${N}) turns · mean Ø (${N}) · (${N}) mm of wire$`),
-      (_, turns, d, mm) => `${turns} Windungen · mittlerer Ø ${d} · ${mm} mm Draht`,
+      new RegExp(`^(${N}) turns? · mean Ø (${N}) · (${N}) mm of wire$`),
+      (_, n, d, mm) => `${turns(n)} · mittlerer Ø ${d} · ${mm} mm Draht`,
     ],
     [
       new RegExp(`^Pitch below (${N}) mm: the turns touch each other\\.$`),
@@ -525,9 +677,9 @@
       (_, mm, part, time) =>
         `Engste Stelle ${mm} mm${part ? ` an ${prim(part)}` : ''} · Laufzeit ${time}`,
     ],
-    [new RegExp(`^At (${N}) turns$`), (_, turns) => `Bei ${turns} Windungen`],
+    [new RegExp(`^At (${N}) turns?$`), (_, n) => `Bei ${turns(n)}`],
     [/^, the wire hits the (.+)\.$/, (_, part) => ` trifft der Draht ${prim(part)}.`],
-    [new RegExp(`^Use (${N}) turns$`), (_, turns) => `${turns} Windungen verwenden`],
+    [new RegExp(`^Use (${N}) turns?$`), (_, n) => `${turns(n)} verwenden`],
     [new RegExp(`^Lead-in (${N}) mm$`), (_, mm) => `Anfangsschenkel ${mm} mm`],
     [
       new RegExp(`^Try (\\d+) of (\\d+): pitch (${N}) mm, lead-in (${N}) mm… (\\d+) %$`),
@@ -540,10 +692,14 @@
     ],
     [
       new RegExp(
-        `^Nothing near these settings clears (${N}) turns\\.(?: The most that clears is (${N}) turns(?: \\(pitch (${N}) mm, lead-in (${N}) mm\\))?\\.)? Another Ø often helps\\.$`,
+        `^Nothing near these settings clears (${N}) turns?\\.(?: The most that clears is (${N}) turns?(?: \\(pitch (${N}) mm, lead-in (${N}) mm\\))?\\.)? Another Ø often helps\\.$`,
       ),
-      (_, turns, most, pitch, lead) =>
-        `In der Nähe dieser Einstellungen bleiben ${turns} Windungen nicht frei.${most ? ` Frei bleiben höchstens ${most} Windungen${pitch ? ` (Teilung ${pitch} mm, Anfangsschenkel ${lead} mm)` : ''}.` : ''} Ein anderer Ø hilft oft.`,
+      (_, n, most, pitch, lead) =>
+        `In der Nähe dieser Einstellungen ${n === '1' ? 'bleibt' : 'bleiben'} ${turns(n)} nicht frei.${most ? ` Frei ${most === '1' ? 'bleibt' : 'bleiben'} höchstens ${turns(most)}${pitch ? ` (Teilung ${pitch} mm, Anfangsschenkel ${lead} mm)` : ''}.` : ''} Ein anderer Ø hilft oft.`,
+    ],
+    [
+      new RegExp(`^Split at (${SEGMENT}): both halves bend without collisions$`),
+      (_, where) => `Teil ${atSegment(where)} trennen: Beide Hälften biegen ohne Kollision`,
     ],
     /* the next step */
     [
@@ -717,6 +873,7 @@
       (_, mm, time, rev) =>
         `· kleinster Abstand ${mm} mm · ${time}${rev ? ' · vom letzten Punkt aus' : ''}`,
     ],
+    [/^(?:This straight \(|The bend at point )\d.+\.$/, (text) => nearMachine(text)],
     [
       /^The bend at point (\d+)(?: \((\d+)(?:st|nd|rd|th) in the bending order\))?(: the wire hits the (.+)| can't be made)$/,
       (_, pt, order, what, part) =>
@@ -809,7 +966,44 @@
       new RegExp(`^${BEND_NAME} folds the wire back on itself\\.$`),
       (_, n, pt, k, of) => `${bendName(n, pt, k, of)} faltet den Draht auf sich selbst zurück.`,
     ],
-    [/^Bend (\d+) from the ([+−-]) side$/, (_, n, side) => `Biegung ${n} von der ${side}-Seite`],
+    [
+      new RegExp(
+        `^${BEND_NAME}: (${N})° needs (${N})° at the disc \\(springback and lost motion included\\), more than the (${N})° the pins can reach\\.$`,
+      ),
+      (_, ...[n, pt, k, of, angle, disc, reach]) =>
+        `${bendName(n, pt, k, of)}: ${angle}° brauchen ${disc}° an der Scheibe (mit Rückfederung und Totgang), mehr als die ${reach}°, die die Stifte erreichen.`,
+    ],
+    [
+      new RegExp(`^${BEND_NAME}: the disc would go to (${N})°, past its travel\\.$`),
+      (_, n, pt, k, of, disc) =>
+        `${bendName(n, pt, k, of)}: Die Scheibe müsste bis ${disc}° drehen, weiter als sie kann.`,
+    ],
+    [
+      new RegExp(
+        `^${BEND_NAME}: only (${N}) mm of straight wire sticks out of the nozzle; the pin needs (${N}) mm to push on\\. Lengthen the straight before this bend\\.$`,
+      ),
+      (_, ...[n, pt, k, of, out, need]) =>
+        `${bendName(n, pt, k, of)}: Aus der Düse ragen nur ${out} mm gerader Draht; der Stift braucht ${need} mm zum Drücken. Die Gerade vor dieser Biegung verlängern.`,
+    ],
+    [
+      new RegExp(
+        `^${BEND_NAME}: the wire made so far doesn't reach the pins\\. Lengthen the straight before this curve, or make the curve larger: the pins are (${N}) mm from the bend axis\\.$`,
+      ),
+      (_, n, pt, k, of, mm) =>
+        `${bendName(n, pt, k, of)}: Der bisher gebogene Draht reicht nicht bis zu den Stiften. Die Gerade vor dieser Kurve verlängern oder die Kurve größer machen: Die Stifte sind ${mm} mm von der Biegeachse entfernt.`,
+    ],
+    [
+      new RegExp(
+        `^Segment (\\d+–\\d+): (?:with the machine's bend radius \\(R (${N})\\) )?the bends at each end overlap by (${N}) mm\\.$`,
+      ),
+      (_, name, r, mm) =>
+        `Segment ${name}: ${r ? `Mit dem Biegeradius der Maschine (R ${r}) überlappen die Biegungen` : 'Die Biegungen'} an beiden Enden ${r ? '' : 'überlappen '}um ${mm} mm.`,
+    ],
+    [
+      new RegExp(`^The part needs (${N}) mm of wire, more than the (${N}) mm rod length\\.$`),
+      (_, mm, rod) => `Das Teil braucht ${mm} mm Draht, mehr als eine Stange lang ist (${rod} mm).`,
+    ],
+    [/^[Bb]end (\d+) from the ([+−-]) side$/, (_, n, side) => `Biegung ${n} von der ${side}-Seite`],
     /* Program: the step shown over the 3D view */
     [/^(\d+) of (\d+)$/, (_, n, of) => `${n} von ${of}`],
     [new RegExp(`^(${N})° · plane (${N})°$`), (_, angle, plane) => `${angle}° · Ebene ${plane}°`],
@@ -891,11 +1085,13 @@
         `Die Gesamtplanung hat ${n} weitere Reihenfolgen probiert; der erste Plan war bereits der beste.`,
     ],
     [
-      /^Whole-part planning tried (\d+) sequences(?: and changed (\d+) bends?)?: (.+?)\.( The bends list says what changed\.)?$/,
-      (_, n, changed, list, says) => {
+      new RegExp(
+        `^${SEARCH_START}Whole-part planning tried (\\d+) sequences(?: and changed (\\d+) bends?)?: (.+?)\\.( The bends list says what changed\\.)?$`,
+      ),
+      (_, ...[shape, times, n, changed, list, says]) => {
         const out = list.split(', ').map(gain);
         if (!out.every(Boolean)) return null;
-        return `Die Gesamtplanung hat ${n} Reihenfolgen probiert${changed ? ` und ${bends(changed)} geändert` : ''}: ${out.join(', ')}.${says ? ' Die Biegeliste zeigt, was sich geändert hat.' : ''}`;
+        return `${searchStart(shape, times)}Die Gesamtplanung hat ${n} Reihenfolgen probiert${changed ? ` und ${bends(changed)} geändert` : ''}: ${out.join(', ')}.${says ? ' Die Biegeliste zeigt, was sich geändert hat.' : ''}`;
       },
     ],
     /* Program: details and accuracy */
@@ -905,10 +1101,10 @@
     ],
     [
       new RegExp(
-        `^· 95 % of parts: far end ±(${N}) mm(?: · (closing gap|end to end) ±(${N}) mm)?( ·)?$`,
+        `^· 95 % of parts: far end ±(${N}) mm(?: · (closing gap|end to end) ±(${N}) mm)?(?: · (\\d+) critical)?( ·)?$`,
       ),
-      (_, far, which, ends, dot) =>
-        `· 95 % der Teile: fernes Ende ±${far} mm${which ? ` · ${which === 'closing gap' ? 'Schließspalt' : 'Ende zu Ende'} ±${ends} mm` : ''}${dot || ''}`,
+      (_, far, which, ends, crit, dot) =>
+        `· 95 % der Teile: fernes Ende ±${far} mm${which ? ` · ${which === 'closing gap' ? 'Schließspalt' : 'Ende zu Ende'} ±${ends} mm` : ''}${crit ? ` · ${crit} kritisch` : ''}${dot || ''}`,
     ],
     [/^Length (\d+–\d+)$/, (_, s) => `Länge ${s}`],
     [/^Bend (\d+) angle$/, (_, n) => `Winkel Biegung ${n}`],
@@ -919,6 +1115,28 @@
       (...m) => {
         const [, list, worst, sa, how, sr, sf0, sfp, scut, tolLen, tolAng] = m;
         return `Hauptsächlich aus: ${sources(list)}. Schlechteste Ecke ±${worst} mm, vom ersten Schenkel aus gemessen. Annahmen: Biegewinkel ±${sa}° (${how === 'learned' ? 'gelernt' : 'typisch'}), Biegeebenen ±${sr}°, Vorschub ±${sf0} mm + ${sfp} %, Schnitt ±${scut} mm (je 1σ). Toleranzen: Längen ±${tolLen} mm, Winkel ±${tolAng}° (Einstellungen › Geschwindigkeiten). ★ = kritisch im Entwurf (Rechtsklick auf eine Länge oder Biegung).`;
+      },
+    ],
+    /* Control: the machine left the plan, a setting the board did not take */
+    [
+      /^During “(.+)”: (.+)\.$/,
+      (_, name, list) => {
+        const off = offPlan(list);
+        return off && `Während „${move(name) || name}“: ${off}.`;
+      },
+    ],
+    [
+      /^Feed hold: the machine left the planned path\. (.+)$/,
+      (_, list) => {
+        const off = offPlan(list);
+        return off && `Vorschubhalt: Die Maschine hat die geplante Bahn verlassen. ${off}`;
+      },
+    ],
+    [
+      /^(Settings not written\. )?(\$\d+(?:=| reads back as ).+)$/,
+      (_, head, list) => {
+        const problems = settingProblems(list);
+        return problems && `${head ? 'Einstellungen nicht geschrieben. ' : ''}${problems}`;
       },
     ],
     /* Control: status */
@@ -939,16 +1157,23 @@
       /^Homing: looking for the ([YZA]) target…$/,
       (_, axis) => `Referenzfahrt: Suche nach dem ${axis}-Ziel…`,
     ],
-    /* Control: the run screen */
+    /* Control: the run log and the run screen */
+    [/^(.*· (?:part \d|from bend \d|calibration).*)$/, (_, text) => runLine(text)],
     [new RegExp(`^(\\d+) bends? · about (${T})$`), (_, n, time) => `${bends(n)} · etwa ${time}`],
     [/^All (\d+) bends made$/, (_, n) => `Alle ${n} Biegungen fertig`],
     [/^of (\d+)$/, (_, n) => `von ${n}`],
     [/^Line (\d+) of (\d+)$/, (_, k, n) => `Zeile ${k} von ${n}`],
-    [new RegExp(`^(${N}) mm of wire per part$`), (_, mm) => `${mm} mm Draht pro Teil`],
+    [/^made( · .+?)?( ·)?$/, (_, bits, dot) => batchLine(bits || '', dot || '')],
     [
-      new RegExp(`^· (\\d+) / (\\d+) lines · (\\d+)%(?: · elapsed (${T}) · about (${T}) left)?$`),
-      (_, k, n, pct, elapsed, left) =>
-        `· ${k} / ${n} Zeilen · ${pct}%${elapsed ? ` · vergangen ${elapsed} · noch etwa ${left}` : ''}`,
+      new RegExp(`^(${N}) mm of wire per part( ·)?$`),
+      (_, mm, dot) => `${mm} mm Draht pro Teil${dot || ''}`,
+    ],
+    [
+      new RegExp(
+        `^· (\\d+) / (\\d+) lines · (\\d+)%(?: · elapsed (${T}))?(?: · about (${T}) left)?( ·)?$`,
+      ),
+      (_, ...[k, n, pct, elapsed, left, dot]) =>
+        `· ${k} / ${n} Zeilen · ${pct}%${elapsed ? ` · vergangen ${elapsed}` : ''}${left ? ` · noch etwa ${left}` : ''}${dot || ''}`,
     ],
     [
       new RegExp(`^(${T}) · about (${T}) left$`),
@@ -962,6 +1187,14 @@
     [
       new RegExp(`^R (${N}) curve, (${N})° in (\\d+) steps$`),
       (_, r, a, n) => `Kurve R ${r}, ${a}° in ${n} Schritten`,
+    ],
+    /* the preview over the timeline: "0:12 · Bend 3, pins down", with the time in an element of its own */
+    [
+      /^· (.+)$/,
+      (_, name) => {
+        const de = move(name);
+        return de && `· ${de}`;
+      },
     ],
     /* a move's name on its own, and with the machine part it comes closest to */
     [

@@ -8,9 +8,10 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { APP } = require('./helpers');
 
-/* i18n.js is page code: it runs here against a stand-in page, far enough to hand out its table */
+/* i18n.js is page code: it runs here against a stand-in page, far enough to hand out its table (and to hand it to the
+   other tables, for the names in their texts) */
 function labels() {
-  const window = /** @type {any} */ ({});
+  const window = /** @type {any} */ ({ WBTextTable: require(path.join(APP, 'text-de-table.js')) });
   vm.runInNewContext(fs.readFileSync(path.join(APP, 'i18n.js'), 'utf8'), {
     window,
     console,
@@ -78,12 +79,11 @@ const SKIP_IDS = ['clog', 'pG', 'cInfo'];
 const HELP = ['title', 'aria-label', 'placeholder', 'data-tip'];
 
 /**
- * The text nodes and help attributes of an HTML file.
- * @param {string} file
+ * The text nodes and help attributes of an HTML page.
+ * @param {string} html
  * @returns {Array<{ kind: string, where: string, text: string }>}
  */
-function pagePieces(file) {
-  const html = fs.readFileSync(file, 'utf8');
+function htmlPieces(html) {
   const token =
     /<!--[\s\S]*?-->|<![^>]*>|<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*(\/?)>|([^<]+)/g;
   /** @type {Array<{ tag: string, id: string, skip: boolean }>} */
@@ -131,4 +131,24 @@ function pagePieces(file) {
   return pieces;
 }
 
-module.exports = { lookup, pagePieces };
+/** The same of an HTML file. @param {string} file */
+const pagePieces = (file) => htmlPieces(fs.readFileSync(file, 'utf8'));
+
+/* small words of English that are no German words. In capitals they are part of a mark in a file (NOT SAFE TO RUN) */
+const SMALL_WORDS =
+  'the of and with from to is are or by at it its this that than for when while into your you has have does after before between each first last then there only need needs bend bends move moves'
+    .split(' ')
+    .map((word) => `[${word[0].toUpperCase()}${word[0]}]${word.slice(1)}`);
+const ENGLISH = new RegExp(`(?<![\\w-])(?:${SMALL_WORDS.join('|')})(?![\\w-])`);
+
+/**
+ * The first English word left in a German text, or null. What stands in quotes is a name and doesn't count.
+ * @param {string} german
+ * @returns {string | null}
+ */
+function englishWord(german) {
+  const found = ENGLISH.exec(german.replace(/“[^”]*”|„[^“”]*[“”]|"[^"]*"/g, ''));
+  return found && found[0];
+}
+
+module.exports = { lookup, htmlPieces, pagePieces, englishWord };

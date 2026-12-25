@@ -39,7 +39,7 @@ const written = fs
 /* the fixed words of a row, cut where the code may have put a value or joined two pieces */
 const fixedParts = (english) =>
   english
-    .split(/\{(?:n|t|T|l|s|\?)?\}/)
+    .split(/\{(?:n|t|T|l|s|\?|…)?\}/)
     .flatMap((part) => part.split(/[.;:,()…·] /))
     .map((part) => part.replace(/^[\s.;:,()…·]+|[\s.;:,()…·]+$/g, ''))
     .filter((part) => part.split(' ').length >= 3);
@@ -122,10 +122,11 @@ test('numbers keep the decimal point for i18n.js to turn into a comma', () => {
 
 test('the German keeps every slot of the English', () => {
   for (const [english, text] of rows) {
-    const slots = [...english.matchAll(/\{(n|t|T|l|s|\?)?\}/g)];
+    const slots = [...english.matchAll(/\{(n|t|T|l|s|\?|…)?\}/g)];
     slots.forEach((slot, index) => {
-      /* a plural s has no place of its own in the German: the word it belongs to is picked by a count */
-      if (slot[1] === 's') return;
+      /* a plural s has no place of its own in the German: the word it belongs to is picked by a count. The rest of
+         a text that was cut off is left out */
+      if (slot[1] === 's' || slot[1] === '…') return;
       assert.match(text, new RegExp(`\\{${index + 1}[:}]`), `slot ${index + 1} of: ${english}`);
     });
     for (const place of text.matchAll(/\{(\d+)/g))

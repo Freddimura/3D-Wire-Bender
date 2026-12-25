@@ -1,8 +1,8 @@
 /* Wire Bender: German interface (Settings › App › Language). Translates the fixed labels of the interface (buttons,
    tabs, headings, field names, tooltips) and shows decimal numbers with a comma. The safety text an operator reads
    at the machine is translated by safety-de.js, and the changing text of a normal job (checks, plan notes, bend
-   list, run screen) by text-de.js; what neither knows stays in English. G-code, the console and exported files
-   always keep the decimal point. */
+   list, run screen) by text-de.js; what neither knows stays in English. G-code, the console and files for other
+   programs always keep the decimal point. */
 (function () {
   'use strict';
   let A = {};
@@ -437,7 +437,7 @@
     'Operator (where you stand)': 'Bediener (Ihr Standpunkt)',
     'Add to the job queue': 'Zur Auftragsliste hinzufügen',
     'Download the G-code': 'G-Code herunterladen',
-    'Setup sheet for the operator': 'Einrichteblatt für den Bediener',
+    'Setup sheet for the operator': 'Rüstblatt für den Bediener',
     'Simulate again': 'Erneut simulieren',
     'More actions': 'Weitere Aktionen',
     'Calibrate it for accurate angles': 'Kalibrieren Sie sie für genaue Winkel',
@@ -506,6 +506,8 @@
       'Genauigkeit: $1 von $2 kritischen Maßen außerhalb der Toleranz',
     ],
   ];
+  /* a name in a longer text ("Undo: Duplicate") may be one of these labels */
+  if (window.WBTextTable) window.WBTextTable.useLabels(D);
   /* the safety text with numbers and names in it (safety-de.js): the pre-flight items, refusals, prompts, alarms */
   const safety = (k) => (k && window.WBSafetyDE ? window.WBSafetyDE.translate(k) : null);
   /* the changing text of a normal job (text-de.js): checks, the next step, plan notes, bend list, run screen */

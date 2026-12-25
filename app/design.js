@@ -198,15 +198,15 @@
     applyFix(x.fix);
     sel = -1;
     commit(x.fixLbl || fixName(x.fix));
-    toast(x.fix.opt ? x.fixLbl : 'Fixed: ' + x.msg.replace(/\.$/, ''));
+    toast(x.fix.opt ? x.fixLbl : 'Fixed: ' + x.msg);
   }
   const fixName = (f) =>
     ({
       del: `Fix: remove point ${f.i}`,
       rad: `Fix: R ${fmt(f.r, 2)} at point ${f.v}`,
       radAll: `Fix: every bend R ${fmt(f.r, 2)}`,
-      radSet: `R ${fmt(f.r, 2)} at ${f.pts && f.pts.length} bends`,
-      bend: `Fix: open bend ${f.v} to ${fmt(f.A, 1)}°`,
+      radSet: `R ${fmt(f.r, 2)} at ${f.pts && f.pts.length} bend${f.pts && f.pts.length === 1 ? '' : 's'}`,
+      bend: `Fix: open bend ${bendDn(f.v)} to ${fmt(f.A, 1)}°`,
       len: `Fix: segment ${f.s}–${f.s + 1} to ${fmt(f.L, 2)} mm`,
       lead: 'Fix: longer lead-in',
       tail: 'Fix: longer tail',
@@ -242,7 +242,7 @@
         (left
           ? `; ${left} issue${left > 1 ? 's' : ''} need${left > 1 ? '' : 's'} your decision`
           : '; no issues left') +
-        '. Undo reverts all of them.',
+        `. Undo reverts ${done > 1 ? 'all of them' : 'it'}.`,
     );
   }
   function rebuildLRA(rows) {
@@ -305,7 +305,7 @@
       if (!(i > 0 && i < n - 1)) return toast('Select a bend point first');
       if (consAt('ang', i)) return toast('That bend is already locked');
       part.cons = [...(part.cons || []), { t: 'ang', v: P[i].k, e: fmt(C.V[i].theta / DEG, 3) }];
-      return commit(`Lock bend ${i}`);
+      return commit(`Lock bend ${bendDn(i)}`);
     }
     if (i < 0 && n > 2) return toast('Select a point first: the segment ending at it is used');
     const s = i > 0 ? i - 1 : 0;
@@ -391,7 +391,7 @@
       k++;
     } while (ps.some((q) => q.n === nm));
     part.params = [...ps, { n: nm, v: 50 }];
-    commit(`Parameter ${nm}`);
+    commit(`Add parameter ${nm}`);
     renderCons();
   };
   $('#consBox').addEventListener('change', (e) => {
@@ -442,7 +442,7 @@
         if (c.e) c.e = c.e.replace(re, nm);
       });
       q.n = nm;
-      commit(`Rename ${old} to ${nm}`);
+      commit(`Rename parameter ${old} to ${nm}`);
       renderCons();
     }
   });
@@ -461,7 +461,7 @@
       if (used) return toast(`${q.n} is used by a lock. Change that lock first.`);
       part.params.splice(+pd.dataset.pdel, 1);
       if (!part.params.length) delete part.params;
-      commit(`Remove ${q.n}`);
+      commit(`Remove parameter ${q.n}`);
       renderCons();
     }
   });
@@ -473,7 +473,7 @@
       toast(`This value followed “${c.e}”; it is now a fixed number`);
     c.e = fmt(v, 4);
     consSolve(k === 'L' ? i - 1 : i);
-    commit(k === 'L' ? `Length ${i - 1}–${i}: ${fmt(v, 2)}` : `Bend ${i}: ${fmt(v, 2)}°`);
+    commit(k === 'L' ? `Length ${i - 1}–${i}: ${fmt(v, 2)}` : `Bend ${bendDn(i)}: ${fmt(v, 2)}°`);
     renderCons();
     return true;
   }
@@ -5216,7 +5216,7 @@
           part = p;
           newLineage();
           sel = -1;
-          commit('Open ' + p.name);
+          commit(`Open “${p.name}”`);
           location.hash = 'design';
           fit(HOME);
         },
@@ -5299,7 +5299,7 @@
           part = p;
           newLineage();
           sel = -1;
-          commit('Open ' + p.name);
+          commit(`Open “${p.name}”`);
           fit(HOME);
           closeModal();
           toast(`Opened “${p.name}”. Save it to keep it.`);
@@ -5330,7 +5330,7 @@
           if (
             !(await WBAsk({
               title: 'Import setup',
-              text: `Import this setup from ${parsed.date || 'an unknown date'}? Machine, tooling, calibration and app settings are replaced; ${parsed.library.length} parts are added to the library.`,
+              text: `Import this setup from ${parsed.date || 'an unknown date'}? Machine, tooling, calibration and app settings are replaced. Parts added to the library: ${parsed.library.length}.`,
               ok: 'Import',
             }))
           )
@@ -5351,7 +5351,7 @@
               /* a part that cannot be saved is skipped: the message below counts the ones that were */
             }
           }
-          toast(`Imported ${n} parts and the settings. Reloading…`);
+          toast(`Imported ${n} part${n === 1 ? '' : 's'} and the settings. Reloading…`);
           setTimeout(() => location.reload(), 1200);
         } catch (e) {
           toast('That file is not a Wire Bender setup.', {
@@ -5807,7 +5807,7 @@
     const t = e.target;
     if (t.dataset.fn != null)
       famSet((f) => {
-        f.rows[+t.dataset.fn].name = t.value.trim().slice(0, 40) || 'Size';
+        f.rows[+t.dataset.fn].name = t.value.trim().slice(0, 40) || WBU.say('Size', 'name');
       });
     else if (t.dataset.fr != null) {
       const v = parseFloat(t.value);
@@ -5826,7 +5826,7 @@
       famSet((f) => {
         const v = {};
         for (const q of part.params || []) v[q.n] = q.v;
-        f.rows.push({ name: 'Size ' + (f.rows.length + 1), v });
+        f.rows.push({ name: `${WBU.say('Size', 'name')} ${f.rows.length + 1}`, v });
       });
     else if (t.dataset.fd != null)
       famSet((f) => {
@@ -6472,11 +6472,16 @@
     shapeRender(true);
     shapeApply(true);
   }
+  /** "1 turn", "2.5 turns" @param {number} n @param {number} [digits] */
+  function turnsText(n, digits = 2) {
+    const shown = fmt(n, digits);
+    return `${shown} turn${shown === '1' ? '' : 's'}`;
+  }
   function shLabel(s) {
     const o = s.o;
     if (s.id === 'coil') {
       const g = coilGeom(o);
-      return `Coil Ø${fmt(o.D, 1)} × ${fmt(g.turns, 2)} turns, pitch ${fmt(o.p, 1)}`;
+      return `Coil Ø${fmt(o.D, 1)} × ${turnsText(g.turns)}, pitch ${fmt(o.p, 1)}`;
     }
     return 'Shape: ' + SHAPES[s.id].name;
   }
@@ -6530,7 +6535,7 @@
     const el = $('#shInfo');
     if (!el || !SH) return;
     if (SH.id !== 'coil') {
-      el.innerHTML = `<span>${C.bends} bends · ${fmt(C.dev, 1)} mm of wire</span>${C.iss
+      el.innerHTML = `<span>${C.bends} bend${C.bends === 1 ? '' : 's'} · ${fmt(C.dev, 1)} mm of wire</span>${C.iss
         .filter((x) => x.lvl === 'err')
         .slice(0, 2)
         .map((x) => `<span class="err">${esc(x.msg)}</span>`)
@@ -6574,7 +6579,7 @@
         '<span class="mute">Step plan not available: open the Program workspace once.</span>',
       );
     out.push(
-      `<span class="mute">${fmt(g.turns, 3)} turns · mean Ø ${fmt(g.Dm, 2)} · ${fmt(C.dev, 1)} mm of wire</span>`,
+      `<span class="mute">${turnsText(g.turns, 3)} · mean Ø ${fmt(g.Dm, 2)} · ${fmt(C.dev, 1)} mm of wire</span>`,
     );
     if (o.p < d * 1.05)
       out.push(
@@ -6662,7 +6667,7 @@
       const inCoil = h.pt >= 1 && h.pt <= g.N,
         tu = inCoil ? shTurnOf(h.pt) : null;
       out.push(
-        `<span class="err"><b>${inCoil ? `At ${fmt(tu, 2)} turns` : h.pt > g.N ? 'On the tail feed' : 'Early'}</b>, the wire hits the ${esc(h.prim)}.</span>`,
+        `<span class="err"><b>${inCoil ? `At ${turnsText(tu)}` : h.pt > g.N ? 'On the tail feed' : 'Early'}</b>, the wire hits the ${esc(h.prim)}.</span>`,
       );
       if (/^pin/i.test(h.prim))
         out.push(
@@ -6681,7 +6686,7 @@
       const tt = (h.pt - 1) / g.k;
       if (tt > 0 && tt < g.turns)
         btn.push(
-          `<button class="btn sm" data-shfix="turns" data-v="${tt}">Use ${fmt(tt, 2)} turns</button>`,
+          `<button class="btn sm" data-shfix="turns" data-v="${tt}">Use ${turnsText(tt)}</button>`,
         );
     }
     const lmin = Math.ceil(M.minEnd || 25);
@@ -6762,7 +6767,7 @@
     const tt = Math.floor(bestT * g0.k + 1e-9) / g0.k;
     el.insertAdjacentHTML(
       'beforeend',
-      `<span class="err">Nothing near these settings clears ${fmt(g0.turns, 2)} turns.${tt > 0 ? ` The most that clears is ${fmt(tt, 2)} turns${bestAt ? ` (pitch ${fmt(bestAt.p, 1)} mm, lead-in ${fmt(bestAt.Li, 0)} mm)` : ''}.` : ''} Another Ø often helps.</span>${tt > 0 ? `<div class="row"><button class="btn sm pri" data-shfix="set" data-t="${tt}" data-p="${bestAt ? bestAt.p : o.p}" data-l="${bestAt ? bestAt.Li : o.Li}">Use ${fmt(tt, 2)} turns</button></div>` : ''}`,
+      `<span class="err">Nothing near these settings clears ${turnsText(g0.turns)}.${tt > 0 ? ` The most that clears is ${turnsText(tt)}${bestAt ? ` (pitch ${fmt(bestAt.p, 1)} mm, lead-in ${fmt(bestAt.Li, 0)} mm)` : ''}.` : ''} Another Ø often helps.</span>${tt > 0 ? `<div class="row"><button class="btn sm pri" data-shfix="set" data-t="${tt}" data-p="${bestAt ? bestAt.p : o.p}" data-l="${bestAt ? bestAt.Li : o.Li}">Use ${turnsText(tt)}</button></div>` : ''}`,
     );
   }
   $('#cmdB').addEventListener('click', (e) => {
@@ -7125,7 +7130,7 @@
       fxRender({ derr });
       return;
     }
-    fxRender({ busy: 'Simulating the part on the machine…', f: 0 });
+    fxRender({ busy: 'Simulating the part on the machine', f: 0 });
     const job = fxCheck(part.pts, (f) => {
       if (FX && FX.tok === tok) fxProg(f);
     });
@@ -7180,7 +7185,7 @@
     )
       delete part.tol;
     commit(
-      `${tl.crit[k] ? 'Critical' : 'Flexible'}: ${t === 'len' ? `length ${i}–${i + 1}` : `bend ${i} ${t === 'ang' ? 'angle' : t === 'roll' ? 'plane' : 'radius'}`}`,
+      `${tl.crit[k] ? 'Critical' : 'Flexible'}: ${t === 'len' ? `length ${i}–${i + 1}` : `bend ${bendDn(i)} ${t === 'ang' ? 'angle' : t === 'roll' ? 'plane' : 'radius'}`}`,
     );
   }
   function fxProblem(r) {
@@ -8002,7 +8007,7 @@
   function measHud() {
     const last = measL[measL.length - 1],
       t = last ? mText(last) : null;
-    hud.innerHTML = `<b>Measure ${mKind === 'dist' ? 'distance' : 'angle'}</b> · ${mKind === 'dist' ? 'click two points' : 'click three points, the corner in the middle'} on the wire (bend points, middles of straights or anywhere along a straight)${mCur.length ? ` · ${mCur.length} picked` : ''}${t ? ` · <b>${esc(t.info)}</b>` : ''} · Backspace removes the last · Esc clears`;
+    hud.innerHTML = `<b>Measure ${mKind === 'dist' ? 'distance' : 'angle'}</b>${t ? ` · <b>${esc(t.info)}</b>` : ''} · ${mKind === 'dist' ? 'click two points on the wire' : 'click three points on the wire, the corner as the second'} (bend points, middles of straights or anywhere along a straight)${mCur.length ? ` · ${mCur.length} picked` : ''} · Backspace removes the last · Esc clears`;
   }
   function measClick(mx, my) {
     const r = mRef(mx, my);
@@ -8135,7 +8140,7 @@
             const vs = d.versions || [];
             return `<li class="${d.id === part.id ? 'cur' : ''}"><span class="th">${thumb(d.pts)}</span><div class="t"><b>${esc(d.name || 'Untitled')}</b><span>${fmt(num(d.length), 1)} mm · ${num(d.bends)} bend${num(d.bends) === 1 ? '' : 's'}${d.wireD ? ' · Ø' + fmt(num(d.wireD)) : ''} ${esc(d.material || '')}</span><span class="tgs">${d.folder ? `<i class="fd">${esc(d.folder)}</i>` : ''}${(d.tags || []).map((t) => `<i>${esc(t)}</i>`).join('')}<small>${esc(new Date(num(d.updated)).toLocaleDateString())}</small></span></div>
     <div class="la"><button class="btn sm pri" data-load="${esc(d.id)}">Open</button><button class="btn sm" data-ver="${esc(d.id)}"${vs.length ? '' : ' disabled'} aria-expanded="${libOpen === d.id}">Versions${vs.length ? ' (' + vs.length + ')' : ''}</button><button class="btn sm" data-dup="${esc(d.id)}">Copy</button><button class="btn sm danger" data-del="${esc(d.id)}">${delArm === d.id ? 'Confirm' : 'Delete'}</button></div>
-    ${libOpen === d.id ? `<ol class="vers">${vs.map((v, j) => `<li><span>${esc(new Date(num(v.t)).toLocaleString())} · ${(v.pts || []).length} points${v.name && v.name !== d.name ? ' · ' + esc(v.name) : ''}</span><button class="btn sm" data-restore="${esc(d.id)}" data-vj="${j}">Restore</button></li>`).join('')}</ol>` : ''}</li>`;
+    ${libOpen === d.id ? `<ol class="vers">${vs.map((v, j) => `<li><span>${esc(new Date(num(v.t)).toLocaleString())} · ${(v.pts || []).length} point${(v.pts || []).length === 1 ? '' : 's'}${v.name && v.name !== d.name ? ' · ' + esc(v.name) : ''}</span><button class="btn sm" data-restore="${esc(d.id)}" data-vj="${j}">Restore</button></li>`).join('')}</ol>` : ''}</li>`;
           })
           .join('')
       : `<li><div class="t"><b>${all.length ? 'No parts match' : 'No saved parts yet'}</b><span>${all.length ? 'Change the search or the folder.' : 'Save the current part to keep it here.'}</span></div></li>`;
@@ -8273,7 +8278,7 @@
       part = cleanPart({ ...v, id: d.id, folder: d.folder, tags: d.tags, notes: d.notes });
       newLineage();
       sel = -1;
-      commit('Restore version of ' + d.name);
+      commit(`Restore version of “${d.name}”`);
       fit(HOME);
       toast('Version restored. Save to keep it as the current one.');
       return;
@@ -8540,7 +8545,7 @@
     newLineage();
     sel = -1;
     stepPending = null;
-    commit('Import ' + s.name);
+    commit(`Import “${s.name}”`);
     fit(HOME);
     closeModal();
     toast(`Imported “${part.name}”: ${s.r.bends} bend${s.r.bends === 1 ? '' : 's'}`);
@@ -8623,9 +8628,9 @@
       part = p;
       newLineage();
       sel = -1;
-      commit('Import ' + f.name);
+      commit(`Import “${f.name}”`);
       fit(HOME);
-      toast(`Imported ${p.pts.length} points`);
+      toast(`Imported ${p.pts.length} point${p.pts.length === 1 ? '' : 's'}`);
     } catch (err) {
       toast(
         'That file could not be read. Supported: STEP, DXF, SVG, LRA, JSON, CSV (x,y,z per line).',
@@ -9411,7 +9416,7 @@
           ? [
               'critang',
               'lock',
-              (tl0.crit[dimKey('ang', i)] ? '✓ ' : '') + `Critical: bend ${i} angle`,
+              (tl0.crit[dimKey('ang', i)] ? '✓ ' : '') + `Critical: bend ${bendDn(i)} angle`,
               '',
             ]
           : null,
@@ -9481,7 +9486,7 @@
       if (c) {
         part.cons = part.cons.filter((x) => x !== c);
         if (!part.cons.length) delete part.cons;
-        commit(`Unlock bend ${i}`);
+        commit(`Unlock bend ${bendDn(i)}`);
       } else {
         sel = i;
         consAdd('ang');

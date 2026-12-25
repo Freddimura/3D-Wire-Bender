@@ -46,6 +46,7 @@ const APP_GLOBALS = Object.fromEntries(
     'WBProgramCalibration',
     'WBProgramTestPiece',
     'WBProgramMeasure',
+    'WBSetupSheet',
     'WBPreflight',
     'WBRunLog',
     'WBQueue',

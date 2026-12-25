@@ -46,7 +46,15 @@
     ],
     ['Writing {n} setting{s}…', '{1} {1:Einstellung wird|Einstellungen werden} geschrieben…'],
     [', {} not in this firmware', ', {1} nicht in dieser Firmware'],
-    ['{} written and read back{}.', '{1} geschrieben und zurückgelesen{2}.'],
+    [
+      '${n} {t}: not in this firmware, skipped.',
+      '${1} {2}: nicht in dieser Firmware, übersprungen.',
+    ],
+    ['{n} written and read back.', '{1} geschrieben und zurückgelesen.'],
+    [
+      '{n} written and read back, {n} not in this firmware.',
+      '{1} geschrieben und zurückgelesen, {2} gibt es in dieser Firmware nicht.',
+    ],
     [
       '{n} setting{s} did not stick.',
       '{1} {1:Einstellung ist|Einstellungen sind} nicht geblieben.',
@@ -90,6 +98,10 @@
       'A (Kopf, M8 am Schraubenkopf, der sich mitdreht)',
     ],
     ['Watch', 'Beobachten'],
+    [
+      'Release the E-stop (pull it out), then press Continue. Motor power may stay off until you press Power ON; that is fine.',
+      'Den Not-Halt lösen (herausziehen), dann „Weiter“ drücken. Der Motorstrom darf aus bleiben, bis Power ON gedrückt wird; das ist in Ordnung.',
+    ],
     ['Sensor {}: skipped.', 'Sensor {1}: übersprungen.'],
     ['Steel in front of the {} sensor', 'Stahl vor den Sensor {1} halten'],
     ['Take the steel away from the {} sensor', 'Den Stahl vom Sensor {1} wegnehmen'],
@@ -164,11 +176,12 @@
     ['A program is running.', 'Ein Programm läuft.'],
     ['Stopped.', 'Gestoppt.'],
     [
-      '{} has a problem (see the log). Fix it, then try this step again, or go on.',
-      '{1} hat ein Problem (siehe Protokoll). Beheben, dann diesen Schritt noch einmal versuchen oder weitermachen.',
+      '{t} has a problem (see the log). Fix it, then try this step again, or go on.',
+      'Beim Schritt {1} gab es ein Problem (siehe Protokoll). Beheben, dann diesen Schritt noch einmal versuchen oder weitermachen.',
     ],
     ['Try again', 'Noch einmal'],
-    ['Connected: {}.', 'Verbunden: {1}.'],
+    ['Connected: {t}.', 'Verbunden: {1}.'],
+    ['board', 'Platine'],
     ['Last setup: {}.', 'Letzte Einrichtung: {1}.'],
     [
       'This sets up the freshly built bender in one go: it reads the board, writes every GRBL setting the machine needs and checks them, works out the input polarity from the E-stop and the wire sensor, checks each home sensor, tests the axis directions, homes once and stores the zero. It only asks where it needs your eyes or hands.',
@@ -239,9 +252,9 @@
       '{} {t}: did not move: check the driver, its power and ${}.',
       '{1} {2}: keine Bewegung: den Treiber, seine Versorgung und ${3} prüfen.',
     ],
-    ['Connected: {}. Keep a hand on the E-stop.', 'Verbunden: {1}. Eine Hand am Not-Halt lassen.'],
+    ['Connected: {t}. Keep a hand on the E-stop.', 'Verbunden: {1}. Eine Hand am Not-Halt lassen.'],
     [
-      'Connected: {}. Keep a hand on the E-stop. Last setup: {}.',
+      'Connected: {t}. Keep a hand on the E-stop. Last setup: {}.',
       'Verbunden: {1}. Eine Hand am Not-Halt lassen. Letzte Einrichtung: {2}.',
     ],
     [
@@ -254,25 +267,26 @@
     ],
     ['Put the saved setup back', 'Gespeicherte Einrichtung zurückschreiben'],
     ['Download the old settings', 'Die alten Einstellungen herunterladen'],
-    [
-      '${}={} was refused; the board has not reported a value.',
-      '${1}={2} wurde abgelehnt; die Platine hat keinen Wert gemeldet.',
-    ],
-    ['${}={} was refused; the board has {}.', '${1}={2} wurde abgelehnt; die Platine hat {3}.'],
     /* mtest.js */
+    [
+      'wire out of the nozzle (free wire you can measure; it is cut off afterwards)',
+      'den Draht aus der Düse (freier Draht, den Sie messen können; er wird danach abgeschnitten)',
+    ],
     [
       'how far the pins rose (calipers at a pin: the arm tilts, so other places on it move less)',
       'wie weit die Stifte gestiegen sind (Messschieber an einem Stift: Der Arm kippt, andere Stellen daran bewegen sich weniger)',
     ],
+    [
+      'how far the disc really turned (mark the disc and the head; 90 is a quarter turn)',
+      'wie weit sich die Scheibe wirklich gedreht hat (Scheibe und Kopf markieren; 90 ist eine Vierteldrehung)',
+    ],
+    [
+      'how far the head really turned (mark the quill and the housing; 180 is half a turn)',
+      'wie weit sich der Kopf wirklich gedreht hat (Pinole und Gehäuse markieren; 180 ist eine halbe Drehung)',
+    ],
     ['The machine went into alarm.', 'Die Maschine ist in den Alarm gegangen.'],
     ['A test move is still running.', 'Eine Testbewegung läuft noch.'],
-    [
-      'The machine is {}. It must be idle (home or unlock first).',
-      'Die Maschine ist {1}. Sie muss bereit sein (zuerst Referenzfahrt oder entsperren).',
-    ],
     ['Write GRBL settings', 'GRBL-Einstellungen schreiben'],
-    ['Write these settings to the board?', 'Diese Einstellungen auf die Platine schreiben?'],
-    ['Settings not written.', 'Einstellungen nicht geschrieben.'],
     ['Settings written and read back.', 'Einstellungen geschrieben und zurückgelesen.'],
     ['Feed test', 'Vorschubtest'],
     [
@@ -283,17 +297,31 @@
       'Measured by the feed wheel (check its counts per mm first).',
       'Vom Messrad gemessen (zuerst seine Impulse pro mm prüfen).',
     ],
-    ['Now measure {} and type it in.', 'Jetzt {1} messen und eintippen.'],
+    ['Now measure {t} and type it in.', 'Jetzt messen und eintippen: {1}.'],
+    ['{} % too far → ${} {} →', '{1} % zu weit → ${2} {3} →'],
+    ['{} % too short → ${} {} →', '{1} % zu kurz → ${2} {3} →'],
     ['Backlash, step 1 of 2', 'Umkehrspiel, Schritt 1 von 2'],
     [
-      'The {} came to its position from the + side. Zero your dial indicator (or note the angle gauge), then press OK.',
-      '{1} ist von der +-Seite an die Position gefahren. Die Messuhr nullen (oder den Winkelmesser notieren), dann OK drücken.',
+      'The disc came to its position from the + side. Zero your dial indicator (or note the angle gauge), then press OK.',
+      'Die Scheibe ist von der +-Seite an ihre Position gefahren. Die Messuhr nullen (oder den Winkelmesser notieren), dann OK drücken.',
+    ],
+    [
+      'The head came to its position from the + side. Zero your dial indicator (or note the angle gauge), then press OK.',
+      'Der Kopf ist von der +-Seite an seine Position gefahren. Die Messuhr nullen (oder den Winkelmesser notieren), dann OK drücken.',
+    ],
+    [
+      'Step 2 of 2: it came back from the − side. Type the difference you read (degrees; at the pin circle 1 mm ≈ {}°).',
+      'Schritt 2 von 2: Die Achse kam von der −-Seite zurück. Die abgelesene Differenz eintippen (Grad; am Stiftkreis 1 mm ≈ {1}°).',
     ],
     ['Fine.', 'In Ordnung.'],
     ['Noticeable.', 'Merklich.'],
     [
       'The springback calibration absorbs it for bends made in one direction.',
       'Die Kalibrierung der Rückfederung gleicht es bei Biegungen in eine Richtung aus.',
+    ],
+    [
+      'Head angles can be off by this much; check the rotary stage mounting and the motor coupling.',
+      'Die Kopfwinkel können um so viel abweichen; die Befestigung des Drehtisches und die Motorkupplung prüfen.',
     ],
     ['Large.', 'Groß.'],
     [
@@ -314,6 +342,15 @@
     ['Next homing', 'Nächste Referenzfahrt'],
     ['Spread {} over {} homings:', 'Streuung {1} über {2} Referenzfahrten:'],
     ['very good.', 'sehr gut.'],
+    ['good.', 'gut.'],
+    [
+      'usable; check the switch mounting and lower $24 (homing feed).',
+      'brauchbar; die Befestigung der Schalter prüfen und $24 (Vorschub der Referenzfahrt) verringern.',
+    ],
+    [
+      'poor; check the switches, their wiring and $24/$25.',
+      'schlecht; die Schalter, ihre Verdrahtung und $24/$25 prüfen.',
+    ],
     ['Read the board settings first ($$).', 'Zuerst die Einstellungen der Platine lesen ($$).'],
     ['Top speed: feed', 'Höchstgeschwindigkeit: Vorschub'],
     [
@@ -324,17 +361,28 @@
       'The board refused ${}={}. The speed test stopped.',
       'Die Platine hat ${1}={2} abgelehnt. Der Geschwindigkeitstest wurde gestoppt.',
     ],
-    ['The wheel measured {} of {} mm', 'Das Messrad hat {1} von {2} mm gemessen'],
-    ['— it slipped.', '— er ist gerutscht.'],
+    ['Feed at', 'Vorschub mit'],
+    ['Pin lift at', 'Stifthub mit'],
+    ['Bend disc at', 'Biegescheibe mit'],
+    ['Head rotation at', 'Kopfdrehung mit'],
     [
-      '({} % of now).{} Did it run smoothly, without a stall, a skipped step, a driver alarm (closed-loop motors flash) or a bang?',
-      '({1} % des jetzigen Werts).{2} Lief es ruhig, ohne Stehenbleiben, Schrittverlust, Treiberalarm (Closed-Loop-Motoren blinken) oder Schlag?',
+      '({} % of now). Did it run smoothly, without a stall, a skipped step, a driver alarm (closed-loop motors flash) or a bang?',
+      '({1} % des jetzigen Werts). Lief es ruhig, ohne Stehenbleiben, Schrittverlust, Treiberalarm (Closed-Loop-Motoren blinken) oder Schlag?',
+    ],
+    [
+      '({} % of now). The wheel measured {} of {} mm. Did it run smoothly, without a stall, a skipped step, a driver alarm (closed-loop motors flash) or a bang?',
+      '({1} % des jetzigen Werts). Das Messrad hat {2} von {3} mm gemessen. Lief es ruhig, ohne Stehenbleiben, Schrittverlust, Treiberalarm (Closed-Loop-Motoren blinken) oder Schlag?',
+    ],
+    [
+      '({} % of now). The wheel measured {} of {} mm — it slipped. Did it run smoothly, without a stall, a skipped step, a driver alarm (closed-loop motors flash) or a bang?',
+      '({1} % des jetzigen Werts). Das Messrad hat {2} von {3} mm gemessen, der Draht ist also gerutscht. Lief es ruhig, ohne Stehenbleiben, Schrittverlust, Treiberalarm (Closed-Loop-Motoren blinken) oder Schlag?',
     ],
     ['Yes, smooth', 'Ja, ruhig'],
     [
       'Fastest smooth run: {} {}/min. With a 20 % margin:',
       'Schnellster ruhiger Lauf: {1} {2}/min. Mit 20 % Reserve:',
     ],
+    ['(now {}).', '(jetzt {1}).'],
     ['Write it', 'Schreiben'],
     [
       'It did not run smoothly even at 60 %. Check the motor current, the mechanics and the acceleration ($120-$123) before raising speeds.',
@@ -364,15 +412,51 @@
       '2. Backlash of the disc (Z) and the head (A)',
       '2. Umkehrspiel der Scheibe (Z) und des Kopfs (A)',
     ],
+    [
+      'The axis comes to the same angle from both sides; the difference you read is the play in the drive. Put a dial indicator against a pin (Z) or the head plate (A).',
+      'Die Achse fährt denselben Winkel von beiden Seiten an; der abgelesene Unterschied ist das Spiel im Antrieb. Eine Messuhr an einen Stift (Z) oder an die Kopfplatte (A) setzen.',
+    ],
     ['3. Homing repeatability', '3. Wiederholgenauigkeit der Referenzfahrt'],
+    [
+      'Homes several times and goes to the same reference position each time; you read a dial indicator there. A small spread means the switches are reliable.',
+      'Macht mehrere Referenzfahrten und fährt danach jedes Mal dieselbe Position an; dort die Messuhr ablesen. Eine kleine Streuung heißt, dass die Schalter zuverlässig sind.',
+    ],
     ['Homings', 'Referenzfahrten'],
     ['Reference position', 'Referenzposition'],
     ['4. Top speed per axis', '4. Höchstgeschwindigkeit je Achse'],
     [
+      'Runs the axis at rising speeds (60 % to 160 % of its $110-$113). Stop at the first rough run; the app suggests 80 % of the fastest smooth one. The old value is put back after the test.',
+      'Verfährt die Achse mit steigender Geschwindigkeit (60 % bis 160 % ihres Werts in $110-$113). Beim ersten unruhigen Lauf anhalten; die App schlägt 80 % der schnellsten ruhigen vor. Nach dem Test gilt wieder der alte Wert.',
+    ],
+    [
       'Steps/mm, backlash, homing repeatability, top speed',
       'Schritte/mm, Umkehrspiel, Wiederholgenauigkeit der Referenzfahrt, Höchstgeschwindigkeit',
     ],
+    /* the steps of the two setup dialogs */
+    ['{n}. Board', '{1}. Platine'],
+    ['{n}. Settings', '{1}. Einstellungen'],
+    ['{n}. Inputs', '{1}. Eingänge'],
+    ['{n}. Directions', '{1}. Richtungen'],
+    ['{n}. Homing', '{1}. Referenzfahrt'],
+    ['{n}. Zero', '{1}. Nullpunkt'],
+    ['{n}. Done', '{1}. Fertig'],
+    ['No', 'Nein'],
+    /* machine-settings.js: where an expected value comes from */
+    ['T5 set, 5:1 gearbox', 'Satz T5, Getriebe 5:1'],
+    ['20:1 gearbox', 'Getriebe 20:1'],
+    [
+      '13.2 kg head: 720°/s² needs ~4 N·m on top of 11–17 N·m gravity; the 3.0 N·m motor gives ~30 N·m through 10:1',
+      'Kopf mit 13.2 kg: 720°/s² brauchen etwa 4 N·m zusätzlich zu 11–17 N·m Schwerkraft; der Motor mit 3.0 N·m liefert über 10:1 etwa 30 N·m',
+    ],
+    ['then A: head', 'dann A: Kopf'],
+    ['X Feed', 'X Vorschub'],
+    ['Y Pin lift', 'Y Stifthub'],
     ['Z Bend disc', 'Z Biegescheibe'],
+    ['A Head rotation', 'A Kopfdrehung'],
+    ['X · Feed', 'X · Vorschub'],
+    ['Y · Pin lift', 'Y · Stifthub'],
+    ['Z · Bend disc', 'Z · Biegescheibe'],
+    ['A · Head rotation', 'A · Kopfdrehung'],
     ['A Head', 'A Kopf'],
     ['Head', 'Kopf'],
     /* bringup.js */
@@ -381,6 +465,11 @@
       'Inbetriebnahme: Der Langsam-Modus ist aus (ein Reset oder ein Alarm setzt die Overrides auf 100 % zurück). In der Inbetriebnahme-Checkliste neu anwenden.',
     ],
     ['Skipped', 'Übersprungen'],
+    /* the state of a step, for a screen reader */
+    [', Done', ', Fertig'],
+    [', Failed', ', Fehlgeschlagen'],
+    [', Skipped', ', Übersprungen'],
+    [', Open', ', Offen'],
     ['Pass', 'Bestanden'],
     ['Fail', 'Fehlgeschlagen'],
     ['Open the first setup…', 'Ersteinrichtung öffnen…'],
@@ -412,6 +501,7 @@
     ],
     ['Start over', 'Von vorn beginnen'],
     ['Machine bring-up', 'Inbetriebnahme der Maschine'],
+    ['Bring-up steps', 'Schritte der Inbetriebnahme'],
     [
       'Slow mode is off. A reset or an alarm puts the overrides back to 100 %. Apply slow mode again (step "Slow mode") before the next move.',
       'Der Langsam-Modus ist aus. Ein Reset oder ein Alarm setzt die Overrides auf 100 % zurück. Den Langsam-Modus vor der nächsten Bewegung neu anwenden (Schritt „Langsam-Modus“).',
@@ -437,11 +527,19 @@
       '{} of {} steps done, {} failed, {} skipped.',
       '{1} von {2} Schritten erledigt, {3} fehlgeschlagen, {4} übersprungen.',
     ],
+    [
+      'For the first power-on of a new machine. Work through the steps in order, with a hand near the E-stop. The app ticks what it can see by itself; you tick the rest. A failed step stays open until you do it again or skip it; skipped checks go in the report as not verified.',
+      'Für das erste Einschalten einer neuen Maschine. Die Schritte der Reihe nach durchgehen, mit einer Hand am Not-Halt. Was die App selbst sehen kann, hakt sie ab; den Rest von Hand abhaken. Ein fehlgeschlagener Schritt bleibt offen, bis er wiederholt oder übersprungen wird; übersprungene Prüfungen stehen im Bericht als nicht geprüft.',
+    ],
     /* bringup-core.js */
     ['Before power-on', 'Vor dem Einschalten'],
     [
       'Power off, E-stop pressed. Go through the wiring once with docs/wiring.md before anything gets power. Later steps stay locked until these are ticked or skipped.',
       'Strom aus, Not-Halt gedrückt. Die Verdrahtung einmal mit docs/wiring.md durchgehen, bevor irgendetwas Strom bekommt. Spätere Schritte bleiben gesperrt, bis diese abgehakt oder übersprungen sind.',
+    ],
+    [
+      'Mains, 36 V and 12 V wiring checked against docs/wiring.md; fuses F1 and F2 fitted',
+      'Verdrahtung von Netz, 36 V und 12 V mit docs/wiring.md verglichen; Sicherungen F1 und F2 eingesetzt',
     ],
     [
       'Protective earth to the frame, the motors and the power supplies',
@@ -480,6 +578,14 @@
     [
       'Connects but no firmware: check the baud rate (115200) and that the board is not still booting.',
       'Verbindet, aber keine Firmware: die Baudrate prüfen (115200) und ob die Platine noch startet.',
+    ],
+    [
+      'No [OPT:…] line: the firmware is built without it; the app then assumes 128 bytes.',
+      'Keine Zeile [OPT:…]: Die Firmware ist ohne sie gebaut; die App geht dann von 128 Bytes aus.',
+    ],
+    [
+      'The board restarts each time it is connected (a "Grbl" welcome line and an alarm on every connect): the ESP32 resets on the USB control lines. Then a USB glitch during a part also restarts it and loses the position; report it before running parts.',
+      'Die Platine startet bei jedem Verbinden neu (jedes Mal die Begrüßungszeile „Grbl“ und ein Alarm): Der ESP32 wird über die USB-Steuerleitungen zurückgesetzt. Dann startet sie auch bei einer USB-Störung mitten im Teil neu und verliert die Position; vor dem ersten Teil melden.',
     ],
     [
       'Rabbit GRBL is built on Grbl_Esp32, which can report a larger receive buffer than 128 bytes. Keep streaming at 127 bytes (Setup) until a long program has run without an error.',
@@ -521,6 +627,10 @@
       'Deckel oder Treiberalarm nicht gesehen: Die Vorschubmessung ist nicht verbunden, oder der Eingang liegt am falschen Pico-Pin (docs/feed-control.md).',
     ],
     [
+      'A driver alarm that never clears: the driver has no motor or wrong current; check its LED code.',
+      'Ein Treiberalarm, der nicht verschwindet: Am Treiber fehlt der Motor, oder sein Strom stimmt nicht; seinen LED-Code prüfen.',
+    ],
+    [
       'Motor power stays on with the E-stop pressed: stop here and fix the control circuit before anything moves.',
       'Der Motorstrom bleibt bei gedrücktem Not-Halt an: hier aufhören und den Steuerkreis reparieren, bevor sich etwas bewegt.',
     ],
@@ -542,7 +652,15 @@
       'Not answering: flash firmware/pico/main.py with Thonny and check the USB cable.',
       'Keine Antwort: firmware/pico/main.py mit Thonny flashen und das USB-Kabel prüfen.',
     ],
+    [
+      'No counts: swap the encoder A/B wires or check its supply; counts going backwards are fixed in the settings.',
+      'Keine Impulse: die Encoderleitungen A und B tauschen oder die Versorgung prüfen; zählt er rückwärts, wird das in den Einstellungen behoben.',
+    ],
     ['Slow mode', 'Langsam-Modus'],
+    [
+      "Release the E-stop and press Power ON. Slow mode turns GRBL's feed and rapid overrides down for the first moves. GRBL does not slow jogs or homing with the overrides; those use their own, already slow speeds. A reset or an alarm puts the overrides back to 100 %: the wizard tells you when that happens.",
+      'Den Not-Halt lösen und Power ON drücken. Der Langsam-Modus stellt die Overrides von GRBL für Vorschub und Eilgang für die ersten Bewegungen herunter. Tippbewegungen und die Referenzfahrt bremst GRBL damit nicht; sie haben eigene, schon langsame Geschwindigkeiten. Ein Reset oder ein Alarm setzt die Overrides auf 100 % zurück: Der Assistent meldet, wenn das passiert.',
+    ],
     [
       'Slow mode on (feed and rapid overrides at or below the chosen speed)',
       'Langsam-Modus an (Vorschub- und Eilgang-Override auf oder unter der gewählten Geschwindigkeit)',
@@ -568,6 +686,14 @@
     ],
     ['Machine zero after homing', 'Maschinennullpunkt nach der Referenzfahrt'],
     [
+      'An axis moves the wrong way: answer the direction question again; the setup sets $3 from your answers.',
+      'Eine Achse fährt falsch herum: die Frage zur Richtung noch einmal beantworten; die Einrichtung setzt $3 nach den Antworten.',
+    ],
+    [
+      'Homing stops with an alarm: the search bounds ($131–$133) are too short for where the axis started; jog it nearer by eye and home again.',
+      'Die Referenzfahrt stoppt mit einem Alarm: Die Suchgrenzen ($131–$133) reichen vom Start der Achse nicht bis zum Ziel; sie nach Augenmaß näher heranfahren und die Referenzfahrt wiederholen.',
+    ],
+    [
       'A home sensor is not seen: set its gap to the screw head to 0.3–0.5 mm (these sensors only switch within 1 mm) and check its LED.',
       'Ein Referenzsensor wird nicht gesehen: seinen Abstand zum Schraubenkopf auf 0.3–0.5 mm stellen (diese Sensoren schalten nur innerhalb von 1 mm) und seine LED prüfen.',
     ],
@@ -589,6 +715,10 @@
     [
       'No P in Pn:: the sensor is on the wrong input or $6 (probe invert) is wrong. The first setup works $6 out again.',
       'Kein P in Pn:: Der Sensor liegt am falschen Eingang, oder $6 (Taster invertieren) stimmt nicht. Die Ersteinrichtung ermittelt $6 neu.',
+    ],
+    [
+      'G38.5 runs past the tail: the sensor reacts too late; move it closer to the nozzle.',
+      'G38.5 läuft über das Stangenende hinaus: Der Sensor reagiert zu spät; ihn näher an die Düse setzen.',
     ],
     [
       'Run the machine tests: steps per mm on all four axes, backlash, and homing repeatability (5 homings).',
@@ -619,6 +749,10 @@
     ],
     ['First real L bracket bent and measured', 'Erstes echtes „L bracket“ gebogen und gemessen'],
     [
+      'Bends come out short: that is springback; more calibration bends fix it.',
+      'Biegungen fallen zu klein aus: Das ist die Rückfederung; weitere Kalibrierbiegungen beheben es.',
+    ],
+    [
       'The wire slips in the feed: check the feed roll pressure, then the steps per mm on X.',
       'Der Draht rutscht im Vorschub: den Druck der Vorschubrollen prüfen, dann die Schritte pro mm an X.',
     ],
@@ -643,9 +777,14 @@
     ],
     ['Note: {}', 'Notiz: {1}'],
     ['- Still open: {}', '- Noch offen: {1}'],
+    /* grbl-sender.js: what the console says about a refused line */
+    ['error:{n} {t}', 'Fehler {1}: {2}'],
+    ['error:{n} {t} ← {}', 'Fehler {1}: {2} ← {3}'],
+    ['Unknown error', 'Unbekannter Fehler'],
     /* control-reference.js */
     ['Expected a command letter', 'Ein Befehlsbuchstabe wurde erwartet'],
     ['Bad number format', 'Falsches Zahlenformat'],
+    ['$ command not recognised', 'Unbekannter $-Befehl'],
     [
       'Negative value where a positive one is expected',
       'Negativer Wert, wo ein positiver erwartet wird',
@@ -877,9 +1016,18 @@
   const JOINED = [
     'Sensor {t}: it reads active now (its target is in front of it). Move the axis by hand or with the jog buttons until its LED goes off, then press Watch.',
     'Sensor {t}: hold a steel screwdriver or spanner in front of it (its LED comes on), then take it away. Or press Watch.',
-    '${}={} was refused; the board has not reported a value.',
+    'Y Pin lift',
     'Z Bend disc',
+    'A Head rotation',
     'Feed {} % · Rapid {} % (slow mode on)',
+    '{} % too far → ${} {} →',
+    '{} % too short → ${} {} →',
+    'The disc came to its position from the + side. Zero your dial indicator (or note the angle gauge), then press OK.',
+    'The head came to its position from the + side. Zero your dial indicator (or note the angle gauge), then press OK.',
+    'Pin lift at',
+    'Bend disc at',
+    'Head rotation at',
+    '({} % of now). The wheel measured {} of {} mm — it slipped. Did it run smoothly, without a stall, a skipped step, a driver alarm (closed-loop motors flash) or a bang?',
   ];
 
   const { translate } = table.make(ROWS, table.known);

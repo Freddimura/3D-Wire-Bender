@@ -117,7 +117,7 @@
   },
   "app/program.js": {
     "complexity": {
-      "count": 9
+      "count": 8
     },
     "max-lines": {
       "count": 1

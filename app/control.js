@@ -2613,8 +2613,9 @@
       if (queued === 'finished') {
         QS.on = false;
         log('Queue finished.', 'info');
+        const made = QUEUE.reduce((a, q) => a + q.qty, 0);
         if (window.WBNotify)
-          WBNotify('Queue finished', `${QUEUE.reduce((a, q) => a + q.qty, 0)} parts made`);
+          WBNotify('Queue finished', `${made} part${made === 1 ? '' : 's'} made`);
       } else {
         QS.next = QS.k + 1;
         log(
@@ -3081,7 +3082,7 @@
               st = Queue.itemStatus(q, i, QS),
               name = esc(Queue.itemName(q));
             return `<li class="${st}"><span class="qn"><b>${name}</b><small>${esc(wireOf(q))}${q.meta.U ? ' · ' + fx0(q.meta.U) + ' mm each' : ''}${chg ? ' · <em class="c warn">wire change</em>' : ''}${st === 'done' ? ' · done' : st === 'now' ? ' · running' : ''}</small></span>
-    <input class="ti" type="number" min="${Queue.MIN_QTY}" max="${Queue.MAX_QTY}" value="${q.qty}" data-qq="${i}" aria-label="Quantity of ${name}"><button class="btn sm" data-qu="${i}" aria-label="Move up" data-tip="Move up"${i ? '' : ' disabled'}><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg></button><button class="btn sm" data-qx="${i}" aria-label="Remove ${name}" data-tip="Remove"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></li>`;
+    <input class="ti" type="number" min="${Queue.MIN_QTY}" max="${Queue.MAX_QTY}" value="${q.qty}" data-qq="${i}" aria-label="Quantity of ${name}"><button class="btn sm" data-qu="${i}" aria-label="Move up" data-tip="Move up"${i ? '' : ' disabled'}><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg></button><button class="btn sm" data-qx="${i}" aria-label="Remove “${name}”" data-tip="Remove"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></li>`;
           },
         ).join('')}</ol>
   <div class="row"><button class="btn pri" id="qRun"${QS.on ? ' disabled' : ''}>${Queue.runLabel(QUEUE, QS)}</button>${QS.on ? '<button class="btn" data-qstop>Stop the queue</button>' : '<button class="btn" id="qClear">Clear</button>'}</div>

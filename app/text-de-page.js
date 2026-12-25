@@ -521,7 +521,7 @@
     'Details',
   ];
 
-  const { translate } = table.make(ROWS);
+  const { translate } = table.make(ROWS, table.known);
   const API = { ROWS, SAME, translate };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else /** @type {any} */ (root).WBTextDEPage = API;

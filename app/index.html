@@ -565,7 +565,7 @@
             inputmode="decimal"
             aria-label="Edit dimension"
             autocomplete="off"
-          /><div id="dimTag" class="tag"></div
+          /><div id="dimTag" class="tag" data-de="hint"></div
           ><div class="plbl" id="pl0" data-pl="0" title="YZ plane (3, or Shift+3)"
             >YZ<small> 3</small></div
           ><div class="plbl" id="pl1" data-pl="1" title="XZ plane (2, or Shift+2)"
@@ -1287,7 +1287,7 @@
           </div>
           <div class="card" id="cMach">
             <h3>Machine</h3>
-            <span class="stbig off" id="dState">Disconnected</span>
+            <span class="stbig off" id="dState" data-de="state">Disconnected</span>
             <div class="alarmbox" id="dAlarm" hidden
               >GRBL is in alarm. Use the main button to home the machine, or Unlock in Actions if
               you are sure where it is.</div
@@ -2149,6 +2149,7 @@
     <script defer src="program-testpiece.js"></script>
     <script defer src="program-calibration.js"></script>
     <script defer src="program-measure.js"></script>
+    <script defer src="setup-sheet.js"></script>
     <script defer src="program.js"></script>
     <script defer src="spotlight.js"></script>
     <script defer src="filedrop.js"></script>
