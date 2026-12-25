@@ -5,6 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { open, skipTour, openExample, plan } = require('./helpers');
+const { prepare, homeFirst } = require('../interlock-scenarios');
 
 const press = (page, selector) =>
   page.evaluate((at) => document.querySelector(at).click(), selector);
@@ -196,3 +197,112 @@ test('Machine setup goes on after a test move that was refused', { timeout: 90_0
     await close();
   }
 });
+
+test(
+  'in a batch, every way to stop keeps the next part from starting',
+  { timeout: 110_000 },
+  async () => {
+    const { page, errors, url, close } = await open();
+    try {
+      await page.goto(url);
+      await skipTour(page);
+      await page.locator('[data-wsbtn="control"]').click();
+      await page.locator('#hSim').click();
+      await prepare(page);
+      await homeFirst(page);
+      await page.evaluate(() => {
+        window.WBControl.load('batch.nc', 'G21\nG90\nG1 Z5 F3000\nG1 Z0\n', {
+          calibration: true,
+        });
+      });
+      await press(page, '#jRunScr');
+
+      const runs = () =>
+        page
+          .locator('#clog')
+          .evaluate((log) => (log.textContent.match(/Running batch\.nc/g) || []).length);
+      const ways = {
+        'the Stop button': () => page.locator('#rStop').click(),
+        'the Hold button': () => page.locator('#rHold').click(),
+        Escape: () => page.keyboard.press('Escape'),
+        Space: () => page.keyboard.press('Space'),
+        'the hold button on the machine': () => press(page, '#fmSimHold'),
+        'the lid': () => press(page, '#fmSimLid'),
+      };
+      for (const [name, stop] of Object.entries(ways)) {
+        await page.evaluate(() => {
+          const quantity = document.querySelector('#rQty');
+          quantity.value = '3';
+          quantity.dispatchEvent(new Event('change', { bubbles: true }));
+          document.querySelector('#rFp').checked && document.querySelector('#rFp').click();
+          document.activeElement.blur();
+        });
+        const before = await runs();
+        await press(page, '#rStart');
+        const dialog = page.getByRole('dialog', { name: 'Before starting' });
+        await dialog.waitFor();
+        for (const box of await dialog.getByRole('checkbox').all()) await box.check();
+        await dialog.getByRole('button', { name: 'Start', exact: true }).click();
+        await page.waitForFunction(
+          () =>
+            !document.querySelector('#cStop').disabled && window.WBControl._G.job.state === 'done',
+        );
+        await stop();
+        await page.waitForFunction(() => document.querySelector('#rQty').value === '2', null, {
+          timeout: 5000,
+        });
+        await page.waitForTimeout(2300);
+        assert.equal(await runs(), before + 1, `${name}: only the first part ran`);
+      }
+      assert.deepEqual(errors, []);
+    } finally {
+      await close();
+    }
+  },
+);
+
+test(
+  'Stop in the first setup: nothing is written to the board after it',
+  { timeout: 60_000 },
+  async () => {
+    const { page, errors, url, close } = await open();
+    try {
+      await page.goto(url);
+      await skipTour(page);
+      await page.locator('[data-wsbtn="control"]').click();
+      await page.locator('#hSim').click();
+      await page.waitForFunction(
+        () => window.WBControl.connected && window.WBControl._G.st === 'Alarm',
+      );
+      await page.evaluate(() => {
+        const { link } = window.WBControl._G;
+        const write = link.write.bind(link);
+        window.sentLines = [];
+        link.write = (bytes) => {
+          const line = new TextDecoder().decode(bytes).trim();
+          if (line && line !== '?') window.sentLines.push(line);
+          return write(bytes);
+        };
+        window.WBSetup.open();
+        document.querySelector('#suGo').click();
+      });
+      const answer = (value) =>
+        page.locator(`#suOv [data-sa="${value}"]`).click({ timeout: 25_000 });
+      await answer('no');
+      await page.locator('#suOv [data-sa="skip"]').waitFor();
+      /* the limit inputs are inverted, so the Y sensor reads active: going on would flip $5 */
+      await page.evaluate(() => (window.WBControl._sim.S[5] = 1));
+      await page.waitForFunction(() => /Y/.test(window.WBControl._G.pins));
+      const sent = await page.evaluate(() => window.sentLines.length);
+      await page.locator('#suX').click();
+      await page.waitForTimeout(3000);
+      assert.deepEqual(await page.evaluate((from) => window.sentLines.slice(from), sent), []);
+      /* the setup has ended: it can be started again (it stayed busy for ever) */
+      await page.evaluate(() => window.WBSetup.open());
+      await page.locator('#suAgain').waitFor();
+      assert.deepEqual(errors, []);
+    } finally {
+      await close();
+    }
+  },
+);

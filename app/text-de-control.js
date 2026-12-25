@@ -453,6 +453,10 @@
     ],
     ['Batch: part {} of {} starts in 2 s.', 'Serie: Teil {1} von {2} beginnt in 2 s.'],
     [
+      'Batch stopped: {n} part{s} left. Press Start to go on.',
+      'Serie gestoppt: noch {1} {1:Teil|Teile}. Zum Fortsetzen Start drücken.',
+    ],
+    [
       'Batch: part {} of {} starts in 2 s (load a new rod at the prompt).',
       'Serie: Teil {1} von {2} beginnt in 2 s (bei der Meldung eine neue Stange einlegen).',
     ],

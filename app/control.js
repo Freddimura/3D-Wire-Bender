@@ -593,6 +593,8 @@
     startJob: (check, opt) => startJob(check, opt),
     pauseJob: () => pauseJob(),
     stopJob: () => stopJob(),
+    /* the next part of a batch is about to start by itself: keep it from starting (true = there was one) */
+    cancelNextPart: () => batchCancel(),
     jobEvent: (job, event) => sender.jobEvent(job, event),
     /* homing: run it; forget it when an axis may have lost its position (driver alarm, E-stop); why a
        program may not start or resume without it ('' = fine) */
@@ -738,6 +740,7 @@
       jobState: G.job ? G.job.state : undefined,
       homing: HM.busy,
       interlock: interlock(),
+      nextPartDue: !!RS.auto,
       axes: axesOn().map((a) => ({
         k: a.k,
         label: a.label,
@@ -805,7 +808,7 @@
       act = j && (j.state === JOB.RUN || j.state === JOB.PAUSED);
     $('#jPause').disabled = !G.connected || !act;
     $('#jPause').textContent = j && j.state === JOB.PAUSED ? 'Resume' : 'Pause';
-    $('#jStop').disabled = !G.connected || !act;
+    $('#jStop').disabled = !G.connected || !(act || RS.auto);
     $('#jCheck').disabled = !G.connected || !j || act || G.st !== 'Idle';
     renderBig();
   }
@@ -1094,7 +1097,7 @@
   };
   $('#cStop').onclick = () => {
     const j = G.job;
-    if (j && (j.state === JOB.RUN || j.state === JOB.PAUSED)) $('#jStop').click();
+    if (RS.auto || (j && (j.state === JOB.RUN || j.state === JOB.PAUSED))) $('#jStop').click();
     else {
       realtime(RT.FEED_HOLD);
       log('> !  (feed hold)', 'tx');
@@ -1105,6 +1108,7 @@
     [OP.HOLD_ACTIONS.RESUME_JOB]: () => pauseJob(),
     [OP.HOLD_ACTIONS.FEED_HOLD]: () => $('#aHold').click(),
     [OP.HOLD_ACTIONS.CYCLE_START]: () => $('#aStart').click(),
+    [OP.HOLD_ACTIONS.CANCEL_NEXT]: () => batchCancel(),
   };
   $('#sbHold').onclick = (e) => {
     const run = HOLD_RUN[e.currentTarget.dataset.action];
@@ -1462,6 +1466,7 @@
           state: G.st,
           controlShown: document.body.classList.contains('ws-control'),
           runOpen: !!RS.open,
+          nextPartDue: !!RS.auto,
           keyboardJog: cfg.keyJog,
         },
       );
@@ -1488,13 +1493,28 @@
   function newBatch() {
     Object.assign(RS.batch, { i: 1, used: 0, hold: false });
     clearTimeout(RS.auto);
+    RS.auto = null;
   }
-  const startBatch = () =>
+  /* Stop, Hold, Escape, Space or the hold button on the machine in the seconds before the next part (batchNext): it
+     does not start. The parts that are left stay as the quantity, so Start makes them. False when no part was due */
+  function batchCancel() {
+    if (!RS.auto) return false;
+    const left = RS.batch.n - RS.batch.i + 1;
+    newBatch();
+    RS.batch.n = left;
+    log(`Batch stopped: ${left} part${left > 1 ? 's' : ''} left. Press Start to go on.`, 'info');
+    renderDRO();
+    runRender();
+    return true;
+  }
+  const startBatch = () => {
+    batchCancel();
     preflight(() => {
       newBatch();
       startJob(false);
       runRender();
     });
+  };
   $('#jRun').onclick = startBatch;
   /* ---------- pre-flight check: nothing starts until the board, the plan and the operator are ready ---------- */
   const planHash = () =>
@@ -1725,7 +1745,7 @@
   });
   $('#jCheck').onclick = () => startJob(true);
   $('#jPause').onclick = pauseJob;
-  $('#jStop').onclick = stopJob;
+  $('#jStop').onclick = () => batchCancel() || stopJob();
   $('#fsRead').onclick = () => {
     G.settings = {};
     renderSettings();
@@ -2044,6 +2064,7 @@
         jobState: j ? j.state : undefined,
         atPrompt: promptAt >= 0,
         interlock: interlock(),
+        nextPartDue: !!RS.auto,
       });
     const start = $('#rStart'),
       hold = $('#rHold'),
@@ -2627,6 +2648,7 @@
     );
     clearTimeout(RS.auto);
     RS.auto = setTimeout(() => {
+      RS.auto = null;
       /* only the program the batch was counting: one loaded in these 2 s (dropped file, Send to Control)
          must not be started here, with its first prompt skipped and no pre-flight */
       if (G.job !== j)
@@ -2636,6 +2658,7 @@
       else log('Batch paused: the machine is not idle.', 'err');
       runRender();
     }, 2000);
+    renderDRO();
   }
   /* first-part loop: correct the bends from the measured angles, re-plan, load the corrected program and make the next part */
   async function fpCorrect(md) {
@@ -2716,7 +2739,7 @@
   renderLog();
   $('#rHold').onclick = () => {
     const j = G.job;
-    if (!j) return;
+    if (batchCancel() || !j) return;
     if (j.state === JOB.PAUSED && j.dev) {
       j.dev = null;
       j.locOk = false;
@@ -2726,7 +2749,7 @@
     runRender();
   };
   $('#rStop').onclick = () => {
-    stopJob();
+    if (!batchCancel()) stopJob();
     runRender();
   };
   $('#rResume').onclick = () => {

@@ -64,6 +64,7 @@
     RESUME_JOB: 'resumeJob' /* the program is paused: carry on (cycle start) */,
     FEED_HOLD: 'feedHold' /* other motion (jog, homing, MDI): hold it */,
     CYCLE_START: 'cycleStart' /* held outside a program: carry on */,
+    CANCEL_NEXT: 'cancelNext' /* the next part of a batch is about to start: it does not */,
   };
   /* arrow and page keys → [index into the enabled axes, direction] (X ←→, Y ↑↓, Z page up/down) */
   const JOG_KEYS = {
@@ -115,11 +116,12 @@
    * @property {string} [state] GRBL state
    * @property {boolean} [controlShown] the Control workspace is on screen
    * @property {boolean} [runOpen] the run screen is open
+   * @property {boolean} [nextPartDue] the next part of a batch starts by itself in a moment
    * @property {boolean} [keyboardJog] arrow-key jogging is switched on
    */
   /**
-   * What a key press asks the machine to do. Space holds and Escape stops only while the machine moves, so the
-   * keys keep their usual meaning the rest of the time. Escape during a jog cancels the jog. Arrow keys jog only
+   * What a key press asks the machine to do. Space holds and Escape stops only while the machine moves (or the next
+   * part of a batch is about to start), so the keys keep their usual meaning the rest of the time. Escape during a jog cancels the jog. Arrow keys jog only
    * when keyboard jog is on, Control is shown, the run screen is closed and nothing has the keyboard.
    * @param {KeyEvent} ev
    * @param {KeyContext} ctx
@@ -130,7 +132,7 @@
     if (ev.key === 'Escape') return escapeAction(ev, ctx);
     if (ev.typing || ev.dialogOpen || ev.repeat) return null;
     if (ev.key === ' ' || ev.key === 'Spacebar')
-      return isMoving(ctx.state) ? { action: KEY_ACTIONS.HOLD } : null;
+      return isMoving(ctx.state) || ctx.nextPartDue ? { action: KEY_ACTIONS.HOLD } : null;
     const jogKey = JOG_KEYS[ev.key];
     if (jogKey && ctx.keyboardJog && ctx.controlShown && !ctx.runOpen)
       return { action: KEY_ACTIONS.JOG, axis: jogKey[0], dir: jogKey[1] };
@@ -139,7 +141,7 @@
   /* Escape: cancel a jog, stop other motion, or close the run screen when nothing moves */
   function escapeAction(ev, ctx) {
     if (baseState(ctx.state) === MACHINE_STATES.JOG) return { action: KEY_ACTIONS.JOG_CANCEL };
-    if (isMoving(ctx.state)) return { action: KEY_ACTIONS.STOP };
+    if (isMoving(ctx.state) || ctx.nextPartDue) return { action: KEY_ACTIONS.STOP };
     if (ctx.runOpen && !ev.dialogOpen) return { action: KEY_ACTIONS.CLOSE_RUN };
     return null;
   }
@@ -226,7 +228,7 @@
 
   /**
    * What the Hold button of the safety bar does, or null when there is nothing to hold.
-   * @param {{connected: boolean, state?: string, jobState?: string}} s
+   * @param {{connected: boolean, state?: string, jobState?: string, nextPartDue?: boolean}} s
    * @returns {string | null} one of HOLD_ACTIONS
    */
   function holdAction(s) {
@@ -236,6 +238,7 @@
     const st = baseState(s.state);
     if (st === MACHINE_STATES.HOLD) return HOLD_ACTIONS.CYCLE_START;
     if (isMoving(st)) return HOLD_ACTIONS.FEED_HOLD;
+    if (s.nextPartDue) return HOLD_ACTIONS.CANCEL_NEXT;
     return null;
   }
   const HOLD_LABEL = {
@@ -270,7 +273,7 @@
    * What the always-visible safety bar shows. `interlock` is why nothing may move or resume now (E-stop, driver
    * alarm, lid, feed monitor; '' = fine): the bar names it, and its Hold button doesn't offer a resume meanwhile.
    * @param {{connected: boolean, state?: string, jobState?: string, homing?: boolean, axes?: BarAxis[],
-   *   interlock?: string}} s
+   *   interlock?: string, nextPartDue?: boolean}} s
    * @returns {{state: string, tone: string, axes: {k: string, label: string, text: string, unit: string}[],
    *   hold: {action: string | null, label: string, enabled: boolean}, stop: {enabled: boolean}, interlock: string}}
    */
@@ -292,17 +295,27 @@
       tone,
       axes,
       hold: barHold(holdAction(s), why),
-      stop: { enabled: connected && (moving || isJobActive(s.jobState)) },
+      stop: { enabled: connected && (moving || isJobActive(s.jobState) || !!s.nextPartDue) },
       interlock: why,
     };
   }
 
   /**
+   * A program can be held or resumed: not at a prompt (that has its own button), and no resume under an interlock.
+   * @param {{jobState?: string, atPrompt?: boolean, interlock?: string}} s
+   */
+  function canHold(s) {
+    const resume = s.jobState === JOB_STATES.PAUSED;
+    return isJobActive(s.jobState) && !s.atPrompt && !(resume && s.interlock);
+  }
+
+  /**
    * Which run screen buttons show and work. Start is only shown while no program runs; Hold only while one does;
    * Stop is always there (greyed when there is nothing to stop) so it never moves. While an interlock is active
-   * (`interlock` names it) a paused program's Resume is greyed.
+   * (`interlock` names it) a paused program's Resume is greyed. In the seconds before the next part of a batch
+   * starts by itself (`nextPartDue`) Hold and Stop work as if it ran already: they keep it from starting.
    * @param {{connected: boolean, state?: string, jobState?: string, hasJob?: boolean, atPrompt?: boolean,
-   *   interlock?: string}} s
+   *   interlock?: string, nextPartDue?: boolean}} s
    * @returns {{start: {shown: boolean, enabled: boolean, label: string},
    *   hold: {shown: boolean, enabled: boolean, label: string, resume: boolean},
    *   stop: {shown: boolean, enabled: boolean}}}
@@ -310,7 +323,8 @@
   function runButtons(s) {
     const connected = !!(s && s.connected);
     const jobState = s && s.hasJob ? s.jobState : undefined;
-    const active = isJobActive(jobState) || jobState === JOB_STATES.STOPPING;
+    const due = connected && !!s.nextPartDue;
+    const active = isJobActive(jobState) || jobState === JOB_STATES.STOPPING || due;
     const finished = jobState === JOB_STATES.DONE || jobState === JOB_STATES.STOPPED;
     const paused = jobState === JOB_STATES.PAUSED;
     return {
@@ -322,8 +336,7 @@
       },
       hold: {
         shown: active,
-        enabled:
-          connected && isJobActive(jobState) && !(s && s.atPrompt) && !(paused && s.interlock),
+        enabled: due || (connected && active && canHold(s)),
         label: paused ? 'Resume' : 'Hold',
         resume: paused,
       },

@@ -634,6 +634,8 @@
   function holdNow(why) {
     const C = I();
     if (!C || !C.state.connected) return false;
+    /* the lid or a driver alarm in the seconds before the next part of a batch: it does not start */
+    C.cancelNextPart();
     const G = C.state,
       j = G.job,
       STOP = WBOperator.STOP_ACTIONS;
@@ -672,7 +674,7 @@
       return;
     }
     if (b === 'HOLD') {
-      if (!holdNow('the feed hold button was pressed'))
+      if (!C.cancelNextPart() && !holdNow('the feed hold button was pressed'))
         C.log('Feed hold button: nothing is moving.', 'info');
       ledSync();
       return;

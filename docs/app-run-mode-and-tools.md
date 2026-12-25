@@ -9,6 +9,8 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 ## Bugs found in the check before the next release (2026-12-25)
 
 - **Control**
+  - Batch: nothing pressed in the 2 s before the next part kept it from starting. _Stop_, _Hold_, Escape, Space, the hold button on the machine, the lid and a driver alarm do now. The parts that are left stay as the quantity, so _Start_ makes them.
+  - First setup: _Stop_ at a question could still flip `$5`, or leave the setup busy until the app was restarted. After _Stop_ the app only reads from the board: it writes no setting and moves nothing.
   - A queue whose part was stopped had no way out: _Clear_ said "Stop the queue first", and that button showed only between two items. The queue card has _Stop the queue_ while it runs. The part that was stopped can be started again, and its end moves the queue on.
   - Only the program the queue loaded moves it on. A calibration program that ran in between counted as the queue's item.
   - The quantity belongs to its program: another program that was loaded after a batch was made as many times as the one before. _Run_ in the program card starts the batch from its first part, as _Start_ on the run screen does.
@@ -31,7 +33,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
   - The LRA export and the table on the drawing add up the wire over points without a bend. A point on a straight made the feed before the next bend too short.
   - Points selected together are no longer selected after _Undo_ or a change of the number of points: _Delete_ could remove others.
 - **Everywhere:** one Enter answers one question (a second question that followed was answered by the same key press); Settings opens with every section after a search; the German interface shows `$$` and not `$`.
-- Tested in the browser tests (`tests/web/editing.test.js`, `tests/web/control.test.js`) and the engine tests; each new test fails on the code before. Control was tested on the simulator only. Homing, streaming, the `$` values, the interlocks and the firmware are unchanged.
+- Tested in the browser tests (`tests/web/editing.test.js`, `tests/web/control.test.js`) and the engine tests; each new test fails on the code before. Control was tested on the simulator only. Homing, streaming, the `$` values and the firmware are unchanged; the batch pause and the first setup are in the protected code and were changed with the owner's go-ahead.
 
 ## The calculations are 10 to 30 times faster (2026-12-25)
 
