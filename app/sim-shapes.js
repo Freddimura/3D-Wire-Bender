@@ -66,6 +66,7 @@
    * @property {Int32Array} to
    * @property {Uint8Array} group
    * @property {Uint8Array} pin has a pin in it
+   * @property {Uint8Array} die only parts the wire may touch near the die
    * @property {Float64Array} any the same boxes, for what is on the disc: at any angle of the disc, in the arm's frame
    * @property {Uint8Array} round one shape, round about the disc's axis: turning the disc changes nothing
    * @property {Uint8Array} pillar shapes on the disc that are round about an axis along the disc's
@@ -331,10 +332,12 @@
     if (rz > T.rz[v]) T.rz[v] = rz;
     if (up > T.lk[v]) T.lk[v] = up;
     if (F.sFlag[s] & PIN) T.pin[v] = 1;
+    if (!(F.sFlag[s] & DIE)) T.die[v] = 0;
   }
   function fillNode(T, v, F, lift) {
     emptyBox(T.box, 6 * v);
     T.ra[v] = T.rz[v] = T.lk[v] = 0;
+    T.die[v] = 1;
     for (let i = T.from[v]; i < T.to[v]; i++) {
       growBox(T.box, 6 * v, F.sBox, 6 * T.order[i]);
       reach(T, v, F, T.order[i], lift);
@@ -356,6 +359,7 @@
         to: new Int32Array(cap),
         group: new Uint8Array(cap),
         pin: new Uint8Array(cap),
+        die: new Uint8Array(cap),
         round: new Uint8Array(cap),
         ra: new Float64Array(cap),
         rz: new Float64Array(cap),

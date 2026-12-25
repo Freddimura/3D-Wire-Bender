@@ -30,6 +30,7 @@
   const { buildModel, cleanModel, DEFAULT_MODEL } = Model;
   const { stepPlan } = root.WBSimPart || load('./sim-part.js');
   const { fx } = root.WBSimNotes || load('./sim-notes.js');
+  const { closestPlaces } = root.WBSimInsight || load('./sim-insight.js');
   const { connect: connectPlanner, planGen, clearPrefix } = root.WBSimPlan || load('./sim-plan.js');
 
   /* ---------------- tooling ---------------- */
@@ -1728,85 +1729,24 @@
 
   /* ---------------- design insight: where on the part the machine comes close ---------------- */
   /* intervals of material length u (from the tip) that belong to each straight ('s'+i: design segment i to i+1) or bend ('p'+i) */
-  function insightKeys(R) {
-    const G = R.G,
-      Pts = R.Pts,
-      idx = Pts.idx,
-      n = Pts.length,
-      iv = [];
-    for (let j = 0; j < n - 1; j++) {
-      const u0 = j === 0 ? 0 : G.e[j],
-        u1 = j + 1 === n - 1 ? G.U : G.b[j + 1],
-        a = idx[j],
-        b = idx[j + 1],
-        keys = [];
-      if (a !== b) {
-        for (let k = Math.min(a, b); k < Math.max(a, b); k++) keys.push('s' + k);
-      } else keys.push('p' + a);
-      iv.push({ u0, u1, keys });
-    }
-    for (let i = 1; i < n - 1; i++) iv.push({ u0: G.b[i], u1: G.e[i], keys: ['p' + idx[i]] });
-    return (u) => {
-      for (const v of iv) if (u >= v.u0 - 1e-6 && u <= v.u1 + 1e-6) return v.keys;
-      return null;
-    };
-  }
-  function whereOf(p, S) {
-    const h = toGroup(p, 'head', S, null);
-    return h[2] < -6 ? 'below' : p[0] < -8 ? 'behind' : Math.abs(h[1]) > 40 ? 'side' : 'front';
-  }
   function insight(R) {
     if (!R || !R.G || !R.Pts || !R.moves || !R.moves.length) return null;
-    const ctx = { P: R.P, T: R.T, M: R.M },
-      keyAt = insightKeys(R),
-      out = {};
-    R.moves.forEach((m, mi) => {
-      const r = m.res;
-      if (!r || !(r.min < CAPI)) return;
-      const ts = [[r.t, r.min]];
-      for (const [t, c] of r.samples || []) if (c < CAPI) ts.push([t, c]);
-      ts.sort((a, b) => a[1] - b[1]);
-      const pick = [];
-      for (const x of ts) {
-        if (pick.length >= 6) break;
-        if (!pick.some((y) => Math.abs(y - x[0]) < 0.04)) pick.push(x[0]);
-      }
-      for (const t of pick) {
-        let S;
-        try {
-          S = m.at(t);
-        } catch (e) {
-          continue;
-        }
-        const sc = segClear(S, ctx),
-          lm = lamMax(S.W);
-        for (let i = 0; i < sc.length; i++) {
-          const x = sc[i];
-          if (!x) continue;
-          const u = lm - (S.W.lam[i] + S.W.lam[i + 1]) / 2,
-            ks = keyAt(u);
-          if (!ks) continue;
-          for (const k of ks) {
-            const o = out[k];
-            if (!o || x.c < o.c)
-              out[k] = {
-                c: +x.c.toFixed(2),
-                prim: S_lc(x.prim.n),
-                mi,
-                t: +t.toFixed(4),
-                what: moveName(m, R),
-                kind: m.multi ? 'multi' : m.kind,
-                tail: !!m.tail,
-                bend:
-                  m.bend != null && R.bends
-                    ? (R.bends.find((b) => b.i === m.bend) || {}).dn || null
-                    : null,
-                where: whereOf(x.p, S),
-              };
-          }
-        }
-      }
-    });
+    const out = {};
+    for (const [key, x] of Object.entries(closestPlaces(R))) {
+      const m = R.moves[x.mi],
+        bend = m.bend != null && R.bends ? R.bends.find((b) => b.i === m.bend) : null;
+      out[key] = {
+        c: x.c,
+        prim: S_lc(x.shape.n),
+        mi: x.mi,
+        t: +x.t.toFixed(4),
+        what: moveName(m, R),
+        kind: m.multi ? 'multi' : m.kind,
+        tail: !!m.tail,
+        bend: (bend && bend.dn) || null,
+        where: x.where,
+      };
+    }
     return out;
   }
   const API = {

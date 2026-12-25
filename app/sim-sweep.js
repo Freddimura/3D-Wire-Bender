@@ -870,8 +870,28 @@
     return F;
   }
 
+  /* the wire of one state in every frame, for looking at single shapes (no speeds) */
+  function placeAll(S, ctx) {
+    const { P, T } = ctx,
+      R = RUN;
+    R.wr = T.wr;
+    R.rx = 0;
+    R.usesR = false;
+    R.moving = false;
+    R.dieZone = S.arcEnd != null ? S.arcEnd + T.rn + T.bushOD / 2 + 2 : T.rn + 1;
+    R.forkEnd = S.Y > 0.01 ? S.forkLen - 1e-6 : -Infinity;
+    R.bending = !!S.bend;
+    loadWire(S, T);
+    toHead(R.n, S.A);
+    toLift(R.n, S.Y, P);
+    toDisc(R.n, S.Z);
+  }
+
   const API = {
     CAP,
+    placeAll,
+    LAM,
+    SKIP,
     clearance,
     RUN,
     WORLD,
