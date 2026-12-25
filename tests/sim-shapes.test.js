@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadSim, oddMachine, randomFrom } = require('./helpers');
+const { farPoints, loadSim, oddMachine, randomFrom } = require('./helpers');
 const { liftPose, liftToHead } = require('../app/sim-kinematics.js');
 const { buildModel } = require('../app/sim-model.js');
 const { DISC, LIFT, flatModel } = require('../app/sim-shapes.js');
@@ -21,24 +21,6 @@ const MACHINES = [
 /* the nodes of a tree with the shapes below each */
 function* nodes({ tree: T }) {
   for (let v = 0; v < T.n; v++) yield { v, shapes: [...T.order.subarray(T.from[v], T.to[v])] };
-}
-/* places on a shape that reach farthest: the corners of a box, points on both rims of a cylinder */
-function farPoints(q) {
-  if (q.t === 'box')
-    return [0, 1, 2, 3, 4, 5, 6, 7].map((c) =>
-      [0, 1, 2].map((k) => ((c >> k) & 1 ? q.max : q.min)[k]),
-    );
-  const [a, b] = [0, 1, 2].filter((k) => k !== q.ax),
-    out = [];
-  for (const end of [q.lo, q.hi])
-    for (let turn = 0; turn < 24; turn++) {
-      const p = [0, 0, 0];
-      p[q.ax] = end;
-      p[a] = q.c[0] + q.r * Math.cos((turn * Math.PI) / 12);
-      p[b] = q.c[1] + q.r * Math.sin((turn * Math.PI) / 12);
-      out.push(p);
-    }
-  return out;
 }
 
 test('a machine with another tooling is the same as one made from scratch', () => {

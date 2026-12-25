@@ -2,27 +2,76 @@
    No DOM; also runs in Node and in the planning worker. sim.js re-exports what its callers use. */
 (function (root) {
   'use strict';
-  /* ---------- nesting parts on rods ----------
-   Rod-to-rod pushing makes the wire one long stream with a joint every rod length R. A part may not cross a joint (the
-   rest of the rod becomes scrap, plus 3 mm to cut the joint), and 3D parts (head turns) may not start in the last
-   `loose` mm of a rod (the old rod is only pushed there) unless allowed. Items: [{key, U, threeD, qty}]. Greedy per rod:
-   3D parts first while they may still start, longest first, then the rest of the rod filled with 2D parts by a bounded
-   knapsack on whole millimetres. Returns the rods with their part order, scrap and use. */
-  function rodSim(seq, R, loose, tail3D) {
+  /* ---------- parts on rods ----------
+   Rod-to-rod pushing makes the wire one long stream with a joint every rod length. A part may not cross a joint, and a
+   3D part (head turns) may not start in the last `loose` mm of a rod, where the old rod is only pushed, unless allowed.
+   The run decides that before every part (feed-core.js, jointCheck). What it does there is repeated here, so that the
+   numbers are the ones it comes to: a part has to end JOINT_MARGIN before the joint, and the joint is cut off with
+   JOINT_CUT of the next rod, which is that much shorter then. */
+  const JOINT_MARGIN = 1,
+    JOINT_CUT = 3;
+  /**
+   * @typedef {object} RodOptions
+   * @property {number} [rodLen] mm of a rod that can be fed
+   * @property {number} [loose] mm at a rod's end where it is only pushed
+   * @property {boolean} [tail3D] parts with head turns (3D parts) may start there too
+   * @property {boolean} [pushed] each rod is pushed on by the next one (the default); false: there is no joint
+   * @typedef {object} RodPart
+   * @property {number} U mm of wire
+   * @property {boolean} [threeD] the head turns
+   * @typedef {{key: string, qty: number} & RodPart} RodItem
+   */
+  /** @param {RodOptions} options */
+  function rodRules({ rodLen, loose, tail3D, pushed }) {
+    const R = Number(rodLen) || 1000,
+      joint = pushed !== false;
+    return {
+      R,
+      loose: loose != null ? Number(loose) : 419,
+      tail3D: !!tail3D,
+      /** parts end here at the latest */
+      end: joint ? R - JOINT_MARGIN : R,
+      /** a rod after the first one starts here */
+      start: joint ? JOINT_CUT : 0,
+    };
+  }
+  /** @typedef {ReturnType<typeof rodRules>} Rules */
+  /**
+   * May a 3D part start on a rod that is used up to pos?
+   * @param {number} pos
+   * @param {Rules} rules
+   */
+  const starts3D = (pos, { R, loose, tail3D }) => tail3D || R - pos > loose;
+  /**
+   * Can this part be made from a rod that is used up to pos?
+   * @param {RodPart} part
+   * @param {number} pos
+   * @param {Rules} rules
+   */
+  const fits = (part, pos, rules) =>
+    pos + part.U <= rules.end && (!part.threeD || starts3D(pos, rules));
+
+  /**
+   * The rods that these parts take in this order, Infinity when one of them can't be made.
+   * @param {RodPart[]} parts
+   * @param {RodOptions} [options]
+   * @returns {{rods: number, scrap: number, used: number}} scrap: everything of these rods that is not in a part (mm)
+   */
+  function rodSim(parts, options = {}) {
+    const rules = rodRules(options);
     let pos = 0,
       rods = 1,
-      scrap = 0;
-    for (const it of seq) {
-      if (it.U > R) return { rods: Infinity, scrap: Infinity, err: 'part longer than a rod' };
-      const looseNow = pos > R - loose;
-      if (pos + it.U > R || (it.threeD && !tail3D && looseNow)) {
-        scrap += R - pos + (pos > 0 ? 3 : 0);
+      used = 0;
+    for (const part of parts) {
+      if (!fits(part, pos, rules)) {
         rods++;
-        pos = 0;
+        pos = rules.start;
+        if (!fits(part, pos, rules)) return { rods: Infinity, scrap: Infinity, used };
       }
-      pos += it.U;
+      pos += part.U;
+      used += part.U;
     }
-    return { rods, scrap: scrap + (R - pos), used: seq.reduce((a, x) => a + x.U, 0) };
+    return { rods, scrap: rods * rules.R - used, used };
   }
   /* The 2D parts that fill `cap` mm best, longest first: a bounded knapsack on whole millimetres. The lengths that can be
      reached are bits side by side, 32 to a number, so that a part is added to all of them at once. */
@@ -70,48 +119,66 @@
     }
     return found;
   }
-  function nestRods(items, o = {}) {
-    const R = +o.rodLen || 1000,
-      loose = o.loose != null ? +o.loose : 419,
-      tail3D = !!o.tail3D;
-    const left = items.map((x) => ({ ...x, n: x.qty }));
-    const rods = [];
-    if (left.some((x) => x.U > R)) return { err: 'A part is longer than one rod.', rods: [] };
-    while (left.some((x) => x.n > 0)) {
-      const rod = [];
-      let pos = 0;
-      /* 3D parts while they may start (before the loose end) */
-      for (;;) {
-        const c = left
-          .filter((x) => x.n > 0 && x.threeD && pos + x.U <= R && (tail3D || pos <= R - loose))
-          .sort((a, b) => b.U - a.U)[0];
-        if (!c) break;
-        rod.push(c.key);
-        c.n--;
-        pos += c.U;
-      }
-      /* fill the rest with 2D parts */
-      for (const x of fillRod(left, Math.floor(R - pos))) {
-        rod.push(x.key);
-        x.n--;
-        pos += x.U;
-      }
-      if (!rod.length) {
-        const c = left.filter((x) => x.n > 0).sort((a, b) => b.U - a.U)[0];
-        rod.push(c.key);
-        c.n--;
-        pos += c.U;
-      }
-      rods.push({ parts: rod, used: pos, scrap: R - pos });
-    }
-    const total = rods.reduce((a, r) => a + r.used, 0);
-    return {
-      rods,
-      R,
-      loose,
-      use: total / (rods.length * R),
-      scrap: rods.reduce((a, r) => a + r.scrap, 0),
+  /* Why an order can't be made, '' when it can. alone: its parts that don't fit on a rod after a joint. The first rod has
+     no joint in front of it, so one such part (nearly as long as a rod) can still go there. */
+  function whyNot(alone, rules) {
+    const { R, loose, start, end } = rules,
+      [first] = alone;
+    if (!first || (alone.length === 1 && first.n === 1 && fits(first, 0, rules))) return '';
+    if (alone.some((x) => x.threeD) && !starts3D(start, rules))
+      return `A 3D part can't be made from a ${Math.round(R)} mm rod: it has to start before the last ${Math.round(loose)} mm, where the rod is only pushed. Use longer rods, or allow 3D parts from the loose end in the feed monitor settings.`;
+    return `A part is longer than the ${Math.floor(end - start)} mm that can be used of each rod.`;
+  }
+  /* Takes the parts of one rod out of `left`: first the ones it has to begin with, then 3D parts while they may start (before
+     the loose end), the longest first, then the 2D parts that fill the rest best. Returns them in cutting order, and where
+     the last one ends. */
+  function cutRod(left, first, start, rules) {
+    const parts = [];
+    let end = start;
+    const put = (x) => {
+      parts.push(x.key);
+      x.n--;
+      end += x.U;
     };
+    const putLongest = (may) => {
+      for (;;) {
+        const [next] = left
+          .filter((x) => x.n > 0 && may(x) && fits(x, end, rules))
+          .sort((a, b) => b.U - a.U);
+        if (!next) return;
+        put(next);
+      }
+    };
+    first.forEach(put);
+    putLongest((x) => x.threeD);
+    fillRod(left, Math.floor(rules.end - end)).forEach(put);
+    /* what still fits when the lengths are not rounded up to whole millimetres */
+    putLongest(() => true);
+    return { parts, end };
+  }
+  /**
+   * An order that uses the rods up, one rod after the other.
+   * @param {RodItem[]} items
+   * @param {RodOptions} [options]
+   * @returns {{rods: {parts: string[], used: number, scrap: number}[], err?: string, R?: number, loose?: number,
+   *   use?: number, scrap?: number}} the rods with their parts in cutting order and what is left at the end of each; use
+   *   (0 to 1) and scrap (mm) of all of them together; err: why it can't be done
+   */
+  function nestRods(items, options = {}) {
+    const rules = rodRules(options),
+      { R, loose } = rules,
+      left = items.map((x) => ({ ...x, n: x.qty })).filter((x) => x.n > 0),
+      alone = left.filter((x) => !fits(x, rules.start, rules)),
+      err = whyNot(alone, rules),
+      rods = [];
+    if (err) return { err, rods };
+    while (left.some((x) => x.n > 0)) {
+      const start = rods.length ? rules.start : 0,
+        { parts, end } = cutRod(left, rods.length ? [] : alone, start, rules);
+      rods.push({ parts, used: end - start, scrap: R - end });
+    }
+    const total = rods.reduce((sum, rod) => sum + rod.used, 0);
+    return { rods, R, loose, use: total / (rods.length * R), scrap: rods.length * R - total };
   }
 
   const API = { nestRods, rodSim };

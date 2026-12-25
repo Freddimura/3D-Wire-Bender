@@ -322,16 +322,16 @@
       x = Math.max(Math.abs(sBox[o]), Math.abs(sBox[o + 3])),
       y = Math.max(Math.abs(sBox[o + 1]), Math.abs(sBox[o + 4])),
       z = Math.max(Math.abs(sBox[o + 2]), Math.abs(sBox[o + 5])),
-      up = q.up || 0;
+      lk = q.lk || 0;
     let ra = 0,
       rz = 0;
     if (q.g === 'disc') {
       rz = Math.hypot(x, y) + TINY;
-      ra = Math.hypot(rz, z + lift * up) + TINY;
-    } else if (q.g !== 'fixed') ra = Math.hypot(y, z) + lift * up + TINY;
+      ra = Math.hypot(rz, z + lift * lk) + TINY;
+    } else if (q.g !== 'fixed') ra = Math.hypot(y, z) + lift * lk + TINY;
     if (ra > T.ra[v]) T.ra[v] = ra;
     if (rz > T.rz[v]) T.rz[v] = rz;
-    if (up > T.lk[v]) T.lk[v] = up;
+    if (lk > T.lk[v]) T.lk[v] = lk;
     if (F.sFlag[s] & PIN) T.pin[v] = 1;
     if (!(F.sFlag[s] & DIE)) T.die[v] = 0;
   }

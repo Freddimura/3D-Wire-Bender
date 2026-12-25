@@ -35,6 +35,7 @@
    * @property {number} rodLen usable length of one rod (mm)
    * @property {number} loose mm at a rod's end where the old rod is only pushed
    * @property {boolean} tail3D 3D parts may start in the loose end
+   * @property {boolean} pushed each rod is pushed on by the next one, and the joint is cut off between two parts
    */
   /**
    * @typedef {object} RunState
@@ -156,11 +157,12 @@
     const rodLen = Number(config.rodLen) || 1000;
     const sensorToExit = Number(config.sensorToExit) || 574;
     return config.push === false
-      ? { rodLen: Math.max(1, rodLen - sensorToExit), loose: 0, tail3D: true }
+      ? { rodLen: Math.max(1, rodLen - sensorToExit), loose: 0, tail3D: true, pushed: false }
       : {
           rodLen,
           loose: Math.max(0, sensorToExit - (Number(config.toX1) || 155)),
           tail3D: !!config.tail3D,
+          pushed: true,
         };
   }
 
@@ -273,7 +275,7 @@
         const threeD = is3D(item.gcode);
         for (let k = 0; k < item.qty; k++) sequence.push({ U: item.meta.U, threeD });
       }
-      const result = simulator.rodSim(sequence, rods.rodLen, rods.loose, rods.tail3D);
+      const result = simulator.rodSim(sequence, rods);
       if (!isFinite(result.rods)) return null;
       count += result.rods;
       scrap += result.scrap;
@@ -316,7 +318,7 @@
           threeD: is3D(item.gcode),
           qty: item.qty,
         })),
-        { rodLen: rods.rodLen, loose: rods.loose, tail3D: rods.tail3D },
+        rods,
       );
       if (result.err) return { error: result.err };
       groups.push({ wire: group.wire, rods: result.rods });
