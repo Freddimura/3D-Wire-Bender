@@ -126,7 +126,7 @@
       }
       c.tried = mm;
       c.even = r === 0;
-      if (Clear.HIT.seen) c.over = Math.min(c.over, mm);
+      if (Clear.HIT.seen) c.over = Math.min(c.over, mm > 0 && Clear.evenCloser(0) ? 0 : mm);
       return false;
     }
     /* the simulation up to the first hit (the whole move when there is none) */

@@ -22,6 +22,7 @@
   /* what the check is about */
   const ASK = {
     mm: 0.5,
+    wr: 0.5 /* the wire's radius */,
     want: 0.5 /* from the wire's centre line to a part */,
     wantPin: 0.5 /* to a pin the wire lies beside on purpose */,
     fork: 0.5 /* wire up to this length lies between the pins */,
@@ -739,20 +740,86 @@
       r = Math.sqrt(wide[c] * wide[c] + far[c] * far[c]) + Math.abs(x);
     return bent ? r + 2 * (Rc + rn) + Rc * path.amax * DEG : r;
   }
+  /* ---------------- what came too close last ---------------- */
+  /* The moves tried one after the other mostly fail at the same place, so the last hits are looked at first. The wire grows
+     at the die: a place on it is counted from its far end. */
+  const LAST_KEPT = 3;
+  /** @type {{F: any, shape: number, f: number, back: number}[]} */
+  const LAST = [];
+  function noteHit() {
+    if (HIT.axis || HIT.want !== ASK.want) return;
+    const { F, wire } = MOVE,
+      { shape, f } = HIT,
+      back = wire.n - HIT.piece,
+      k = LAST.findIndex((h) => h.F === F && h.shape === shape && h.back === back);
+    if (k === 0) return;
+    const h = k > 0 ? LAST.splice(k, 1)[0] : { F, shape, f, back };
+    h.f = f;
+    LAST.unshift(h);
+    if (LAST.length > LAST_KEPT) LAST.length = LAST_KEPT;
+  }
+  /* is one of them too close again, and sure to be noticed? */
+  function hitAgain() {
+    const { F, wire } = MOVE;
+    for (const h of LAST) {
+      const i = wire.n - h.back;
+      if (h.F !== F || i < (MOVE.bent ? 0 : wire.axis) || !(ASK.groups & (1 << groupOf(h.shape)))) continue;
+      for (let look = 0; look < 3; look++) {
+        const at = look ? endOf(stretch(1, 0), 2 - look) : stretch(1, 0);
+        if (hold(at, chunkOf(i), i, i + 1, h.shape, h.f, false) & 8 && noticed(ASK.vel, ASK.ctx)) return true;
+      }
+    }
+    return false;
+  }
+  const groupOf = (s) => {
+    const { sEnd } = MOVE.F;
+    return s < sEnd[DISC] ? DISC : s < sEnd[LIFT] ? LIFT : s < sEnd[HEAD] ? HEAD : FIXED;
+  };
+  /* the chunk piece i belongs to */
+  function chunkOf(i) {
+    const { from, nc } = MOVE.wire;
+    let a = 0,
+      b = nc - 1;
+    while (a < b) {
+      const mid = (a + b + 1) >> 1;
+      if (from[mid] <= i) a = mid;
+      else b = mid - 1;
+    }
+    return a;
+  }
+  /**
+   * What the last check found too close and sure to be noticed: is that also so for a smaller distance?
+   * @param {number} mm
+   */
+  function evenCloser(mm) {
+    const beside = HIT.axis || HIT.want !== ASK.want;
+    ASK.mm = mm;
+    ASK.want = ASK.wr + mm + TOL;
+    ASK.wantPin = ASK.wr + Math.min(mm, -0.1) + TOL;
+    HIT.want = beside ? ASK.wantPin : ASK.want;
+    return noticed(ASK.vel, ASK.ctx);
+  }
   /* the move from `from` to `to`, all of it with the same rules */
   function part(from, to) {
-    const r = partOf(from, to);
-    if (r === -1) HIT.seen = noticed(ASK.vel, ASK.ctx);
-    return r;
-  }
-  function partOf(from, to) {
-    const { wire, F, tree: T } = MOVE;
     ASK.stamp++;
     ASK.from = from;
     ASK.to = to;
     ASK.leg0 = MOVE.bent ? legAt(from) : 0;
     ASK.leg1 = MOVE.bent ? legAt(to) : 0;
-    ASK.nc = wire.nc;
+    ASK.nc = MOVE.wire.nc;
+    if (LAST.length && !ASK.ends && hitAgain()) {
+      HIT.seen = true;
+      return -1;
+    }
+    const r = partOf();
+    if (r === -1) {
+      HIT.seen = noticed(ASK.vel, ASK.ctx);
+      if (HIT.seen) noteHit();
+    }
+    return r;
+  }
+  function partOf() {
+    const { wire, F, tree: T } = MOVE;
     let out = 1;
     if (!MOVE.bent && wire.axis > 0 && ASK.groups & (1 << DISC)) {
       for (let s = 0; s < F.sEnd[DISC]; s++) {
@@ -1090,6 +1157,7 @@
       { wr, rn, bushOD } = ctx.T;
     HIT.seen = false;
     ASK.mm = mm;
+    ASK.wr = wr;
     ASK.want = wr + mm + TOL;
     ASK.wantPin = wr + Math.min(mm, -0.1) + TOL;
     ASK.groups = groups;
@@ -1190,7 +1258,7 @@
     return lam[n - 1] > arc + 1e-6;
   }
 
-  const API = { keeps, between, HIT, STATS, TUNE, DEBUG: { NEAR, Q, V, KA, PART, kindAt, gapAt, GAP, longestMiss, ASK, SPEED, staysClose, KNOWN } };
+  const API = { keeps, between, evenCloser, HIT, STATS, TUNE, DEBUG: { NEAR, Q, V, KA, PART, kindAt, gapAt, GAP, longestMiss, ASK, SPEED, staysClose, KNOWN } };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBSimClear = API;
 })(typeof window !== 'undefined' ? window : globalThis);
