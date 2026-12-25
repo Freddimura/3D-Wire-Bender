@@ -341,7 +341,8 @@
     WQ = new Float64Array(PAIRS) /* the wire's distance from the head's axis */,
     WP = new Uint8Array(PAIRS) /* 1: may be a pin that the wire lies beside on purpose */,
     WH = new Int32Array(PAIRS) /* its chunk and leaf */,
-    WSEEN = new Float64Array(PAIRS); /* the step it was measured in last */
+    WSEEN = new Float64Array(PAIRS) /* the step it was measured in last */,
+    WUPTO = new Float64Array(PAIRS); /* and of the arc: what is closer than this was */
   /* Makes the window: what may come within the limits, grown a little, during the next steps of about f. false: that is
      too much. */
   function plan(f) {
@@ -483,9 +484,10 @@
       const c = HC[h],
         lim = limitOf(HV[h], CQ[c], MOVE.tree.pin[HN[h]], d, f);
       for (; w < HEND[h]; w++) {
-        const near = WD[w] - WT[w] * t - WA[w] * turned;
-        if (near >= lim || WSEEN[w] === AT.now) continue;
-        const own = WI[w] < 0 ? lim : limitOf(WV[w], WQ[w], WP[w], d, f);
+        const near = WD[w] - WT[w] * t - WA[w] * turned,
+          arc = WI[w] < 0;
+        if (near >= lim || (WSEEN[w] === AT.now && !(arc && WUPTO[w] < lim))) continue;
+        const own = arc ? lim : limitOf(WV[w], WQ[w], WP[w], d, f);
         if (near < own) look(w, own);
       }
     }
@@ -496,8 +498,10 @@
       g = MOVE.tree.group[HN[h]],
       s = WS[w];
     if (WI[w] < 0) {
+      const known = WSEEN[w] === AT.now ? WUPTO[w] : -Infinity;
       WSEEN[w] = AT.now;
-      return lookAtArc(w, g, s, lim);
+      WUPTO[w] = lim;
+      return lookAtArc(w, g, s, known, lim);
     }
     const i = WI[w] + AT.off;
     if (MOVE.bent && i < AT.nA) return; // it is part of the arc by now
@@ -550,13 +554,14 @@
     if (axis === 2) GAP.y = v * out;
     else GAP.z = v * out;
   }
-  function lookAtArc(w, g, s, lim) {
+  /* the segments of the arc that are closer than lim, without those closer than `known`: they are measured already */
+  function lookAtArc(w, g, s, known, lim) {
     let least = Infinity;
     for (let i = 0; i <= AT.nA; i++) place(g, i);
     for (let i = 0; i < AT.nA; i++) {
       const gap = boxGap(FRAME[g], i, MOVE.F.sBox, 6 * s);
       if (gap < least) least = gap;
-      if (gap < lim && measure(g, i, s, Infinity)) note(g, i, s, w);
+      if (gap >= known && gap < lim && measure(g, i, s, Infinity)) note(g, i, s, w);
     }
     movement(HC[WH[w]], HN[WH[w]], HF[WH[w]]);
     GAP.x = GAP.y = GAP.z = 0;
@@ -722,11 +727,11 @@
       out = both(out, goesOn(gapTo6(F.kBox, 6 * kid), kidSpeed(F, kid), M.vw[k], M.rq[k], KID));
     return out;
   }
-  /* the measured pairs within the limits, in the order of the walk */
+  /* the pairs measured from number `from` on that are within the limits, in the order of the walk */
   const ORDER = new Int32Array(ROOM);
-  function inOrder() {
+  function inOrder(from) {
     let n = 0;
-    for (let k = 0; k < M.n; k++) {
+    for (let k = from; k < M.n; k++) {
       if (!(M.d[k] < LIM.d || M.f[k] < LIM.f)) continue;
       let p = n++;
       while (p > 0 && M.key[ORDER[p - 1]] > M.key[k]) {
@@ -737,11 +742,12 @@
     }
     return n;
   }
-  /* The closest pair and the one that limits the step, as the walk finds them, into LAST. false: that depends on
-     something beyond the limits, which are wider now. */
+  /* The closest pair and the one that limits the step, as the walk finds them among the pairs from number `from` on, into
+     LAST. least: the closest distance it knows of before. false: that depends on something beyond the limits, which are
+     wider now. */
   const LAST = { best: -1, limit: -1 };
-  function resolve(least) {
-    const n = inOrder();
+  function resolve(least, from) {
+    const n = inOrder(from);
     NOW.b = least;
     NOW.h = NOW.m = Infinity;
     HERE.g = HERE.piece = HERE.i = HERE.cluster = HERE.kid = -1;
@@ -781,8 +787,8 @@
   }
 
   /* ---------------- the closest pair, with nothing known yet ---------------- */
-  /* d: the closest distance, of the pair the walk meets first among equals (key: its place there); f: the shortest step */
-  const BEST = { d: 0.5, f: 0.5, key: 0.5, i: -1, s: -1, at: 0.5 };
+  /* the closest distance and the shortest step */
+  const BEST = { d: 0.5, f: 0.5 };
   /* the pairs of the front still to look at, the closest first (a heap) */
   const HEAP = new Int32Array(PAIRS);
   let heap = 0;
@@ -820,12 +826,11 @@
     for (let i = SPAN.lo; i < SPAN.hi; i++) if (LAM[i] > nozzle || LAM[i + 1] > nozzle) return true;
     return false;
   }
-  /* The closest pair in the front from place `from` on, at this step; and, with `moving`, the shortest step. false: the
-     front has no room for all it takes. */
+  /* The closest distance in the front from place `from` on, at this step. With `moving` also the shortest step; without it
+     the pairs that are just as close (but for the last digits) are noted. false: the front has no room for all it takes. */
   function search(from, moving) {
-    BEST.d = BEST.key = Infinity;
+    BEST.d = Infinity;
     BEST.f = moving ? Infinity : 0;
-    BEST.i = BEST.s = -1;
     heap = 0;
     for (let k = from; k < front; k++) if (outside(FC[k])) push(k);
     while (heap) {
@@ -847,7 +852,7 @@
   }
   /* can pair k of the front still hold something closer, or that allows a shorter step? */
   const promising = (k, gap) =>
-    gap <= BEST.d ||
+    gap <= BEST.d + EPS ||
     (BEST.f > 0 && gap < limitOf(FV[k], CQ[FC[k]], MOVE.tree.pin[FN[k]], BEST.d, BEST.f));
   function inLeaf(k) {
     const { group, from, to, order } = MOVE.tree,
@@ -863,13 +868,8 @@
         if (!promising(k, boxGap(FRAME[g], i, MOVE.F.sBox, 6 * s) - slack)) continue;
         if (!measure(g, i, s, Infinity)) continue;
         if (ONE.f < BEST.f) BEST.f = ONE.f;
-        const key = (g * 65536 + i) * 65536 + s;
-        if (ONE.d > BEST.d || (ONE.d === BEST.d && key > BEST.key) || ONE.d === Infinity) continue;
-        BEST.d = ONE.d;
-        BEST.key = key;
-        BEST.i = i;
-        BEST.s = s;
-        BEST.at = ONE.at;
+        if (BEST.f === 0 && ONE.d <= BEST.d + EPS && ONE.d < Infinity) note(g, i, s, -1);
+        if (ONE.d < BEST.d) BEST.d = ONE.d;
       }
   }
 
@@ -935,7 +935,7 @@
       if ((!covered() || WIN.t - AT.t > 3 * STEPS * f) && !plan(f)) return false;
       gather();
       if (M.n > ROOM) return false;
-      if (resolve(JOB.first ? Infinity : JOB.still.best)) return finish();
+      if (resolve(JOB.first ? Infinity : JOB.still.best, 0)) return finish();
     }
     return false;
   }
@@ -972,11 +972,20 @@
   function lookAtStill() {
     const { still } = JOB,
       moving = front,
+      measured = M.n,
       room = addRoots(still.mask) && search(moving, false);
     front = moving;
-    if (!room) return false;
-    const { d: best, s: shape, i: seg, at } = BEST;
-    Object.assign(still, { ready: true, best, shape, seg, t: shape < 0 ? 0 : at });
+    if (!room || M.n > ROOM) return false;
+    LIM.d = BEST.d * (1 + REL) + EPS;
+    LIM.f = LIM.end;
+    resolve(Infinity, measured);
+    const { best: k } = LAST;
+    still.ready = true;
+    if (k < 0) return true;
+    still.best = M.d[k];
+    still.shape = M.s[k];
+    still.seg = M.i[k];
+    still.t = M.at[k];
     return true;
   }
   /* the step's result into RUN; false: there is no room to look for it */

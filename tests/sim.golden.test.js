@@ -1,7 +1,7 @@
 /* Golden tests for the CAM planner (app/sim.js): every Design example, planned against the built-in
    machine model, must give the same G-code, collisions, closest approach and cycle time as the
-   files in tests/golden/. random-parts.txt does the same, with one line per plan, for random parts:
-   most of them hit something or have an error. A change to sim.js that moves these on purpose is fine:
+   files in tests/golden/. random-parts.txt does the same, with one line per plan, for random parts, also
+   on made-up machines: most of them hit something or have an error. A change to sim.js that moves these on purpose is fine:
    regenerate with
        npm run test:golden:update
    and review the diff of tests/golden/ like code (it IS the behaviour change). */
@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { loadExamples, loadSim, randomParts, slug, roundDeep } = require('./helpers');
+const { loadExamples, loadSim, oddMachine, randomParts, slug, roundDeep } = require('./helpers');
 
 const UPDATE = process.argv.includes('--update') || process.env.UPDATE_GOLDEN === '1';
 const DIR = path.join(__dirname, 'golden'),
@@ -71,6 +71,8 @@ const PROFILES = [
   { rotLimit: 90 },
   { zMax: 110, zMin: -110 },
 ];
+/* Made-up machines, by seed (helpers.js): on these a mistake in the quick check of a whole move changed the plans. */
+const MACHINES = [2, 9, 11, 31, 204, 206];
 const WAYS = {
   greedy: { optimize: false },
   quick: { optimize: false, quick: true },
@@ -80,10 +82,9 @@ const WAYS = {
 const hash = (text) => crypto.createHash('sha256').update(text).digest('hex').slice(0, 12);
 
 /* a plan in one line; the last two are hashes: every move's closest approach, and the G-code */
-function lineFor(part, profile, way) {
-  const R = S.plan(part, S.cleanProfile(profile), WAYS[way]),
+function lineFor(part, P, settings, way) {
+  const R = S.plan(part, P, WAYS[way]),
     sum = S.summarize(R),
-    settings = JSON.stringify(profile).replace(/["{}]/g, '') || 'default',
     least = sum.minC == null ? 'none' : sum.minC.toFixed(4),
     approaches = R.moves.map((m) => (Number.isFinite(m.res.min) ? m.res.min.toFixed(4) : 'none'));
   return [
@@ -101,9 +102,20 @@ function randomLines() {
     lines = [];
   for (const [seed, count] of RANDOM)
     randomParts(S, P, seed, count).forEach((part, k) => {
-      for (const n of [k, k + 7])
-        lines.push(lineFor(part, PROFILES[n % PROFILES.length], ways[(n + seed) % ways.length]));
+      for (const n of [k, k + 7]) {
+        const profile = PROFILES[n % PROFILES.length],
+          settings = JSON.stringify(profile).replace(/["{}]/g, '') || 'default';
+        lines.push(
+          lineFor(part, S.cleanProfile(profile), settings, ways[(n + seed) % ways.length]),
+        );
+      }
     });
+  for (const seed of MACHINES) {
+    const machine = oddMachine(S, seed);
+    machine.parts.forEach((part, k) =>
+      lines.push(lineFor(part, machine.P, `machine ${seed}`, ways[k % ways.length])),
+    );
+  }
   return `${lines.join('\n')}\n`;
 }
 

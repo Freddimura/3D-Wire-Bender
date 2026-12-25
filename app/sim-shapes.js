@@ -322,7 +322,7 @@
       x = Math.max(Math.abs(sBox[o]), Math.abs(sBox[o + 3])),
       y = Math.max(Math.abs(sBox[o + 1]), Math.abs(sBox[o + 4])),
       z = Math.max(Math.abs(sBox[o + 2]), Math.abs(sBox[o + 5])),
-      up = q.lk || 0;
+      up = q.up || 0;
     let ra = 0,
       rz = 0;
     if (q.g === 'disc') {

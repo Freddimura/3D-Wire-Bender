@@ -17,7 +17,8 @@
    * @property {number} id its place in the model's list
    * @property {Point} bmin its bounding box
    * @property {Point} bmax
-   * @property {number} [lk] how far it moves per mm of pin lift, at most
+   * @property {number} [lk] how far it moves per mm of pin lift, as the step rule takes it
+   * @property {number} [up] the same, at most: a cylinder that lies flat on the disc moves more than the rule takes
    * @property {boolean} [die] the bend die: the wire touches it by design
    * @property {boolean} [pin] a bend pin
    * @property {boolean} [gen] comes from the profile and the tooling, not from the machine's CAD
@@ -247,6 +248,12 @@
     }
     return out;
   }
+  /* how far the corners of its box are from the disc's axis */
+  const cornerOut = (q) =>
+    Math.hypot(
+      Math.max(Math.abs(q.bmin[0]), Math.abs(q.bmax[0])),
+      Math.max(Math.abs(q.bmin[1]), Math.abs(q.bmax[1])),
+    );
   function discReach(q, P, out) {
     const arm = liftArm(P),
       px = P.liftPivotX || 0,
@@ -260,15 +267,13 @@
     }
     out.Rdisc = Math.max(out.Rdisc, rr);
     /* a tilting arm moves a point by its distance from the pivot times the tilt (lk per mm of Y) */
-    q.lk = arm
-      ? Math.hypot(
-          rr + Math.abs(px),
-          Math.max(Math.abs(q.bmin[2] - pz), Math.abs(q.bmax[2] - pz)),
-        ) / arm
-      : 1;
+    const z = Math.max(Math.abs(q.bmin[2] - pz), Math.abs(q.bmax[2] - pz)),
+      moves = (r) => (arm ? Math.hypot(r + Math.abs(px), z) / arm : 1);
+    q.lk = moves(rr);
+    q.up = q.t === 'cyl' && q.ax !== 2 ? Math.max(q.lk, moves(cornerOut(q))) : q.lk;
     const up = arm ? P.lift * q.lk : 0;
-    for (const z of [q.bmin[2] - P.lift * q.lk, q.bmax[2] + up])
-      out.Rhead = Math.max(out.Rhead, Math.hypot(rr, z));
+    for (const at of [q.bmin[2] - P.lift * q.lk, q.bmax[2] + up])
+      out.Rhead = Math.max(out.Rhead, Math.hypot(rr, at));
   }
   function headReach(q, P, out) {
     const arm = liftArm(P),
@@ -281,7 +286,7 @@
       if (arm)
         for (const x of [q.bmin[0], q.bmax[0]])
           for (const z of [q.bmin[2], q.bmax[2]]) far = Math.max(far, Math.hypot(x - px, z - pz));
-      q.lk = arm ? far / arm : 1;
+      q.lk = q.up = arm ? far / arm : 1;
       down = P.lift * q.lk;
       up = arm ? down : 0;
     }

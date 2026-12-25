@@ -4,7 +4,14 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { examplePart, loadExamples, loadSim, randomParts, smaller } = require('./helpers');
+const {
+  examplePart,
+  loadExamples,
+  loadSim,
+  oddMachine,
+  randomParts,
+  smaller,
+} = require('./helpers');
 const { buildModel } = require('../app/sim-model.js');
 const Moves = require('../app/sim-moves.js');
 const Track = require('../app/sim-track.js');
@@ -47,14 +54,15 @@ function follow(m, ctx) {
         (same(got.dt, ref.dt) ||
           (over(got.dt) && over(ref.dt) && got.dt < Infinity === ref.dt < Infinity)) &&
         (got.shape < 0 ||
-          t === 0 ||
-          (got.seg === ref.seg && [0, 1, 2].every((k) => same(got.p[k], ref.p[k]))));
+          /* a feed adds a point to the wire at the die, here from the start on */
+          ((got.seg === ref.seg || (t === 0 && m.kind === 'feed')) &&
+            [0, 1, 2].every((k) => same(got.p[k], ref.p[k]))));
     if (!ok)
       wrong.push({
         kind: m.kind,
         t,
-        got: [got.best, got.shape, got.dt],
-        ref: [ref.best, ref.shape, ref.dt],
+        got: [got.best, got.shape, got.seg, got.dt],
+        ref: [ref.best, ref.shape, ref.seg, ref.dt],
       });
     if (t >= 1) break;
     t = Math.min(1, t + Math.max(ref.dt < Infinity ? ref.dt : 1 / m.V, 1e-6));
@@ -62,11 +70,11 @@ function follow(m, ctx) {
   return { steps, wrong };
 }
 /* every move of the plans of these parts; returns the number of steps */
-function followPlans(parts, { quick = false, ...opt } = {}) {
+function followPlans(parts, { quick = false, profile = P } = {}) {
   let steps = 0;
   for (const part of parts) {
-    const R = S.plan(part, P, { optimize: false, quick, ...opt }),
-      ctx = { P, T: R.T, M: R.M, quick };
+    const R = S.plan(part, profile, { optimize: false, quick }),
+      ctx = { P: profile, T: R.T, M: R.M, quick };
     for (const m of R.moves) {
       const f = follow(m, ctx);
       steps += f.steps;
@@ -98,6 +106,64 @@ test('the same for a coil, whose wire has many short segments', () => {
 test('the same for parts whose bends overlap: the wire goes back into the nozzle', () => {
   const parts = randomParts(S, P, 36, 8).map((part) => smaller(part, 0.2));
   assert.ok(followPlans(parts) > 1500);
+});
+
+test('the same on made-up machines with parts right beside the wire', () => {
+  /* on the first three the arc round the die was once looked at too briefly */
+  for (const seed of [57, 85, 146, 2, 20]) {
+    const { P: profile, parts } = oddMachine(S, seed);
+    assert.ok(followPlans(parts, { profile, quick: seed % 2 === 0 }) > 500);
+  }
+});
+
+/* a machine with this one part, and wire through these corners (x, y, z) from the die on */
+function setup(shape, corners) {
+  const own = { ...P, model: [shape] },
+    T = S.tooling(own, 2, 'Mild steel'),
+    ctx = { P: own, T, M: buildModel(own, T), quick: false },
+    p = [[-T.rn, 0, 0], ...corners],
+    lam = [0];
+  for (let i = 1; i < p.length; i++)
+    lam.push(lam[i - 1] + Math.hypot(...p[i].map((v, k) => v - p[i - 1][k])));
+  return { ctx, start: { X: 0, Y: 0, Z: 0, A: 0, W: { p, lam }, arcEnd: null, forkLen: 0 } };
+}
+
+test('a rod that lies flat on the disc: its far end moves faster than the step rule takes it', () => {
+  const rod = { n: 'Rod', g: 'disc', t: 'cyl', ax: 0, c: [-5, -5], r: 2, lo: -20, hi: 85 },
+    { ctx, start } = setup(rod, [
+      [30, 0, 0],
+      [30, -5, -10],
+      [50, -5, -10],
+    ]);
+  for (const [from, to] of [
+    [P.lift, 0],
+    [0, P.lift],
+  ]) {
+    const { steps, wrong } = follow(Moves.mvLift({ ...start, Y: from }, to, ctx), ctx);
+    assert.ok(steps > 10);
+    assert.deepEqual(wrong, []);
+  }
+});
+
+test('of two wire segments that touch a part, the first one is named, also when it only just does', () => {
+  const block = {
+    n: 'Block',
+    g: 'fixed',
+    t: 'box',
+    min: [-900, -900, -900],
+    max: [-800, -800, -800],
+  };
+  /* the wire comes back to the bushing (radius 3 mm), has a corner there and goes on into it */
+  for (const y of [3, 3.0000000000000004, 3.000000000000002]) {
+    const { ctx, start } = setup(block, [
+      [60, 0, 0],
+      [60, 80, 0],
+      [-4, 80, 0],
+      [-4, y, 0],
+      [-4, -20, 0],
+    ]);
+    assert.deepEqual(follow(Moves.mvDisc(start, 30, ctx), ctx).wrong, [], `corner at ${y}`);
+  }
 });
 
 test('of two shapes whose boxes are just as far, the walk may look at the second one only by rounding', () => {

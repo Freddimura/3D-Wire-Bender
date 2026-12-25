@@ -3,7 +3,14 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { examplePart, loadExamples, loadSim, randomParts, smaller } = require('./helpers');
+const {
+  examplePart,
+  loadExamples,
+  loadSim,
+  oddMachine,
+  randomParts,
+  smaller,
+} = require('./helpers');
 const {
   INDISC,
   INHEAD,
@@ -103,10 +110,10 @@ function plainly(R) {
   });
   return out;
 }
-function sameForAll(parts, quick) {
+function sameForAll(parts, quick, profile = P) {
   let far = 0;
   for (const part of parts) {
-    const R = S.plan(part, P, { optimize: false, quick }),
+    const R = S.plan(part, profile, { optimize: false, quick }),
       got = Object.entries(S.insight(R)).map(([k, { c, prim, mi, t }]) => [k, { c, prim, mi, t }]);
     assert.deepEqual(got, Object.entries(plainly(R)), part.name);
     for (const [, { c }] of got) if (c > FAR) far++;
@@ -121,6 +128,13 @@ test('the examples: the same as every piece of wire against every shape', () => 
 test('the same for random parts, also when their bends overlap', () => {
   sameForAll(randomParts(S, P, 3, 6), true);
   sameForAll(randomParts(S, P, 19, 6).map((part) => smaller(part, 0.2)));
+});
+
+test('the same on made-up machines with parts right beside the wire', () => {
+  for (const seed of [2, 9, 31, 206]) {
+    const { P: profile, parts } = oddMachine(S, seed);
+    sameForAll(parts, false, profile);
+  }
 });
 
 test('a slanted piece can be a little farther away than its box', () => {

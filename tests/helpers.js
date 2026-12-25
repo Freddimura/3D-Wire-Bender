@@ -80,6 +80,69 @@ const smaller = (part, factor) => ({
   pts: part.pts.map((q) => ({ ...q, x: q.x * factor, y: q.y * factor, z: q.z * factor })),
 });
 
+/* A made-up machine with parts in odd places, many of them right beside the wire (the real machine hardly has any there),
+   and parts to bend on it: random ones, and one whose end comes back to the feed axis. The same for the same seed. */
+function oddMachine(S, seed) {
+  const rnd = randomFrom(97 * seed + 13),
+    pick = (list) => list[Math.floor(rnd() * list.length)],
+    near = pick([25, 60, 120]),
+    anywhere = () => (rnd() * 2 - 1) * near;
+  function shape(_, i) {
+    const g = pick(['fixed', 'fixed', 'head', 'head', 'lift', 'disc']),
+      half = 0.5 + 12 * rnd() * rnd(),
+      long = half * pick([1, 1, 4, 10]),
+      at = [rnd() < 0.5 ? 4 + 1.5 * near * rnd() : anywhere(), anywhere(), anywhere()];
+    if (rnd() < 0.5) {
+      const size = [half, long, half],
+        min = at.map((v, k) => v - size[k]),
+        max = at.map((v, k) => v + size[k]);
+      return {
+        n: `Box ${i}`,
+        g,
+        t: 'box',
+        min,
+        max,
+        ...(rnd() < 0.3 && { part: `Part ${i % 4}` }),
+      };
+    }
+    const ax = pick([0, 1, 2]),
+      c = at.filter((_v, k) => k !== ax);
+    return { n: `Post ${i}`, g, t: 'cyl', ax, c, r: half, lo: at[ax] - long, hi: at[ax] + long };
+  }
+  const P = S.cleanProfile(
+    pick([{}, { margin: 2 }, { margin: 0.4 }, { liftPivotX: 0 }, { rotLimit: 120 }]),
+  );
+  P.model = S.cleanModel(Array.from({ length: pick([3, 8, 20, 50]) }, shape));
+  const wires = pick([
+      [0.5, 0.75, 1],
+      [1.25, 1.5, 1.75, 2],
+      [1, 2, 4],
+      [2.25, 2.5, 3],
+      [4.5, 5],
+    ]),
+    a = 25 + 50 * rnd(),
+    b = 20 + 50 * rnd(),
+    corners = [
+      [0.4 * a, 0],
+      [a, 0],
+      [a, b],
+      [0, b],
+      [0, 0],
+      [a * (0.2 + rnd()), 0],
+    ],
+    closed = {
+      name: `closed ${seed}`,
+      material: 'Mild steel',
+      pts: corners.map(([x, y]) => ({ x: +x.toFixed(3), y: +y.toFixed(3), z: 0 })),
+    };
+  const parts = [...randomParts(S, P, 13 * seed + 5, 4), closed].map((part) => {
+    const wireD = pick(wires),
+      { Rc } = S.tooling(P, wireD, part.material);
+    return { ...part, wireD, pts: part.pts.map((q) => ({ ...q, r: Rc })) };
+  });
+  return { P, parts, rnd };
+}
+
 /* Round every number so tiny float noise across platforms does not break a snapshot. */
 function roundDeep(v, dp = 4) {
   if (typeof v === 'number') return Number.isFinite(v) ? +v.toFixed(dp) : String(v);
@@ -98,6 +161,7 @@ module.exports = {
   loadExamples,
   loadSim,
   examplePart,
+  oddMachine,
   randomFrom,
   randomParts,
   slug,

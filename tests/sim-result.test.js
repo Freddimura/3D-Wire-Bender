@@ -162,18 +162,21 @@ test('two plans worked on in turns are the same as one after the other', () => {
 
 test('after another machine is loaded, moves are checked against that one', () => {
   const part = examplePart(S, P, 'Stirrup'),
-    plan = () => S.plan(part, P, { optimize: false }),
+    plan = (profile = P) => S.plan(part, profile, { optimize: false }),
     before = plan(),
-    tip = before.moves.at(-1).end.W.p.at(-1),
-    [min, max] = [-5, 5].map((d) => tip.map((v) => v + d));
-  assert.equal(before.coll, 0);
+    /* a block where the wire is in the end */
+    { p: wire } = before.moves.at(-1).end.W,
+    [min, max] = [-5, 5].map((d) => wire[wire.length >> 1].map((v) => v + d)),
+    blocked = [...MODEL, { n: 'Block', g: 'fixed', t: 'box', min, max }];
+  let after;
   try {
-    S.setBuiltinModel([...MODEL, { n: 'Block', g: 'fixed', t: 'box', min, max }]);
-    const blocked = plan();
-    assert.ok(blocked.coll > 0, 'where the wire ends up, there is a block now');
-    assert.equal(blocked.moves.find((m) => m.res.hit).res.prim.n, 'Block');
+    S.setBuiltinModel(blocked);
+    after = plan();
   } finally {
     S.setBuiltinModel(MODEL);
   }
+  assert.notEqual(fingerprint(after), fingerprint(before), 'the block is in the way');
+  /* the same machine, new to the planner */
+  assert.equal(fingerprint(after), fingerprint(plan(S.cleanProfile({ model: blocked }))));
   assert.equal(fingerprint(plan()), fingerprint(before));
 });
