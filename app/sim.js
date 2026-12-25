@@ -11,13 +11,8 @@
   const { nestRods, rodSim } = root.WBSimNest || load('./sim-nest.js');
   const { tolPredict } = root.WBSimAccuracy || load('./sim-accuracy.js');
   const { clearance, toGroup } = root.WBSimDistance || load('./sim-distance.js');
-  const {
-    discFor,
-    legAngle,
-    liftPose,
-    liftToHead,
-    headToLift,
-  } = root.WBSimKinematics || load('./sim-kinematics.js');
+  const { discFor, legAngle, liftPose, liftToHead, headToLift } =
+    root.WBSimKinematics || load('./sim-kinematics.js');
   const Model = root.WBSimModel || load('./sim-model.js');
   const { mvBend, mvDisc, mvFeed, mvLift, mvMulti, mvRot, moveDur, moveRange } =
     root.WBSimMoves || load('./sim-moves.js');
