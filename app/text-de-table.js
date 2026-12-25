@@ -159,7 +159,7 @@
   /** @param {string} text @returns {string | null} */
   const known = (text) =>
     (safetyText && safetyText.MATERIAL[text]) ||
-    (jobText && (jobText.PRIM[text.toLowerCase()] || jobText.translate(text))) ||
+    (jobText && (jobText.partGerman(text) || jobText.translate(text))) ||
     null;
 
   const API = { make, sample, clean, known };

@@ -40,7 +40,7 @@
         [90, 35, 0],
         [65, 35, 0],
       ],
-      t: 'The tip points back towards the head but is short (25 mm) and 35 mm out, so it passes beside the cone (rule 3).',
+      t: 'The tip points back towards the head but is short (25 mm) and 35 mm out, so it passes beside the nose (rule 3).',
     },
     {
       n: 'Stirrup',
@@ -74,7 +74,7 @@
         [60, 0, 50],
         [20, 0, 50],
       ],
-      t: 'A hook folded back over the first leg, 50 mm up: it stays clear of the cone.',
+      t: 'A hook folded back over the first leg, 50 mm up: it stays clear of the nose.',
     },
     {
       n: 'Crank',
@@ -105,7 +105,7 @@
         [40, 30, 40],
         [20, 30, 40],
       ],
-      t: 'A 3D hook: up, sideways, then back. Each leg points away from the tower when the next bend is made.',
+      t: 'A 3D hook: up, sideways, then back. Each leg points away from the bend head when the next bend is made.',
     },
     {
       n: 'Wire guide',

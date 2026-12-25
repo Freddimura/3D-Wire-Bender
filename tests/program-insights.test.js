@@ -2,6 +2,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const I = require('../app/program-insights.js');
+const { loadSim } = require('./helpers');
+
+const S = loadSim();
 
 const part = (name, x = 40) => ({
   name,
@@ -66,6 +69,8 @@ test('a longer nose moves what lies behind X -20 back; the cone and the tower ch
     { t: 'cyl', n: 'rod', ax: 0, lo: -50, hi: -25, c: [0, 0, 0], r: 2 },
     { t: 'cyl', n: 'post', ax: 2, lo: 0, hi: 5, c: [-30, 0, 0], r: 3 },
     { t: 'box', n: 'BH-21 tower cover', min: [0, 0, 0], max: [1, 1, 50] },
+    { t: 'box', n: 'arm', min: [-45, 0, 0], max: [-20, 1, 1] },
+    { t: 'box', n: 'arm', min: [-20, 0, 0], max: [30, 1, 1] },
   ];
   const nose = I.variantModel(base, { id: 'n', label: '', nose: 10, flange: 40, tower: 10 });
   assert.deepEqual(nose[0].min, [-70, 0, 0]);
@@ -78,14 +83,29 @@ test('a longer nose moves what lies behind X -20 back; the cone and the tower ch
   assert.deepEqual([nose[3].lo, nose[3].hi], [-60, -35]);
   assert.deepEqual(nose[4].c, [-40, 0, 0]);
   assert.equal(nose[5].max[2], 40);
+  assert.deepEqual(
+    [nose[6], nose[7]].map((q) => [q.min[0], q.max[0]]),
+    [
+      [-55, -30],
+      [-30, 30],
+    ],
+    'no gap between the boxes of a part',
+  );
   assert.equal(base[0].min[0], -60, 'the base is not changed');
 });
 
 test('which changes are tried, and a part result', () => {
   const ids = (list) => list.map((v) => v.id);
-  assert.ok(ids(I.variantsToTry(25, true)).includes('p20'));
-  assert.ok(!ids(I.variantsToTry(20.2, true)).includes('p20'));
-  assert.deepEqual(ids(I.variantsToTry(25, false)), ['now', 'p20', 't10']);
+  /* only what changes something on the machine: the v5 has no cone and no tower, the simple model has both */
+  const v5 = S.machineShapes(S.cleanProfile(null)),
+    simple = S.machineShapes(S.cleanProfile({ simpleModel: true }));
+  assert.ok(v5.length > 1000 && simple === S.DEFAULT_MODEL);
+  assert.deepEqual(ids(I.variantsToTry(25, v5)), ['now', 'n10', 'n20', 'n30', 'p20']);
+  assert.deepEqual(ids(I.variantsToTry(20.2, v5)), ['now', 'n10', 'n20', 'n30']);
+  assert.deepEqual(ids(I.variantsToTry(25, simple)), ids(I.VARIANTS));
+  const slim = [{ t: 'cyl', n: 'Nozzle holder', ax: 0, c: [0, 0], r: 18, lo: -60, hi: -7 }];
+  assert.deepEqual(ids(I.variantsToTry(25, slim)), ['now', 'n10', 'n20', 'n30', 'f32', 'p20']);
+  assert.deepEqual(ids(I.variantsToTry(25, [])), ['now', 'p20']);
   assert.equal(I.changesModel({ id: 'p', label: '', pinR: 20 }), false);
   assert.deepEqual(I.partResult(null), { ok: false, hit: null, err: null });
   assert.deepEqual(I.partResult({ coll: 1, errors: [], hit: { prim: 'pin' } }), {
@@ -149,11 +169,24 @@ test('the panel summary: clean parts and the machine parts hit most', () => {
     { hits: { pin: { c: 0, w: 1, gen: false }, tool: { c: 3, w: 0, gen: true } }, coll: 1, err: 0 },
     { hits: {}, coll: 0, err: 0 },
   ];
-  const s = I.hitSummary(parts);
+  const s = I.hitSummary(parts, (name) => name);
   assert.deepEqual([s.n, s.clean], [3, 1]);
   assert.deepEqual(s.rows, [
     ['pin', { c: 1, w: 1, gen: false }],
     ['tool', { c: 1, w: 0, gen: true }],
     ['nozzle', { c: 0, w: 1, gen: false }],
+  ]);
+});
+
+test('the panel summary counts shapes of one name once for each part', () => {
+  const hits = {
+      'fixed / Foot 1 pad': { c: 1, w: 0, gen: false },
+      'fixed / HD-02 nose': { c: 2, w: 1, gen: false },
+      'head / HD-02 nose': { c: 0, w: 3, gen: false },
+    },
+    parts = [1, 2].map(() => ({ hits, coll: 1, err: 0 }));
+  assert.deepEqual(I.hitSummary(parts, S.partName).rows, [
+    ['foot 1 pad', { c: 2, w: 0, gen: false }],
+    ['nose', { c: 2, w: 0, gen: false }],
   ]);
 });

@@ -101,7 +101,7 @@ function plainly(R) {
           if (!out[key] || near.gap < out[key].c)
             out[key] = {
               c: +near.gap.toFixed(2),
-              prim: near.shape.n.toLowerCase(),
+              prim: S.partName(near.shape.n),
               mi,
               t: +t.toFixed(4),
             };

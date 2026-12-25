@@ -12,6 +12,7 @@
     root.WBSimTravel || load('./sim-travel.js');
   const { axisEnd, crossAt, discFor, forkAngle, forkReach, pusherAlign, pusherCross, pusherHold } =
     root.WBSimKinematics || load('./sim-kinematics.js');
+  const { partName } = root.WBSimModel || load('./sim-model.js');
   const { keeps } = root.WBSimClear || load('./sim-clear.js');
   const {
     camGeometry,
@@ -53,15 +54,14 @@
     mvRot,
     mvMulti,
     mvBend,
-    S_lc,
     machineId;
   /**
    * Hands the planner the machine side it plans with. sim.js calls this once when it loads.
    * @param {{tooling: Function, buildModel: Function, simMove: Function, traceOf: Function, moveName: Function,
    *   moveDur: Function, moveRange: Function, mvFeed: Function, mvLift: Function, mvDisc: Function, mvRot: Function,
-   *   mvMulti: Function, mvBend: Function, lc: Function, machineId: (P: any) => string}} machine tooling and model
-   *   builders, the move builders, their simulation and its record, a machine part's name in lower case, and the machine
-   *   a profile asks for as a short text (cached moves and part states belong to one machine)
+   *   mvMulti: Function, mvBend: Function, machineId: (P: any) => string}} machine tooling and model builders, the move
+   *   builders, their simulation and its record, and the machine a profile asks for as a short text (cached moves and part
+   *   states belong to one machine)
    */
   function connect(machine) {
     ({
@@ -78,7 +78,6 @@
       mvRot,
       mvMulti,
       mvBend,
-      lc: S_lc,
       machineId,
     } = machine);
   }
@@ -1398,7 +1397,7 @@
     out.moves.forEach((m, k) => {
       const r = m.res;
       if (!r.hit && r.clears(P.margin) && !r.capped) return;
-      const nm = r.prim ? S_lc(r.prim.n) : 'machine';
+      const nm = r.prim ? partName(r.prim.n) : 'machine';
       if (r.min < 0) {
         list.push({
           move: k,

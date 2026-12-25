@@ -226,9 +226,6 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
       POOL.ws.forEach((w) => w.postMessage({ t: 'model', model }));
       if (!POOL.ws.length) bootSoon();
     },
-    get model() {
-      return builtinModel;
-    },
     get available() {
       return POOL.ok;
     },

@@ -248,14 +248,15 @@
   /**
    * The "Now" line's clearance words for the current move (the part name is escaped by the caller).
    * @param {{lvl: string, c?: {c: number, prim?: {n: string}} | null}} info
+   * @param {(name: string) => string} partName a machine part as messages name it (sim-model.js)
    * @returns {{lead: string, part: string} | null} null: nothing nearby
    */
-  function clearanceOf(info) {
+  function clearanceOf(info, partName) {
     if (!(info.c && info.c.prim)) return null;
     return {
       lead:
         info.lvl === 'err' ? 'Touching the ' : 'Clearance ' + info.c.c.toFixed(1) + ' mm to the ',
-      part: info.c.prim.n.toLowerCase(),
+      part: partName(info.c.prim.n),
     };
   }
 

@@ -6,6 +6,15 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The app calls the parts of the v5 machine by their names (2026-12-25)
+
+- **Messages named a part of the v5 machine as its CAD does:** "the wire hits the head / hd-02 nose", also in the German interface. Design, Program, Control and the comments in the G-code now say "nose", in German „Düsennase“. A part of an imported machine keeps its own name, without group, drawing number and sizes. `partName` in `sim-model.js` is the one place that makes these names, the German is in `text-de.js`.
+- **The self-test in the Help menu said "Some checks failed" since the v5 machine came.** Nothing was broken: it looked for parts of the v2 machine. It now checks that a machine is loaded and not the simple model that stands in for one.
+- **"Try machine changes"** (Program › Machine) also tried a slimmer cone and lower tower decks, which the v5 machine doesn't have, and so planned every part four times for nothing. It only tries what changes something. A longer nose left a gap in parts made of many boxes, where a wire could pass through the arm; they get longer now. With the simple machine model chosen, the changes were tried on the v5 machine and compared with the simple one.
+- A collision in Program says what usually helps for every part of the machine; the v5 names got no advice. For a bend past the limit it names the largest angle.
+- "How this machine collides" was half English in the German interface and spoke of the cone and the tower of the older machine. The details of the self-test were English too.
+- Tests: `tests/part-names.test.js` (every part of the machine has a plain name and a German one), `tests/web/machine-words.test.js`. In `tests/golden/` only the names change: in the summaries and in the comments of the G-code.
+
 ## The wire is checked against the nozzle's nose, and the nose is 7 mm shorter (2026-12-25)
 
 - **A leg bent far back ran into the nose of the nozzle, and no plan said so.** The simulation took the whole nose and the two upper head covers for the bend die, which the wire may touch, so the straight leg after a bend was never checked against them. Only the nozzle bushing is the die now. Every other part counts.

@@ -72,7 +72,11 @@ test('resume: every way to every bend of the examples is simulated and clears', 
     for (let dn = 1; dn <= n; dn++) {
       const rm = S.resumeMoves(R, dn, { Y: 10, Z: 87.58, A: 0 });
       assert.equal(rm.hit, false, `${ex.n} from bend ${dn}`);
-      for (const m of rm.moves) assert.ok('min' in m && 'hit' in m, 'each move is simulated');
+      for (const m of rm.moves) {
+        assert.ok('min' in m && 'hit' in m, 'each move is simulated');
+        assert.equal(m.prim, m.prim && S.partName(m.prim), 'the part it comes closest to, by name');
+      }
+      if (rm.prim) assert.ok(rm.moves.some((m) => m.prim === rm.prim && m.min === rm.min));
     }
   }
 });

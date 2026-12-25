@@ -59,7 +59,11 @@
     ['Set every bend in the drawing to R {}', 'Jede Biegung in der Zeichnung auf R {1} setzen'],
     [
       'The leg made so far swings into the {t}. A shorter leg before bend {}, or a different bend order (other start end), usually clears it.',
-      'Der bisher gefertigte Schenkel schwenkt in {1}. Ein kürzerer Schenkel vor Biegung {2} oder eine andere Biegereihenfolge (Start am anderen Ende) löst das meist.',
+      'Der bisher gefertigte Schenkel schwenkt gegen „{1}“. Ein kürzerer Schenkel vor Biegung {2} oder eine andere Biegereihenfolge (Start am anderen Ende) löst das meist.',
+    ],
+    [
+      'This wire can be bent to {}° in one bend. A larger radius goes farther: such a curve is made in small steps.',
+      'Dieser Draht lässt sich in einer Biegung bis {1}° biegen. Mit größerem Radius geht mehr: Eine solche Kurve entsteht in kleinen Schritten.',
     ],
     [
       'The wire meets the bend tooling. A longer straight before bend {} gives the pins room.',
@@ -73,12 +77,15 @@
     ['Stopped', 'Angehalten'],
     ['Starting…', 'Startet…'],
     ['Trying machine changes', 'Maschinenänderungen werden ausprobiert'],
+    ['Trying on “{}”: {t}', 'Versuch an „{1}“: {2}'],
+    ['{n} of {n} simulations', '{1} von {2} Simulationen'],
     ['Machine changes simulated', 'Maschinenänderungen simuliert'],
     [
       'Plan a few parts. The app keeps track of what the wire hits on each one, so you can see which machine part gets in the way most and try changes to it here.',
       'Planen Sie einige Teile. Die App merkt sich, was der Draht bei jedem trifft; so sehen Sie, welches Maschinenteil am häufigsten im Weg ist, und können hier Änderungen daran ausprobieren.',
     ],
     ['{n} part{s} planned recently ·', '{1} {1:Teil|Teile} zuletzt geplant ·'],
+    ['bend without collisions', 'ohne Kollision'],
     [
       'Try machine changes on {n} recent part{s}',
       'Maschinenänderungen an {1} {1:letzten Teil|letzten Teilen} ausprobieren',
@@ -87,6 +94,11 @@
     ['Change', 'Änderung'],
     ['Parts that bend clean', 'Teile, die frei biegen'],
     ['Parts it fixes', 'Teile, die sie löst'],
+    ['none', 'keine'],
+    [
+      'Simulated {} on {n} part{s}. "Nozzle nose longer" moves everything behind 20 mm from the nozzle face back (the nose and the arm get longer); the bend unit stays at the nozzle.',
+      'Simuliert am {1} an {2} {2:Teil|Teilen}. „Düsennase länger“ verschiebt alles, was mehr als 20 mm hinter der Düsenfläche liegt, nach hinten (Nase und Arm werden länger); die Biegeeinheit bleibt an der Düse.',
+    ],
     ['Forget results', 'Ergebnisse vergessen'],
     ['Forget the recorded parts and results?', 'Die gemerkten Teile und Ergebnisse vergessen?'],
     ['Forget', 'Vergessen'],
@@ -404,7 +416,7 @@
     /* program-testpiece.js and what the wizard and the rod test say about its pieces */
     ['Left out: {}.', 'Weggelassen: {1}.'],
     ['The pins reach {}° at most.', 'Die Stifte reichen höchstens bis {1}°.'],
-    ['The wire would hit the {t}.', 'Der Draht würde treffen: {1}.'],
+    ['The wire would hit the {t}.', 'Der Draht würde mit „{1}“ kollidieren.'],
     ['One program makes {} pieces at most.', 'Ein Programm fertigt höchstens {1} Stücke.'],
     [
       'Type at least one disc angle that the machine can bend',
@@ -462,7 +474,12 @@
     ['Nozzle nose 10 mm longer', 'Düsennase 10 mm länger'],
     ['Nozzle nose 20 mm longer', 'Düsennase 20 mm länger'],
     ['Nozzle nose 30 mm longer', 'Düsennase 30 mm länger'],
+    [
+      'Slimmer cone nose: Ø40 at the head plate instead of Ø58',
+      'Schlankere Kegelnase: Ø40 an der Kopfplatte statt Ø58',
+    ],
     ['Cone nose Ø32 at the head plate', 'Kegelnase Ø32 an der Kopfplatte'],
+    ['Pin circle R 20 instead of R 25', 'Stiftkreis R 20 statt R 25'],
     ['Nose 20 mm longer + cone Ø40', 'Nase 20 mm länger + Kegel Ø40'],
     ['Tower decks 10 mm lower', 'Turmdecks 10 mm tiefer'],
     ['{t}: {n} of {n} parts clean', '{1}: {2} von {3} Teilen frei'],
@@ -542,6 +559,7 @@
     ['first', 'ersten'],
     ['last', 'letzten'],
     ['WHAT THE WIRE HITS', 'WAS DER DRAHT TRIFFT'],
+    ['machine part: {T}', '{1}'],
     ['(tooling)', '(Werkzeug)'],
     ['{n} part{s}', '{1} {1:Teil|Teile}'],
     ['+{n} close', '+{1} eng'],

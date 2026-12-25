@@ -39,6 +39,33 @@ test('the part notes name tight bends, unknown springback, torque and cracking',
   assert.deepEqual([calm.notes, calm.errors, calm.warnings], [[], [], []]);
 });
 
+test('what helps against a collision depends on the part that is hit and on the angle', () => {
+  const T = { maxDesign: 137.24 },
+    advice = (shape, theta) => N.hitAdvice(shape, { dn: 3, theta }, T),
+    nose = { n: 'head / HD-02 nose', g: 'head' };
+  for (const tool of [
+    { n: 'Pin +Y', g: 'disc', pin: true },
+    { n: 'Bend disc', g: 'disc' },
+  ])
+    assert.equal(
+      advice(tool, 150),
+      'The wire meets the bend tooling. A longer straight before bend 3 gives the pins room.',
+    );
+  assert.equal(
+    advice(nose, 137.3),
+    'This wire can be bent to 137.2° in one bend. A larger radius goes farther: such a curve is made in small steps.',
+  );
+  for (const [part, name] of [
+    [nose, 'nose'],
+    [{ n: 'fixed / RO-01 front plate 15 mm', g: 'fixed' }, 'front plate'],
+    [{ n: 'lift / AR-01 arm 30x60', g: 'lift' }, 'arm'],
+  ])
+    assert.equal(
+      advice(part, 137.2),
+      `The leg made so far swings into the ${name}. A shorter leg before bend 3, or a different bend order (other start end), usually clears it.`,
+    );
+});
+
 test('the search note says what improved, or that the first plan was best', () => {
   const greedy = {
     coll: 2,

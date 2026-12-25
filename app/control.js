@@ -2158,7 +2158,7 @@
     if (j && j.dev)
       $('#rDevT').innerHTML = `During “${esc(j.dev.move)}”: ` + j.dev.bad.map(esc).join('; ') + '.';
     const i = RS.info,
-      near = R && i && act ? RunScreen.clearanceOf(i) : null;
+      near = R && i && act ? RunScreen.clearanceOf(i, WBSim.partName) : null;
     $('#rNow').innerHTML =
       R && i && act
         ? `<div class="rk">Now</div><b>${esc(WBProgram.moveName(j.k))}</b><div class="rcl ${i.lvl}">${near ? near.lead + esc(near.part) : 'Nothing nearby'}</div>`
@@ -2415,7 +2415,7 @@
     if (!r) return;
     if (r.check && r.check.hit) {
       toast(
-        `No resume program: the way from here to bend ${dn} hits ${r.check.prim || 'the machine'}. Stop, take the part out and start a new one.`,
+        `No resume program: the way from here to bend ${dn} hits the ${r.check.prim || 'machine'}. Stop, take the part out and start a new one.`,
       );
       return;
     }
