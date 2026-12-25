@@ -35,6 +35,19 @@
     P.rad = rad;
     return P;
   }
+  /**
+   * How much of the straights beside it a bend takes up on each side (mm): from the bend point to where its arc begins.
+   * @param {any} Pts the bend points (prepPart)
+   * @param {number} i which one; the two ends take up nothing
+   * @param {number} R the radius it is made with (mm)
+   * @returns {number}
+   */
+  function tangentLength(Pts, i, R) {
+    if (i < 1 || i > Pts.length - 2) return 0;
+    const a = norm(sub(Pts[i], Pts[i - 1])),
+      b = norm(sub(Pts[i + 1], Pts[i]));
+    return R * Math.tan(Math.min(Math.acos(clamp(dot(a, b), -1, 1)), 179.5 * DEG) / 2);
+  }
   /* Step bending: a bend drawn with a radius larger than the machine's is made as N small bends with short feeds
    between them. The small bends sit on the polygon whose sides touch the drawn arc (circumscribed), so the wire
    runs tangent to the arc in the middle of every step and enters and leaves it exactly where the drawing does.
@@ -259,6 +272,7 @@
     shapeOf,
     shapeSeeds,
     stepPlan,
+    tangentLength,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBSimPart = API;

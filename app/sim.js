@@ -926,7 +926,7 @@
               `; --- Bend ${b.dn} of ${nb} (point ${b.pt}): R ${fx(b.step.R, 1)} curve, ${fx(b.step.deg, 1)} deg as ${b.step.N} steps of ${fx(b.theta, 2)} deg, plane A ${fx(b.A, 2)} deg, ${b.s < 0 ? '-' : '+'} side`,
             );
           L.push(
-            `; step ${b.step.k}/${b.step.N}: disc ${fx(b.zcmd, 2)} deg (springback ${fx(b.sb, 2)} + contact ${fx(b.lost, 2)}${b.corr ? ` + correction ${fx(b.corr, 2)}` : ''})`,
+            `; step ${b.step.k}/${b.step.N}: disc ${fx(b.zcmd, 2)} deg (springback ${fx(b.sb, 2)}, pin contact after ${fx(b.lost, 2)}${b.corr ? `, correction ${fx(b.corr, 2)}` : ''})`,
           );
         } else if (b)
           L.push(

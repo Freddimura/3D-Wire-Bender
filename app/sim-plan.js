@@ -7,10 +7,10 @@
 (function (root) {
   'use strict';
   const load = typeof require !== 'undefined' ? require : null;
-  const { add, DEG, len, sub, wrap180 } = root.WBSimVector || load('./sim-vector.js');
+  const { add, DEG, len, sub, TOUCHING, wrap180 } = root.WBSimVector || load('./sim-vector.js');
   const { bendSides, headAngle, turnWithinTravel, withinTravel } =
     root.WBSimTravel || load('./sim-travel.js');
-  const { axisEnd, crossAt, discFor, forkAngle, forkReach, pusherAlign, pusherCross } =
+  const { axisEnd, crossAt, discFor, forkAngle, forkReach, pusherAlign, pusherCross, pusherHold } =
     root.WBSimKinematics || load('./sim-kinematics.js');
   const {
     camGeometry,
@@ -21,6 +21,7 @@
     prepPart,
     shapeOf,
     shapeSeeds,
+    tangentLength,
   } = root.WBSimPart || load('./sim-part.js');
   const { bendSpeedNote, explainChanges, fx, partNotes, searchNote } =
     root.WBSimNotes || load('./sim-notes.js');
@@ -563,7 +564,7 @@
     const { dn, ndb } = designNumbers(Pts);
     G.Rc = T.Rc;
     const nb = G.n - 2,
-      errs = geometryErrors(G, Pts, T, P);
+      errs = geometryErrors(G, Pts, P0s, T, P);
     const ov = (opt.overrides || {})[rev ? 'rev' : 'fwd'] || {};
     const geo = { G, Pts, nb, ov, dn, ndb },
       first = yield* runPlan(job, geo, firstTurn(job, geo), p0, pw),
@@ -634,19 +635,26 @@
     }
     return { dn, ndb: seen.size };
   }
-  /* what the part's geometry alone rules out: more wire than a rod, bends that overlap at the machine's radius */
-  function geometryErrors(G, Pts, T, P) {
-    const errs = [];
+  /* What the part's geometry alone rules out: more wire than a rod, and bends that overlap. A curve made in steps takes up
+     its drawn arc: the steps still fit when the arc is a little too long for the straight, but another part comes out. */
+  function geometryErrors(G, Pts, P0s, T, P) {
+    const errs = [],
+      curves = new Set(Pts.info.map((q) => q.pt)),
+      takes = P0s.map((_, i) => tangentLength(P0s, i, curves.has(P0s.idx[i]) ? P0s.rad[i] : T.Rc));
     if (G.U > P.maxStock + 1e-6)
       errs.push({
         msg: `The part needs ${fx(G.U, 1)} mm of wire, more than the ${fx(P.maxStock)} mm rod length.`,
       });
-    for (let j = 0; j < G.n - 1; j++)
-      if (G.s[j] < -1e-6)
-        errs.push({
-          bend: j,
-          msg: `Segment ${Pts.idx[j]}–${Pts.idx[j + 1]}: with the machine's bend radius (R ${fx(T.Rc)}) the bends at each end overlap by ${fx(-G.s[j])} mm.`,
-        });
+    for (let k = 0; k < P0s.length - 1; k++) {
+      const [from, to] = [P0s.idx[k], P0s.idx[k + 1]],
+        over = takes[k] + takes[k + 1] - len(sub(P0s[k + 1], P0s[k]));
+      if (over <= TOUCHING) continue;
+      const curve = curves.has(from) || curves.has(to);
+      errs.push({
+        bend: Pts.idx.lastIndexOf(from),
+        msg: `Segment ${from}–${to}: ${curve ? '' : `with the machine's bend radius (R ${fx(T.Rc)}) `}the bends at each end overlap by ${fx(over)} mm.`,
+      });
+    }
     return errs;
   }
   /* the moves of one greedy pass at one head-angle offset rho: bend by bend, the first candidate that clears; then the
@@ -1087,6 +1095,7 @@
     };
     const gs = Math.max(0.3, T.gap);
     let lostB = T.lost,
+      hold = null,
       zcB = b.zcmd,
       noReach = false;
     const toFork = (A) => {
@@ -1094,7 +1103,10 @@
         const al = pusherAlign(St.W, A, c.s, gs, T, P);
         noReach = !al.reach;
         lostB = al.lost;
-        zcB = Math.max(0.1, th + sbv + al.lost + cr);
+        hold = al.reach
+          ? pusherHold(St.W, th + sbv, { A, s: c.s, zp: al.zp, lost: al.lost }, T, P)
+          : al.lost + th + sbv;
+        zcB = Math.max(0.1, hold + cr);
         return { psi: al.zp + c.s * P.pinAng, zs: al.zs };
       }
       const psi = forkAngle(St.W, A, T, P);
@@ -1121,11 +1133,7 @@
       addMove(mvLift(St, P.lift, ctx));
       addMove(mvRot(St, c.A, ctx));
     }
-    const [bm, rm] = mvBend(
-      St,
-      { s: c.s, zcmd: zcB, theta: th, sb: sbv, lost: lostB, exact: !st },
-      ctx,
-    );
+    const [bm, rm] = mvBend(St, { s: c.s, zcmd: zcB, theta: th, sb: sbv, lost: lostB, hold }, ctx);
     if (P.dwell > 0) bm.dwell = P.dwell;
     addMove(bm);
     addMove(rm);

@@ -6,6 +6,15 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Curves come out as drawn (2026-12-25)
+
+- **A curve made in small steps came out up to 5° short.** The disc turns about its own axis and the wire about the nozzle edge, so the wire turns 0.93 to 1.11 times as far as the disc while a step pushes on the curve. Program took them as equal (one-stroke bends have had the exact geometry since 2026-12-20). A half circle of R 30 in 2 mm wire ended 3.4° short and 2.4 mm off, a quarter circle of R 100 in 1 mm wire 4.7° and 3.1 mm, two turns of a Ø60 coil 12° and 5.5 mm, while the shape check said 0 mm. Each step now turns the disc to where the pin holds the wire at the step's angle, and curves are within the _Arc tolerance_ (0.1 mm).
+- Only the disc angles of curves changed. The sequence of moves is the same, and a part with curves takes up to 1 % longer. Parts without a curve have the same G-code as before.
+- **Program reports a curve that does not fit on its straight,** as Design does ("the bends at each end overlap by … mm"). It bent such a curve when the steps still fitted, and another part came out.
+- **Arcs that meet end to end are no mistake.** An S of two arcs, or an arc of 120° or more, which an import cuts in two, was refused in Design about half the time with "the bends at each end overlap by 0 mm", because points are rounded to 0.0001 mm. Bends that overlap by less than 0.01 mm count as touching, in Design, in Program and in the STEP export.
+- The G-code comment of a step says "pin contact after …°", as that of a one-stroke bend. The numbers no longer add up to the disc angle.
+- Tests: `tests/gcode-shape.test.js` bends a wire from the finished G-code alone, with its own pins and its own wire (`tests/wire-machine.js`), and lays it on the drawing: the examples are within 0.005 mm, curves, coils and random parts within the arc tolerance. The planner's shape check could not find this mistake, because it bends its wire as far as it means to. `tests/curve-fit.test.js` compares what Design, Program and the STEP export say about curves that touch or overlap.
+
 ## The queue's rods, and parts that lie flat on the bend disc (2026-12-25)
 
 - **Control › Job queue, _Plan rod use…_ and "This order: … rods":** both follow the rule that the run itself uses at the joint between two rods. A part has to end 1 mm before the joint, and the joint is cut off with 3 mm of the next rod. Before, the plan filled a rod to its last millimetre, and the run then cut off a whole part's wire as scrap: 7 parts of 250 mm were shown as 2 rods of 1000 mm and need 3. Of 2,000 random orders 47 needed more rods than shown, up to 4 more; now none does.
