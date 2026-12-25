@@ -21,6 +21,7 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
     w.onmessage = (e) => {
       const m = e.data,
         j = w.busy;
+      if (m.t === 'warm') bootSoon();
       if (!j || j.id !== m.id) return;
       j.seen = Date.now();
       if (m.t === 'prog') {
@@ -74,9 +75,23 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
   function poolTake() {
     const fi = POOL.q.findIndex((j) => !j.bg);
     if (fi >= 0) return POOL.q.splice(fi, 1)[0];
-    const bgMax = Math.max(1, Math.floor(POOL.n / 2)),
-      bgBusy = POOL.ws.filter((w) => w.busy && w.busy.bg).length;
-    return bgBusy < bgMax ? POOL.q.shift() : null;
+    return bgBusy() < bgMax ? POOL.q.shift() : null;
+  }
+  const bgMax = Math.max(1, Math.floor(POOL.n / 2)),
+    bgBusy = () => POOL.ws.filter((w) => w.busy && w.busy.bg).length;
+  /* As many workers as background jobs may use start ahead of the first plan, one after the other while the page is idle:
+     each warms up (planworker.js) before the next one starts, so that takes no more than one core. */
+  function bootSoon() {
+    const boot = () => {
+      if (!POOL.ok || POOL.ws.length >= bgMax) return;
+      try {
+        POOL.ws.push(poolWorker());
+      } catch (e) {
+        POOL.ok = false;
+      }
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(boot, { timeout: 600 });
+    else setTimeout(boot, 50);
   }
   function poolNext() {
     while (POOL.q.length) {
@@ -85,11 +100,7 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
         j.fallback();
         continue;
       }
-      if (
-        !POOL.q.some((j) => !j.bg) &&
-        POOL.ws.filter((w) => w.busy && w.busy.bg).length >= Math.max(1, Math.floor(POOL.n / 2))
-      )
-        break;
+      if (!POOL.q.some((j) => !j.bg) && bgBusy() >= bgMax) break;
       let w = POOL.ws.find((x) => !x.busy);
       if (!w && POOL.ws.length < POOL.n) {
         try {
@@ -208,19 +219,7 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
       modelGen++;
       DONE.clear();
       POOL.ws.forEach((w) => w.postMessage({ t: 'model', model }));
-      /* Pre-warm one worker while idle so the first Program visit or Design check skips worker boot & importScripts. */
-      if (POOL.ok && !POOL.ws.length) {
-        const boot = () => {
-          if (!POOL.ok || POOL.ws.length) return;
-          try {
-            POOL.ws.push(poolWorker());
-          } catch (e) {
-            POOL.ok = false;
-          }
-        };
-        if (typeof requestIdleCallback === 'function') requestIdleCallback(boot, { timeout: 600 });
-        else setTimeout(boot, 50);
-      }
+      if (!POOL.ws.length) bootSoon();
     },
     get model() {
       return builtinModel;

@@ -42,10 +42,65 @@ function yieldSoon(fn) {
     setTimeout(fn, 0);
   }
 }
+/* The first plans of a new worker take several times as long as later ones, because the browser compiles the planner while
+   it runs. So a new worker plans a small part that nobody waits for whenever it has nothing else to do, and tells the page
+   when that is done ('warm'). */
+const WARM_UP = {
+  wireD: 2,
+  material: 'Mild steel',
+  pts: [
+    [0, 0, 0],
+    [40, 0, 0],
+    [40, 0, 40],
+    [40, 30, 40],
+    [20, 30, 40],
+  ],
+  opts: [{ insight: true }, { stopAtHit: true, quick: true, verdict: true }],
+};
+function* warmUp() {
+  const P = WBSim.cleanProfile(null),
+    { wireD, material, pts, opts } = WARM_UP,
+    r = WBSim.tooling(P, wireD, material).Rc,
+    part = { name: 'Warm-up', wireD, material, pts: pts.map(([x, y, z]) => ({ x, y, z, r })) };
+  for (const opt of opts) {
+    const R = yield* WBSim.planGen(part, P, opt);
+    WBSim.summarize(R);
+    if (opt.insight) WBSim.insight(R);
+  }
+}
+let warming = null,
+  warm = false;
+/* goes on with it for a moment, unless the page asked for a plan */
+function warmUpSoon() {
+  if (warm || jobs.size) return;
+  yieldSoon(() => {
+    if (warm || jobs.size) return;
+    if (!warming) warming = warmUp();
+    const t0 = Date.now();
+    try {
+      do {
+        warm = warming.next().done;
+      } while (!warm && Date.now() - t0 < 8);
+    } catch (e) {
+      warm = true;
+      console.warn('planning worker warm-up', e);
+    }
+    if (warm) postMessage({ t: 'warm' });
+    else warmUpSoon();
+  });
+}
+/* a plan came to its end: back to the warm-up when that was the last one */
+function jobDone(id, msg) {
+  jobs.delete(id);
+  postMessage({ ...msg, id });
+  warmUpSoon();
+}
+const failed = (e) => ({ t: 'err', msg: String((e && e.message) || e) });
 onmessage = (ev) => {
   const m = ev.data;
   if (m.t === 'model') {
     WBSim.setBuiltinModel(m.model);
+    warmUpSoon();
     return;
   }
   if (m.t === 'cancel') {
@@ -60,15 +115,13 @@ onmessage = (ev) => {
     try {
       g = WBSim.planGen(m.part, m.P, m.opt || {});
     } catch (e) {
-      jobs.delete(m.id);
-      postMessage({ t: 'err', id: m.id, msg: String((e && e.message) || e) });
+      jobDone(m.id, failed(e));
       return;
     }
     let last = 0;
     const step = () => {
       if (job.stop) {
-        jobs.delete(m.id);
-        postMessage({ t: 'cancelled', id: m.id });
+        jobDone(m.id, { t: 'cancelled' });
         return;
       }
       const t0 = Date.now();
@@ -78,8 +131,7 @@ onmessage = (ev) => {
           r = g.next();
         } while (!r.done && Date.now() - t0 < 40);
       } catch (e) {
-        jobs.delete(m.id);
-        postMessage({ t: 'err', id: m.id, msg: String((e && e.message) || e) });
+        jobDone(m.id, failed(e));
         return;
       }
       if (!r.done) {
@@ -91,17 +143,16 @@ onmessage = (ev) => {
         yieldSoon(step);
         return;
       }
-      jobs.delete(m.id);
       let s;
       try {
         s = WBSim.summarize(r.value);
         if (r.value.trace) s.trace = r.value.trace;
         if (m.opt && m.opt.insight) s.ins = WBSim.insight(r.value);
       } catch (e) {
-        postMessage({ t: 'err', id: m.id, msg: String((e && e.message) || e) });
+        jobDone(m.id, failed(e));
         return;
       }
-      postMessage({ t: 'done', id: m.id, res: s });
+      jobDone(m.id, { t: 'done', res: s });
     };
     step();
   }

@@ -2008,11 +2008,12 @@
   }
 
   /* ---------- planning ---------- */
+  const SETTLED = 150; // ms without another change, then the part is planned again
   function invalidate() {
     syncDesign();
     stale = true;
     clearTimeout(runT);
-    if (visible()) runT = setTimeout(run, 350);
+    if (visible()) runT = setTimeout(run, SETTLED);
   }
   function chip(cls, text) {
     const c = $('#pChip');
@@ -4763,6 +4764,8 @@
           stopAtHit: true,
           bg: !!o.bg,
           ...(o.quick ? { quick: true } : {}),
+          /* only whether it bends without a hit or an error (sim-plan.js) */
+          ...(o.verdict ? { verdict: true } : {}),
         },
         onp,
       );
@@ -4992,7 +4995,7 @@
     renderTool();
     if (visible()) {
       clearTimeout(runT);
-      runT = setTimeout(run, 450);
+      runT = setTimeout(run, SETTLED);
     }
   });
   function onWS(w) {

@@ -3822,6 +3822,7 @@
 
   let draftT;
   /* live machine check while drawing: after each settled change, the part is simulated in a worker (first collision only) */
+  const SETTLED = 250; // ms without another change; a check takes about a tenth of that
   let mcT = null,
     mcJob = null,
     mcRes = null,
@@ -3836,7 +3837,7 @@
     mcT = setTimeout(() => {
       mcT = null;
       machCheck();
-    }, 900);
+    }, SETTLED);
     try {
       if (FXA.st === 'busy' && FXA.base !== JSON.stringify(part.pts) && FX && FX.headless)
         fxAutoCancel();
@@ -4175,7 +4176,7 @@
         return false;
       }
       if (x.errs) return false;
-      const job = fxCheck(x.pts, null, 'auto', { quick: true, bg: true });
+      const job = fxCheck(x.pts, null, 'auto', { quick: true, verdict: true, bg: true });
       if (!job) return null;
       run.jobs.add(job);
       const r = await job.catch(() => null);
@@ -4547,7 +4548,7 @@
         const job = WBProgram.check(
           { name: part.name, material: part.material, wireD: part.wireD, pts },
           null,
-          { dir: 'auto' },
+          { dir: 'auto', verdict: true },
         );
         RM.jobs.add(job);
         const r = await job.catch(() => null);
@@ -6571,7 +6572,7 @@
       el.className = 'shchk';
       el.innerHTML = '<span class="mute">Simulating…</span>';
     }
-    shT = setTimeout(shCheck, 600);
+    shT = setTimeout(shCheck, SETTLED);
   }
   function shRun(pts, onp) {
     if (!window.WBProgram || !WBProgram.check) return null;
@@ -6815,7 +6816,7 @@
         pts: pts.map((p) => ({ x: p.x, y: p.y, z: p.z, r: p.r })),
       },
       onp,
-      { dir: dir || 'auto', bg: !!(FX && FX.headless) || !!(o && o.bg), quick: !!(o && o.quick) },
+      { ...o, dir: dir || 'auto', bg: !!(FX && FX.headless) || !!(o && o.bg) },
     );
   }
   function fxOpen() {
@@ -6922,7 +6923,7 @@
       const b = JSON.stringify(part.pts);
       if (FXA.base === b && FXA.st !== 'idle') return fixChipRender();
       fxAuto('D:' + b);
-    }, 500);
+    }, SETTLED);
   }
   function fixChipAt() {
     const r = mcRes;
@@ -7684,7 +7685,7 @@
       if (o2) o2.innerHTML = fxOutcome(r);
       const row = $(`#fxBody [data-fxc="${k}"] b`);
       if (row) row.textContent = fxDesc(c);
-    }, 500);
+    }, SETTLED);
   }
   async function libSaveRaw(p, name) {
     const keep = part,
