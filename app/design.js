@@ -362,7 +362,7 @@
             const val =
               c.t === 'ax'
                 ? `<select class="ti" data-cax="${j}">${['x', 'y', 'z'].map((a) => `<option value="${a}"${c.ax === a ? ' selected' : ''}>${a.toUpperCase()}</option>`).join('')}</select>`
-                : `<input class="ti mono${isFinite(evalExpr(c.e)) ? '' : ' bad'}" data-ce="${j}" value="${esc(c.e)}" aria-label="${esc(what)} value" spellcheck="false">`;
+                : `<input class="ti mono${isFinite(evalExpr(c.e)) ? '' : ' bad'}" data-ce="${j}" maxlength="${DCore.MOST_FORMULA}" value="${esc(c.e)}" aria-label="${esc(what)} value" spellcheck="false">`;
             return `<li><span class="cwh">${esc(what)}<small>${esc(cur)}</small></span>${val}<button class="btn sm" data-cdel="${j}" aria-label="Remove lock" data-tip="Remove lock"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></li>`;
           })
           .join('')
@@ -551,11 +551,20 @@
     if (l) part.corrLog = l;
     else delete part.corrLog;
   }
+  /* true: taken over. false: it would make the part too large to draw, so the part is the one before again */
   function commit(label) {
     /* an edit from outside an open bend or shape dialog ends that dialog; the geometry helper goes on */
     if (cmdS && !cmdS.closing && cmdS.kind !== 'fix') cmdDrop();
     ensureIds();
     if (part.cons && part.cons.length) consSolve(sel >= 0 ? sel : 0);
+    const why = DCore.tooLarge(part);
+    /* one that is too large already may be edited: every step back to a usual size counts */
+    if (why && !DCore.tooLarge(JSON.parse(lastSig))) {
+      part = JSON.parse(lastSig);
+      afterJump();
+      toast(why);
+      return false;
+    }
     if (part.corr || part.corrLog)
       try {
         corrFollow(JSON.parse(lastSig));
@@ -580,6 +589,7 @@
     }
     update();
     if (!$('#histPop').hidden) renderHist();
+    return true;
   }
   function stepBack() {
     fut.push({ s: JSON.stringify(part), l: curLabel });
@@ -1278,7 +1288,7 @@
   function rebuildGrid(b) {
     const c = b.getCenter(V3()),
       sz = b.getSize(V3()),
-      size = Math.max(200, Math.ceil((Math.max(sz.x, sz.y) * 1.6 + 40) / 100) * 100),
+      { size, step } = DCore.gridFor(Math.max(200, Math.max(sz.x, sz.y) * 1.6 + 40), 10),
       cx = Math.round(c.x / 50) * 50,
       cy = Math.round(c.y / 50) * 50,
       key = [size, cx, cy].join();
@@ -1296,7 +1306,7 @@
       g.material.depthWrite = false;
       return g;
     };
-    G.grid.add(mk(size / 10, TH.gridMinor, 1), mk(size / 50, TH.gridMajor, 1));
+    G.grid.add(mk(size / step, TH.gridMinor, 1), mk(size / step / 5, TH.gridMajor, 1));
     const L = Math.max(20, size * 0.12);
     [
       [1, 0, 0, TH.ink],
@@ -2988,9 +2998,9 @@
       pgrid = null;
     }
     if (!key) return;
-    const size = Math.max(200, Math.ceil((bounds().getSize(V3()).length() * 1.4) / 50) * 50),
+    const { size, step } = DCore.gridFor(Math.max(200, bounds().getSize(V3()).length() * 1.4), 5),
       col = new THREE.Color(PCOL[P.k]).convertSRGBToLinear();
-    pgrid = new THREE.GridHelper(size, size / 10, col, col);
+    pgrid = new THREE.GridHelper(size, size / step, col, col);
     pgrid.material.transparent = true;
     pgrid.material.opacity = 0.2;
     pgrid.material.depthWrite = false;
@@ -5227,9 +5237,8 @@
           part = p;
           newLineage();
           sel = -1;
-          commit(`Open “${p.name}”`);
           location.hash = 'design';
-          fit(HOME);
+          if (commit(`Open “${p.name}”`)) fit(HOME);
         },
       });
     } catch (er) {
@@ -5852,24 +5861,31 @@
       closeModal();
       toast(`Showing “${r.name}”`);
     } else if (t.id === 'famSave') {
+      /* all sizes first, then the part on screen is back before anything waits for the disk */
       const keep = JSON.stringify(part),
-        rows = (part.family || { rows: [] }).rows;
-      let n = 0;
-      const bad = [];
-      for (const r of rows) {
-        part = JSON.parse(keep);
-        famApplyRow(r);
-        C = compute();
-        if (consErr || C.iss.some((x) => x.lvl === 'err')) bad.push(r.name);
-        try {
-          await libSaveRaw(part.pts, `${JSON.parse(keep).name} ${r.name}`);
-          n++;
-        } catch (err) {
-          bad.push(r.name);
-        }
-      }
+        sizes = (part.family || { rows: [] }).rows.map((r) => {
+          part = JSON.parse(keep);
+          famApplyRow(r);
+          C = compute();
+          return {
+            name: r.name,
+            pts: part.pts,
+            wrong: !!consErr || C.iss.some((x) => x.lvl === 'err'),
+          };
+        });
       part = JSON.parse(keep);
       update();
+      let n = 0;
+      const bad = [];
+      for (const { name, pts, wrong } of sizes) {
+        if (wrong) bad.push(name);
+        try {
+          await libSaveRaw(pts, `${part.name} ${name}`, part.closed);
+          n++;
+        } catch (err) {
+          bad.push(name);
+        }
+      }
       renderLib();
       $('#famMsg').textContent =
         `Saved ${n} part${n === 1 ? '' : 's'} to the library.${bad.length ? ` Check ${bad.join(', ')}: the drawing has errors at that size.` : ''}`;
@@ -6435,7 +6451,11 @@
 
   /* ---------- SHAPES (ribbon): parametric shapes with a live preview in the view; OK replaces the wire ---------- */
   const shLS = () => LS.get('wirecam.shapes') || {};
-  const { SHAPES, coilGeom } = window.WBShapes.make(() => ({ M, wireD: part.wireD }));
+  const {
+    SHAPES,
+    coilGeom,
+    kept: shapeKept,
+  } = window.WBShapes.make(() => ({ M, wireD: part.wireD }));
 
   let SH = null;
   function shapeOpen(id) {
@@ -6445,7 +6465,7 @@
     if (typeof cmdS !== 'undefined' && cmdS) cmdClose(false);
     const saved = shLS()[id] || {},
       o = {};
-    def.f().forEach(([k, , , v]) => (o[k] = saved[k] != null ? saved[k] : v));
+    def.f().forEach(([k, , , v]) => (o[k] = saved[k] != null ? shapeKept(id, k, saved[k]) : v));
     SH = {
       id,
       o,
@@ -6824,7 +6844,12 @@
       return;
     }
     if (!isNaN(+v)) v = +v;
-    SH.o[k] = v;
+    SH.o[k] = shapeKept(SH.id, k, v);
+    if (SH.o[k] !== v) {
+      const [, label] = SHAPES[SH.id].f().find(([field]) => field === k);
+      x.value = fmt(SH.o[k], 3);
+      toast(`${label}: at most ${SH.o[k]}`);
+    }
     if (SH.search) {
       SH.search = false;
     }
@@ -6834,7 +6859,7 @@
     if (!SH) return;
     const x = e.target.closest('input[data-shk]');
     if (!x) return;
-    const v = num(x.value);
+    const v = shapeKept(SH.id, x.dataset.shk, num(x.value));
     if (v >= 0 && v !== SH.o[x.dataset.shk]) {
       SH.o[x.dataset.shk] = v;
       shapeApply();
@@ -7744,7 +7769,7 @@
       if (row) row.textContent = fxDesc(c);
     }, SETTLED);
   }
-  async function libSaveRaw(p, name) {
+  async function libSaveRaw(p, name, closed = false) {
     const keep = part,
       ks = lastSig,
       kc = C;
@@ -7755,6 +7780,7 @@
       pts: p.map((q) => ({ x: q.x, y: q.y, z: q.z, r: q.r })),
       folder: keep.folder,
       tags: keep.tags,
+      ...(closed ? { closed: true } : {}),
     };
     let rec;
     try {
@@ -8301,7 +8327,7 @@
       part = cleanPart({ ...v, id: d.id, folder: d.folder, tags: d.tags, notes: d.notes });
       newLineage();
       sel = -1;
-      commit(`Restore version of “${d.name}”`);
+      if (!commit(`Restore version of “${d.name}”`)) return;
       fit(HOME);
       toast('Version restored. Save to keep it as the current one.');
       return;
@@ -8329,7 +8355,7 @@
       part = cleanPart({ ...src, id });
       newLineage();
       sel = -1;
-      commit('Open “' + part.name + '”');
+      if (!commit('Open “' + part.name + '”')) return;
       savedSig = sig();
       LS.set('wirecam.savedSig', savedSig);
       renderFoot();
@@ -8568,9 +8594,10 @@
     newLineage();
     sel = -1;
     stepPending = null;
-    commit(`Import “${s.name}”`);
-    fit(HOME);
+    const taken = commit(`Import “${s.name}”`);
     closeModal();
+    if (!taken) return;
+    fit(HOME);
     toast(`Imported “${part.name}”: ${s.r.bends} bend${s.r.bends === 1 ? '' : 's'}`);
   }
   $('#imp').onchange = async (e) => {
@@ -8611,7 +8638,6 @@
     }
     try {
       const t = await f.text();
-      let p;
       if (
         window.WBImp &&
         !/^\s*[{[]/.test(t) &&
@@ -8621,28 +8647,12 @@
         stepDialog(f.name, window.WBImp.lra(t, iopt));
         return;
       }
-      if (/^\s*[{[]/.test(t)) {
-        const o = JSON.parse(t);
-        p = cleanPart(Array.isArray(o) ? { pts: o } : o);
-        delete p.id;
-      } else {
-        const pts = [];
-        /* a table with semicolons between the columns uses the comma as its decimal mark (German CSV) */
-        const semi = /;/.test(t);
-        t.split(/\r?\n/).forEach((l) => {
-          const v = (semi ? l.replace(/,/g, '.').split(/[\s;]+/) : l.split(/[\s,;]+/))
-            .filter(Boolean)
-            .map(Number);
-          if (v.length >= 3 && v.slice(0, 3).every(isFinite))
-            pts.push({ x: v[0], y: v[1], z: v[2], r: isFinite(v[3]) ? v[3] : M.defR });
-        });
-        p = cleanPart({
-          name: f.name.replace(/\.\w+$/, ''),
-          material: part.material,
-          wireD: part.wireD,
-          pts,
-        });
-      }
+      const { part: p, lost } = DCore.partFromText(t, {
+        name: f.name.replace(/\.\w+$/, ''),
+        material: part.material,
+        wireD: part.wireD,
+        defR: M.defR,
+      });
       if (!p.pts.length)
         return toast(
           'No points found in that file. A CSV needs one x,y,z (and optional radius) per line.',
@@ -8651,9 +8661,11 @@
       part = p;
       newLineage();
       sel = -1;
-      commit(`Import “${f.name}”`);
+      if (!commit(`Import “${f.name}”`)) return;
       fit(HOME);
-      toast(`Imported ${p.pts.length} point${p.pts.length === 1 ? '' : 's'}`);
+      toast(
+        `Imported ${p.pts.length} point${p.pts.length === 1 ? '' : 's'}${lost ? `. Left out, because a coordinate is missing: ${lost}.` : ''}`,
+      );
     } catch (err) {
       toast(
         'That file could not be read. Supported: STEP, DXF, SVG, LRA, JSON, CSV (x,y,z per line).',
@@ -9794,13 +9806,7 @@
       const lk = new Set(Object.keys(o).filter((k) => k in MDEF));
       const lch = [...lk].join() !== [...locked].join();
       locked = lk;
-      let ch = false;
-      for (const k in o) {
-        if (k in MDEF && (k === 'bidir' ? M.bidir !== !!o[k] : Math.abs(M[k] - o[k]) > 1e-9)) {
-          M[k] = k === 'bidir' ? !!o[k] : Math.max(0, +o[k]);
-          ch = true;
-        }
-      }
+      const ch = DCore.takeLimits(M, o);
       $('#mSync').textContent = note || 'These limits drive the checks on this page.';
       if (ch) {
         renderMachine();

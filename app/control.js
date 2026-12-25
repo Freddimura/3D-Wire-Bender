@@ -104,11 +104,11 @@
     }
     c.axV = 2;
     if (Array.isArray(o.macros))
+      /* a macro is never cut: half a line is another command */
       c.macros = o.macros
-        .slice(0, 40)
         .map((m) => ({
           n: String((m && m.n) || 'Macro').slice(0, 30),
-          g: String((m && m.g) || '').slice(0, 2000),
+          g: String((m && m.g) || ''),
         }))
         /* the old default "Zero all" moved the bend zero (G54 Y0 Z0 A0) with one click: dropped (2026-12-21) */
         .filter((m) => m.g.replace(/\s+/g, '').toUpperCase() !== OLD_ZERO_ALL);
@@ -1034,7 +1034,7 @@
     $('#mList').innerHTML = cfg.macros
       .map(
         (m, i) =>
-          `<div class="mc"><input class="ti" data-mi="${i}" data-mf="n" value="${esc(m.n)}" aria-label="Macro name"><textarea class="ti" data-mi="${i}" data-mf="g" rows="2" aria-label="Macro G-code">${esc(m.g)}</textarea><div class="row"><button class="btn sm pri" data-need="1" data-mrun="${i}">Run</button><button class="btn sm danger" data-mdel="${i}">Delete</button></div></div>`,
+          `<div class="mc"><input class="ti" data-mi="${i}" data-mf="n" value="${esc(m.n)}" maxlength="30" aria-label="Macro name"><textarea class="ti" data-mi="${i}" data-mf="g" rows="2" aria-label="Macro G-code">${esc(m.g)}</textarea><div class="row"><button class="btn sm pri" data-need="1" data-mrun="${i}">Run</button><button class="btn sm danger" data-mdel="${i}">Delete</button></div></div>`,
       )
       .join('');
     $('#mBar').innerHTML = cfg.macros
@@ -1805,7 +1805,7 @@
     const i = e.target.dataset.mi,
       f = e.target.dataset.mf;
     if (i == null) return;
-    cfg.macros[+i][f] = e.target.value.slice(0, f === 'n' ? 30 : 2000);
+    cfg.macros[+i][f] = f === 'n' ? e.target.value.slice(0, 30) : e.target.value;
     saveCfg();
     renderMacros();
   });

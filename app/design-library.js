@@ -11,8 +11,6 @@
 
   /* a part keeps this many earlier versions */
   const MAX_VERSIONS = 10;
-  /* a library import reads at most this many parts */
-  const MAX_IMPORT = 1000;
   /* the folder filter value for parts without a folder */
   const NO_FOLDER = '-';
   /* part info limits: folder name, tags, tag length, notes */
@@ -127,8 +125,12 @@
       material: prev.material,
       pts: prev.pts,
       corr: prev.corr || null,
+      corrLog: prev.corrLog || null,
       params: prev.params || null,
       cons: prev.cons || null,
+      tol: prev.tol || null,
+      family: prev.family || null,
+      closed: prev.closed || null,
     };
     return [version, ...kept].slice(0, MAX_VERSIONS);
   }
@@ -184,7 +186,7 @@
     const list = Array.isArray(file) ? file : file && /** @type {any} */ (file).parts;
     if (!Array.isArray(list)) return null;
     const out = [];
-    for (const src of list.slice(0, MAX_IMPORT)) {
+    for (const src of list) {
       const p = core.cleanPart(src);
       if (p.pts.length < 2) continue;
       const id = src.id && !taken.has(src.id) && IMPORT_ID.test(src.id) ? src.id : newId();

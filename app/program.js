@@ -3382,24 +3382,29 @@
     if (!k) return;
     const m = curPart().material || '';
     if (!m) return toast('Pick a material in Design first');
-    const T = curTool(),
-      base = T.mp || { E: 0, sut: 0, syR: 0.75, minIR: 0 };
-    const cur = P.matp[m] || {
-        E: base.E,
-        sut: base.sut != null ? base.sut : Math.round(S.strength(base, T.wireD).sut),
-        syR: base.syR,
-        minIR: base.minIR,
-      },
-      v = parseFloat(e.target.value);
-    if (!isFinite(v)) return;
-    cur[k] = v;
-    if (cur.E > 1 && cur.sut > 1) {
-      P.matp[m] = cur;
-      saveP();
-      renderTool();
-      invalidate();
+    const T = curTool();
+    const v = parseFloat(e.target.value);
+    if (!S.within(v, S.MATERIAL_RANGE[k])) {
+      toast(rangeText(S.MATERIAL_RANGE[k]));
+      return renderTool();
     }
+    /* a material without data gets it one field after the other: what is typed in the others counts too */
+    const mp = S.cleanMaterial({ ...(P.matp[m] || (T.mp ? known(T) : typedMaterial())), [k]: v });
+    if (!mp) return;
+    P.matp[m] = mp;
+    saveP();
+    renderTool();
+    invalidate();
   });
+  /* the data the wire is worked out with now; a strength that depends on the diameter is fixed at the one shown */
+  const known = ({ mp, wireD }) => ({
+    ...mp,
+    sut: mp.sut != null ? mp.sut : Math.round(S.strength(mp, wireD).sut),
+  });
+  const typedMaterial = () =>
+    Object.fromEntries($$('#pMat [data-matp]').map((i) => [i.dataset.matp, parseFloat(i.value)]));
+  const rangeText = ([from, to]) =>
+    `Enter a value from ${fx(from, 3)} to ${fx(to, 3)}. The one before is kept.`;
   function renderForce(T) {
     const e = $('#pForce'),
       f = T.force;
@@ -3528,8 +3533,10 @@
   document.addEventListener('change', (e) => {
     const k = e.target instanceof HTMLElement ? e.target.dataset.pk : '';
     if (!k) return;
+    /* the table is shown by its depth, the profile has its height */
     const v = parseFloat(e.target.value),
-      before = P[k],
+      own = k === 'tableZD' ? 'tableZ' : k,
+      before = P[own],
       redraw = () => WBU.redraw(document.body, renderSettings);
     if (!isFinite(v)) {
       redraw();
@@ -3546,10 +3553,11 @@
     if (clamped.length) {
       toast(clamped.join('. '));
       redraw();
-    } else if (S.cleanProfile(P)[k] !== P[k]) {
-      /* a speed of 0 or below: the next start would replace it, and until then it would be in the G-code */
-      P[k] = before;
-      toast('This value must be above 0. The one before is kept.');
+    } else if (S.RANGE[own] && !S.within(P[own], S.RANGE[own])) {
+      /* the next start would replace it, and until then a speed of 0 would be in the G-code */
+      P[own] = before;
+      const [from, to] = S.RANGE[own];
+      toast(rangeText(own === k ? [from, to] : [-to, -from]));
       redraw();
       return;
     }
@@ -3565,11 +3573,11 @@
   };
   $('#pRn').onchange = (e) => {
     const v = parseFloat(e.target.value);
-    if (v >= 0) {
+    if (S.within(v, S.RANGE.rn)) {
       P.rn = v;
       saveP();
       invalidate();
-    }
+    } else toast(rangeText(S.RANGE.rn));
     renderTool();
   };
   $('#pBidir').onchange = (e) => {
@@ -3624,13 +3632,16 @@
   };
   $('#pCutDw').onchange = (e) => {
     const v = parseFloat(e.target.value);
-    if (v >= 0) {
-      P.cutDwell = v;
-      saveP();
-      if (R) {
-        G = programText();
-        $('#pG').value = G;
-      }
+    if (!S.within(v, S.RANGE.cutDwell)) {
+      toast(rangeText(S.RANGE.cutDwell));
+      e.target.value = P.cutDwell;
+      return;
+    }
+    P.cutDwell = v;
+    saveP();
+    if (R) {
+      G = programText();
+      $('#pG').value = G;
     }
   };
   $('#pPrompts').onchange = (e) => {

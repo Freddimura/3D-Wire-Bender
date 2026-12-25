@@ -547,6 +547,7 @@
       'The clearance margin cannot be below 0 mm',
       'Der Sicherheitsabstand kann nicht unter 0 mm liegen',
     ],
+    ['The clearance margin is at most {n} mm', 'Der Sicherheitsabstand ist höchstens {1} mm'],
     /* sim-plan.js */
     [
       'The part takes {n} bends (a curve counts every step) and {n} mm of wire: too much to check in one piece. Make it shorter, or give curves a larger arc tolerance (Program › Tooling).',
@@ -914,8 +915,8 @@
     ['{n} critical within tolerance', '{1} kritische innerhalb der Toleranz'],
     ['Last errors: {}', 'Letzte Abweichungen: {1}'],
     [
-      'This value must be above 0. The one before is kept.',
-      'Dieser Wert muss über 0 liegen. Der vorige bleibt.',
+      'Enter a value from {n} to {n}. The one before is kept.',
+      'Einen Wert von {1} bis {2} eingeben. Der vorige bleibt.',
     ],
     [
       'Bend {}: the measured angle is {n}° or more away from the drawing. Check for a typo (or the inside/bend angle switch); nothing was applied.',

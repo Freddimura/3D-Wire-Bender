@@ -54,6 +54,51 @@
     }
     return m;
   };
+  /**
+   * Takes the limits Program works out into the machine record. A limit counts as changed only against the value that is
+   * kept: Program answers a change by sending its limits again, so one that never fits would go round for ever.
+   * @param {Record<string, any>} machine the record, changed in place
+   * @param {Record<string, any>} limits
+   * @returns {boolean} whether one changed
+   */
+  function takeLimits(machine, limits) {
+    let changed = false;
+    for (const k in limits) {
+      if (!(k in MDEF)) continue;
+      const value = k === 'bidir' ? !!limits[k] : Math.max(0, +limits[k]);
+      if (Math.abs(+machine[k] - +value) <= 1e-9) continue;
+      machine[k] = value;
+      changed = true;
+    }
+    return changed;
+  }
+  /* What the page can draw and check without freezing: how many points a wire has and how far they are from the origin (mm) */
+  const MOST = Object.freeze({ points: 2000, away: 100000 });
+  /**
+   * Why the page can't take over this part, in words, or null. A length typed with a few zeros too many would need more
+   * memory than there is.
+   * @param {{pts: {x: number, y: number, z: number}[]}} part
+   * @returns {string | null}
+   */
+  function tooLarge({ pts }) {
+    if (pts.length > MOST.points)
+      return `A wire can have up to ${MOST.points} points, this one would have ${pts.length}.`;
+    if (pts.some((p) => [p.x, p.y, p.z].some((v) => !(Math.abs(v) <= MOST.away))))
+      return `A point can be up to ${MOST.away / 1000} m from the origin.`;
+    return null;
+  }
+  /**
+   * The grid of a drawing plane: a line every 10 mm, and for a very large part ten or a hundred times that, so there are
+   * never more than 500 lines across.
+   * @param {number} width how wide it has to be (mm)
+   * @param {number} block it is made of whole blocks of this many lines
+   * @returns {{size: number, step: number}}
+   */
+  function gridFor(width, block) {
+    let step = 10;
+    while (width > 500 * step) step *= 10;
+    return { size: Math.ceil(width / (block * step)) * block * step, step };
+  }
   const sample = () => ({
     name: 'Sample bracket',
     material: 'Spring steel',
@@ -67,6 +112,10 @@
       [20, 75, 35],
     ].map((p) => ({ x: p[0], y: p[1], z: p[2], r: 2.5 })),
   });
+  /* null is what JSON makes of a number that isn't one: a coordinate that is missing, not 0 */
+  const isNumber = (v) => v != null && v !== '' && isFinite(+v);
+  /* the longest formula of a lock (the field takes no more) */
+  const MOST_FORMULA = 200;
   const cleanPart = (o, defR = MDEF.defR) => {
     const p = {
       name: String((o && o.name) || 'Untitled part').slice(0, 80),
@@ -84,8 +133,8 @@
       if (Object.keys(c).length) p.corr = c;
     }
     if (o && Array.isArray(o.pts))
-      for (const q of o.pts.slice(0, 2000)) {
-        if (q && isFinite(+q.x) && isFinite(+q.y) && isFinite(+q.z)) {
+      for (const q of o.pts) {
+        if (q && [q.x, q.y, q.z].every(isNumber)) {
           const pt = { x: +q.x, y: +q.y, z: +q.z, r: Math.max(0, num(q.r, defR)) };
           if (typeof q.k === 'string' && /^[a-z0-9]{1,12}$/.test(q.k)) pt.k = q.k;
           p.pts.push(pt);
@@ -102,20 +151,18 @@
             !seen.has(q.n) &&
             seen.add(q.n),
         )
-        .slice(0, 40)
         .map((q) => ({ n: q.n, v: +q.v }));
       if (!p.params.length) delete p.params;
     }
     if (o && Array.isArray(o.cons)) {
       p.cons = o.cons
         .filter((q) => q && ['len', 'ang', 'ax'].includes(q.t))
-        .slice(0, 200)
         .map((q) => {
           const c = { t: q.t };
           for (const k of ['a', 'b', 'v'])
             if (typeof q[k] === 'string' && /^[a-z0-9]{1,12}$/.test(q[k])) c[k] = q[k];
           if (q.t === 'ax') c.ax = ['x', 'y', 'z'].includes(q.ax) ? q.ax : 'x';
-          else c.e = String(q.e == null ? '' : q.e).slice(0, 60);
+          else c.e = String(q.e == null ? '' : q.e).slice(0, MOST_FORMULA);
           return c;
         });
       if (!p.cons.length) delete p.cons;
@@ -158,7 +205,6 @@
     if (o && o.family && Array.isArray(o.family.rows)) {
       const rows = o.family.rows
         .filter((r) => r && typeof r.name === 'string')
-        .slice(0, 60)
         .map((r) => {
           const v = {};
           for (const k in r.v || {})
@@ -170,6 +216,34 @@
     if (o && o.closed) p.closed = true;
     return p;
   };
+
+  /**
+   * A part from the text of a file: JSON (a part as the app writes it, or a bare list of points), or a table with x, y, z
+   * and maybe the radius in each line. Lines without three numbers are headings and the like.
+   * @param {string} text
+   * @param {{name: string, material: string, wireD: number, defR: number}} own what a table doesn't say
+   * @returns {{part: any, lost: number}} lost: points of a JSON file that are left out, as a coordinate is missing
+   */
+  function partFromText(text, { defR, ...own }) {
+    if (/^\s*[{[]/.test(text)) {
+      const o = JSON.parse(text),
+        src = Array.isArray(o) ? { pts: o } : o,
+        part = cleanPart(src, defR);
+      delete part.id;
+      return { part, lost: Array.isArray(src.pts) ? src.pts.length - part.pts.length : 0 };
+    }
+    /* a table with semicolons between the columns uses the comma as its decimal mark (German CSV) */
+    const semi = text.includes(';'),
+      pts = [];
+    for (const line of text.split(/\r?\n/)) {
+      const v = (semi ? line.replace(/,/g, '.').split(/[\s;]+/) : line.split(/[\s,;]+/))
+        .filter(Boolean)
+        .map(Number);
+      if (v.length >= 3 && v.slice(0, 3).every(isFinite))
+        pts.push({ x: v[0], y: v[1], z: v[2], r: isFinite(v[3]) ? v[3] : defR });
+    }
+    return { part: cleanPart({ ...own, pts }, defR), lost: 0 };
+  }
 
   /* ---------- geometry ---------- */
   function perp(d) {
@@ -745,8 +819,14 @@
     MDEF,
     MFIELDS,
     cleanM,
+    takeLimits,
+    MOST,
+    MOST_FORMULA,
+    tooLarge,
+    gridFor,
     sample,
     cleanPart,
+    partFromText,
     perp,
     sang,
     segDist,

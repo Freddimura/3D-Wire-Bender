@@ -6,6 +6,17 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Limits are told, and nothing is cut off or lost without a word (2026-12-25)
+
+- **The data of your own material could never be saved.** Program › Tooling stored them only once both the stiffness and the strength were there, and cleared the first while the second was typed. What the other fields show counts now.
+- **A number far outside of the usual is refused, in words.** A coordinate with a few zeros too many froze Design (its grid got a line every 10 mm), a rod of a negative length sent Design and Program round and round for ever, and a clearance margin of 500 mm took minutes. A point can be up to 100 m from the origin now, a wire can have 2000 points, a spring 160 turns, a zigzag 500 peaks, and the clearance margin is at most 20 mm. The settings say from where to where a value may be, and the one before stays. A setting outside of that in a saved file or a setup backup counts as not set.
+- **Nothing is cut off any more:** a library or a setup backup of more than 1000 parts, a part of more than 2000 points (the rest of it vanished), a macro of more than 2000 characters (half a line is another command), more than 40 macros or dimensions, a long formula, and the names of two own materials that start with the same 40 characters, which became one.
+- **A change that can't be stored is told,** once: "The last change could not be saved: the storage of the app is full or blocked." It was only noted in the developer console.
+- **An older version of a part comes back with all that belongs to it:** corrections, tolerances, family sizes, and that its outline is closed. Saving all sizes of a family marks a closed outline as closed too, and the part on screen is back before the first size is written.
+- A JSON file with a point without a coordinate took it as 0. Such a point is left out, and the message counts them.
+- **The drawing sheet fits:** scales down to 1:1000 (a part of more than 2 m ran over the edge), a long note in as many lines as it needs (it ran into the title block), long names and materials within their fields, and the numbers of the points beside the wire instead of on it. The widths of the letters are those of the font now, so centred text in the PDF is in the centre.
+- Tests: `tests/design-core.test.js`, `tests/design-library.test.js`, `tests/setup-backup.test.js`, `tests/drawing.test.js`, `tests/sim.fixes.test.js`, `tests/web/limits.test.js`.
+
 ## Long springs, curves that don't fit, very large machines (2026-12-25)
 
 - **A long spring could close the app.** A plan keeps the wire as it is after every move. For a spring of 50 turns, 15 mm wide, that came to more than 3.5 GB: the background worker died, the page then tried the same plan itself and no longer answered. Long wires are packed into plain numbers now, which takes less than half of the memory (20 turns, 40 mm wide: 1.1 GB before, 0.5 GB now), and the spring of 50 turns is planned in about two minutes with 1.7 GB. The results are the same to the last bit.

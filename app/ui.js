@@ -20,6 +20,8 @@
     for (const run of afterPress.splice(0)) setTimeout(run, 0);
   }
   for (const end of ['pointerup', 'pointercancel']) document.addEventListener(end, pressOver, true);
+  /* the keys whose last value could not be stored (WBU.LS.set) */
+  const notSaved = new Set();
   const FIELDS = 'input,select,textarea,button';
   function redrawNow(box, draw) {
     const at = [...box.querySelectorAll(FIELDS)].indexOf(document.activeElement);
@@ -47,8 +49,8 @@
         /[&<>"']/g,
         (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
       ),
-    /* JSON in localStorage; a missing or damaged value reads as null. A failed write returns false and is reported
-       in the developer console: the value is kept for this session only */
+    /* JSON in localStorage; a missing or damaged value reads as null. A failed write returns false: the value is kept
+       for this session only, and the user is told once for each key until that key can be saved again */
     LS: {
       get(k) {
         try {
@@ -60,9 +62,16 @@
       set(k, v) {
         try {
           localStorage.setItem(k, JSON.stringify(v));
+          notSaved.delete(k);
           return true;
         } catch (e) {
           console.warn(`Not saved: ${k} (${e && e.message ? e.message : e})`);
+          if (!notSaved.has(k) && window.WBMsg)
+            window.WBMsg(
+              'The last change could not be saved: the storage of the app is full or blocked. It is lost when the app closes.',
+              { pop: 1 },
+            );
+          notSaved.add(k);
           return false;
         }
       },

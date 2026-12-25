@@ -53,6 +53,7 @@
           ['Li', 'Lead-in leg', 'mm', legD()],
           ['Lo', 'Tail leg', 'mm', legD()],
         ],
+        most: { t: 160 },
         gen: (o) => coilGeom(o).pts,
       },
       rect: {
@@ -79,8 +80,9 @@
           ['s', 'Side', 'mm', 40],
           ['g', 'End gap', 'mm', 4],
         ],
+        most: { N: 40 },
         gen: (p) => {
-          const N = clamp(Math.round(p.N), 3, 40),
+          const N = clamp(Math.round(p.N), 3, SHAPES.poly.most.N),
             R = p.s / (2 * Math.sin(Math.PI / N)),
             v = [];
           for (let k = 0; k < N; k++) {
@@ -105,8 +107,9 @@
           ['n', 'Peaks', '', 4],
           ['L', 'End legs', 'mm', legD()],
         ],
+        most: { n: 500 },
         gen: (p) => {
-          const k = Math.max(1, Math.round(p.n)) * 2,
+          const k = clamp(Math.round(p.n), 1, SHAPES.zig.most.n) * 2,
             pts = [V3(-p.L, 0, 0)];
           for (let i = 0; i <= k; i++) pts.push(V3((i * p.P) / 2, i % 2 ? p.A : 0, 0));
           pts.push(V3((k * p.P) / 2 + p.L, 0, 0));
@@ -142,7 +145,7 @@
         Dm = o.dm === 'out' ? o.D - d : o.dm === 'in' ? o.D + d : o.D,
         Rh = Math.max(0.5, Dm / 2),
         k = clamp(Math.round(o.k || 8), 3, 36),
-        N = Math.max(1, Math.round(o.t * k)),
+        N = clamp(Math.round(o.t * k), 1, SHAPES.coil.most.t * k),
         h = +o.hand < 0 ? -1 : 1,
         p = Math.max(0, o.p);
       const Rv = Rh / Math.cos(Math.PI / k),
@@ -177,7 +180,15 @@
       pts.forEach((q, i) => (q.r = i === 0 || i === pts.length - 1 ? env().M.defR : r));
       return { pts, r, R, th, k, N, turns: N / k, Dm, Rh, roll, p };
     }
-    return { SHAPES, coilGeom };
+    /**
+     * What a shape keeps of a typed value: turns, peaks and sides have a most, so the wire never gets more points than a
+     * part may have (design-core.js MOST).
+     * @param {string} id the shape
+     * @param {string} k its field
+     * @param {any} v
+     */
+    const kept = (id, k, v) => (SHAPES[id].most && v > SHAPES[id].most[k] ? SHAPES[id].most[k] : v);
+    return { SHAPES, coilGeom, kept };
   }
   const API = { make };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
