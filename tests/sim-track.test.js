@@ -1,0 +1,135 @@
+/* The step by step simulation (sim-track.js) looks at the few machine shapes that can matter during the next steps. The
+   walk over every shape (sim-distance.js) is the reference: at every step both have to give the same numbers, to the last
+   bit. */
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { examplePart, loadExamples, loadSim, randomParts } = require('./helpers');
+const Moves = require('../app/sim-moves.js');
+const Track = require('../app/sim-track.js');
+const { closestPoint, RUN } = require('../app/sim-distance.js');
+
+/* Both work in the same arrays, so the reference runs in a copy of its own. */
+const Walk = ownCopy('../app/sim-distance.js');
+function ownCopy(file) {
+  const key = require.resolve(file),
+    known = require.cache[key];
+  delete require.cache[key];
+  const copy = require(file);
+  require.cache[key] = known;
+  return copy;
+}
+
+const S = loadSim();
+const P = S.cleanProfile(null);
+const same = (a, b) => Object.is(a, b);
+
+/* Follows a move the way the simulation does. Returns how many steps it took, and what differed. */
+function follow(m, ctx) {
+  const mask = m.vel.staticMask || 0,
+    still = mask ? { mask, ready: false, best: Infinity, shape: -1, seg: -1, t: 0 } : null,
+    wrong = [];
+  let steps = 0;
+  if (m.V < 1e-12) return { steps, wrong };
+  Track.start(m, ctx);
+  for (let t = 0; ;) {
+    Track.step(t);
+    const got = { ...RUN, p: closestPoint() };
+    Walk.scan(m.at(t), ctx, m.vel, still);
+    const ref = { ...Walk.RUN, p: Walk.closestPoint() };
+    steps++;
+    /* limits after the end of the move don't have to be the same */
+    const over = (dt) => t + dt >= 1,
+      ok =
+        same(got.best, ref.best) &&
+        got.shape === ref.shape &&
+        (same(got.dt, ref.dt) ||
+          (over(got.dt) && over(ref.dt) && got.dt < Infinity === ref.dt < Infinity)) &&
+        (got.shape < 0 ||
+          t === 0 ||
+          (got.seg === ref.seg && [0, 1, 2].every((k) => same(got.p[k], ref.p[k]))));
+    if (!ok)
+      wrong.push({
+        kind: m.kind,
+        t,
+        got: [got.best, got.shape, got.dt],
+        ref: [ref.best, ref.shape, ref.dt],
+      });
+    if (t >= 1) break;
+    t = Math.min(1, t + Math.max(ref.dt < Infinity ? ref.dt : 1 / m.V, 1e-6));
+  }
+  return { steps, wrong };
+}
+/* every move of the plans of these parts; returns the number of steps */
+function followPlans(parts, { quick = false, ...opt } = {}) {
+  let steps = 0;
+  for (const part of parts) {
+    const R = S.plan(part, P, { optimize: false, quick, ...opt }),
+      ctx = { P, T: R.T, M: R.M, quick };
+    for (const m of R.moves) {
+      const f = follow(m, ctx);
+      steps += f.steps;
+      assert.deepEqual(f.wrong, [], `${part.name}, ${m.kind}`);
+    }
+  }
+  return steps;
+}
+
+test('every step of the examples is the same as with the walk over every shape', () => {
+  const parts = loadExamples().map((e) => examplePart(S, P, e.n));
+  assert.ok(followPlans(parts) > 1500);
+  assert.ok(followPlans(parts, { quick: true }) > 500);
+});
+
+test('the same for random parts and wires, with the moves that hit the machine', () => {
+  assert.ok(followPlans(randomParts(S, P, 7, 10)) > 1500);
+  assert.ok(followPlans(randomParts(S, P, 11, 14), { quick: true }) > 500);
+});
+
+test('the same for a coil, whose wire has many short segments', () => {
+  const pts = Array.from({ length: 16 }, (_, k) => {
+    const a = (k * Math.PI) / 4;
+    return { x: 20 * Math.sin(a), y: 20 - 20 * Math.cos(a), z: 1.5 * k, r: 18 };
+  });
+  assert.ok(followPlans([{ name: 'Coil', material: 'Mild steel', wireD: 2, pts }]) > 400);
+});
+
+test('what the quick way can not follow is left to the walk', () => {
+  const part = examplePart(S, P, 'Cable hook'),
+    R = S.plan(part, P, { optimize: false }),
+    ctx = { P, T: R.T, M: R.M, quick: false };
+  /* a feed so short that the wire's points stay as they are */
+  for (const { end } of R.moves)
+    assert.deepEqual(follow(Moves.mvFeed(end, end.X + 5e-6, ctx), ctx).wrong, []);
+  /* two bends that overlap: the wire is not straight where it meets the die */
+  const tight = [
+    [0, 0, 0],
+    [60, 0, 0],
+    [60, 4, 0],
+    [120, 4, 0],
+  ].map(([x, y, z]) => ({ x, y, z, r: R.T.Rc }));
+  assert.ok(followPlans([{ ...part, name: 'Tight', pts: tight }]) > 10);
+  /* a wire with more corners than there is room for, closest to the machine near its end, and one with as many points as
+     the walk takes */
+  const start = R.moves[0].end,
+    zigzag = (n, step, high) => ({
+      p: Array.from({ length: n }, (_, k) =>
+        k < 2 ? [k ? 400 : -R.T.rn, 0, 0] : [30 + (n - k) * step, 30 + (k % 2) * high, 0],
+      ),
+      lam: Array.from({ length: n }, (_, k) => 400 * k),
+    });
+  for (const [W, deg] of [
+    [zigzag(9000, 0.05, 40), 3],
+    [zigzag(65536, 0.01, 0), 0.01],
+  ]) {
+    const { steps, wrong } = follow(Moves.mvRot({ ...start, W }, start.A + deg, ctx), ctx);
+    assert.ok(steps > 1);
+    assert.deepEqual(wrong, []);
+  }
+  /* the feed adds a point to a wire that is not straight at the die: one too many */
+  const full = zigzag(65536, 0.01, 0);
+  full.p[1] = [1, 1, 0];
+  Track.start(Moves.mvFeed({ ...start, W: full }, start.X + 1, ctx), ctx);
+  Track.step(0);
+  assert.throws(() => Track.step(1), /65537 points; the collision check takes 65536/);
+});
