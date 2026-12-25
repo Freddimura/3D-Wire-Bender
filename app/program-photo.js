@@ -243,7 +243,6 @@
             saveAngle(pt, +PH.res[pt].toFixed(1));
             n++;
           }
-          $('#mInside').checked = false;
           phClose();
           renderMeasure();
           $('#mMsg').textContent =

@@ -79,8 +79,12 @@
   const pins = () => String(I().state.pins || '');
 
   /* ---------- talking to the board ---------- */
+  /* after Stop only questions to the board go out: no setting is written and nothing moves */
+  const READ_LINES = ['$$', '$I'];
+  const STOPPED = 'Stopped.';
   function sendP(l, o = {}) {
     return new Promise((r) => {
+      if (ST.cancel && !READ_LINES.includes(l)) throw new Error(STOPPED);
       if (!I().send(l, { quiet: o.quiet !== false, cb: (ok) => r(!!ok) })) r(false);
     });
   }
@@ -152,9 +156,12 @@
     if (G.st === 'Alarm') {
       log('Unlock ($X) so settings can be written.');
       await sendP('$X');
-      await idle(5000).catch(() => {});
+      await idle(5000).catch(() => {
+        /* still in alarm: the board refuses the next command, which is reported */
+      });
     }
     for (const o of list) {
+      if (ST.cancel) break;
       if (S[o.k] == null && Object.keys(S).length > 10) {
         ST.skipped.push(o);
         log(`$${o.k} ${o.l}: not in this firmware, skipped.`, 'warn');
@@ -170,6 +177,7 @@
       }
     }
     await readAll();
+    if (ST.cancel) throw new Error(STOPPED);
     const S2 = settings();
     for (const o of ST.wrote) {
       const v = S2[o.k];
@@ -184,6 +192,8 @@
   /* ---------- questions in the dialog (no browser pop-ups in an artifact) ---------- */
   function ask(text, opts) {
     return new Promise((r) => {
+      /* the window is closed: nobody could answer, and the setup would stay busy for ever */
+      if (ST.cancel) throw new Error(STOPPED);
       ST.ask = { text, opts, r };
       render();
     });
@@ -420,7 +430,9 @@
     const G = I().state;
     if (G.st === 'Alarm') {
       await sendP('$X');
-      await idle(5000).catch(() => {});
+      await idle(5000).catch(() => {
+        /* still in alarm: the board refuses the next command, which is reported */
+      });
     }
     let mask = parseInt(settings()[3] || '0', 10) || 0;
     const start = mask;
@@ -582,10 +594,10 @@
         try {
           ok = await RUN[s]();
         } catch (e) {
-          log(String(e.message || e), 'err');
+          if (!ST.cancel) log(String(e.message || e), 'err');
         }
         if (ST.cancel) {
-          log('Stopped.', 'warn');
+          log(STOPPED, 'warn');
           break;
         }
         if (!ok) {
@@ -739,6 +751,7 @@
     open();
     if (ST.busy) return;
     ST.busy = true;
+    ST.cancel = false;
     ST.log = [];
     ST.step = 1;
     try {

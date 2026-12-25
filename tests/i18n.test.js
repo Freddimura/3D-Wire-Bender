@@ -32,7 +32,11 @@ function page() {
     /* a table with a row that also fits its own German, the way "$100=66 schreiben" once fitted a settings row */
     WBTextDEPage: {
       translate: (/** @type {string} */ text) =>
-        /^Wert:* \d+$/.test(text) ? text.replace(' ', ': ') : null,
+        text === 'Type $$ first'
+          ? 'Erst $$ eingeben'
+          : /^Wert:* \d+$/.test(text)
+            ? text.replace(' ', ': ')
+            : null,
     },
   });
   vm.runInNewContext(fs.readFileSync(path.join(APP, 'i18n.js'), 'utf8'), {
@@ -90,6 +94,14 @@ test('text the page writes is turned into German', () => {
     'Next',
     'the element keeps its English text as the key',
   );
+});
+
+test('a GRBL command in the German keeps both of its dollar signs', () => {
+  const { text, deliver } = page();
+  const node = text('');
+  node.nodeValue = 'Type $$ first';
+  deliver();
+  assert.equal(node.nodeValue, 'Erst $$ eingeben');
 });
 
 test('its own German does not come back as a change of the page: a row that fits German is applied once', () => {

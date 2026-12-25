@@ -45,6 +45,20 @@
   const isTypo = (drawn, angle) => Math.abs(drawn - angle) >= MAX_OFF;
 
   /**
+   * The bends whose measured angle is far from the drawn one (isTypo), by bend number.
+   * @param {BendGroup[]} groups
+   * @param {Record<string, unknown>} byNumber bend angles by bend number
+   * @returns {number[]}
+   */
+  const typos = (groups, byNumber) =>
+    groups
+      .filter((g) => {
+        const angle = Number(byNumber[g.dn]);
+        return angle > 0 && isTypo(g.theta, angle);
+      })
+      .map((g) => g.dn);
+
+  /**
    * One row of the Measure table: the measured bend angle, its difference from the drawing, the bend's
    * correction, how many runs were measured and how far the last three spread.
    * @param {BendGroup} group
@@ -185,6 +199,7 @@
     LATER_GAIN,
     bendAngle,
     isTypo,
+    typos,
     bendRow,
     learnedPairs,
     applyMeasurements,

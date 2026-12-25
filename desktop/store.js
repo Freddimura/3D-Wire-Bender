@@ -80,6 +80,11 @@ function safeId(id) {
 }
 
 class DiskStore {
+  /**
+   * @param {string} userDataDir
+   * @param {{windowSaveDelayMs?: number, onSaveFailed?: (reason: string) => void}} [opts] onSaveFailed: the
+   *   settings could not be written; called once until a write works again
+   */
   constructor(userDataDir, opts = {}) {
     this.dataDir = path.join(userDataDir, 'data');
     this.partsDir = path.join(this.dataDir, 'parts');
@@ -95,6 +100,13 @@ class DiskStore {
     this._kvVersion = 0;
     /* the background write under way, or null */
     this._kvWrite = null;
+    this._onSaveFailed = opts.onSaveFailed || (() => {});
+    this._saveFailedTold = false;
+
+    /* the parts whose write is under way, by file name: the newest record of each */
+    this._partWrites = new Map();
+    /* the part writes and deletes one after another */
+    this._partQueue = Promise.resolve();
 
     this._winDelayMs = Number.isFinite(opts.windowSaveDelayMs)
       ? Math.max(0, opts.windowSaveDelayMs)
@@ -174,9 +186,12 @@ class DiskStore {
         () => this._kvDirty,
       );
       if (wrote && version === this._kvVersion) this._kvDirty = false;
+      this._saveFailedTold = false;
     } catch (err) {
       this._kvFailed = true;
       console.error('[store] Failed to write settings.json:', err);
+      if (!this._saveFailedTold) this._onSaveFailed(err.code || err.message);
+      this._saveFailedTold = true;
     }
   }
 
@@ -192,6 +207,14 @@ class DiskStore {
         this._kvDirty = false;
       } catch (err) {
         console.error('[store] Failed to write settings.json:', err);
+      }
+    }
+    for (const [sid, doc] of this._partWrites) {
+      try {
+        atomicWriteSync(this._partFile(sid), JSON.stringify(doc, null, 2) + '\n');
+        this._partWrites.delete(sid);
+      } catch (err) {
+        console.error(`[store] Failed to write part ${sid}:`, err);
       }
     }
     this.flushWindowStateSync();
@@ -223,20 +246,43 @@ class DiskStore {
     return out;
   }
 
-  savePart(id, record) {
+  _partFile(sid) {
+    return path.join(this.partsDir, `${sid}.json`);
+  }
+
+  /** @param {() => Promise<unknown>} work */
+  _queuePart(work) {
+    const done = this._partQueue.then(work);
+    /* the caller gets the failure; the next part is written all the same */
+    this._partQueue = done.then(
+      () => {},
+      () => {},
+    );
+    return done;
+  }
+
+  /** Write a part in the background, like the settings. Resolves with the saved record; a failed write rejects. */
+  async savePart(id, record) {
     const sid = safeId(id);
     const doc = { ...record, id: sid };
-    const file = path.join(this.partsDir, `${sid}.json`);
-    atomicWriteSync(file, JSON.stringify(doc, null, 2) + '\n');
+    this._partWrites.set(sid, doc);
+    await this._queuePart(async () => {
+      try {
+        /* flushSync() saved it meanwhile, or a newer record of this part is waiting */
+        const wanted = () => this._partWrites.get(sid) === doc;
+        if (wanted())
+          await atomicWrite(this._partFile(sid), JSON.stringify(doc, null, 2) + '\n', wanted);
+      } finally {
+        if (this._partWrites.get(sid) === doc) this._partWrites.delete(sid);
+      }
+    });
     return doc;
   }
 
-  deletePart(id) {
+  async deletePart(id) {
     const sid = safeId(id);
-    const file = path.join(this.partsDir, `${sid}.json`);
-    if (fs.existsSync(file)) {
-      fs.unlinkSync(file);
-    }
+    this._partWrites.delete(sid);
+    await this._queuePart(() => fs.promises.rm(this._partFile(sid), { force: true }));
     return true;
   }
 
@@ -260,8 +306,24 @@ class DiskStore {
     }
     this._winTimer = setTimeout(() => {
       this._winTimer = null;
-      this.flushWindowStateSync();
+      this._flushWindowState();
     }, this._winDelayMs);
+  }
+
+  /** Write the window's place in the background: it is saved while the window is dragged, also during a run. */
+  async _flushWindowState() {
+    const state = this._winState;
+    try {
+      const wrote = await atomicWrite(
+        this.winFile,
+        JSON.stringify(state, null, 2) + '\n',
+        () => this._winDirty && this._winState === state,
+      );
+      if (wrote && this._winState === state) this._winDirty = false;
+    } catch (err) {
+      /* tried again with the next change, and on quit */
+      console.error('[store] Failed to write window-state.json:', err);
+    }
   }
 
   flushWindowStateSync() {

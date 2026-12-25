@@ -6,9 +6,6 @@
     "max-lines": {
       "count": 1
     },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "no-shadow": {
       "count": 2
     },
@@ -63,9 +60,6 @@
   "app/feed.js": {
     "complexity": {
       "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "app/grblsim.js": {
@@ -86,10 +80,10 @@
   },
   "app/importers.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     },
     "max-lines-per-function": {
-      "count": 2
+      "count": 1
     },
     "max-params": {
       "count": 1

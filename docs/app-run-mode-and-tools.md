@@ -13,6 +13,49 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
 - Program › Settings: the switch says "Allow the pin shift, for bends past the direct limit and bends that hit a pin without it".
 - Tests: `tests/pin-shift.test.js`; in `tests/golden/random-parts.txt` 12 of 102 lines change, all of them plans that hit the machine: 5 of these clear now, the others have fewer hits or close calls.
 
+## Bugs found in the check before the next release (2026-12-25)
+
+- **Control**
+  - Batch: nothing pressed in the 2 s before the next part kept it from starting. _Stop_, _Hold_, Escape, Space, the hold button on the machine, the lid and a driver alarm do now. The parts that are left stay as the quantity, so _Start_ makes them.
+  - First setup: _Stop_ at a question could still flip `$5`, or leave the setup busy until the app was restarted. After _Stop_ the app only reads from the board: it writes no setting and moves nothing.
+  - A queue whose part was stopped had no way out: _Clear_ said "Stop the queue first", and that button showed only between two items. The queue card has _Stop the queue_ while it runs. The part that was stopped can be started again, and its end moves the queue on.
+  - Only the program the queue loaded moves it on. A calibration program that ran in between counted as the queue's item.
+  - The quantity belongs to its program: another program that was loaded after a batch was made as many times as the one before. _Run_ in the program card starts the batch from its first part, as _Start_ on the run screen does.
+  - A typo in a measured angle on the run screen (9 for 90) went into the corrections and the springback calibration (49° of springback from one bend) and into the next part. It is refused now, as in Program › Measure.
+  - A speed test that was closed while the axis moved, or that ended with an alarm, left the raised top speed on the board, and the next test took that speed for the old one.
+  - Machine setup › Directions and Settings no longer stay blocked after a line that was refused before it was sent.
+  - Machine tests: a head rotation limit of 0 means that the head may not turn, as in the planner. It counted as endless.
+  - Bring-up checklist: a click on _Pass_ right after typing a note counts.
+- **Program**
+  - A speed or another value that must be above 0 is refused in the settings; 0 went into the G-code as `F0` until the next start.
+  - _Undo_ of a settings change shows the old values in every field.
+  - The plan of a part that was deleted or cleared while it was being made does not come back.
+  - Calibration: one click on _Next_ is enough while the angles are still being typed, and Tab goes on to the next field, also in Measure.
+  - Photo measurement leaves the switch for inside angles alone. It switched it off, so the angles typed before were read as bend angles.
+- **Design**
+  - The bend and shape dialogs end when the part under them changes (_Undo_, _Delete_, opening another part). _Cancel_ or _OK_ mixed the points of two parts before. _Undo_ while such a dialog is open takes back what the dialog shows. _Cancel_ in the bend dialog also gives a locked angle its old value back.
+  - A new part starts without the folder, tags and notes of the part before; the fields still showed them and saved them into the new part.
+  - _Duplicate_ keeps the dimension locks, the family table and the other details of the part.
+  - The family table takes a value and the click on a button that follows it.
+  - The LRA export and the table on the drawing add up the wire over points without a bend. A point on a straight made the feed before the next bend too short.
+  - Points selected together are no longer selected after _Undo_ or a change of the number of points: _Delete_ could remove others.
+- **Rod changes** (protected code, changed with the owner's go-ahead)
+  - A part could get the joint between two rods inside it: the check before a part knew the joint only once the rod's end had passed the wire sensor. Now it also counts with the rod length. When the joint is expected inside the part, the app asks first (_The rod ends in this part_); _Continue_ feeds the rest of the rod out as scrap, and the part is made from the new rod.
+  - When a rod ends sooner than expected while a part is made (a rod that was in the machine before the app started), the app stops and says how far before the part's end the joint will lie.
+  - The scrap before a part went out in one move, also past the point where the next rod has to be pushed in. It now stops there for the rod change.
+  - After a joint that left the nozzle without being cut off, the end of the next rod was not noticed, and the machine fed without wire. Every rod's end counts now.
+  - After the probe move that finds the rod's end, the app took the whole feed for still to do: it asked for a rod too early, pushed up to 64 mm too much wire, and stopped with "The wire slipped or jammed".
+  - The rod's end is taken from where the sensor switched in the probe move, not from the last count or status report before it.
+- **Import**
+  - DXF: blocks are read (moved, turned, mirrored, scaled, in rows and columns, blocks inside blocks). They were left out without a word. SVG: rounded rectangles keep their corners. Circles, ellipses and linked clones in an SVG, and blocks that can't be read, are named in the notes.
+  - The notes of an import are in German where they were still English ("3 curves were read as …").
+  - _Import a setup…_ checks the parts as _Import_ in the library does, and a part that was changed here since the export is no longer replaced: the file's version is added beside it.
+- **Control, also:** the check before the start refuses programs in inches (`G20`), with another work offset (`G55` to `G59`) or a tool length offset (`G43.1`), whose travel can't be checked. A run that was going on when the app crashed reads as stopped in the run log. The extra feed after a part (_Extra feed after the part_) counts once, also in the queue's wire and rods. The queue shows its rods right after the start. The first setup says how far `$H` seeks on Rabbit GRBL (1.1 × the max travel: 13.2 mm and 22°); the values are the same.
+- **Saving:** parts and the window's place are written in the background, as the settings are, so a slow disk does not hold up the machine's serial port. When the settings can't be written (a full disk), the app says so. A serial adapter that refuses DTR or RTS is noted in the diagnostics report.
+- **Drawings and files:** the PDF writes letters its font lacks as the nearest ones (ř as r, ≤ as <=) and shows € and curly quotes; the date on a drawing and in the setup file's name is the local day; the setup sheet has its text sizes; the halves of a cut part keep the folder and tags.
+- **Everywhere:** one Enter answers one question (a second question that followed was answered by the same key press); Settings opens with every section after a search; the German interface shows `$$` and not `$`.
+- Tested in the browser tests (`tests/web/editing.test.js`, `control.test.js`, `rods.test.js`, `import.test.js`) and the engine tests; each new test fails on the code before. Control was tested on the simulator only. Homing, streaming, the `$` values and the firmware are unchanged; the batch pause, the first setup and the rod changes are in the protected code and were changed with the owner's go-ahead.
+
 ## Curves come out as drawn (2026-12-25)
 
 - **A curve made in small steps came out up to 5° short.** The disc turns about its own axis and the wire about the nozzle edge, so the wire turns 0.93 to 1.11 times as far as the disc while a step pushes on the curve. Program took them as equal (one-stroke bends have had the exact geometry since 2026-12-20). A half circle of R 30 in 2 mm wire ended 3.4° short and 2.4 mm off, a quarter circle of R 100 in 1 mm wire 4.7° and 3.1 mm, two turns of a Ø60 coil 12° and 5.5 mm, while the shape check said 0 mm. Each step now turns the disc to where the pin holds the wire at the step's angle, and curves are within the _Arc tolerance_ (0.1 mm).
@@ -1139,6 +1182,8 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - Rabbit GRBL's answers (2026-12-23) come from its source at v1.6.2, not from a board: the welcome line "Rabbit GRBL v1.6.2 Build 20260322", `[VER:1.1h.20260322]`, `[OPT:MPH]` without buffer sizes, and Y, Z and A at +2 after `$H`. On the first connection, press the console's reset button and check that the console says "GRBL reset", and that the setup wizard says "Rabbit GRBL found". A board with another firmware version may print another welcome line; `WBGrblSender.isWelcome` then needs it.
 - Electron 45 (2026-12-21): the native serial port (`serialport` 12) and the feed monitor's port were tested on the simulators only. Before a release, connect the Rabbit board and the Pico on Windows and macOS with an installed build.
 - Plain-bend pin geometry (2026-12-20): the disc angle assumes the leg leaves the die tangentially and the pin touches the straight leg. Check on the machine with a few test bends (30°, 90°, 135°) before trusting springback learned before this change.
+- Rod changes (2026-12-25) were tested on the simulators only. On the machine, let one rod run out: the pause for the next rod must come while the front rolls still hold the old one, and the joint must lie just outside the nozzle when the app asks to cut the scrap off. Check the rod length in the feed card first.
+- The 2 s pause between the parts of a batch (2026-12-25) was tested on the simulators only. On the machine, press the hold button in that pause once: the next part must not start.
 - Operator keys and the safety bar (2026-12-12) were tested on the simulators only. On the Rabbit board, check that Space (feed hold) and Escape (Stop) reach the board quickly while it streams, and that Escape during a jog still cancels it.
 - v5 pin lift, head limit and head homing (2026-12-22) were worked out from the v5 model and tested on the simulator only. On the machine, check that Y10 lifts the pins 10 mm (`$101` = 230.006; start with a small move), that the cables are free at A ±180°, and over how many degrees the A sensor stays on: jog A past the screw in small steps and note where `A` appears and disappears under Inputs in Control. The estimate is 5–8°; the 1° search steps need at least 2°.
 - CAD v3 homing (2026-12-11) was tested on the simulator only. Check on the machine: the real trigger window of each screw head (design estimate ±3–5° on Z; the search steps need at least 4° in total; A: see above), that each trigger is centred on the axis zero, that the Y sensor switches about 0.5 mm above the hard stop at Y0 (the Y search can overrun the trigger by up to 0.25 mm), that Rabbit GRBL bounds the homing seek by `$131`–`$133`, and that `$H` locates the + edge of each target repeatably (Machine tests › Homing repeatability).

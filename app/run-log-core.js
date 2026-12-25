@@ -37,12 +37,18 @@
    */
 
   /**
-   * The stored log: entries with an id, the newest MAX_ENTRIES.
+   * The stored log when the app starts: entries with an id, the newest MAX_ENTRIES. No run survives a closed or
+   * crashed app, so an entry that is still running was stopped with it (its end is not known).
    * @param {unknown} saved the parsed wirecam.runlog value
    * @returns {RunEntry[]}
    */
   const cleanRunLog = (saved) =>
-    Array.isArray(saved) ? saved.filter((x) => x && x.id).slice(-MAX_ENTRIES) : [];
+    Array.isArray(saved)
+      ? saved
+          .filter((x) => x && x.id)
+          .slice(-MAX_ENTRIES)
+          .map((x) => (x.state === RUNNING ? { ...x, state: sender().JOB.STOPPED } : x))
+      : [];
 
   /**
    * The entry for a run that starts now.

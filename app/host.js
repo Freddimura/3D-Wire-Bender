@@ -52,6 +52,15 @@
     origClear.call(this);
   };
 
+  if (host.kv.onSaveFailed)
+    host.kv.onSaveFailed((reason) => {
+      if (window.WBMsg)
+        window.WBMsg(
+          `The settings could not be saved to disk (${reason}). Check the free space and the rights of the data folder; changes are lost when the app closes.`,
+          { pop: 1 },
+        );
+    });
+
   // Unified native Save dialog helper used across Design, Program, and Control
   window.WBSaveFile = async (filename, data, opts = {}) => {
     let res;
