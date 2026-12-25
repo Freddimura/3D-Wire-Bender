@@ -97,3 +97,77 @@ test('a part named by its group goes in that group; other names are guessed', ()
     ['lift'],
   );
 });
+
+test('a flat part (a surface without a thickness) still gets a box', () => {
+  const pos = [0, 0, 5, 40, 0, 5, 40, 30, 5, 0, 30, 5],
+    idx = [0, 1, 2, 0, 2, 3];
+  const boxes = M.partBoxes(pos, idx, M.bbox(pos), M.volume(pos, idx), 60, {});
+  assert.equal(boxes.length, 1);
+  assert.deepEqual([boxes[0].min[0], boxes[0].max[0], boxes[0].max[1]], [0, 40, 30]);
+});
+
+/* a ramp: half of its box, so it takes many shapes */
+function ramp([x, y, z], size) {
+  const corners = [
+      [0, 0, 0],
+      [1, 0, 0],
+      [0, 0, 1],
+      [0, 1, 0],
+      [1, 1, 0],
+      [0, 1, 1],
+    ],
+    pos = corners.flatMap(([a, b, c]) => [x + a * size, y + b * size, z + c * size]),
+    idx = [0, 1, 2, 3, 5, 4, 0, 3, 4, 0, 4, 1, 1, 4, 5, 1, 5, 2, 2, 5, 3, 2, 3, 0];
+  return { pos, idx, bb: M.bbox(pos), vol: M.volume(pos, idx) };
+}
+const shapesOf = (parts) => parts.reduce((n, part) => n + part.boxes.length, 0);
+/* some box of the part reaches to each side of it */
+const isCovered = ({ boxes, bb }) =>
+  [0, 1, 2].every(
+    (k) =>
+      Math.min(...boxes.map((box) => box.min[k])) <= bb.min[k] + 1e-6 &&
+      Math.max(...boxes.map((box) => box.max[k])) >= bb.max[k] - 1e-6,
+  );
+
+test('a machine of very many parts: small parts far from the wire get coarser shapes, none is left out', () => {
+  const part = (at, size) => {
+      const solid = ramp(at, size);
+      return { ...solid, boxes: M.partBoxes(solid.pos, solid.idx, solid.bb, solid.vol, 60, {}) };
+    },
+    /* the nozzle's nose: a turned part, whose shapes are cylinders and not made from boxes */
+    nose = () => ({
+      ...ramp([-40, -20, -20], 40),
+      boxes: Array.from({ length: 40 }, (_, i) => ({ r: 5 + i / 4, lo: i - 48, hi: i - 47 })),
+    }),
+    make = () => [
+      nose(),
+      part([-900, 0, 0], 300), // large
+      ...Array.from({ length: 40 }, (_, i) => part([-400 - 60 * i, 200, 0], 40)),
+    ];
+  const before = make(),
+    parts = make();
+  M.thinOut(parts, shapesOf(parts));
+  assert.deepEqual(parts, before, 'a machine that is small enough stays as it is');
+  for (const { boxes } of before) assert.ok(boxes.length > 5, `${boxes.length} shapes`);
+  M.thinOut(parts, 200);
+  assert.ok(shapesOf(parts) <= 200, `${shapesOf(before)} → ${shapesOf(parts)} shapes`);
+  assert.deepEqual(parts[0].boxes, before[0].boxes, 'the part near the wire keeps its shapes');
+  assert.deepEqual(parts[1].boxes, before[1].boxes, 'the large part keeps its shapes');
+  assert.ok(parts.slice(1).every(isCovered));
+});
+
+test('an imported machine has 12,000 shapes at most, and every part is in it', () => {
+  const meshes = Array.from({ length: 2000 }, (_, i) => {
+    const { pos, idx } = ramp([-400 - 50 * (i % 40), 200 + 50 * Math.floor(i / 40), 0], 40);
+    return {
+      name: `Bracket ${i}`,
+      attributes: { position: { array: pos } },
+      index: { array: idx },
+    };
+  });
+  const { ok, parts } = M.convert({ success: true, root: { children: [] }, meshes });
+  assert.ok(ok);
+  assert.equal(parts.length, 2000);
+  assert.ok(shapesOf(parts) <= 12000, `${shapesOf(parts)} shapes`);
+  assert.ok(parts.every(isCovered));
+});

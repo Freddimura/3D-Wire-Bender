@@ -119,7 +119,6 @@
    */
   function cleanModel(list) {
     return list
-      .slice(0, 4000)
       .map((q) => q && typeof q === 'object' && q.g !== 'ignore' && cleanShape(q))
       .filter(Boolean)
       .flatMap((q) => (q.die ? aroundDie(q) : [q]));

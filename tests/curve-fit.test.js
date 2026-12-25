@@ -129,3 +129,87 @@ test('a wide curve may turn farther than one bend: it is made in small steps, an
   assert.equal(farthest(T.Rc), 150);
   assert.ok(farthest(30) > 178 && farthest(30) < 179);
 });
+
+test('a curve far too large for its legs is one bend with an error, not thousands of steps', () => {
+  /* a radius with a few zeros too many: its steps would need more memory than there is */
+  const plan = (r, dir) => {
+    const part = partOf([
+      { x: 0, y: 0, z: 0, r: 0 },
+      { x: 60, y: 0, z: 0, r },
+      { x: 60, y: 40, z: 0, r: 0 },
+    ]);
+    return S.plan(part, P, { optimize: false, dir });
+  };
+  for (const r of [2500, 1e9])
+    for (const dir of ['fwd', 'rev']) {
+      const { bends, errors } = plan(r, dir);
+      assert.equal(bends.length, 1, `R ${r} from the ${dir === 'fwd' ? 'first' : 'last'} point`);
+      assert.deepEqual(
+        errors.map((error) => error.msg).sort(),
+        [
+          `Segment 0–1: the bends at each end overlap by ${r - 60} mm.`,
+          `Segment 1–2: the bends at each end overlap by ${r - 40} mm.`,
+        ],
+        'the same words from both ends',
+      );
+    }
+  assert.ok(plan(30, 'fwd').bends.length > 5, 'one that fits is still made in steps');
+});
+
+test('a curve that does not fit stays in the way of its neighbours only', () => {
+  /* the large curve takes more than the straight between them; the small one is made in its steps */
+  const part = partOf([
+      { x: 0, y: 0, z: 0, r: 0 },
+      { x: 100, y: 0, z: 0, r: 400 },
+      { x: 100, y: 60, z: 0, r: 20 },
+      { x: 180, y: 60, z: 0, r: 0 },
+    ]),
+    { bends, errors } = S.plan(part, P, { optimize: false }),
+    at = (point) => bends.filter((bend) => bend.pt === point).length;
+  assert.equal(at(1), 1);
+  assert.ok(at(2) > 5, `the small one takes ${at(2)} steps`);
+  assert.deepEqual(
+    errors.map((error) => error.msg).filter((msg) => /overlap/.test(msg)),
+    [
+      'Segment 0–1: the bends at each end overlap by 300 mm.',
+      'Segment 1–2: the bends at each end overlap by 360 mm.',
+    ],
+  );
+});
+
+/** @param {{turns: number, across: number, pitch: number}} size */
+function spring({ turns, across, pitch }) {
+  const { SHAPES } = require('../app/design-shapes.js').make(() => ({ M, wireD: 2 }));
+  const points = SHAPES.coil.gen({
+    D: across,
+    dm: 'out',
+    p: pitch,
+    t: turns,
+    hand: 1,
+    k: 8,
+    Li: 30,
+    Lo: 30,
+  });
+  return partOf(points);
+}
+
+test('a wire of too many bends for its length is refused at once, in words', () => {
+  const plan = S.plan(spring({ turns: 160, across: 32, pitch: 8 }), P, { optimize: false });
+  assert.equal(plan.moves.length, 0);
+  assert.match(plan.errors.at(-1).msg, /^The part takes \d+ bends .* and \d+ mm of wire: too much/);
+  const { coll, time, errors } = S.summarize(plan);
+  assert.equal(coll, 0);
+  assert.equal(time, 0);
+  assert.equal(errors.length, plan.errors.length);
+  const short = S.plan(spring({ turns: 3, across: 32, pitch: 8 }), P, { optimize: false });
+  assert.ok(short.moves.length > 0);
+  assert.ok(!short.errors.some((error) => /too much/.test(error.msg)));
+});
+
+test('a spring of 50 turns, 15 mm wide, is about the longest that is planned', () => {
+  /* the first step of the planner: the whole plan takes two minutes */
+  const starts = (turns) =>
+    !S.planGen(spring({ turns, across: 15, pitch: 3 }), P, { optimize: false }).next().done;
+  assert.ok(starts(50));
+  assert.ok(!starts(55));
+});

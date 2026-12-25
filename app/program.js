@@ -2227,6 +2227,8 @@
       /* the busy bar is an extra: planning goes on without it */
     }
   }
+  /* the program of the plan; none when the planner left the part out (too large, no two points) */
+  const programText = () => (R.moves.length ? S.gcode(R) : '');
   function finish(res) {
     planIdle();
     /* a plan started before the part did: the running part keeps its plan, this change is planned when it ends */
@@ -2243,7 +2245,7 @@
       console.warn(e);
     }
     try {
-      G = S.gcode(R);
+      G = programText();
     } catch (e) {
       G = '; ' + e.message;
     }
@@ -2396,9 +2398,9 @@
     const acc = accOf(),
       crit = acc ? acc.dims.filter((d) => d.crit) : [],
       critBad = crit.filter((d) => d.ok === false).length;
-    e.innerHTML = `<div class="tile st ${st.cls}"><span>Simulation</span><b>${esc(st.t)}</b><small>shape within ${R.shapeDev < 0.01 ? '0.01' : fx(R.shapeDev, 3)} mm of the drawing</small></div>
+    e.innerHTML = `<div class="tile st ${st.cls}"><span>Simulation</span><b>${esc(st.t)}</b><small>${R.moves.length ? `shape within ${R.shapeDev < 0.01 ? '0.01' : fx(R.shapeDev, 3)} mm of the drawing` : 'Not simulated'}</small></div>
   <div class="tile ${ccls}"><span>Closest approach <i class="tip" tabindex="0" data-tip="The smallest gap between the wire and any machine part over the whole run, found by checking every move continuously (${R.moves.reduce((a, m) => a + m.res.samples.length, 0).toLocaleString()} samples spaced so no contact can fall between them). Margin ${fx(P.margin)} mm.">?</i></span><b class="c ${ccls}">${clr}${mi && mi.res.min >= 0 ? ' mm' : ''}</b><small>${mi ? esc(S.moveName(mi, R) + ' · ' + (mi.res.prim ? S.partName(mi.res.prim.n) : '')) : ''}</small></div>
-  <div class="tile"><span>Run time</span><b>${mmss(R.time)}</b><small>${fx(R.U, 1)} mm of wire · from the ${R.rev ? 'last' : 'first'} point</small></div>
+  <div class="tile"><span>Run time</span>${R.moves.length ? `<b>${mmss(R.time)}</b><small>${fx(R.U, 1)} mm of wire · from the ${R.rev ? 'last' : 'first'} point</small>` : '<b>—</b>'}</div>
   ${T.force && T.force.lvl !== 'ok' ? forceTile(T) : ''}
   ${critBad ? `<button type="button" class="paccbad" id="pAccBad">Accuracy: ${critBad} of ${crit.length} critical out of tolerance</button>` : ''}`;
     const ab = $('#pAccBad');
@@ -3598,7 +3600,7 @@
     P.lidMode = +e.target.value;
     saveP();
     if (R) {
-      G = S.gcode(R);
+      G = programText();
       $('#pG').value = G;
     }
   };
@@ -3607,7 +3609,7 @@
     $('#pCutOnF').hidden = $('#pCutDwF').hidden = P.cutMode !== 1;
     saveP();
     if (R) {
-      G = S.gcode(R);
+      G = programText();
       $('#pG').value = G;
     }
   };
@@ -3616,7 +3618,7 @@
     P.cutOff = P.cutOn === 3 ? 5 : 9;
     saveP();
     if (R) {
-      G = S.gcode(R);
+      G = programText();
       $('#pG').value = G;
     }
   };
@@ -3626,7 +3628,7 @@
       P.cutDwell = v;
       saveP();
       if (R) {
-        G = S.gcode(R);
+        G = programText();
         $('#pG').value = G;
       }
     }
@@ -3635,7 +3637,7 @@
     P.prompts = P.cutPause = e.target.checked;
     saveP();
     if (R) {
-      G = S.gcode(R);
+      G = programText();
       $('#pG').value = G;
     }
   };
@@ -3654,14 +3656,16 @@
       return;
     }
     if (!Array.isArray(a)) return ($('#pModelMsg').textContent = 'The list must be a JSON array.');
-    const c = S.cleanModel(a);
+    const c = S.cleanModel(a),
+      /* one by one, as a part at the exit becomes several shapes */
+      skipped = a.filter((q) => !S.cleanModel([q]).length).length;
     if (!c.length) return ($('#pModelMsg').textContent = 'No valid parts found in the list.');
     P.model = c;
     P.machine = null;
     saveP();
     renderSettings();
     $('#pModelMsg').textContent =
-      `Applied ${c.length} parts${c.length < a.length ? ` (${a.length - c.length} skipped as invalid)` : ''}.`;
+      `Applied ${a.length - skipped} parts${skipped ? ` (${skipped} skipped as invalid)` : ''}.`;
     invalidate();
   };
   $('#pModelReset').onclick = () => {

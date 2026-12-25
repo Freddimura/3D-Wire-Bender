@@ -192,6 +192,12 @@
       return res;
     }
     job.base = base;
+    const over = tooMuch(job);
+    if (over) {
+      res.errors = res.errors.concat(over);
+      res.ms = 0;
+      return res;
+    }
     const shape = shapeOf(base, job.T),
       dirs = directionsOf(job);
     res.shape = { kind: shape.kind, label: shape.label, sig: shape.sig };
@@ -669,7 +675,7 @@
      its drawn arc: the steps still fit when the arc is a little too long for the straight, but another part comes out. */
   function geometryErrors(G, Pts, P0s, T, P) {
     const errs = [],
-      curves = new Set(Pts.info.map((q) => q.pt)),
+      curves = new Set(Pts.info.map((q) => q.pt).concat(Pts.unfit)),
       takes = P0s.map((_, i) => tangentLength(P0s, i, curves.has(P0s.idx[i]) ? P0s.rad[i] : T.Rc));
     if (G.U > P.maxStock + 1e-6)
       errs.push({
@@ -682,10 +688,24 @@
       const curve = curves.has(from) || curves.has(to);
       errs.push({
         bend: Pts.idx.lastIndexOf(from),
-        msg: `Segment ${from}–${to}: ${curve ? '' : `with the machine's bend radius (R ${fx(T.Rc)}) `}the bends at each end overlap by ${fx(over)} mm.`,
+        msg: `Segment ${Math.min(from, to)}–${Math.max(from, to)}: ${curve ? '' : `with the machine's bend radius (R ${fx(T.Rc)}) `}the bends at each end overlap by ${fx(over)} mm.`,
       });
     }
     return errs;
+  }
+  /* A plan keeps the wire as it is at every bend, so its time and its memory grow with the bends (a curve counts every
+     step) times the wire. This many bends times mm of wire take about two minutes and 2 GB: a spring of 50 turns, 15 mm
+     wide, which is all of a 2.5 m rod. Much more would close the app. */
+  const MOST_WORK = 4.5e6;
+  /* what is wrong with a part that is more than this, else null */
+  function tooMuch({ base, T, P }) {
+    const Pts = expandSteps(base, T, P),
+      G = camGeometry(Pts, T),
+      nb = G.n - 2;
+    if (!(nb * G.U > MOST_WORK)) return null;
+    return geometryErrors(G, Pts, base, T, P).concat({
+      msg: `The part takes ${nb} bends (a curve counts every step) and ${fx(G.U, 0)} mm of wire: too much to check in one piece. Make it shorter, or give curves a larger arc tolerance (Program › Tooling).`,
+    });
   }
   /* the moves of one greedy pass at one head-angle offset rho: bend by bend, the first candidate that clears; then the
    tail, the warnings and the shape check */

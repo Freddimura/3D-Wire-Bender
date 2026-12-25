@@ -170,11 +170,11 @@ test('of the ways to put the wire in, the one with the fewest errors is taken, w
   const near = smaller(randomParts(S, PLAIN, 2, 4)[3], 2.5),
     plan = S.plan(near, S.cleanProfile({ rotLimit: 80, margin: 15 }), { optimize: false });
   assert.deepEqual([plan.coll, plan.errors.length], [0, 0]);
-  /* two parts that can't be made. The first hits less with one error more; the second has one more error when it is
-     turned by 180°, and far fewer when it is turned by 90°. */
+  /* two parts that can't be made. The first hits less with one error more; the second has two errors fewer when it is
+     turned by 90°. */
   for (const [seed, i, profile] of [
     [44, 7, { rotLimit: 60, zMax: 100, zMin: -100 }],
-    [21, 3, { rotLimit: 45 }],
+    [28, 5, { rotLimit: 45 }],
   ]) {
     const part = randomParts(S, PLAIN, seed, 8)[i],
       P = S.cleanProfile(profile),

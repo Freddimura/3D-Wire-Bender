@@ -63,24 +63,53 @@
       d = th / N;
     return { N, d, dev: dR * (1 / Math.cos(d / 2) - 1), feed: 2 * dR * Math.tan(d / 2) };
   }
+  /* the curves of a part: for each bend point made in steps its directions, angle and steps, and how far from the point
+     (reach, mm) its first and last step are; else null */
+  function curvesOf(Pts, T, P) {
+    return Pts.map((q, i) => {
+      if (i < 1 || i > Pts.length - 2) return null;
+      const R = Pts.rad[i],
+        a = norm(sub(q, Pts[i - 1])),
+        b = norm(sub(Pts[i + 1], q)),
+        th = Math.acos(clamp(dot(a, b), -1, 1)),
+        sp = th < 179 * DEG ? stepPlan(R, th, T, P) : null;
+      return sp && { R, a, b, th, sp, reach: R * (Math.tan(th / 2) - Math.tan(sp.d / 2)) };
+    });
+  }
+  /* Takes out the curves that don't fit between the points beside them, the larger of two first, and returns their
+     points: the wire would run back from the end of one curve to the start of the next. */
+  function takeOutUnfit(Pts, curves) {
+    const unfit = [],
+      reach = (i) => (curves[i] ? curves[i].reach : 0);
+    for (let i = 0; i + 1 < Pts.length; i++)
+      while (reach(i) + reach(i + 1) >= len(sub(Pts[i + 1], Pts[i]))) {
+        const k = reach(i) > reach(i + 1) ? i : i + 1;
+        curves[k] = null;
+        unfit.push(Pts.idx[k]);
+      }
+    return unfit;
+  }
+  /* The bends the machine makes: a curve becomes its steps. A curve that doesn't fit stays one bend with the machine's
+     radius (its point is in out.unfit, and the plan names it as an error). */
   function expandSteps(Pts, T, P) {
-    const out = /** @type {any[] & {idx?: any[], step?: any[], info?: any[]}} */ ([Pts[0]]),
+    const out =
+        /** @type {any[] & {idx?: any[], step?: any[], info?: any[], unfit?: number[]}} */ ([
+          Pts[0],
+        ]),
       idx = [Pts.idx[0]],
       step = [null],
-      info = [];
+      info = [],
+      curves = curvesOf(Pts, T, P);
+    out.unfit = takeOutUnfit(Pts, curves);
     for (let i = 1; i < Pts.length - 1; i++) {
-      const R = Pts.rad[i],
-        a = norm(sub(Pts[i], Pts[i - 1])),
-        b = norm(sub(Pts[i + 1], Pts[i])),
-        th = Math.acos(clamp(dot(a, b), -1, 1));
-      const sp = th < 179 * DEG ? stepPlan(R, th, T, P) : null;
-      if (!sp) {
+      if (!curves[i]) {
         out.push(Pts[i]);
         idx.push(Pts.idx[i]);
         step.push(null);
         continue;
       }
-      const n = norm(cross(a, b)),
+      const { R, a, b, th, sp } = curves[i],
+        n = norm(cross(a, b)),
         tR = R * Math.tan(th / 2),
         h = R * Math.tan(sp.d / 2);
       let q = axpy(Pts[i], a, -tR + h),

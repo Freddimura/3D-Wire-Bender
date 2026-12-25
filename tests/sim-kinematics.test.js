@@ -6,8 +6,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { examplePart, loadExamples, loadSim, randomFrom, randomParts } = require('./helpers');
 const {
+  bentW,
   crossAt,
   discFor,
+  feedW,
   forkAngle,
   legAngle,
   legLead,
@@ -232,4 +234,30 @@ test('the leg never turns faster than legLead says', () => {
     }
   /* pins so near the die that there is no such limit */
   assert.equal(legLead({ hr: 7, wr: 1, rn: 1.5, Rc: 2.5 }, { pinR: 12 }), Infinity);
+});
+
+test('a long wire gives back the very same points after it was packed away', () => {
+  const T = S.tooling(P, 2, 'Mild steel'),
+    rnd = randomFrom(5),
+    copy = ({ p, lam }) => structuredClone({ p, lam });
+  let along = 0;
+  const p = [],
+    lam = [];
+  for (let i = 0; i < 1500; i++) {
+    p.push([along, 30 * rnd(), 30 * rnd()]);
+    lam.push(along);
+    along += 0.1 + rnd();
+  }
+  const long = [feedW({ p, lam }, 12.3, P.rn), bentW({ p, lam }, 0.7, 1, 20, T)],
+    before = long.map(copy);
+  for (const wire of long)
+    assert.ok(wire.p.length > 400 && 'packed' in wire, 'a wire this long is kept packed');
+  for (let i = 0; i < 200; i++) feedW({ p, lam }, i, P.rn);
+  for (const [i, wire] of long.entries()) {
+    assert.equal(wire.open, null, 'packed, as many others were used since');
+    assert.deepEqual(copy(wire), before[i]);
+    assert.equal(wire.p, wire.p, 'and it stays unpacked while it is used');
+  }
+  const short = feedW({ p: p.slice(0, 50), lam: lam.slice(0, 50) }, 1, P.rn);
+  assert.ok(!('packed' in short));
 });

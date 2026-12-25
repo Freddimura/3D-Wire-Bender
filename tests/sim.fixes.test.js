@@ -90,3 +90,24 @@ test('G-code from a plan with errors says NOT SAFE TO RUN at the top and names t
     /NOT SAFE/,
   );
 });
+
+test('every shape of an imported machine is checked, also the last one of a very large machine', () => {
+  const far = (i) => ({
+      n: `Screw ${i}`,
+      g: 'fixed',
+      t: 'box',
+      min: [-900 - i, 500, 500],
+      max: [-899 - i, 501, 501],
+    }),
+    machine = Array.from({ length: 6000 }, (_, i) => far(i)),
+    inTheWay = { n: 'Guard', g: 'fixed', t: 'box', min: [60, -10, -10], max: [70, 10, 10] },
+    check = (model) => {
+      const P = S.cleanProfile({ model });
+      return S.plan(partOf('Z bracket', P), P, { optimize: false });
+    };
+  assert.equal(S.cleanProfile({ model: machine }).model.length, 6000);
+  assert.equal(check(machine).coll, 0);
+  const hit = check([...machine, inTheWay]);
+  assert.ok(hit.coll > 0, 'the guard in front of the nozzle is hit');
+  assert.equal(S.summarize(hit).hit.prim, 'guard');
+});

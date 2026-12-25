@@ -21,11 +21,13 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
     const w = new Worker('planworker.js');
     w.jobs = new Map(); // what it has to do, by id, in the order it was handed over
     w.seen = 0; // when it last said something, or got something to do
+    w.works = false; // whether it ever said something
     if (builtinModel) w.postMessage({ t: 'model', model: builtinModel });
     w.onmessage = (e) => {
       const m = e.data,
         j = w.jobs.get(m.id);
       w.seen = Date.now();
+      w.works = true;
       if (m.t === 'warm') bootSoon();
       if (!j) return;
       if (m.t === 'prog') {
@@ -41,14 +43,17 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
     };
     w.onerror = (e) => {
       e.preventDefault && e.preventDefault();
-      POOL.ok = false;
-      retire(w);
+      /* A worker that never said anything can't run here: the page plans by itself. One that did ran out of memory over
+         its plan. The page would too, and close with it. */
+      if (!w.works) POOL.ok = false;
+      retire(w, w.works);
     };
     POOL.ws.push(w);
     return w;
   }
-  /* gives up on a worker: the page makes the plan it was at, the ones behind that go to another worker */
-  function retire(w) {
+  /* gives up on a worker: the page makes the plan it was at (or, if the worker died of that plan, nobody does), the ones
+     behind that go to another worker */
+  function retire(w, died = false) {
     const [current, ...waiting] = w.jobs.values();
     w.jobs.clear();
     POOL.ws = POOL.ws.filter((x) => x !== w);
@@ -58,7 +63,8 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
       /* the worker is already gone */
     }
     POOL.q.unshift(...waiting);
-    if (current) current.fallback();
+    if (current && died) current.rej(new Error('The part is too large to check'));
+    else if (current) current.fallback();
     poolNext();
   }
   setInterval(() => {
