@@ -107,3 +107,25 @@ test('a curve that needs more straight than it has is an error in Program too', 
   assert.match(errorsInProgram(shared(22, 2))[0], /^Segment \d–\d: .* overlap by 0\.5 mm\.$/);
   assert.ok(!errorsInProgram(shared(40, 20)).some((msg) => msg.includes('overlap')));
 });
+
+test('a wide curve may turn farther than one bend: it is made in small steps, and the nozzle stops a sharp one', () => {
+  const hook = (r, turn = 155) => {
+    const leg = 60 + r * Math.tan((turn / 2) * DEG),
+      [c, s] = [Math.cos(turn * DEG), Math.sin(turn * DEG)];
+    return partOf([
+      { x: 0, y: 0, z: 0, r: 0 },
+      { x: leg, y: 0, z: 0, r },
+      { x: leg + leg * c, y: leg * s, z: 0, r: 0 },
+    ]);
+  };
+  const hits = (part) => S.summarize(S.plan(part, P, { optimize: false })).coll;
+  assert.deepEqual(errorsInDesign(hook(30)), []);
+  assert.equal(hits(hook(30)), 0);
+  assert.deepEqual(errorsInDesign(hook(T.Rc)), ['Point 1: bend of 155° exceeds the 150° limit.']);
+  assert.ok(hits(hook(T.Rc)) > 0);
+  /* the safe range of the angle ends there too */
+  const farthest = (r) =>
+    D.largestAngle(D.compute(hook(r, 90), M, { stepTool: () => ({ T, P }) }).V[1], M);
+  assert.equal(farthest(T.Rc), 150);
+  assert.ok(farthest(30) > 178 && farthest(30) < 179);
+});

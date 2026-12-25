@@ -227,9 +227,24 @@
     return outOfTravel(bends, M.rotLimit, turn).map(({ i }) => i);
   }
 
+  /* A curve wider than the machine's own bend is made in small steps: such bends get their step plan. Returns the machine
+     profile, or nothing when the check runs without the machine's tooling. */
+  function planSteps(V, stepTool) {
+    const { T, P: profile } = typeof stepTool === 'function' ? stepTool() : {};
+    if (T && root.WBSim)
+      for (const v of V) if (v.theta > EPS) v.steps = root.WBSim.stepPlan(v.r, v.theta, T, profile);
+    return profile;
+  }
+
+  /**
+   * How far a bend may turn (°): a single one up to the machine's limit, a curve in small steps nearly all the way round.
+   * @param {{steps?: any}} bend from the check (compute)
+   * @param {{maxBend?: number}} M the machine's limits
+   */
+  const largestAngle = ({ steps }, { maxBend }) => (steps ? 178.9 : Math.min(179, maxBend || 179));
+
   function compute(part, M, opt = {}) {
-    const locked = opt.locked || new Set(),
-      stepTool = opt.stepTool;
+    const locked = opt.locked || new Set();
     const P = part.pts.map((p) => V3(p.x, p.y, p.z)),
       n = P.length,
       segs = [];
@@ -252,6 +267,7 @@
       A: null,
       cum: 0,
       lvl: null,
+      steps: null,
     }));
     for (let i = 1; i < n - 1; i++) {
       const a = segs[i - 1].dir,
@@ -334,21 +350,16 @@
     };
     const up = (x) => Math.ceil(x * 100 - 1e-6) / 100;
     if (n < 2) iss.push({ lvl: 'info', msg: 'Add at least two points to make a wire.' });
+    const profile = planSteps(V, opt.stepTool);
     /* between two step-bent curves (a coil, an S-curve) the machine only feeds half a step on each side plus the straight,
      like between steps, so the step-bending minimum applies instead of the one for a fresh bend */
-    const stT = typeof stepTool === 'function' ? stepTool() : {},
-      halfF = (v) => {
-        if (!stT.T || !root.WBSim || !(v.theta > EPS) || !(v.r > stT.T.Rc + 0.01)) return null;
-        const sp = root.WBSim.stepPlan(v.r, v.theta, stT.T, stT.P);
-        return sp ? sp.feed / 2 : null;
-      };
     S.forEach((s, i) => {
       if (i > 0 && i < S.length - 1) {
-        const a = halfF(V[i]),
-          b = halfF(V[i + 1]);
-        if (a != null && b != null) {
+        const a = V[i].steps,
+          b = V[i + 1].steps;
+        if (a && b) {
           s.cont = true;
-          s.eff = s.straight + a + b;
+          s.eff = s.straight + (a.feed + b.feed) / 2;
         }
       }
     });
@@ -389,7 +400,7 @@
           lenFix,
         );
       else if (s.cont) {
-        const mf = Math.max(0.05, +(stT.P && stT.P.stepMinFeed) || 0.3);
+        const mf = Math.max(0.05, +(profile && profile.stepMinFeed) || 0.3);
         if (s.eff < mf - 1e-6)
           add(
             'err',
@@ -439,7 +450,7 @@
           `Open the bend to ${fmt(lim, 1)}°. The part after point ${i} turns with it.`,
           { k: 'bend', v: i, A: lim },
         );
-      else if (a > M.maxBend)
+      else if (a > M.maxBend && !v.steps)
         add(
           'err',
           { v: i },
@@ -731,6 +742,7 @@
     perp,
     sang,
     segDist,
+    largestAngle,
     compute,
     bendTable,
     pieces,

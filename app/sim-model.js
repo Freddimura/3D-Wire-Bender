@@ -43,18 +43,8 @@
 
   const DEFAULT_MODEL = [
     /* CAD v2.1 head outline (design doc, 6 Dec 2026) with simple blocks for the rotation module and cabinet */
-    { n: 'Nozzle holder', g: 'head', t: 'cyl', ax: 0, c: [0, 0], r: 8, lo: -20, hi: -7, die: true },
-    {
-      n: 'Nozzle holder',
-      g: 'head',
-      t: 'cyl',
-      ax: 0,
-      c: [0, 0],
-      r: 9,
-      lo: -37.4,
-      hi: -20,
-      die: true,
-    },
+    { n: 'Nozzle holder', g: 'head', t: 'cyl', ax: 0, c: [0, 0], r: 8, lo: -20, hi: -7 },
+    { n: 'Nozzle holder', g: 'head', t: 'cyl', ax: 0, c: [0, 0], r: 9, lo: -37.4, hi: -20 },
     { n: 'Nozzle holder cone', g: 'head', t: 'cyl', ax: 0, c: [0, 0], r: 15.1, lo: -60, hi: -37.4 },
     { n: 'Nozzle holder cone', g: 'head', t: 'cyl', ax: 0, c: [0, 0], r: 21.2, lo: -83, hi: -60 },
     { n: 'Nozzle holder cone', g: 'head', t: 'cyl', ax: 0, c: [0, 0], r: 29, lo: -112, hi: -83 },
@@ -95,7 +85,44 @@
     return list
       .slice(0, 4000)
       .map((q) => q && typeof q === 'object' && q.g !== 'ignore' && cleanShape(q))
-      .filter(Boolean);
+      .filter(Boolean)
+      .flatMap((q) => (q.die ? aroundDie(q) : [q]));
+  }
+  /* The bend die is the nozzle bushing. The wire lies on it by design, and the app puts the right one for the wire at the
+     exit itself (toolShapes). So of a machine part at the exit only what is in the bushing's place is left out: up to
+     this far behind the exit and from the wire's axis (mm). The rest counts, as a bent leg reaches the nose and the
+     covers behind the exit. */
+  const BUSHING = { back: 7, out: 6.5 };
+  /**
+   * @param {any} shape a box or a cylinder with the die mark
+   * @returns {any[]} its pieces: only the one in the bushing's place keeps the mark
+   */
+  function aroundDie({ die, ...q }) {
+    const { back, out } = BUSHING;
+    if (q.t === 'cyl') {
+      if (q.ax !== 0 || q.lo >= -back) return [{ ...q, die }];
+      const behind = { ...q, hi: Math.min(q.hi, -back) };
+      return q.hi > -back ? [behind, { ...q, lo: -back, die }] : [behind];
+    }
+    const from = [-back, -out, -out],
+      to = [Infinity, out, out],
+      apart = (v, k) => v <= from[k] + (k ? 0 : 0.1);
+    if (q.max.some(apart) || q.min.some((v, k) => v >= to[k])) return [q];
+    /* cut off what is around the bushing's place, one direction after the other */
+    const around = [];
+    let inside = q;
+    from.forEach((lo, k) => {
+      const { min, max } = inside,
+        between = (a, b) => ({
+          ...inside,
+          min: min.map((v, i) => (i === k ? Math.max(v, a) : v)),
+          max: max.map((v, i) => (i === k ? Math.min(v, b) : v)),
+        });
+      if (min[k] < lo) around.push(between(-Infinity, lo));
+      if (max[k] > to[k]) around.push(between(to[k], Infinity));
+      inside = between(lo, to[k]);
+    });
+    return [...around, { ...inside, die }];
   }
   const numbers = (list) => list.every((v) => isFinite(+v)),
     three = (a) => Array.isArray(a) && a.length === 3;

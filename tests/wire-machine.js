@@ -12,6 +12,8 @@ const onAxis = ({ p }) => Math.abs(p[1]) + Math.abs(p[2]) < 1e-9;
 const UP = 5;
 /* a pin this deep in the wire only touches it (mm): what the planner allows as well, and the last digit of the G-code */
 const TOUCH = 0.105;
+/* what the last digit of the G-code can be off (mm) */
+const ROUNDED = 0.005;
 
 /* ---------------- the wire ---------------- */
 /* While it bends, the wire is seen from the head: x along the feed, h the way it bends, v the height over the bend plane */
@@ -118,11 +120,37 @@ function pushedTo(segments, disc, from, head, T) {
   return hi;
 }
 
-/* the nose of the nozzle is a round bar along the feed that ends bushOut before the exit; a pin that is up is level with it */
+/* ---------------- the nose of the nozzle ---------------- */
+/* a round bar along the feed that ends bushOut before the exit, with this chamfer on its edge (mm) */
+const CHAMFER = 0.5;
+/* a pin that is up is level with it */
 function inNose(pin, { pinR, hr, noseR, bushOut }) {
   const x = pinR * Math.cos(pin * DEG),
     h = Math.abs(pinR * Math.sin(pin * DEG));
-  return Math.hypot(Math.max(0, x + bushOut), Math.max(0, h - noseR)) < hr - 0.005;
+  return Math.hypot(Math.max(0, x + bushOut), Math.max(0, h - noseR)) < hr - ROUNDED;
+}
+/* from a place to the nose: `front` mm before its end and `side` mm outside its round side (negative: behind, inside) */
+function gapToNose(front, side) {
+  const chamfer = Math.SQRT1_2 * (front + side + CHAMFER);
+  if (Math.max(front, side, chamfer) <= 0) return Math.max(front, side, chamfer);
+  if (side <= -CHAMFER) return front;
+  if (front <= -CHAMFER) return side;
+  return Math.hypot(chamfer, Math.SQRT1_2 * Math.max(0, Math.abs(front - side) - CHAMFER));
+}
+/* how deep a wire is in the nose (mm), looked at every 0.2 mm; what is still in the nozzle doesn't count */
+function intoNose(wire, { noseR, bushOut, wr }) {
+  let deepest = 0;
+  for (let i = 1; i < wire.length; i++) {
+    const [a, b] = [wire[i - 1].p, wire[i].p],
+      way = add(b, a, -1),
+      parts = Math.ceil(length(way) / 0.2);
+    if (Math.min(a[0], b[0]) > wr - bushOut) continue;
+    for (let k = 0; k <= parts; k++) {
+      const [x, y, z] = add(a, way, k / parts);
+      deepest = Math.max(deepest, wr - gapToNose(x + bushOut, Math.hypot(y, z) - noseR));
+    }
+  }
+  return deepest;
 }
 
 /* ---------------- the machine ---------------- */
@@ -213,12 +241,16 @@ class Machine {
       ),
       turns = Math.ceil(Math.abs(Z - this.at.Z) / 2);
     let angle = 0;
+    let deepest = 0;
     this.watchPins(segments, this.at.Z, 0, head, line);
     for (let k = 1; k <= turns; k++) {
       const disc = this.at.Z + ((Z - this.at.Z) * k) / turns;
       for (const pin of pins) angle = pushedTo(segments, disc + pin, angle, head, T);
       this.watchPins(segments, disc, angle, head, line);
+      deepest = Math.max(deepest, intoNose(bend(this.wire, angle, head, T), T));
     }
+    if (deepest > ROUNDED)
+      this.trouble.push(`line ${line}: the wire runs ${deepest.toFixed(2)} mm into the nozzle`);
     if (angle > 0) this.loaded = { head, segments, pins, most: angle, angle, line };
   }
   clear = ({ segments, head }, pin, angle) =>

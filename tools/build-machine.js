@@ -2,7 +2,8 @@
    visible parts, in the machine frame (mm, nozzle exit at 0,0,0, wire along +X, Z up at A0, pins up).
    Each part's group comes from its name ("head / …", "lift / …", "disc / …", "fixed / …"), else from machproc's guess.
    The disc and pins are only drawn (the planner makes them from the profile and the tooling set), and so is the
-   nozzle bushing (the die). Everything else becomes collision boxes through machproc's voxel fill.
+   nozzle bushing (the die). Everything else becomes collision boxes through machproc's voxel fill, and the nose, a
+   turned part round the wire, cylinders.
 
    node tools/build-machine.js <machine.step> <out-base> [--name "…"] [--version 5.0] [--note "…"] [--defl 0.1] [--ang 0.35]
    e.g. node tools/build-machine.js sim-lite.step app/machine/wb5 --name "Wire Bender v5" */
@@ -96,11 +97,11 @@ function buildMachine(res, meta) {
     id: i,
     group: roles[i].drawOnly ? 'ignore' : roles[i].group,
   }));
-  const model = WBMach.toModel(checked).map((box) => ({
-    ...box,
-    min: box.min.map(r2),
-    max: box.max.map(r2),
-  }));
+  const model = WBMach.toModel(checked).map((shape) =>
+    shape.t === 'cyl'
+      ? { ...shape, r: r2(shape.r), lo: r2(shape.lo), hi: r2(shape.hi) }
+      : { ...shape, min: shape.min.map(r2), max: shape.max.map(r2) },
+  );
   return {
     json: {
       name: meta.name,

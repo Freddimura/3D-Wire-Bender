@@ -644,6 +644,14 @@
     };
   }
 
+  /* The leg of a bend over 90° leans back over the nozzle's nose, a round bar that ends bushOut behind the exit. This is
+     the leg angle (deg, springback included) at which the wire lies against its front edge. */
+  function noseAngle({ bushOut, noseR }, rn, Rc) {
+    const back = bushOut - rn,
+      out = noseR - Rc,
+      touch = Math.asin(clamp(rn / Math.hypot(back, out), -1, 1));
+    return clamp(180 - (Math.atan2(out, back) - touch) / DEG, 0, 180);
+  }
   /* Geometry that depends on the wire gauge (no springback). */
   function geomOf(P, wireD) {
     const wr = wireD / 2,
@@ -684,6 +692,7 @@
       lost,
       direct,
       shift,
+      nose: noseAngle(P, rn, Rc),
       pinX,
       minFeed: Math.ceil(pinX + rn + 1),
       minEnd: Math.ceil(pinX + rn + 1),
@@ -697,7 +706,8 @@
     let sb = springback(P, material, wireD, g);
     if (P.rod && P.rod.key === calKey(material, wireD) && isFinite(P.rod.f))
       sb = { ...sb, k: sb.k * P.rod.f, c: sb.c * P.rod.f, rodF: P.rod.f };
-    const maxCmd = P.allowShift ? g.shift : g.direct;
+    /* the leg goes as far as the pins push it, but not into the nose */
+    const maxLeg = Math.min(legAngle(P.allowShift ? g.shift : g.direct, g, P), g.nose);
 
     const mp = matProps(P, material),
       T = /** @type {any} */ ({
@@ -705,7 +715,7 @@
         sb,
         mp,
         force: force(P, mp, wireD, g),
-        maxDesign: Math.max(0, (legAngle(maxCmd, g, P) - sb.c) / (1 + sb.k / 100)),
+        maxDesign: Math.max(0, (maxLeg - sb.c) / (1 + sb.k / 100)),
       });
     T.crack = mp && g.rn < mp.minIR * wireD - 1e-9 ? { rn: g.rn, need: mp.minIR * wireD } : null;
     /* bar wave speed sqrt(E/ρ) in m/s, for the leg-whip speed limit */

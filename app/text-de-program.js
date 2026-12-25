@@ -139,6 +139,7 @@
     ['Direct limit', 'Direkte Grenze'],
     ['° (from geometry)', '° (aus der Geometrie)'],
     ['With pin shift', 'Mit Stiftwechsel'],
+    ['Leg touches the nose at', 'Schenkel berührt die Nase bei'],
     ['Largest drawn bend', 'Größte gezeichnete Biegung'],
     ['Min lead-in', 'Kleinster Anfangsschenkel'],
     ['Next calibration bends:', 'Nächste Kalibrierbiegungen:'],
@@ -799,8 +800,8 @@
     ['Close call in bend {}', 'Engstelle in Biegung {1}'],
     ['Close call', 'Engstelle'],
     [
-      '{n} parts · {n} collision boxes. Visible parts of the v5 CAD ({}): cabinet, side panels, front plate, A stage, head cover, nose, head plate, nozzle block, arm and disc. Parts hidden inside the cover and cabinet are left out. The disc, pins and nozzle bushing follow the wire size; the pin lift tilts the arm about its pivot.',
-      '{1} Teile · {2} Kollisionsboxen. Sichtbare Teile des CAD v5 ({3}): Schrank, Seitenwände, Frontplatte, A-Drehtisch, Kopfabdeckung, Nase, Kopfplatte, Düsenblock, Arm und Scheibe. Teile, die in der Abdeckung und im Schrank verborgen sind, fehlen. Biegescheibe, Stifte und Düsenbuchse folgen der Drahtstärke; der Stifthub kippt den Arm um seinen Drehpunkt.',
+      '{n} parts · {n} collision boxes. Visible parts of the v5 CAD ({}), its nose shortened by {n} mm: cabinet with its fan, side panels, front plate, A stage, head cover, nose, head plate, nozzle block, arm and disc. Parts hidden inside the cover and cabinet are left out. The disc, pins and nozzle bushing follow the wire size; the pin lift tilts the arm about its pivot.',
+      '{1} Teile · {2} Kollisionsboxen. Sichtbare Teile des CAD v5 ({3}), die Nase um {4} mm gekürzt: Schrank mit Lüfter, Seitenwände, Frontplatte, A-Drehtisch, Kopfabdeckung, Nase, Kopfplatte, Düsenblock, Arm und Scheibe. Teile, die in der Abdeckung und im Schrank verborgen sind, fehlen. Biegescheibe, Stifte und Düsenbuchse folgen der Drahtstärke; der Stifthub kippt den Arm um seinen Drehpunkt.',
     ],
     ['· bend {} · {t}', '· Biegung {1} · {2}'],
     ['· tail · {t}', '· Ende · {1}'],

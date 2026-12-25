@@ -190,7 +190,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `spotlight.js` | – | First-run tour of the three workspaces | no |
 | `filedrop.js` | – | Window-wide drag-and-drop file opener (part imports and G-code preview) | no |
 | `planworker.js` | – | Web worker that runs `sim.js` plans off the page | worker |
-| `machine/wb5.json`, `wb5.mesh.txt` | – | Built-in machine (v5 visible parts) for the collision check and the 3D view; rebuild with `node tools/build-machine.js <step> app/machine/wb5` | data |
+| `machine/wb5.json`, `wb5.mesh.txt` | – | Built-in machine (v5 visible parts) for the collision check and the 3D view; rebuild with `node tools/build-machine.js <step> app/machine/wb5`. Its nose is 7 mm shorter than in CAD version 16 (`tests/nozzle-nose.test.js` checks it) | data |
 
 Pure engine code (`sim.js` and its `sim-*.js` parts, `grblsim.js`, `homing.js`, `grbl-sender.js`, `feed-core.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
 `design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `design-library.js`, `next-step.js`, `view-sharpness.js`, `update-core.js`, `program-insights.js`, `program-testpiece.js`, `program-calibration.js`, `program-measure.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`, `preflight-core.js`, `run-log-core.js`, `queue-core.js`, `run-screen-core.js`, `machine-settings.js`, `safety-de.js`, `text-de.js`, `text-de-table.js`, `text-de-page.js`, `text-de-program.js`, `text-de-control.js`, `text-de-setup.js`, `text-de-design.js`) uses a UMD footer
