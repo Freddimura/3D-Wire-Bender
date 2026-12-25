@@ -269,6 +269,24 @@ test('the run screen greys Resume while an interlock is active, but keeps Stop',
   );
 });
 
+test('in the seconds before the next part of a batch, Hold, Stop, Space and Escape keep it from starting', () => {
+  const due = { connected: true, state: 'Idle', jobState: 'done', nextPartDue: true };
+  const bar = O.safetyBar(due);
+  assert.deepEqual(bar.hold, { action: O.HOLD_ACTIONS.CANCEL_NEXT, label: 'Hold', enabled: true });
+  assert.equal(bar.stop.enabled, true);
+  const run = O.runButtons({ ...due, hasJob: true });
+  assert.equal(run.start.shown, false);
+  assert.deepEqual(run.hold, { shown: true, enabled: true, label: 'Hold', resume: false });
+  assert.deepEqual(run.stop, { shown: true, enabled: true });
+  assert.deepEqual(O.keyAction(key(' '), ctl('Idle', { nextPartDue: true })), { action: K.HOLD });
+  assert.deepEqual(O.keyAction(key('Escape'), ctl('Idle', { nextPartDue: true, runOpen: true })), {
+    action: K.STOP,
+  });
+  /* a disconnected board starts nothing */
+  assert.equal(O.safetyBar({ ...due, connected: false }).stop.enabled, false);
+  assert.equal(O.runButtons({ ...due, connected: false, hasJob: true }).stop.enabled, false);
+});
+
 test('a test move stays inside the pin lift, the disc travel and the head cable sweep', () => {
   const L = { lift: 10, zTravel: 155, rotLimit: 180 };
   /* the head: the old 360° steps test from A0 ran past the ±180° cables */
@@ -276,7 +294,8 @@ test('a test move stays inside the pin lift, the disc travel and the head cable 
   assert.equal(O.testMoveRoom('A', 0, 180, L), '');
   assert.equal(O.testMoveRoom('A', -150, 180, L), '');
   assert.notEqual(O.testMoveRoom('A', 150, 180, L), '');
-  assert.equal(O.testMoveRoom('A', 0, 720, { ...L, rotLimit: 0 }), '', 'rotLimit 0 = endless');
+  /* 0 is a head that may not turn, as the planner and the pre-flight check read it (it was endless here) */
+  assert.notEqual(O.testMoveRoom('A', 0, 10, { ...L, rotLimit: 0 }), '');
   /* the disc and the pins */
   assert.notEqual(O.testMoveRoom('Z', 100, 90, L), '');
   assert.equal(O.testMoveRoom('Z', -60, 90, L), '');

@@ -55,7 +55,9 @@ function formatPortLabel(info, portPath) {
 }
 
 class SerialManager {
-  constructor() {
+  /** @param {{onProblem?: (reason: string) => void}} [opts] onProblem: a port works, but not everything was set */
+  constructor(opts = {}) {
+    this.onProblem = opts.onProblem || (() => {});
     this.ports = new Map();
     this.nextId = 1;
   }
@@ -113,7 +115,12 @@ class SerialManager {
       port.open((err) => {
         if (err) return reject(err);
         // Set DTR/RTS explicitly: ESP32 needs DTR=false/RTS=false (no reset), Pico USB CDC needs DTR=true
-        port.set({ dtr, rts }, () => resolve(undefined));
+        port.set({ dtr, rts }, (setErr) => {
+          /* some adapters can't set the lines and work all the same, so the port stays open. The Pico sends
+             nothing without DTR: the note in the diagnostics report then says why */
+          if (setErr) this.onProblem(`${portPath}: DTR/RTS not set (${setErr.message})`);
+          resolve(undefined);
+        });
       });
     });
 

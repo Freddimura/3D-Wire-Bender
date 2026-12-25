@@ -309,7 +309,6 @@
       'Kein Stangenfaktor für Ø{1} {2}: die Kalibrierung wird unverändert verwendet.',
     ],
     ['Test bend loaded in Control', 'Probebiegung in die Steuerung geladen'],
-    ['Connect the machine in Control first', 'Verbinden Sie zuerst die Maschine in der Steuerung'],
     [
       'Enter the measured angle of the test bend (about 90°).',
       'Tragen Sie den gemessenen Winkel der Probebiegung ein (etwa 90°).',
@@ -815,6 +814,18 @@
     ['{n} of {n} critical out of tolerance', '{1} von {2} kritischen außerhalb der Toleranz'],
     ['{n} critical within tolerance', '{1} kritische innerhalb der Toleranz'],
     ['Last errors: {}', 'Letzte Abweichungen: {1}'],
+    [
+      'This value must be above 0. The one before is kept.',
+      'Dieser Wert muss über 0 liegen. Der vorige bleibt.',
+    ],
+    [
+      'Bend {}: the measured angle is {n}° or more away from the drawing. Check for a typo (or the inside/bend angle switch); nothing was applied.',
+      'Biegung {1}: Der gemessene Winkel liegt {2}° oder mehr neben der Zeichnung. Auf Tippfehler prüfen (oder den Schalter Innen-/Biegewinkel); nichts wurde angewendet.',
+    ],
+    [
+      'Bend {}: the measured angle is {n}° or more away from the drawing. Check for a typo; nothing was learned.',
+      'Biegung {1}: Der gemessene Winkel liegt {2}° oder mehr neben der Zeichnung. Auf Tippfehler prüfen; nichts wurde gelernt.',
+    ],
   ];
 
   /* the same in German */

@@ -21,6 +21,7 @@ function countWindowWrites(spy, winFile) {
 test('debounces rapid window move/resize saves into a single disk write', async (t) => {
   const dir = makeTempDir();
   const writeSpy = t.mock.method(fs, 'writeFileSync');
+  const openSpy = t.mock.method(fs.promises, 'open');
   let store;
   try {
     store = new DiskStore(dir, { windowSaveDelayMs: 60 });
@@ -47,9 +48,12 @@ test('debounces rapid window move/resize saves into a single disk write', async 
     store.saveWindowState({ x: 80, y: 90, width: 1360, height: 860, maximized: true });
     assert.equal(countWindowWrites(writeSpy, store.winFile), 0);
 
-    // Wait past the debounce window for the single coalesced write
-    await delay(100);
-    assert.equal(countWindowWrites(writeSpy, store.winFile), 1);
+    // Wait past the debounce window for the single coalesced write, which goes in the background
+    assert.equal(countWindowWrites(openSpy, store.winFile), 0);
+    const until = Date.now() + 10_000;
+    while (store._winDirty && Date.now() < until) await delay(10);
+    assert.equal(countWindowWrites(openSpy, store.winFile), 1);
+    assert.equal(countWindowWrites(writeSpy, store.winFile), 0);
 
     const onDisk = JSON.parse(readFileSync(store.winFile, 'utf8'));
     assert.deepEqual(onDisk, {

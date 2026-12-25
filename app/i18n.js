@@ -538,14 +538,15 @@
     /* a word that means something else in this place (Run on the state pill is the machine's state, on a button
        it starts something): the element names the place in data-de, and a table has the row "place: word" */
     const placed = k && pe.dataset.de ? rest(`${pe.dataset.de}: ${k}`) : null;
-    if (placed) t = t.replace(k, placed);
-    else if (k && D[k]) t = t.replace(k, D[k]);
+    /* a function as the replacement: in a plain text "$$" (a GRBL command) would come out as one "$" */
+    if (placed) t = t.replace(k, () => placed);
+    else if (k && D[k]) t = t.replace(k, () => D[k]);
     else {
       const x = RX.find(([re]) => re.test(k));
-      if (x) t = t.replace(k, k.replace(x[0], x[1]));
+      if (x) t = t.replace(k, () => k.replace(x[0], x[1]));
       else {
         const s = others(k);
-        if (s) t = t.replace(k, s);
+        if (s) t = t.replace(k, () => s);
       }
     }
     t = dec(t);

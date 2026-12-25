@@ -342,7 +342,9 @@
     if (k !== 'X' && !fits(k, SPEED_SWING[k])) return;
     const a = AX.find((x) => x.k === k),
       n = 110 + a.i,
-      old = setv(n);
+      /* a test that was left a moment ago: the board may still hold its raised rate, the note has the real one */
+      note = LS.get('wirecam.mtest.rate'),
+      old = note && note.n === n ? +note.old : setv(n);
     if (!old) return msg('Read the board settings first ($$).', { pop: 1 });
     if (
       a.k === 'X' &&
@@ -397,9 +399,11 @@
     try {
       await idle();
     } catch (e) {
-      await restore();
+      /* alarm or no answer: the test is over, the timer below puts the old rate back once the machine is idle */
+      SP = null;
       return msg(e.message, { pop: 1 });
     }
+    if (SP !== s) return; /* closed while the axis moved */
     let auto = '';
     if (a.k === 'X' && f0 != null) {
       await sleep(300);
@@ -500,8 +504,9 @@
     <div class="mtrow"><label class="f">Axis<select class="ti" id="mtSA">${AX.map((a) => `<option value="${a.k}">${a.k} ${a.name}</option>`).join('')}</select></label><button class="btn" id="mtS">Run</button></div><div id="mtSQ" class="mtq" hidden></div><p class="hint" id="mtSO"></p></details></div>`;
     const shut = () => {
       ov.hidden = true;
-      /* closed in the middle of a speed test: end the test, the timer above puts the old rate back */
-      if (SP && !BUSY) {
+      /* closed in the middle of a speed test: end the test, the timer above puts the old rate back (once the axis
+         has stopped, if it is still moving) */
+      if (SP) {
         SP = null;
         $('#mtSQ').hidden = true;
       }

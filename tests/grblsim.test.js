@@ -333,6 +333,23 @@ test('$H, $C, $$, $I and $# are refused (error:8) while the machine moves', () =
   assert.deepEqual(b.send('$G\n').take().slice(-1), ['ok'], '$G still answers');
 });
 
+test('G38.5 stops at the tail also when a busy page makes the steps long', () => {
+  let t = 0;
+  let out = '';
+  const g = new SimGrbl((s) => (out += s), {
+    manual: true,
+    now: () => t,
+    wire: () => g.pos[0] < 12.3,
+  });
+  g.input(Buffer.from('$X\nG38.5 X100 F6000\n'));
+  for (let k = 0; k < 3; k++) {
+    t += 400; // 40 mm at this feed
+    g.tick();
+  }
+  const x = Number(/\[PRB:([\d.]+),.*:1\]/.exec(out)[1]);
+  assert.ok(x >= 12.3 && x <= 12.8, `stopped at ${x}`);
+});
+
 test('G38.5 with no wire at the inlet sensor ends in ALARM:4 instead of a probe result', () => {
   const b = board({ wire: () => false });
   b.send('G38.5 X100 F500\n').take();

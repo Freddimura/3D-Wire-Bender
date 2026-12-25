@@ -393,6 +393,10 @@
         `${nonA} line${nonA > 1 ? 's' : ''} had characters GRBL would read as realtime commands; they were removed.`,
         'err',
       );
+    /* the quantity belongs to the program it was typed for: another program makes one part, not as many */
+    if (G.job && G.job.name !== name) {
+      Object.assign(RS.batch, { n: 1, i: 1, used: 0, hold: false, fp: false });
+    }
     G.job = {
       name,
       raw,
@@ -589,6 +593,8 @@
     startJob: (check, opt) => startJob(check, opt),
     pauseJob: () => pauseJob(),
     stopJob: () => stopJob(),
+    /* the next part of a batch is about to start by itself: keep it from starting (true = there was one) */
+    cancelNextPart: () => batchCancel(),
     jobEvent: (job, event) => sender.jobEvent(job, event),
     /* homing: run it; forget it when an axis may have lost its position (driver alarm, E-stop); why a
        program may not start or resume without it ('' = fine) */
@@ -734,6 +740,7 @@
       jobState: G.job ? G.job.state : undefined,
       homing: HM.busy,
       interlock: interlock(),
+      nextPartDue: !!RS.auto,
       axes: axesOn().map((a) => ({
         k: a.k,
         label: a.label,
@@ -801,7 +808,7 @@
       act = j && (j.state === JOB.RUN || j.state === JOB.PAUSED);
     $('#jPause').disabled = !G.connected || !act;
     $('#jPause').textContent = j && j.state === JOB.PAUSED ? 'Resume' : 'Pause';
-    $('#jStop').disabled = !G.connected || !act;
+    $('#jStop').disabled = !G.connected || !(act || RS.auto);
     $('#jCheck').disabled = !G.connected || !j || act || G.st !== 'Idle';
     renderBig();
   }
@@ -1090,7 +1097,7 @@
   };
   $('#cStop').onclick = () => {
     const j = G.job;
-    if (j && (j.state === JOB.RUN || j.state === JOB.PAUSED)) $('#jStop').click();
+    if (RS.auto || (j && (j.state === JOB.RUN || j.state === JOB.PAUSED))) $('#jStop').click();
     else {
       realtime(RT.FEED_HOLD);
       log('> !  (feed hold)', 'tx');
@@ -1101,6 +1108,7 @@
     [OP.HOLD_ACTIONS.RESUME_JOB]: () => pauseJob(),
     [OP.HOLD_ACTIONS.FEED_HOLD]: () => $('#aHold').click(),
     [OP.HOLD_ACTIONS.CYCLE_START]: () => $('#aStart').click(),
+    [OP.HOLD_ACTIONS.CANCEL_NEXT]: () => batchCancel(),
   };
   $('#sbHold').onclick = (e) => {
     const run = HOLD_RUN[e.currentTarget.dataset.action];
@@ -1458,6 +1466,7 @@
           state: G.st,
           controlShown: document.body.classList.contains('ws-control'),
           runOpen: !!RS.open,
+          nextPartDue: !!RS.auto,
           keyboardJog: cfg.keyJog,
         },
       );
@@ -1480,7 +1489,33 @@
     if (f.size > 20e6) return toast('That file is over 20 MB');
     loadProgram(f.name, await f.text());
   };
-  $('#jRun').onclick = () => preflight(() => startJob(false));
+  /* counts the batch from its first part again */
+  function newBatch() {
+    Object.assign(RS.batch, { i: 1, used: 0, hold: false });
+    clearTimeout(RS.auto);
+    RS.auto = null;
+  }
+  /* Stop, Hold, Escape, Space or the hold button on the machine in the seconds before the next part (batchNext): it
+     does not start. The parts that are left stay as the quantity, so Start makes them. False when no part was due */
+  function batchCancel() {
+    if (!RS.auto) return false;
+    const left = RS.batch.n - RS.batch.i + 1;
+    newBatch();
+    RS.batch.n = left;
+    log(`Batch stopped: ${left} part${left > 1 ? 's' : ''} left. Press Start to go on.`, 'info');
+    renderDRO();
+    runRender();
+    return true;
+  }
+  const startBatch = () => {
+    batchCancel();
+    preflight(() => {
+      newBatch();
+      startJob(false);
+      runRender();
+    });
+  };
+  $('#jRun').onclick = startBatch;
   /* ---------- pre-flight check: nothing starts until the board, the plan and the operator are ready ---------- */
   const planHash = () =>
     hashS(
@@ -1706,11 +1741,13 @@
         .then((w) => {
           wakeL = w;
         })
-        .catch(() => {});
+        .catch(() => {
+          /* the screen may still dim: see shopSet */
+        });
   });
   $('#jCheck').onclick = () => startJob(true);
   $('#jPause').onclick = pauseJob;
-  $('#jStop').onclick = stopJob;
+  $('#jStop').onclick = () => batchCancel() || stopJob();
   $('#fsRead').onclick = () => {
     G.settings = {};
     renderSettings();
@@ -2029,6 +2066,7 @@
         jobState: j ? j.state : undefined,
         atPrompt: promptAt >= 0,
         interlock: interlock(),
+        nextPartDue: !!RS.auto,
       });
     const start = $('#rStart'),
       hold = $('#rHold'),
@@ -2159,10 +2197,7 @@
     $('#rStepMode').checked = j && act ? !!j.stepMode : RS.step;
     /* batch */
     const B = RS.batch,
-      U =
-        j && j.meta && j.meta.U
-          ? j.meta.U + (window.WBProgram && WBProgram.plan() ? WBProgram.plan().P.cutAllow || 0 : 0)
-          : 0;
+      U = (j && j.meta && j.meta.U) || 0;
     $('#rQty').value = B.n;
     $('#rRod').value = B.rod || '';
     $('#rBatchT').innerHTML =
@@ -2259,15 +2294,7 @@
     runRender();
   });
   $('#rStart').onclick = () => {
-    const j = G.job;
-    if (!j) return;
-    preflight(() => {
-      RS.batch.i = 1;
-      RS.batch.used = 0;
-      clearTimeout(RS.auto);
-      startJob(false);
-      runRender();
-    });
+    if (G.job) startBatch();
   };
   const fx0 = (v) => Math.round(v).toLocaleString();
   function nextMoveName() {
@@ -2320,13 +2347,24 @@
     }
     runRender();
   };
-  $('#rFpOk').onclick = () => {
-    const B = RS.batch,
-      md = {};
+  /* the angles typed on the run screen, by bend number; null with a message when one is a typo (9 for 90): it would
+     go into the corrections and the springback calibration, and the next part would be bent wrong */
+  function measuredAngles() {
+    const md = {};
     $$('[data-rm]').forEach((i) => {
       const v = parseFloat(i.value);
       if (v > 0) md[i.dataset.rm] = v;
     });
+    const off = planOK() ? WBProgram.measureTypos(md) : [];
+    if (!off.length) return md;
+    $('#rMeasMsg').textContent =
+      `Bend ${off.join(', ')}: the measured angle is far from the drawing. Check for a typo; nothing was saved.`;
+    return null;
+  }
+  $('#rFpOk').onclick = () => {
+    const B = RS.batch,
+      md = measuredAngles();
+    if (!md) return;
     if (Object.keys(md).length) {
       $('#rMeasCal').checked = false;
       $('#rMeasSave').click();
@@ -2337,11 +2375,8 @@
   };
   $('#rFpFix').onclick = async () => {
     const B = RS.batch,
-      md = {};
-    $$('[data-rm]').forEach((i) => {
-      const v = parseFloat(i.value);
-      if (v > 0) md[i.dataset.rm] = v;
-    });
+      md = measuredAngles();
+    if (!md) return;
     if (!Object.keys(md).length) {
       $('#rMeasMsg').textContent = 'Enter the measured angles first (at least one).';
       return;
@@ -2390,6 +2425,8 @@
       lineOf: r.lineOf,
       resume: dn,
       resumeAt: at,
+      /* finishes the queue's item only when this was its last part */
+      queued: RS.batch.i >= RS.batch.n ? j.meta.queued : undefined,
     });
     RS.batch.n = 1;
     toast(`Resume program loaded: starts at bend ${dn}`);
@@ -2397,11 +2434,8 @@
   };
   $('#rMeasSave').onclick = () => {
     const j = G.job,
-      md = {};
-    $$('[data-rm]').forEach((i) => {
-      const v = parseFloat(i.value);
-      if (v > 0) md[i.dataset.rm] = v;
-    });
+      md = measuredAngles();
+    if (!md) return;
     if (!Object.keys(md).length) {
       $('#rMeasMsg').textContent = 'Enter at least one angle.';
       return;
@@ -2554,9 +2588,7 @@
     const B = RS.batch;
     if (state === JOB.DONE && !j.check && j.t0) B.times.push((j.end - j.t0) / 1000);
     if (state === JOB.DONE && B.n > 1 && B.i < B.n) {
-      const U =
-        ((j.meta && j.meta.U) || 0) +
-        ((window.WBProgram && WBProgram.plan() && WBProgram.plan().P.cutAllow) || 0);
+      const U = (j.meta && j.meta.U) || 0;
       B.used += U;
       B.i++;
       const newRod = B.rod && U && B.rod - B.used < U;
@@ -2570,9 +2602,15 @@
         if (!RS.open) runOpen();
       } else batchNext(j);
     }
-    if (state === JOB.DONE && QS.on && lastOfBatch && !j.check) {
-      QS.done.add(QUEUE[QS.k] && QUEUE[QS.k].id);
-      if (QS.k + 1 >= QUEUE.length) {
+    const queued = Queue.afterRun(QUEUE, QS, {
+      item: j.meta && j.meta.queued,
+      finished: state === JOB.DONE,
+      lastPart: lastOfBatch,
+      check: j.check,
+    });
+    if (queued) {
+      QS.done.add(QUEUE[QS.k].id);
+      if (queued === 'finished') {
         QS.on = false;
         log('Queue finished.', 'info');
         if (window.WBNotify)
@@ -2607,6 +2645,7 @@
     );
     clearTimeout(RS.auto);
     RS.auto = setTimeout(() => {
+      RS.auto = null;
       /* only the program the batch was counting: one loaded in these 2 s (dropped file, Send to Control)
          must not be started here, with its first prompt skipped and no pre-flight */
       if (G.job !== j)
@@ -2616,6 +2655,7 @@
       else log('Batch paused: the machine is not idle.', 'err');
       runRender();
     }, 2000);
+    renderDRO();
   }
   /* first-part loop: correct the bends from the measured angles, re-plan, load the corrected program and make the next part */
   async function fpCorrect(md) {
@@ -2642,7 +2682,7 @@
     }
     const name = j.name,
       gc = WBProgram.gcode(),
-      meta = { ...j.meta, U: R.U || j.meta.U, sig: gc };
+      meta = { ...j.meta, U: R.U ? R.U + (+R.P.cutAllow || 0) : j.meta.U, sig: gc };
     loadProgram(name, gc, meta);
     log(
       `First-part check: ${n} bend${n > 1 ? 's' : ''} corrected; the next part uses the new program.`,
@@ -2696,7 +2736,7 @@
   renderLog();
   $('#rHold').onclick = () => {
     const j = G.job;
-    if (!j) return;
+    if (batchCancel() || !j) return;
     if (j.state === JOB.PAUSED && j.dev) {
       j.dev = null;
       j.locOk = false;
@@ -2706,7 +2746,7 @@
     runRender();
   };
   $('#rStop').onclick = () => {
-    stopJob();
+    if (!batchCancel()) stopJob();
     runRender();
   };
   $('#rResume').onclick = () => {
@@ -2922,24 +2962,21 @@
       CW.busy = true;
       let n = 0,
         bad = 0;
-      L.forEach(([k, v], i) =>
-        send(`$${k}=${v}`, {
-          cb: (ok) => {
-            n++;
-            if (ok) G.settings[k] = v;
-            else bad++;
-            if (n === L.length) {
-              CW.busy = false;
-              toast(
-                bad
-                  ? `${bad} setting${bad > 1 ? 's' : ''} refused`
-                  : `${n} setting${n > 1 ? 's' : ''} written`,
-              );
-              cwRender();
-            }
-          },
-        }),
-      );
+      const answered = (k, v, ok) => {
+        n++;
+        if (ok) G.settings[k] = v;
+        else bad++;
+        if (n < L.length) return;
+        CW.busy = false;
+        toast(
+          bad
+            ? `${bad} setting${bad > 1 ? 's' : ''} refused`
+            : `${n} setting${n > 1 ? 's' : ''} written`,
+        );
+        cwRender();
+      };
+      for (const [k, v] of L)
+        if (!send(`$${k}=${v}`, { cb: (ok) => answered(k, v, ok) })) answered(k, v, false);
       cwRender();
     } else if (t.id === 'cwUnlock') send('$X');
     else if (t.id === 'cwHome') smartHome();
@@ -2967,12 +3004,14 @@
       if (G.st !== 'Idle') return toast('The machine must be Idle');
       CW.busy = true;
       CW.pending = a.k;
-      send(Settings.jogLine(a.k, a.d), {
+      const sent = send(Settings.jogLine(a.k, a.d), {
         cb: () => {
           CW.busy = false;
           cwRender();
         },
       });
+      /* refused before it was sent (an interlock, a running program): nobody answers, and nothing moved */
+      if (!sent) Object.assign(CW, { busy: false, pending: null });
       cwRender();
     } else if (t.dataset.cwa) {
       const a = AXT.find((x) => x.k === CW.pending);
@@ -2984,7 +3023,7 @@
     }
   });
   setInterval(() => {
-    if (!$('#cw').hidden && CW.step !== 1) cwRender();
+    if (!$('#cw').hidden && CW.step !== 1) WBU.redraw($('#cw'), cwRender);
   }, 700);
 
   renderAll();
@@ -3045,7 +3084,7 @@
     <input class="ti" type="number" min="${Queue.MIN_QTY}" max="${Queue.MAX_QTY}" value="${q.qty}" data-qq="${i}" aria-label="Quantity of ${name}"><button class="btn sm" data-qu="${i}" aria-label="Move up" data-tip="Move up"${i ? '' : ' disabled'}><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg></button><button class="btn sm" data-qx="${i}" aria-label="Remove ${name}" data-tip="Remove"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></li>`;
           },
         ).join('')}</ol>
-  <div class="row"><button class="btn pri" id="qRun"${QS.on ? ' disabled' : ''}>${Queue.runLabel(QUEUE, QS)}</button><button class="btn" id="qClear">Clear</button></div>
+  <div class="row"><button class="btn pri" id="qRun"${QS.on ? ' disabled' : ''}>${Queue.runLabel(QUEUE, QS)}</button>${QS.on ? '<button class="btn" data-qstop>Stop the queue</button>' : '<button class="btn" id="qClear">Clear</button>'}</div>
   <div class="row" style="margin-top:6px"><button class="btn sm" id="qNest"${QS.on ? ' disabled' : ''}>Plan rod use…</button><small class="hint" id="qRodNow">${(() => {
     const r = rodNow();
     return r ? `This order: ${rodsText(r.rods)}, ${Math.round(r.scrapPct)} % scrap` : '';
@@ -3063,7 +3102,7 @@
     if (!n) return;
     const chg = Queue.wireChanges(QUEUE[QS.k], n);
     c.innerHTML = `<div class="rk">Queue: next item</div><p><b>${esc(Queue.itemName(n))}</b> × ${n.qty}</p><p class="${chg ? 'c warn' : 'hint'}">${chg ? `Change the wire to <b>${esc(wireOf(n) || 'the right wire')}</b> before loading.` : `Same wire (${esc(wireOf(n))}). Check that enough is left${n.meta.U ? `: ${fx0(n.meta.U * n.qty)} mm needed` : ''}.`}</p>
-  <div class="row"><button class="btn pri" id="qNext">${chg ? 'Wire changed — load it' : 'Load it'}</button><button class="btn" id="qStop">Stop the queue</button></div>`;
+  <div class="row"><button class="btn pri" id="qNext">${chg ? 'Wire changed — load it' : 'Load it'}</button><button class="btn" data-qstop>Stop the queue</button></div>`;
   }
   /* ---------- nesting the queue on rods (queue-core.js, sim.js nestRods): same wire grouped, parts ordered so each rod is used up ---------- */
   const rodCfg = () => Queue.rodConfig(window.WBFeed && WBFeed.FC);
@@ -3109,16 +3148,22 @@
     qSave();
     toast(`Queue reordered for rod use: ${QUEUE.length} item${QUEUE.length === 1 ? '' : 's'}`);
   }
+  /* the items made keep their mark, so "Run the rest" goes on from here; a part that runs is not touched */
+  function queueStop() {
+    QS.on = false;
+    QS.next = null;
+    renderQueue();
+    log('Queue stopped.', 'info');
+  }
   function qStart(k) {
     const q = QUEUE[k];
     if (!q) return;
-    if (!window.WBControl.load(q.name, q.gcode, { ...q.meta })) return;
+    if (!window.WBControl.load(q.name, q.gcode, { ...q.meta, queued: q.id })) return;
     QS.on = true;
     QS.k = k;
     QS.next = null;
     RS.batch.n = q.qty;
-    RS.batch.i = 1;
-    RS.batch.used = 0;
+    newBatch();
     const e = $('#rQty');
     if (e) e.value = q.qty;
     if (!(q.meta.plan && planOK()))
@@ -3154,7 +3199,6 @@
       return;
     }
     if (t.closest('#qClear')) {
-      if (QS.on) return toast('Stop the queue first');
       QUEUE = [];
       QS.done.clear();
       qSave();
@@ -3166,13 +3210,7 @@
       qStart(k);
       return;
     }
-    if (t.closest('#qStop')) {
-      QS.on = false;
-      QS.next = null;
-      renderQueue();
-      log('Queue stopped.', 'info');
-      return;
-    }
+    if (t.closest('[data-qstop]')) return queueStop();
     const u = t.closest('[data-qu]');
     if (u) {
       const i = +u.dataset.qu;
@@ -3214,6 +3252,8 @@
     });
   };
   renderQueue();
+  /* once more with the rods it takes: the planner (sim.js) loads after this file */
+  window.addEventListener('load', renderQueue);
 
   /* ---------- 11. not connected: one big way in, the simulator, and USB help ---------- */
   function renderHero() {

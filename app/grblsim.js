@@ -480,6 +480,17 @@
         this.pos[i] = this.homeAt[i];
       }
     }
+    /* a probe move stops where the wire leaves the sensor, not at the end of a step: a busy page makes steps of
+       several cm. The next tick reports it */
+    tailWithin(d, L, step) {
+      const from = this.pos;
+      for (let mm = 0.5; mm < step; mm += 0.5) {
+        this.pos = from.map((v, i) => v + (d[i] / L) * mm);
+        if (!this.wire()) return true;
+      }
+      this.pos = from;
+      return false;
+    }
     tick() {
       const now = this.now(),
         dt = Math.min(0.5, (now - this.last) / 1000);
@@ -574,6 +585,7 @@
         this.process();
         return;
       }
+      if (p.probe && this.tailWithin(d, L, Math.min(step, L))) return;
       if (L <= step || L < 1e-9) {
         if (p.probe)
           this.say(

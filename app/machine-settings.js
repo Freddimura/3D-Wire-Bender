@@ -125,11 +125,11 @@
       [53, 'Homing step 4', 0, KIND.EQUAL, 'X (feed) is not homed'],
       [54, 'Homing step 5', 0, KIND.EQUAL, ''],
       [55, 'Homing step 6', 0, KIND.EQUAL, ''],
-      /* soft limits are off, so these only bound GRBL's own homing seek (1.5 × max travel): the app has already
+      /* soft limits are off, so these only bound GRBL's own homing seek (1.1 × max travel on Rabbit GRBL): the app has already
          put each axis a few degrees past its target, and a failed sensor then stops in ALARM:9 instead of winding on */
-      [131, 'Y max travel (mm)', 12, KIND.EQUAL, 'bounds the $H seek to 18 mm'],
-      [132, 'Z max travel (°)', 20, KIND.EQUAL, 'bounds the $H seek to 30°'],
-      [133, 'A max travel (°)', 20, KIND.EQUAL, 'bounds the $H seek to 30° (cables)'],
+      [131, 'Y max travel (mm)', 12, KIND.EQUAL, 'bounds the $H seek to 13.2 mm'],
+      [132, 'Z max travel (°)', 20, KIND.EQUAL, 'bounds the $H seek to 22°'],
+      [133, 'A max travel (°)', 20, KIND.EQUAL, 'bounds the $H seek to 22° (cables)'],
     ];
   }
 

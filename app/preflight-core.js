@@ -341,7 +341,14 @@
     10: 'a work offset change (G10)',
     28: 'a move to a stored position (G28)',
     30: 'a move to a stored position (G30)',
+    20: 'inches (G20)',
+    43.1: 'a tool length offset (G43.1)',
     53: 'a move in machine coordinates (G53)',
+    55: 'another work offset (G55)',
+    56: 'another work offset (G56)',
+    57: 'another work offset (G57)',
+    58: 'another work offset (G58)',
+    59: 'another work offset (G59)',
   });
   /* program values are written with 3 decimals: a target this far past a limit still counts as inside */
   const TRAVEL_EPS = 1e-3;
@@ -351,7 +358,7 @@
   /**
    * What in a program would move Y, Z or A outside their travel, or can't be checked from the text: every Y, Z
    * and A target is compared with the limits in absolute mode (G90), and G91 or G92 on those axes, arcs, G10,
-   * G28, G30, G53 and $ commands are refused. X (the wire feed) has no travel limit.
+   * G20 (inches), G28, G30, G43.1, G53, G55 to G59 and $ commands are refused. X (the wire feed) has no travel limit.
    * @param {{t: string, ln: number}[]} cmds program lines without comments, upper case (grbl-sender.js parseProgram)
    * @param {{Y: [number, number], Z: [number, number], A: [number, number]}} limits travelLimits
    * @returns {string[]} in words, with line numbers; empty when the whole program stays inside

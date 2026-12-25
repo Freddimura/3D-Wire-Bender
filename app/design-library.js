@@ -210,6 +210,18 @@
   }
 
   /**
+   * The ids an imported setup may not write over: parts of the library that are not the same save as the part
+   * with that id in the file. The file's part then gets an id of its own, so neither is lost.
+   * @param {{id: string, updated?: number}[]} stored
+   * @param {{id?: string, updated?: number}[]} incoming
+   * @returns {Set<string>}
+   */
+  function takenIds(stored, incoming) {
+    const saves = new Map(incoming.map((x) => [x.id, x.updated]));
+    return new Set(stored.filter((x) => saves.get(x.id) !== x.updated).map((x) => x.id));
+  }
+
+  /**
    * A small isometric outline of a part for its library row (SVG markup, '' under two points).
    * @param {{x: number, y: number, z: number}[] | undefined} pts
    * @returns {string}
@@ -245,6 +257,7 @@
     partInfo,
     copyRecord,
     importRecords,
+    takenIds,
     thumbnail,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

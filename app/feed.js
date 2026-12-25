@@ -72,6 +72,8 @@
     pauseNext: false,
     rodStart: 0,
     lastWire: null,
+    nextTail: null,
+    probeX: null,
   }; /* rod tracking, in mm of wire fed */
   /* wire fed: the wheel when the Pico is connected, otherwise the machine's own X (forward moves only) */
   const MX = { sum: 0, last: null };
@@ -102,6 +104,11 @@
       this.timer = setInterval(() => this.tick(), 20);
     }
     tick() {
+      this.follow();
+      this.emit();
+    }
+    /* the wire goes as far as the simulated machine has moved */
+    follow() {
       const sim = window.WBControl && WBControl._sim,
         G = I() && I().state;
       const x = sim ? sim.pos[0] : G && G.mpos && G.mpos.length ? G.mpos[0] : null;
@@ -117,7 +124,6 @@
           this.wire = 0;
         }
       }
-      this.emit();
     }
     emit() {
       this.onData && this.onData(`E ${Math.round(this.c)} ${this.wire}\n`);
@@ -154,7 +160,7 @@
           }
         }
         if (ch === 'Z') this.c = 0;
-        else if (ch === '?') this.emit();
+        else if (ch === '?') this.tick();
         else if (ch === 'I') this.line(`S 0 0 ${this.alarm} ${this.lid} ${this.led}`);
         else if (ch === 'H') this.line('FEEDMON 1.0 simulator');
         else if (ch === 'L') this.pl = true;
@@ -319,9 +325,36 @@
   }
 
   /* ---------- rod tracking ---------- */
+  /* the joint has left the nozzle: the next rod is the one in the machine, and its end is watched for. An end that
+     passed the sensor meanwhile (a rod shorter than the way to the nozzle) counts from where it passed */
+  function jointOut() {
+    if (RT.Fs == null || !RT.newRod || fed() < RT.joint) return;
+    clearJoint();
+    renderSoon();
+  }
+  /* the counter lags behind the probe message, and the axis runs on a little after the sensor has switched. Once
+     the machine stands and the wheel has settled, the tail is where the sensor switched (machine X) */
+  function exactTail() {
+    if (RT.probeX == null) return;
+    const past = (I().state.mpos[0] || 0) - RT.probeX;
+    /* further than an axis runs on: the position was lost meanwhile, and the first reading stays */
+    if (RT.Fs != null && past >= 0 && past < 20) {
+      RT.Fs = fed() - past;
+      RT.joint = RT.Fs + FC.sensorToExit;
+    }
+    RT.probeX = null;
+  }
+  function clearJoint() {
+    const next = RT.lastWire === 0 ? RT.nextTail : null;
+    RT.Fs = next;
+    RT.joint = next == null ? null : next + FC.sensorToExit;
+    RT.newRod = false;
+    RT.nextTail = null;
+  }
   function checkWire() {
     const w = wireNow();
     if (w == null) return;
+    jointOut();
     if (RT.lastWire == null) {
       RT.lastWire = w;
       return;
@@ -333,7 +366,10 @@
   }
   function wireChange(w, exact) {
     const F = fed();
-    if (w === 0 && RT.Fs != null && !exact) return;
+    if (w === 0 && RT.Fs != null && !exact) {
+      if (RT.newRod) RT.nextTail = F;
+      return;
+    }
     if (w === 1 && RT.Fs == null) {
       RT.rodStart = F;
     }
@@ -354,6 +390,103 @@
   }
   const rodState = () =>
     core.rodPosition({ tailAt: RT.Fs, joint: RT.joint, newRod: RT.newRod }, fed(), FC);
+
+  /* ---------- scrap before a part that would hold the rod joint ---------- */
+  /* before the first line of a part. True when the part has to wait for the operator */
+  function checkJoint(j, st) {
+    /* a resume program finishes a half-made part that is still in the machine: feeding scrap
+       and cutting would cut that part off, so the joint check is for whole parts only */
+    const resume = !!(j.meta && j.meta.resume),
+      length = partLength(j),
+      joint = core.jointCheck({
+        resume,
+        rod: rodState(),
+        partLength: length,
+        turnsHead: core.turnsHead(j.cmds),
+        tail3D: FC.tail3D,
+      });
+    st.pre = { done: true };
+    if (joint) {
+      st.pre = { why: joint.why, left: joint.scrap, seek: 0, from: fed(), t: 0 };
+      I().log(`Feed: ${fx(joint.scrap, 1)} mm of scrap first, because ${joint.why}.`, 'info');
+      return false;
+    }
+    const expected = core.expectedJoint({
+      wire: wireNow(),
+      tailSeen: RT.Fs != null,
+      rodLen: FC.rodLen,
+      used: fed() - RT.rodStart,
+      sensorToExit: FC.sensorToExit,
+      probeWin: FC.probeWin,
+    });
+    if (!core.crossesExpected({ expected, partLength: length, push: FC.push, resume }))
+      return false;
+    /* the rod's length is a setting, so the operator decides before that much wire goes to waste */
+    st.pre = {
+      why: 'the part would cross the joint between two rods',
+      left: null,
+      seek: expected.tailIn + FC.probeWin,
+      from: fed(),
+      t: 0,
+    };
+    pauseFor(
+      PAUSE.JOINT,
+      j,
+      `This part needs ${fx(length, 0)} mm, but the joint to the next rod is expected at the nozzle after ${fx(expected.toExit, 0)} mm. Continue feeds the rest of this rod out as scrap, with the rod change on the way, and then makes the part from the new rod. If the rod is longer than the ${fx(FC.rodLen, 0)} mm set in the feed card, stop and correct the setting.`,
+    );
+    return true;
+  }
+  /* one step per call: wait for the last move, feed the next piece (feed-core.js scrapStep), then the cut */
+  function feedScrap(j, scrap, idle) {
+    if (!idle(scrap.t)) {
+      if (!scrap.t) scrap.t = Date.now();
+      ask();
+      return HOLD;
+    }
+    if (loopOn() && (FM.t < I().state.lastStatus || !settled())) {
+      write('?');
+      return HOLD;
+    }
+    scrap.t = 0;
+    exactTail();
+    const step = core.scrapStep(scrap, rodState(), FC),
+      feed = `F${FC.fixF * 4}`;
+    if (step && 'pause' in step) {
+      pauseFor(step.pause, j);
+      return HOLD;
+    }
+    if (step && 'seek' in step) {
+      scrap.seek -= step.seek;
+      const move = FC.sensor === 'probe' ? 'G38.5' : 'G1';
+      return { lines: [`G91${move}X${fx(step.seek, 3)}${feed}`, 'G90'] };
+    }
+    if (step) {
+      scrap.left = step.left;
+      return { lines: [`G91G1X${fx(step.feed, 3)}${feed}`, 'G90'] };
+    }
+    scrap.cut = true;
+    pauseFor(
+      PAUSE.SCRAP,
+      j,
+      scrap.left == null
+        ? `Cut the wire off at the nozzle (${fx(fed() - scrap.from, 0)} mm), then continue. The rod’s end did not come: the rod is longer than set in the feed card.`
+        : `Cut off the ${fx(fed() - scrap.from, 0)} mm scrap piece with the rod joint at the nozzle, then continue. (${scrap.why}.)`,
+    );
+    clearJoint();
+    return HOLD;
+  }
+  /* the rod ended while this part is made: say it once when its joint will lie in the part */
+  function askInside(j, st, left) {
+    const rod = rodState();
+    if (st.inside || !core.jointInside({ rod, left, push: FC.push })) return false;
+    st.inside = true;
+    pauseFor(
+      PAUSE.INSIDE,
+      j,
+      `The rod ended while this part is made. Its joint to the next rod will lie in the part, ${fx(left - rod.toExit, 0)} mm before the part’s end. Stop the part and take it out, or continue if the joint may stay in it.`,
+    );
+    return true;
+  }
 
   /* ---------- closed loop on feed length ---------- */
   const loopOn = () => FC.on && FM.connected,
@@ -382,41 +515,10 @@
       j.fb = { t0: j.t0, pend: null, pre: null, over: 0, fix: 0, x: null };
     const st = j.fb;
     const idle = (after) => G.st === 'Idle' && !G.inflight.length && G.lastStatus > after + 60;
+    jointOut();
     /* the part must not span the rod joint, and 3D parts are not made from a loose tail */
-    if (j.idx === 0 && !st.pre) {
-      st.pre = { done: true };
-      /* a resume program finishes a half-made part that is still in the machine: feeding scrap
-         and cutting would cut that part off, so the joint check is for whole parts only */
-      const joint = core.jointCheck({
-        resume: !!(j.meta && j.meta.resume),
-        rod: rodState(),
-        partLength: partLength(j),
-        turnsHead: core.turnsHead(j.cmds),
-        tail3D: FC.tail3D,
-      });
-      if (joint) {
-        const s = joint.scrap;
-        st.pre = joint;
-        C.log(`Feed: ${fx(s, 1)} mm of scrap first, because ${st.pre.why}.`, 'info');
-        return { lines: [`G91G1X${fx(s, 3)}F${FC.fixF * 4}`, 'G90'] };
-      }
-    }
-    if (st.pre && st.pre.scrap && !st.pre.cut) {
-      if (!idle(st.pre.t || 0)) {
-        if (!st.pre.t) st.pre.t = Date.now();
-        ask();
-        return HOLD;
-      }
-      st.pre.cut = true;
-      pauseFor(
-        PAUSE.SCRAP,
-        j,
-        `Cut off the ${fx(st.pre.scrap, 0)} mm scrap piece with the rod joint at the nozzle, then continue. (${st.pre.why}.)`,
-      );
-      RT.Fs = null;
-      RT.joint = null;
-      return HOLD;
-    }
+    if (j.idx === 0 && !st.pre && checkJoint(j, st)) return HOLD;
+    if (st.pre && st.pre.why && !st.pre.cut) return feedScrap(j, st.pre, idle);
     /* a feed was sent: wait until it has run, then compare the wheel with the command */
     if (st.pend && !loopOn()) st.pend = null;
     if (st.pend) {
@@ -494,7 +596,7 @@
     }
     const xt = feedTarget(c.t);
     if (xt == null) return null;
-    const wx = st.x != null ? st.x : (G.mpos[0] || 0) - (G.wco[0] || 0),
+    let wx = st.x != null ? st.x : (G.mpos[0] || 0) - (G.wco[0] || 0),
       len = xt - wx;
     if (!(len > 0.005)) {
       st.x = xt;
@@ -508,7 +610,14 @@
       write('?');
       return HOLD;
     }
-    const change = core.rodChange(rodState(), len, FC);
+    exactTail();
+    /* the probe move of this line stopped at the rod's tail: only the rest of the line is still to be fed */
+    if (st.prb && st.prb.ln === c.ln) {
+      wx = Math.min(xt, st.prb.x0 + (G.mpos[0] || 0) - st.prb.m0);
+      len = xt - wx;
+    }
+    if (askInside(j, st, partLength(j) - wx)) return HOLD;
+    const change = len > 0.005 ? core.rodChange(rodState(), len, FC) : null;
     if (change && 'pause' in change) {
       pauseFor(change.pause, j);
       return HOLD;
@@ -539,7 +648,7 @@
     });
     if (want) {
       const fm = /F(\d*\.?\d+)/.exec(c.t);
-      st.prb = { ln: c.ln, f0: fed(), len };
+      st.prb = { ln: c.ln, f0: fed(), len, x0: wx, m0: G.mpos[0] || 0 };
       C.log(
         `Feed: the rod's tail is due; this feed goes as a probe move (G38.5) so the machine stops at the tail.`,
         'info',
@@ -556,6 +665,7 @@
     const C = I();
     RT.lastWire = 0;
     wireChange(0, true);
+    RT.probeX = v[0];
     C.log(
       `Feed: rod tail at the sensor (X ${fx(v[0], 2)}). The joint reaches the nozzle after ${fx(FC.sensorToExit, 0)} mm more feed.`,
       'info',
@@ -573,10 +683,8 @@
       }
     } else if (it.src === 'feed') j.lastAckT = Date.now();
   }
-  function partLength(j) {
-    const P = window.WBProgram && WBProgram.plan() ? WBProgram.plan().P : {};
-    return core.partLength(j.cmds, P.cutAllow);
-  }
+  /* the program feeds the extra wire after the part itself */
+  const partLength = (j) => core.partLength(j.cmds);
   function record(e, p, j) {
     FM.hist.push({ t: Date.now(), e: +e.toFixed(3), L: +p.len.toFixed(2), part: j.name });
     if (FM.hist.length > 300) FM.hist.splice(0, FM.hist.length - 300);
@@ -634,6 +742,8 @@
   function holdNow(why) {
     const C = I();
     if (!C || !C.state.connected) return false;
+    /* the lid or a driver alarm in the seconds before the next part of a batch: it does not start */
+    C.cancelNextPart();
     const G = C.state,
       j = G.job,
       STOP = WBOperator.STOP_ACTIONS;
@@ -672,7 +782,7 @@
       return;
     }
     if (b === 'HOLD') {
-      if (!holdNow('the feed hold button was pressed'))
+      if (!C.cancelNextPart() && !holdNow('the feed hold button was pressed'))
         C.log('Feed hold button: nothing is moving.', 'info');
       ledSync();
       return;
@@ -825,6 +935,8 @@
         'The rod is used up',
         'Take out the old rod’s end, load a new rod with its tip flush at the nozzle, then stop this part and start it again.',
       ],
+      [PAUSE.JOINT]: ['The rod ends in this part', text],
+      [PAUSE.INSIDE]: ['Rod joint in this part', text],
       [PAUSE.SCRAP]: ['Cut off the scrap', text],
       [PAUSE.JAM]: ['Feed stopped', text],
     }[kind];
@@ -1191,6 +1303,7 @@
   window.WBFeedBlock = blockWhy;
   window.WBFeed = {
     simWire() {
+      if (FM.sim) FM.sim.follow();
       return FM.sim ? FM.sim.wire === 1 : true;
     },
     wireNow,

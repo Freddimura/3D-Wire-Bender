@@ -1,10 +1,11 @@
 /* Tests for the file importers (app/importers.js: DXF, LRA; app/stepwire.js: STEP).
-   SVG import needs DOMParser and is only covered in the browser. */
+   SVG import needs DOMParser: its path reader is tested here, the rest in tests/web/import.test.js. */
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const I = require('../app/importers.js');
 const STEP = require('../app/stepwire.js');
+const { translate } = require('../app/text-de-design.js');
 
 const pts = (r) => r.pts.map((p) => [p.x, p.y, p.z]);
 const dxfOf = (...ents) =>
@@ -393,7 +394,7 @@ const withSvgPath = (d, fn) => {
     nodeName: 'svg',
     parentNode: null,
     getAttribute: () => null,
-    querySelectorAll: () => [path],
+    querySelectorAll: (tags) => (/path/.test(tags) ? [path] : []),
   };
   path.parentNode = root;
   const had = Object.prototype.hasOwnProperty.call(globalThis, 'DOMParser'),
@@ -424,4 +425,111 @@ test('SVG: arc flags written without separators read the same as spaced flags', 
   assert.equal(compact.ok, true, compact.reason);
   assert.deepEqual(pts(compact), pts(spaced));
   assert.deepEqual(compact.radii, spaced.radii);
+});
+
+/* blocks: named groups of lines and arcs that INSERT places */
+const dxfWithBlocks = (blocks, ...ents) =>
+  [
+    ...['0', 'SECTION', '2', 'BLOCKS'],
+    ...Object.entries(blocks).flatMap(([name, { base = [0, 0], ents: inside }]) => [
+      ...['0', 'BLOCK', '8', '0', '2', name, '70', '0', '10', base[0], '20', base[1], '30', '0'],
+      ...['3', name],
+      ...inside.flat(),
+      ...['0', 'ENDBLK', '8', '0'],
+    ]),
+    ...['0', 'ENDSEC'],
+    dxfOf(...ents),
+  ].join('\n');
+const insert = (name, x, y, more = []) =>
+  ['0', 'INSERT', '8', '0', '2', name, '10', x, '20', y, '30', '0', ...more].map(String);
+const bracket = [line(0, 0, 40, 0), arc(40, 10, 10, 270, 360), line(50, 10, 50, 50)];
+
+test('DXF: a part inside a block is read at its place, turned and scaled', () => {
+  const plain = I.dxf(dxfOf(...bracket));
+  const read = (more, base) =>
+    I.dxf(dxfWithBlocks({ PART: { base, ents: bracket } }, insert('Part', 100, 20, more)));
+  const same = read();
+  assert.equal(same.ok, true, same.reason);
+  assert.deepEqual(same.radii, plain.radii);
+  assert.deepEqual(
+    pts(same),
+    pts(plain).map(([x, y, z]) => [x + 100, y + 20, z]),
+  );
+  const turned = read([50, 90, 41, 2, 42, 2, 43, 2], [50, 50]);
+  assert.deepEqual(turned.radii, [20]);
+  assert.deepEqual(
+    pts(turned),
+    pts(plain).map(([x, y, z]) => [100 - 2 * (y - 50), 20 + 2 * (x - 50), z]),
+  );
+  assert.equal(turned.bends, 1);
+});
+
+test('DXF: a mirrored block turns its arcs the other way', () => {
+  const plain = I.dxf(dxfOf(...bracket));
+  for (const more of [
+    [41, -1],
+    [230, -1],
+  ]) {
+    const r = I.dxf(dxfWithBlocks({ P: { ents: bracket } }, insert('P', 0, 0, more)));
+    assert.equal(r.ok, true, r.reason);
+    assert.deepEqual(r.radii, plain.radii);
+    assert.deepEqual(
+      pts(r),
+      pts(plain).map(([x, y, z]) => [x ? -x : 0, y, z]),
+    );
+    assert.equal(
+      r.notes.some((n) => /not tangent/.test(n)),
+      false,
+    );
+  }
+});
+
+test('DXF: blocks inside blocks, in rows, and what cannot be read is said', () => {
+  const nested = I.dxf(
+    dxfWithBlocks(
+      { IN: { ents: bracket }, OUT: { ents: [insert('IN', 5, 0)] } },
+      insert('OUT', 5, 0),
+    ),
+  );
+  assert.equal(nested.pts[0].x, 10);
+  const rows = I.dxf(
+    dxfWithBlocks({ P: { ents: bracket } }, insert('P', 0, 0, [70, 2, 71, 3, 44, 200, 45, 100])),
+  );
+  assert.match(rows.notes[0], /^The file holds 6 separate paths/);
+  /* a block that holds itself ends instead of running forever */
+  const loop = I.dxf(
+    dxfWithBlocks({ P: { ents: [...bracket, insert('P', 200, 0)] } }, insert('P', 0, 0)),
+  );
+  assert.ok(loop.notes.includes('1 block skipped: not found in the file.'));
+  const odd = I.dxf(
+    dxfWithBlocks(
+      { P: { ents: bracket } },
+      ...bracket,
+      insert('P', 0, 0, [41, 2]),
+      insert('gone', 0, 0),
+    ),
+  );
+  assert.equal(odd.ok, true);
+  assert.match(odd.notes.join(' '), /1 block with arcs skipped: stretched/);
+  assert.match(odd.notes.join(' '), /1 block skipped: not found/);
+});
+
+test('every note of an import has German', () => {
+  const circle = ['0', 'CIRCLE', '8', '0', '10', '0', '20', '0', '40', '5'];
+  const spline = ['0', 'SPLINE', '8', '0'];
+  const sharp = line(50, 10, 90, 50);
+  const read = [
+    I.dxf(dxfOf(...bracket, circle, spline, spline)),
+    I.dxf(dxfOf(...bracket, circle, circle, spline)),
+    I.dxf(dxfOf(bracket[0], bracket[1], sharp)),
+    I.dxf(dxfWithBlocks({ P: { ents: bracket } }, ...bracket, insert('P', 0, 0, [41, 2]))),
+    I.dxf(dxfOf(...bracket, insert('gone', 0, 0), insert('gone', 0, 0))),
+  ];
+  for (const note of read.flatMap((r) => r.notes)) assert.ok(translate(note), note);
+  for (const curves of [
+    'M0 0 L50 0 C55 0 60 5 60 10 L60 40',
+    'M0 0 L50 0 C55 0 60 5 60 10 L60 40 C60 45 65 50 70 50 L90 50',
+  ])
+    withSvgPath(curves, (r) => r.notes.forEach((note) => assert.ok(translate(note), note)));
+  assert.ok(read.flatMap((r) => r.notes).length >= 7);
 });

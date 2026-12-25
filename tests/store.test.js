@@ -165,13 +165,74 @@ test('a failed background write is tried again with the next change', async (t) 
   assert.deepEqual(onDisk(store), { 'wirecam.lastA': '1', 'wirecam.lang': 'de' });
 });
 
-test('DiskStore parts library supports CRUD, versioning/updates, sorting, and safe IDs', (t) => {
+test('a failed settings write is told once, until a write works again', async (t) => {
+  const told = [];
+  const store = new DiskStore(makeTempDir(t), { onSaveFailed: (reason) => told.push(reason) });
+  t.mock.method(console, 'error', () => {});
+  const fail = async () => {
+    throw Object.assign(new Error('no space left'), { code: 'ENOSPC' });
+  };
+  const open = t.mock.method(fs.promises, 'open', fail);
+  store.setKV('wirecam.lastA', '1');
+  await saved(store);
+  store.setKV('wirecam.lastA', '2');
+  await saved(store);
+  assert.deepEqual(told, ['ENOSPC']);
+  open.mock.restore();
+  store.setKV('wirecam.lastA', '3');
+  await saved(store);
+  t.mock.method(fs.promises, 'open', fail);
+  store.setKV('wirecam.lastA', '4');
+  await saved(store);
+  assert.deepEqual(told, ['ENOSPC', 'ENOSPC']);
+});
+
+test('parts and the window place are saved without a synchronous write', async (t) => {
+  const store = new DiskStore(makeTempDir(t), { windowSaveDelayMs: 0 });
+  const calls = await syncCalls(t, async () => {
+    /* two saves of one part at once: the newer one stays */
+    await Promise.all([
+      store.savePart('a', { name: 'older' }),
+      store.savePart('b', { name: 'other' }),
+      store.savePart('a', { name: 'newer' }),
+    ]);
+    store.saveWindowState({ width: 800, height: 600 });
+    const until = Date.now() + 10_000;
+    while (store._winDirty && Date.now() < until) await wait(5);
+  });
+  assert.deepEqual(calls, [0, 0]);
+  assert.deepEqual(
+    store
+      .listParts()
+      .map((p) => p.name)
+      .sort(),
+    ['newer', 'other'],
+  );
+  assert.equal(new DiskStore(path.dirname(store.dataDir)).getWindowState().width, 800);
+  /* a delete after a save that is still under way wins */
+  await Promise.all([store.savePart('a', { name: 'again' }), store.deletePart('a')]);
+  assert.deepEqual(
+    store.listParts().map((p) => p.name),
+    ['other'],
+  );
+});
+
+test('a part save still under way is finished on quit', async (t) => {
+  const store = new DiskStore(makeTempDir(t));
+  const saving = store.savePart('a', { name: 'last' });
+  store.flushSync();
+  assert.equal(store.listParts()[0].name, 'last');
+  await saving;
+  assert.equal(store.listParts()[0].name, 'last');
+});
+
+test('DiskStore parts library supports CRUD, versioning/updates, sorting, and safe IDs', async (t) => {
   const dir = makeTempDir(t);
   const store = new DiskStore(dir);
 
-  const older = store.savePart('bracket-a', { name: 'Bracket A', version: 1, updated: 1000 });
+  const older = await store.savePart('bracket-a', { name: 'Bracket A', version: 1, updated: 1000 });
   assert.equal(older.id, 'bracket-a');
-  store.savePart('clip-b', { name: 'Clip B', version: 1, updated: 2000 });
+  await store.savePart('clip-b', { name: 'Clip B', version: 1, updated: 2000 });
 
   let parts = store.listParts();
   assert.deepEqual(
@@ -180,7 +241,7 @@ test('DiskStore parts library supports CRUD, versioning/updates, sorting, and sa
   );
 
   // Update an existing part to a newer version and timestamp
-  const updated = store.savePart('bracket-a', {
+  const updated = await store.savePart('bracket-a', {
     name: 'Bracket A rev 2',
     version: 2,
     updated: 3000,
@@ -197,36 +258,36 @@ test('DiskStore parts library supports CRUD, versioning/updates, sorting, and sa
   );
 
   // Unsafe path characters are sanitized so files stay inside partsDir
-  const sanitized = store.savePart('../escape/part?1', { name: 'Safe', updated: 4000 });
+  const sanitized = await store.savePart('../escape/part?1', { name: 'Safe', updated: 4000 });
   assert.doesNotMatch(sanitized.id, /[\\/]/);
   assert.ok(fs.existsSync(path.join(store.partsDir, `${sanitized.id}.json`)));
   assert.equal(
-    store.savePart(sanitized.id, { name: 'Safe', updated: 4000 }).id,
+    (await store.savePart(sanitized.id, { name: 'Safe', updated: 4000 })).id,
     sanitized.id,
     'a cleaned ID maps to itself',
   );
 
   // IDs that clean to the same name keep separate files
-  const a = store.savePart('hook a', { name: 'A' }),
-    b = store.savePart('hook_a', { name: 'B' }),
-    long1 = store.savePart('x'.repeat(80) + '1', { name: 'L1' }),
-    long2 = store.savePart('x'.repeat(80) + '2', { name: 'L2' });
+  const a = await store.savePart('hook a', { name: 'A' }),
+    b = await store.savePart('hook_a', { name: 'B' }),
+    long1 = await store.savePart('x'.repeat(80) + '1', { name: 'L1' }),
+    long2 = await store.savePart('x'.repeat(80) + '2', { name: 'L2' });
   assert.notEqual(a.id, b.id);
   assert.notEqual(long1.id, long2.id);
   assert.ok(long1.id.length <= 80);
   const names = store.listParts().map((p) => p.name);
   for (const n of ['A', 'B', 'L1', 'L2']) assert.ok(names.includes(n), n);
-  for (const p of [a, b, long1, long2]) store.deletePart(p.id);
+  for (const p of [a, b, long1, long2]) await store.deletePart(p.id);
 
   // Invalid IDs are rejected
   for (const badId of ['', '.', '..', null, undefined]) {
-    assert.throws(() => store.savePart(badId, { name: 'Bad' }), /Invalid part ID/);
-    assert.throws(() => store.deletePart(badId), /Invalid part ID/);
+    await assert.rejects(store.savePart(badId, { name: 'Bad' }), /Invalid part ID/);
+    await assert.rejects(store.deletePart(badId), /Invalid part ID/);
   }
 
   // Delete existing and missing parts
-  assert.equal(store.deletePart('clip-b'), true);
-  assert.equal(store.deletePart('does-not-exist'), true);
+  assert.equal(await store.deletePart('clip-b'), true);
+  assert.equal(await store.deletePart('does-not-exist'), true);
   assert.deepEqual(
     store.listParts().map((p) => p.id),
     [sanitized.id, 'bracket-a'],

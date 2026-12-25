@@ -144,3 +144,30 @@ test('a thumbnail is an SVG outline, empty under two points', () => {
   assert.match(svg, /^<svg viewBox="-2.4 -22.4 24.8 24.8" aria-hidden="true">/);
   assert.match(svg, /<polyline points="0.0,0.0 17.3,-20.0" /);
 });
+
+test('an imported setup keeps the parts that are already here', () => {
+  const file = [
+    { id: 'same', updated: 5, name: 'Same', pts: pts(0, 50) },
+    { id: 'edited', updated: 5, name: 'Older', pts: pts(0, 50) },
+    { id: 'new', updated: 5, name: 'New', pts: pts(0, 50) },
+    { id: 'broken', name: 'Broken', pts: [{ x: 'a' }] },
+  ];
+  const taken = L.takenIds(
+    [
+      { id: 'same', updated: 5 },
+      { id: 'edited', updated: 9 },
+      { id: 'other', updated: 1 },
+    ],
+    file,
+  );
+  let n = 0;
+  const records = L.importRecords(file, taken, () => `id${++n}`, 100);
+  assert.deepEqual(
+    records.map((r) => [r.id, r.rec.name]),
+    [
+      ['same', 'Same'],
+      ['id1', 'Older'],
+      ['new', 'New'],
+    ],
+  );
+});

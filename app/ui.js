@@ -11,12 +11,36 @@
   } catch (e) {
     console.warn(`Language not taken from the system: ${e && e.message ? e.message : e}`);
   }
+  let pointerDown = false;
+  /* what waits for the mouse button (WBU.redraw); it runs after the click that belongs to the button */
+  const afterPress = [];
+  document.addEventListener('pointerdown', () => (pointerDown = true), true);
+  function pressOver() {
+    pointerDown = false;
+    for (const run of afterPress.splice(0)) setTimeout(run, 0);
+  }
+  for (const end of ['pointerup', 'pointercancel']) document.addEventListener(end, pressOver, true);
+  const FIELDS = 'input,select,textarea,button';
+  function redrawNow(box, draw) {
+    const at = [...box.querySelectorAll(FIELDS)].indexOf(document.activeElement);
+    draw();
+    if (at < 0 || box.contains(document.activeElement)) return;
+    const field = box.querySelectorAll(FIELDS)[at];
+    if (!field) return;
+    field.focus();
+    if (field.select) field.select();
+  }
   /* ---------- helpers shared by the workspace files (design, program, control, feed, mtest, setup) ---------- */
   window.WBU = {
     /* text that does not pass the page (a file, a notification, a name the app gives, the drawing sheet), in the
        interface language: the German of the tables with decimal commas, or the text as it is. With a place,
        only that place's rows count ("drawing: Front"), so a user's own words are never taken for the app's */
     say: (text, where) => (window.WBI18N ? window.WBI18N.say(text, where) : text),
+    /* the day here as 2026-12-25 (toISOString gives the day in London) */
+    day: (d = new Date()) =>
+      [d.getFullYear(), d.getMonth() + 1, d.getDate()]
+        .map((n) => String(n).padStart(2, '0'))
+        .join('-'),
     /* text into HTML */
     esc: (s) =>
       String(s).replace(
@@ -51,6 +75,15 @@
     },
     clamp: (v, a, b) => Math.min(b, Math.max(a, v)),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    /* redraws a box after one of its own fields changed. A field reports its change while the user is already on
+       the way to the next thing: the mouse button is down on it, or Tab moves the focus there. Redrawing at that
+       moment takes it away, so the click or the focus is lost. So this waits until the button is up and the focus
+       has moved, and gives the focus back to the same field afterwards */
+    redraw(box, draw) {
+      const now = () => redrawNow(box, draw);
+      if (pointerDown) afterPress.push(now);
+      else setTimeout(now, 0);
+    },
     /* wire gauges the tooling covers: 0.5 to 5 mm in 0.25 mm steps */
     GAUGES: Array.from({ length: 19 }, (_, i) => +(0.5 + i * 0.25).toFixed(2)),
   };
@@ -242,7 +275,12 @@
       if (no) no.onclick = () => done(o.input != null ? null : false);
       ov.onkeydown = (ev) => {
         /* Enter on the focused Cancel button presses Cancel (the button does that itself), not OK */
-        if (ev.key === 'Enter' && ev.target !== no) document.getElementById('askOk').click();
+        if (ev.key === 'Enter' && ev.target !== no) {
+          /* the key press ends here: a question that follows this one gets the focus at once, and the same press
+             would answer it too, unread */
+          ev.preventDefault();
+          if (!ev.repeat) document.getElementById('askOk').click();
+        }
         if (ev.key === 'Escape' && no) no.click();
       };
     });

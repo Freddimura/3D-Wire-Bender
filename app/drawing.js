@@ -380,11 +380,29 @@
 
   /* ---------- PDF (vector, Helvetica, WinAnsi text) ---------- */
   const PT = 72 / 25.4;
-  const WIN_ANSI_PUNCTUATION = {
-    '–': 150,
-    '—': 151,
-    '…': 133,
+  /* codes 128 to 159 of WinAnsi, in their order ('' is not used) */
+  const WIN_ANSI = '€,,‚,ƒ,„,…,†,‡,ˆ,‰,Š,‹,Œ,,Ž,,,‘,’,“,”,•,–,—,˜,™,š,›,œ,,ž,Ÿ'
+    .split(',')
+    .map((ch, i) => [ch, 128 + i])
+    .filter(([ch]) => ch);
+  const WIN_ANSI_PUNCTUATION = Object.fromEntries(WIN_ANSI);
+  /* the nearest text the PDF's own fonts can show; other letters lose their accent (ř is r) */
+  const NEAREST = {
+    ...{ '−': '-', '‐': '-', '‑': '-', '≤': '<=', '≥': '>=', '≈': '~', '⌀': 'Ø', '∅': 'Ø' },
+    ...{ '→': '->', '←': '<-', μ: 'µ', Ω: 'Ohm', '″': '"', '′': "'", '\u202f': ' ', '\u2009': ' ' },
+    ...{ ł: 'l', Ł: 'L', đ: 'd', Đ: 'D', ı: 'i', ħ: 'h', Ħ: 'H', ẞ: 'ß' },
   };
+  const fits = (ch) => {
+    const c = ch.codePointAt(0);
+    return (c >= 32 && c < 127) || (c >= 0xa0 && c <= 0xff) || ch in WIN_ANSI_PUNCTUATION;
+  };
+  const near = (ch) => {
+    if (fits(ch)) return ch;
+    const plain = ch.normalize('NFD')[0];
+    return NEAREST[ch] || (plain !== ch && fits(plain) ? plain : '?');
+  };
+  /* text as the PDF shows it: also what is measured to centre it */
+  const pdfText = (s) => [...String(s).normalize('NFC')].map(near).join('');
   function pdfStr(s) {
     let o = '';
     for (const ch of s) {
@@ -393,9 +411,7 @@
       else if (c >= 32 && c < 127) o += ch;
       // Octal escapes keep the PDF ASCII so string lengths are byte offsets.
       else if (c >= 0xa0 && c <= 0xff) o += '\\' + c.toString(8);
-      else if (WIN_ANSI_PUNCTUATION[ch]) o += '\\' + WIN_ANSI_PUNCTUATION[ch].toString(8);
-      else if (ch === '−') o += '-';
-      else o += '?';
+      else o += '\\' + WIN_ANSI_PUNCTUATION[ch].toString(8);
     }
     return o;
   }
@@ -440,14 +456,15 @@
         );
       } else if (p.t === 'tx') {
         const s = p.s * PT,
-          w = tw(p.txt, p.s),
+          txt = pdfText(p.txt),
+          w = tw(txt, p.s),
           off = p.a === 'c' ? -w / 2 : p.a === 'r' ? -w : 0,
           font = p.b ? '/F2' : '/F1';
         if (p.rot === -90)
           c.push(
-            `BT ${font} ${n(s)} Tf 0 1 -1 0 ${X(p.x)} ${Y(p.y - off)} Tm (${pdfStr(p.txt)}) Tj ET`,
+            `BT ${font} ${n(s)} Tf 0 1 -1 0 ${X(p.x)} ${Y(p.y - off)} Tm (${pdfStr(txt)}) Tj ET`,
           );
-        else c.push(`BT ${font} ${n(s)} Tf ${X(p.x + off)} ${Y(p.y)} Td (${pdfStr(p.txt)}) Tj ET`);
+        else c.push(`BT ${font} ${n(s)} Tf ${X(p.x + off)} ${Y(p.y)} Td (${pdfStr(txt)}) Tj ET`);
       }
     }
     const stream = c.join('\n'),

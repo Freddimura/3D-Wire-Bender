@@ -13,6 +13,10 @@ const {
   turnsHead,
   rodPosition,
   jointCheck,
+  expectedJoint,
+  crossesExpected,
+  jointInside,
+  scrapStep,
   feedCheck,
   rodChange,
   probeDue,
@@ -38,10 +42,9 @@ test('feedTarget: only absolute feeds count', () => {
   assert.equal(feedTarget('G91.1G1X4'), 4, 'G91.1 (arc mode) is not relative motion');
 });
 
-test('partLength: the furthest feed plus the cut allowance', () => {
+test('partLength: the furthest feed (the planner writes the extra feed after the part into it)', () => {
   const cmds = lines('G92X0', 'G1X40F1500', 'G1Z90', 'G1X120', 'G1X80', 'G91G1X500', 'G90');
   assert.equal(partLength(cmds), 120);
-  assert.equal(partLength(cmds, 6), 126);
   assert.equal(partLength(lines('G1Z90')), 0, 'no feed: zero, never negative');
 });
 
@@ -99,6 +102,63 @@ test('rod joint: 3D parts are not made from the loose end of the old rod', () =>
   assert.equal(jointCheck({ ...part, turnsHead: true, tail3D: true }), null, 'allowed in the card');
 });
 
+test('rod joint: expected from the rod length before the tail is seen', () => {
+  const at = {
+    wire: 1,
+    tailSeen: false,
+    rodLen: 1000,
+    used: 874,
+    sensorToExit: 574,
+    probeWin: 40,
+  };
+  const expected = expectedJoint(at);
+  assert.deepEqual(expected, { tailIn: 126, toExit: 700 });
+  assert.equal(expectedJoint({ ...at, tailSeen: true }), null);
+  assert.equal(expectedJoint({ ...at, wire: 0 }), null, 'no wire at the sensor');
+  assert.equal(expectedJoint({ ...at, wire: null }), null, 'no sensor');
+  assert.equal(expectedJoint({ ...at, rodLen: 0 }), null, 'length unknown');
+  assert.equal(expectedJoint({ ...at, used: 1041 }), null, 'longer than its setting');
+  const part = { expected, partLength: 750, push: true };
+  assert.equal(crossesExpected(part), true);
+  assert.equal(crossesExpected({ ...part, partLength: 699 }), false, 'ends before it');
+  assert.equal(crossesExpected({ ...part, resume: true }), false);
+  assert.equal(
+    crossesExpected({ ...part, push: false }),
+    false,
+    'without pushing there is no joint',
+  );
+  assert.equal(crossesExpected({ ...part, expected: null }), false);
+});
+
+test('rod joint: a tail that comes while a part is made', () => {
+  const rod = rodPosition({ tailAt: 0, joint: 574, newRod: false }, 0, CFG);
+  assert.equal(jointInside({ rod, left: 574, push: true }), false, 'ends at the joint');
+  assert.equal(jointInside({ rod, left: 600, push: true }), true);
+  assert.equal(jointInside({ rod, left: 600, push: false }), false);
+  assert.equal(jointInside({ rod: null, left: 600, push: true }), false);
+  const out = rodPosition({ tailAt: 0, joint: 574, newRod: true }, 580, CFG);
+  assert.equal(jointInside({ rod: out, left: 600, push: true }), false, 'the joint is out');
+});
+
+test('scrap: up to the tail, up to the rod change, then the rest', () => {
+  const cfg = { ...CFG, push: true, sensor: 'probe' };
+  const at = (past, newRod = false) => rodPosition({ tailAt: 0, joint: 574, newRod }, past, CFG);
+  /* the tail is not seen: one probe move, or short steps when the sensor can't stop the move */
+  assert.deepEqual(scrapStep({ left: null, seek: 166 }, null, cfg), { seek: 166 });
+  assert.deepEqual(scrapStep({ left: null, seek: 166 }, null, { ...cfg, sensor: 'pico' }), {
+    seek: 20,
+  });
+  assert.equal(scrapStep({ left: null, seek: 0 }, null, cfg), null, 'the tail never came');
+  /* the tail is there: the joint is 574 mm away, and the next rod is needed on the way */
+  assert.deepEqual(scrapStep({ left: null, seek: 40 }, at(0), cfg), { feed: 64.5, left: 512.5 });
+  assert.deepEqual(scrapStep({ left: 512.5, seek: 40 }, at(64.5), cfg), { pause: PAUSE.ROD });
+  assert.deepEqual(scrapStep({ left: 512.5, seek: 40 }, at(64.5, true), cfg), {
+    feed: 512.5,
+    left: 0,
+  });
+  assert.equal(scrapStep({ left: 0, seek: 40 }, at(577, true), cfg), null);
+});
+
 test('feed check: within tolerance, top-up, too long, slip and jam', () => {
   assert.deepEqual(feedCheck(20, 19.95, CFG), { kind: FEED.OK, error: 20 - 19.95 });
   assert.equal(feedCheck(20, 20.05, CFG).kind, FEED.OK);
@@ -122,6 +182,7 @@ test('rod change: pushing rods through one another', () => {
   assert.equal(rodChange(null, 50, CFG), null, 'no tail seen: nothing to do');
   assert.equal(rodChange(at(10), 40, CFG), null, 'the joint stays behind the rear rolls');
   assert.deepEqual(rodChange(at(10), 60, CFG), { split: 54.5 }, 'stop 2 mm past the rear rolls');
+  assert.deepEqual(rodChange(at(10), 53, CFG), { split: 53 }, 'never more than the feed itself');
   assert.deepEqual(rodChange(at(62.5), 1, CFG), { pause: PAUSE.ROD }, 'already past: change now');
   assert.equal(rodChange(at(100, true), 60, CFG), null, 'the next rod is in');
 });

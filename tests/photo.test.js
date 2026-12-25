@@ -204,7 +204,8 @@ function createPhotoHarness(t, bendGroups = [{ dn: 1, pt: 1, theta: 90 }]) {
   };
 
   const triggerBtn = makeEl('mPhoto');
-  makeEl('mInside');
+  /* the user types inside angles in the table: the photo must leave that switch alone */
+  makeEl('mInside', { checked: true });
   makeEl('mMsg');
 
   const fakeDoc = {
@@ -381,6 +382,7 @@ test('photo dialog handles degenerate collinear corners gracefully and recovers 
 
   h.$('#phDone').click();
   assert.deepEqual(h.savedAngles, [['1', 90]]);
+  assert.equal(h.$('#mInside').checked, true, 'the inside-angle switch stays as the user set it');
   assert.equal(h.getRenderMeasureCalls(), 1);
   assert.equal(h.$('#phOv').hidden, true);
   assert.deepEqual(h.revokedUrls, ['blob:photo-1']);
