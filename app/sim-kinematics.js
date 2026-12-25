@@ -280,10 +280,13 @@
   function legAngle(z, T, P, phi0 = -P.pinAng) {
     const phi = phi0 + z;
     if (pushGap(0, phi, T, P) <= 0) return 0;
+    const start = Math.floor(z - 30),
+      quick = legCell(start, phi, T, P);
+    if (quick >= 0) return quick;
     /* the first zero from 0 up (the gap is a sinusoid in al): 1° steps from a little below the answer (the leg is
        within about 20° of the disc travel), then bisect */
     let lo = 0;
-    for (let g = Math.floor(z - 30); g > 0; g -= 15)
+    for (let g = start; g > 0; g -= 15)
       if (pushGap(g, phi, T, P) > 0) {
         lo = g;
         break;
@@ -297,6 +300,30 @@
       else hi = m;
     }
     return (lo + hi) / 2;
+  }
+  /* The same answer as the search in legAngle, without the search. The gap is rho cos(al + psi) + Rc + hr + wr, so its
+     first zero has a closed form; the 40 halvings of a 1° step end in the cell of 2^-40° that holds it. The gap's sign
+     at that cell's ends (and at the whole degrees round it) proves that the search ends there too. -1 when it does not. */
+  const HALVINGS = 2 ** 40;
+  function legCell(start, phi, T, P) {
+    const u = P.pinR * Math.sin(phi * DEG) - T.Rc,
+      v = P.pinR * Math.cos(phi * DEG) + T.rn,
+      c = -(T.Rc + T.hr + T.wr) / Math.sqrt(u * u + v * v);
+    if (!(c > -1 && c < 1)) return -1;
+    let a = (Math.acos(c) - Math.atan2(v, u)) / DEG;
+    if (a < 0) a += 360;
+    const deg = Math.floor(a);
+    if (!(a > 0 && deg < 179 && start <= deg)) return -1;
+    const lo = deg + Math.floor((a - deg) * HALVINGS) / HALVINGS,
+      hi = lo + 1 / HALVINGS;
+    if (
+      pushGap(lo, phi, T, P) > 0 &&
+      pushGap(hi, phi, T, P) <= 0 &&
+      (lo === deg || pushGap(deg, phi, T, P) > 0) &&
+      (hi === deg + 1 || pushGap(deg + 1, phi, T, P) <= 0)
+    )
+      return (lo + hi) / 2;
+    return -1;
   }
   /**
    * The disc travel (deg) that bends the leg to al (deg, springback included): the inverse of legAngle.

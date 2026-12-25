@@ -28,6 +28,7 @@
   let tooling,
     buildModel,
     simMove,
+    traceOf,
     moveName,
     moveDur,
     moveRange,
@@ -52,6 +53,7 @@
       tooling,
       buildModel,
       simMove,
+      traceOf,
       moveName,
       moveDur,
       moveRange,
@@ -160,7 +162,8 @@
   }
   /* no problems and full clearance (3× the margin, at least 1 mm) */
   function isClean(r, P) {
-    return !r.coll && !r.warn && !r.errors.length && r.minC >= Math.max(1, P.margin * 3) - 1e-6;
+    const full = Math.max(1, P.margin * 3) - 1e-6;
+    return !r.coll && !r.warn && !r.errors.length && r.moves.every((m) => m.res.clears(full));
   }
   /* Generator: yields {progress} between moves so a page can stay responsive; plan() runs it to the end. */
   function* planGen(part, P, opt = {}) {
@@ -195,7 +198,11 @@
     const forceOut = chosenSequence(best);
     res.sides = best && best.bends.length ? best.bends.map((b) => b.s) : null;
     if (canOpt && srch && job.ctx.rec && forceOut) best = yield* recordChosen(job, best, forceOut);
-    if (srch) searchNote(res, srch, best, shape);
+    settle(best, P);
+    if (srch) {
+      if (srch.improved) srch.greedy.minC = closest(srch.greedy, Infinity);
+      searchNote(res, srch, best, shape);
+    }
     finishResult(job, res, best, srch, forceOut, t0);
     return res;
   }
@@ -232,7 +239,7 @@
     bendSpeedNote(res, job.P);
     res.ok = !res.errors.length && !res.coll;
     res.ms = Date.now() - t0;
-    if (job.ctx.rec) res.trace = job.ctx.rec;
+    if (job.ctx.rec) res.trace = traceOf(job.ctx.rec);
     res.force = srch ? forceOut : null;
     res.search = srch ? { n: srch.n, improved: srch.improved } : null;
   }
@@ -249,7 +256,7 @@
         sc / dirs.length,
       );
       job.planned.add(rev);
-      if (!best || score(run) < score(best)) best = run;
+      if (!best || scoresBelow(run, best)) best = run;
       if (!run.coll && !run.warn && !run.errors.length) break;
     }
     return best;
@@ -304,7 +311,7 @@
         );
         budget.n++;
         job.planned.add(!best.rev);
-        if (fullScore(job, r) < fullScore(job, best) - 0.5) best = r;
+        if (beats(job, r, fullScore(job, best) - 0.5)) best = r;
       }
       const state = { cur: best, cs: fullScore(job, best), seeded: null };
       yield* trySeeds(job, seedList(job, dirs, shape, best), best, budget, state);
@@ -384,13 +391,15 @@
       );
       budget.n++;
       yield budget.prog();
-      const f = fullScore(job, r);
       if (
-        f < state.cs - 0.5 ||
-        (sd.why === 'proven' && f <= state.cs + 1e-6 && !r.coll && !r.errors.length)
+        beats(job, r, state.cs - 0.5) ||
+        (sd.why === 'proven' &&
+          !r.coll &&
+          !r.errors.length &&
+          fullScore(job, r) <= state.cs + 1e-6)
       ) {
         state.cur = r;
-        state.cs = f;
+        state.cs = fullScore(job, r);
         state.seeded = sd;
       }
     }
@@ -419,10 +428,9 @@
         );
         budget.n++;
         yield budget.prog();
-        const f = fullScore(job, r);
-        if (f < state.cs - 0.5) {
+        if (beats(job, r, state.cs - 0.5)) {
           state.cur = r;
-          state.cs = f;
+          state.cs = fullScore(job, r);
           imp = true;
           break;
         }
@@ -459,11 +467,34 @@
   /* whole-part score: errors, then colliding moves (a later first hit is better), then close calls, then clearance up to
    3× the margin (4 s of cycle time per mm), then cycle time */
   function fullScore(job, r) {
+    const cap = Math.max(1, job.P.margin * 3);
+    return scoreWith(job, r, closest(r, cap));
+  }
+  /* is the whole-part score below the limit? Clearance is worth 4 s per mm up to its cap: where even the full cap would
+     not do, the closest approach needn't be known */
+  function beats(job, r, limit) {
+    const cap = Math.max(1, job.P.margin * 3);
+    return scoreWith(job, r, cap) < limit + 1e-3 && fullScore(job, r) < limit;
+  }
+  /* the smallest of these results' closest approaches, or cap when that is smaller. A result that clears the smallest so
+     far can't lower it, so its own exact value needn't be worked out */
+  function leastOf(results, cap) {
+    for (const level of [1, 4, 16, 64, cap]) {
+      let least = Math.min(level, cap);
+      const from = least;
+      for (const r of results) if (!r.clears(least)) least = Math.min(least, r.min);
+      if (least < from || level >= cap) return least;
+    }
+    return cap;
+  }
+  const closest = (r, cap) => leastOf(
+      r.moves.map((m) => m.res),
+      cap,
+    );
+  function scoreWith(job, r, mc) {
     const nb = Math.max(1, r.bends.length);
     let fh = Infinity;
-    for (const m of r.moves) if (m.res.min < 0 && m.bend != null) fh = Math.min(fh, m.bend);
-    const cap = Math.max(1, job.P.margin * 3),
-      mc = isFinite(r.minC) ? Math.min(r.minC, cap) : cap;
+    if (r.coll) for (const m of r.moves) if (m.res.hit && m.bend != null) fh = Math.min(fh, m.bend);
     return (
       r.errors.length * 1e9 +
       r.coll * 1e6 -
@@ -486,7 +517,7 @@
     const bs = r.bends.filter((b) => b.alts && b.alts.length > 1);
     let fh = null;
     for (const m of r.moves)
-      if (m.res.min < 0 && m.bend != null) {
+      if (m.res.hit && m.bend != null) {
         fh = m.bend;
         break;
       }
@@ -500,6 +531,7 @@
           : b.min < job.P.margin
             ? 2
             : 3;
+    bs.forEach(bendMin);
     return bs.slice().sort((a, b) => rank(a) - rank(b) || a.min - b.min || a.i - b.i);
   }
   /* the other choices worth a try at one bend: each other head angle (flip / other way round) with the same pin order,
@@ -525,8 +557,23 @@
     }
     return out.slice(0, 5);
   }
-  function score(r) {
-    return r.errors.length * 1e9 + r.coll * 1e6 + r.warn * 1e3 - Math.min(r.minC, 999) / 1000;
+  /* errors first, then collisions, then close calls; the closest approach only between equals */
+  function scoresBelow(a, b) {
+    const points = (r) => r.errors.length * 1e9 + r.coll * 1e6 + r.warn * 1e3,
+      pa = points(a),
+      pb = points(b);
+    if (Math.abs(pa - pb) > 2) return pa < pb;
+    return pa - closest(a, 999) / 1000 < pb - closest(b, 999) / 1000;
+  }
+  /* a bend's closest approach: over the moves tried for it and the ones they were run together as */
+  const TRIED = new WeakMap();
+  function bendMin(b) {
+    const rs = TRIED.get(b);
+    if (rs) {
+      b.min = leastOf(rs, Infinity);
+      TRIED.delete(b);
+    }
+    return b.min;
   }
   /* one greedy pass from one end: the CAM geometry, the part's own errors, the moves (runPlan), and a second head
    angle when the wire hits the fixed parts */
@@ -549,14 +596,10 @@
       p0,
       pw,
     );
-    const fixedHit = run.out.warnings.some((w) => {
-      const m = run.out.moves[w.move];
-      return m && m.res.prim && m.res.prim.g === 'fixed';
-    });
-    if (fixedHit && opt.rho == null && !(FORCE && FORCE.keys))
+    if (opt.rho == null && !(FORCE && FORCE.keys) && hitsFixed(run.out, P.margin))
       for (const dr of [180, 90, -90]) {
         const r2 = yield* runPlan(job, geo, -a1 + dr, p0, pw);
-        if (score2(r2) < score2(run)) run = r2;
+        if (scoresBelow(r2.out, run.out)) run = r2;
         if (!r2.coll && !r2.warn) break;
       }
     const o = run.out;
@@ -602,8 +645,9 @@
         });
     return errs;
   }
-  function score2(r) {
-    return r.coll * 1e6 + r.warn * 1e3 - Math.min(r.minC, 999) / 1000;
+  /* does a move of this pass touch, or nearly touch, a part of the machine that doesn't turn with the head? */
+  function hitsFixed(out, margin) {
+    return out.moves.some((m) => m.res.nearFixed(margin));
   }
   /* the moves of one greedy pass at one head-angle offset rho: bend by bend, the first candidate that clears; then the
    tail, the warnings and the shape check */
@@ -619,10 +663,10 @@
     flushCarry(run, nb);
     yield { progress: p0 + (pw * nb) / (nb + 1) };
     if (!run.out.cut) planTail(job, geo, run);
-    moveWarnings(job.P, run.out);
+    countTrouble(job.P, run.out);
     shapeCheck(job, geo, run, rho);
     const out = run.out;
-    return { rho, out, coll: out.coll, warn: out.warn, minC: out.minC };
+    return { rho, out, coll: out.coll, warn: out.warn };
   }
   /* one pass's running state: the result so far (out), the machine and wire (S), the bend before, the moves after the
    last release that wait for the next feed (carry), the prefix cache keys and the first bend still to plan */
@@ -672,10 +716,6 @@
     m.res = r;
     m.bend = bi;
     out.moves.push(m);
-    if (r.min < out.minC) {
-      out.minC = r.min;
-      out.minAt = out.moves.length - 1;
-    }
   }
   /* the moves waiting for the next feed go in under bend bi */
   function flushCarry(run, bi) {
@@ -801,8 +841,8 @@
     }
     if (pick.rs.length < pick.seq.length || pick.rs.some((r) => r.partial)) {
       pick.rs = pick.seq.map((m) => simMove(m, ctx));
-      pick.min = Math.min(...pick.rs.map((r) => r.min));
     }
+    pick.tried = pick.rs;
     if (P.combine !== false) combineMoves(job, run, pre, pick);
     else if (run.carry.length) {
       pre.unshift(...run.carry);
@@ -865,7 +905,7 @@
     if (run.S.Y > 1e-9) {
       fm = mvFeed(run.S, Xi, ctx, true);
       fr = simMove(fm, ctx, true);
-      if (fr.hit || fr.min < 0) {
+      if (fr.hit) {
         const ld = mvLift(run.S, run.yLow, ctx);
         pre.push([ld, simMove(ld, ctx)]);
         run.S = { ...ld.end, forkLen: 0 };
@@ -1064,7 +1104,7 @@
     for (let ci = 0; ci < cands.length && ci < 24; ci++) {
       const cand = tryCandidate(ctx, bc, ci, St, up);
       if (better(cand, pick, P.margin)) pick = cand;
-      if (!cand.hit && cand.min >= P.margin) break;
+      if (!cand.hit && cand.rs.every((r) => r.clears(P.margin))) break;
       if (ci % 2 === 1) yield { progress: bc.at };
     }
     return pick;
@@ -1075,28 +1115,22 @@
       c = cands[ci],
       { seq, end, psi, zc: zcB, lost: lostB, noReach } = buildBend(bc, c, St, up),
       rs = [];
-    let min = Infinity,
-      hitAt = -1;
+    let hitAt = -1;
     for (let k = 0; k < seq.length; k++) {
       const r = simMove(seq[k], ctx, ci < cands.length - 1);
       rs.push(r);
-      min = Math.min(min, r.min);
       if (r.hit) {
         hitAt = k;
         break;
       }
     }
-    return { c, seq, rs, min, end, psi, zc: zcB, lost: lostB, noReach, hit: hitAt >= 0, hitAt };
+    return { c, seq, rs, end, psi, zc: zcB, lost: lostB, noReach, hit: hitAt >= 0, hitAt };
   }
+  const roomier = (a, b) => leastOf(a.rs, Infinity) > leastOf(b.rs, Infinity);
   function better(cand, pick, margin) {
-    return (
-      !pick ||
-      (!cand.hit && pick.hit) ||
-      (cand.hit &&
-        pick.hit &&
-        (cand.hitAt > pick.hitAt || (cand.hitAt === pick.hitAt && cand.min > pick.min))) ||
-      (!cand.hit && !pick.hit && cand.min > pick.min && pick.min < margin)
-    );
+    if (!pick || cand.hit !== pick.hit) return !pick || !cand.hit;
+    if (cand.hit) return cand.hitAt > pick.hitAt || (cand.hitAt === pick.hitAt && roomier(cand, pick));
+    return leastOf(pick.rs, margin) < margin && roomier(cand, pick);
   }
   /* the pins down first (if up), then the plain way; kept when it hits no earlier */
   function* pinsDownRetry(bc, run, pre, pick) {
@@ -1163,8 +1197,7 @@
         ).length > 1
       )
         break;
-      const mm = mvMulti(grp[0][0].start, tg, ctx),
-        sep = Math.min(...grp.map((x) => x[1].min));
+      const mm = mvMulti(grp[0][0].start, tg, ctx);
       /* the moves one after the other; a plain loop, because moveDur comes from connect() */
       let dSep = 0;
       for (const x of grp) dSep += moveDur(x[0]);
@@ -1174,7 +1207,14 @@
       }
       /* Any hit rejects this combined move, so stop simulating on the first contact. */
       const mr = simMove(mm, ctx, true);
-      if (mr.hit || mr.min < Math.min(sep, P.margin) - 1e-6) break;
+      if (mr.hit) break;
+      if (!mr.clears(P.margin)) {
+        const sep = leastOf(
+          grp.map((x) => x[1]),
+          P.margin,
+        );
+        if (!mr.clears(sep - 1e-6)) break;
+      }
       const ds = grp
         .map((x) => x[0])
         .filter((m) => m.kind === 'disc')
@@ -1200,8 +1240,8 @@
       psi: pick.psi,
       zcmd: pick.zc,
       lost: pick.lost,
-      min: Math.min(pick.min, ...pre.map((x) => x[1].min)),
     });
+    TRIED.set(b, [...pick.tried, ...pre.map((x) => x[1])]);
     pick.seq.forEach((m, k) => pushMove(run, m, pick.rs[k], i));
     run.S = { ...pick.end, forkLen: pick.end.Y > 1e-9 ? pick.end.forkLen : 0, bend: null };
     run.prevBend = b;
@@ -1254,13 +1294,32 @@
       run.S = dz.end;
     }
   }
-  /* each move's collision, close call or capped check in words, counted in coll and warn */
+  /* how many moves hit, and how many come too close or couldn't be checked to the end */
+  function countTrouble(P, out) {
+    for (const { res: r } of out.moves) {
+      if (r.hit) out.coll++;
+      else if (!r.clears(P.margin)) out.warn++;
+      if (r.capped) out.warn++;
+    }
+  }
+  /* the chosen plan's results in full: every move simulated step by step, the closest approach, the warnings */
+  function settle(out, P) {
+    out.moves.forEach((m, k) => {
+      const r = (m.res = m.res.settle());
+      if (r.min < out.minC) {
+        out.minC = r.min;
+        out.minAt = k;
+      }
+    });
+    out.bends.forEach(bendMin);
+    moveWarnings(P, out);
+  }
+  /* each move's collision, close call or capped check in words */
   function moveWarnings(P, out) {
     out.moves.forEach((m, k) => {
       const r = m.res,
         nm = r.prim ? S_lc(r.prim.n) : 'machine';
       if (r.min < 0) {
-        out.coll++;
         out.warnings.push({
           move: k,
           bend: m.bend,
@@ -1268,7 +1327,6 @@
           msg: `${moveName(m, out)}: the wire hits the ${nm}.`,
         });
       } else if (r.min < P.margin) {
-        out.warn++;
         out.warnings.push({
           move: k,
           bend: m.bend,
@@ -1277,7 +1335,6 @@
         });
       }
       if (r.capped) {
-        out.warn++;
         out.warnings.push({
           move: k,
           bend: m.bend,

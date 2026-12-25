@@ -1126,6 +1126,21 @@
   };
   /* farthest a disc part can be from the wire axis (X) at any disc angle, with the pins lifted by L */
   const discRx = (pr, L) => Math.hypot(primR(pr, 'z'), primR(pr, 'za') + L);
+  const pathOf = (S, d, rate) => ({
+    W: S.W,
+    A: S.A,
+    Y: S.Y,
+    Z: S.Z,
+    arc: S.arcEnd,
+    fork: S.forkLen,
+    pushing: !!S.bend,
+    dX: 0,
+    dY: 0,
+    dZ: 0,
+    dA: 0,
+    ...d,
+    rate: { x: 0, a: 0, z: 0, y: 0, bend: 0, ...rate },
+  });
   function mvFeed(S, Xt, ctx, keepFork) {
     const d = Xt - S.X,
       W0 = S.W,
@@ -1145,7 +1160,7 @@
         forkLen: fl,
       }),
       ad,
-      { w: () => ad, p: () => 0 },
+      { w: () => ad, p: () => 0, path: pathOf(S, { dX: d, fork: fl }, { x: ad }) },
     );
     return keyed(m, [d, fl], S);
   }
@@ -1204,6 +1219,11 @@
         /* against wire on the axis the head turn doesn't count (it turns about that axis): only the disc and the lift */
         pAx: (pr) =>
           pr.g === 'disc' ? wZ * primR(pr, 'z') + aY * pr.lk : pr.g === 'lift' ? aY * pr.lk : 0,
+        path: pathOf(
+          S,
+          { dX: d.X, dY: d.Y, dZ: d.Z, dA: d.A, fork: 0, pushing: false },
+          { x: Math.abs(d.X), a: wA, z: wZ, y: aY },
+        ),
       },
     );
     return keyed(m, ['multi', d.X, d.Y, d.Z, d.A], S);
@@ -1233,6 +1253,7 @@
       {
         w: () => 0,
         rx: w,
+        path: pathOf(S, { dA: d }, { a: w }),
         staticMask: 8 /* fixed group does not move relative to the wire during head rotation */,
         p: (pr) =>
           pr.g === 'fixed'
@@ -1255,6 +1276,7 @@
       ad * ctx.M.Klift,
       {
         w: () => 0,
+        path: pathOf(S, { dY: d }, { y: ad }),
         staticMask: 12 /* head + fixed do not move relative to the wire during pin lift */,
         /* a tilting arm moves each part by its distance from the pivot over the arm length (lk) per mm of Y */
         p: (pr) => (pr.g === 'lift' || pr.g === 'disc' ? ad * pr.lk : 0),
@@ -1273,6 +1295,7 @@
       w * ctx.M.Rdisc,
       {
         w: () => 0,
+        path: pathOf(S, { dZ: d }, { z: w }),
         staticMask: 14 /* lift + head + fixed do not move relative to the wire during disc turn */,
         p: (pr) => (pr.g === 'disc' ? w * primR(pr, 'z') : 0),
       },
@@ -1307,7 +1330,19 @@
     };
     /* beyond the arc the leg turns rigidly about the bend centre, so a point moves no faster than w × (its distance from
      the axis + 2 Rc + rn); inside the arc the wire-length bound is the tighter one */
-    const vb = (w) => ({
+    const vb = (w, z0, dz, floor) => ({
+      path: {
+        ...pathOf(S, { fork: fl, pushing: true }, { z: w, bend: w }),
+        bend: true,
+        s,
+        zs,
+        z0,
+        dz,
+        floor,
+        amax,
+        leg,
+        contact: bd.exact ? discFor(0, T, ctx.P) : lost,
+      },
       usesR: true,
       w: (l, r) => w * (2 * T.Rc + T.rn + (r != null ? Math.min(l, r) : l)),
       p: (pr) => (pr.g === 'disc' ? w * primR(pr, 'z') : 0),
@@ -1317,7 +1352,7 @@
     const Fb = swingF(ctx.P, T, Math.min(lm - T.rn, reach));
     const bk = [s, zc, bd.theta, bd.sb, lost, bd.exact ? 1 : 0];
     const m = keyed(
-      mk('bend', S, { ax: 'Z', from: zs, to: zs + s * zc, F: Fb }, at, V, vb(zc * DEG)),
+      mk('bend', S, { ax: 'Z', from: zs, to: zs + s * zc, F: Fb }, at, V, vb(zc * DEG, 0, zc, -Infinity)),
       bk,
       S,
     );
@@ -1341,7 +1376,7 @@
       { ax: 'Z', from: zs + s * zc, to: zs + s * zr, F: Fb },
       at2,
       Math.abs(zc - zr) * DEG * (M.Rdisc + 2 * T.Rc + lm),
-      vb(Math.abs(zc - zr) * DEG),
+      vb(Math.abs(zc - zr) * DEG, zc, zr - zc, bd.theta),
     );
     keyed(r, ['release', s, zc, bd.theta, bd.sb, lost, bd.exact ? 1 : 0], S);
     return [m, r];
@@ -1349,13 +1384,126 @@
 
   /* run one move with conservative advancement: between samples nothing can move further than the clearance found,
    so no contact is skipped (down to a 0.1 mm floor near contact). */
+  /* A move's result, worked out as far as it is asked for. Whether the move keeps some clearance (clears) is usually
+     settled by one quick check of the whole move; its exact closest approach, where that is and the samples take the
+     step by step simulation, run only when something asks for them.
+     core: the move, its context, sure (a clearance the quick check proved), tried (it can't prove this much), full (the
+     simulated whole move) and first (simulated up to the first hit), shared by every plan that meets the same move. */
+  const LONG = 3500; // mm: a move this long could reach the sample limit, so it is always simulated
+  class Finding {
+    constructor(core, stop) {
+      this.core = core;
+      this.stop = stop;
+    }
+    quick(mm) {
+      const c = this.core;
+      if (!(mm < c.tried && mm < 1e3 && c.m.V < LONG)) return false;
+      if (Track.clears(c.m, c.ctx, mm) > 0) {
+        c.sure = mm;
+        return true;
+      }
+      c.tried = mm;
+      if (Track.CLR.low < c.low) c.low = Track.CLR.low;
+      return false;
+    }
+    /* is a sample of the simulation certain to be closer than mm? Between two samples no part moves further than the
+       step rule (allowFor) lets it at the first of them, so from mm or more it can't get below what is left of it */
+    under(mm) {
+      const { low, ctx } = this.core,
+        mg = ctx.P.margin,
+        half = Math.min(mm / 2, mm - 0.1);
+      let left = half;
+      if (ctx.quick) left = Math.min(half, 0.1);
+      else if (mm > mg) left = Math.min(Math.max(mm / 2, mg), mm - 0.1);
+      return low < left - 1e-6;
+    }
+    /* the simulation up to the first hit (the whole move when there is none) */
+    trial() {
+      const c = this.core;
+      if (c.first || c.full) return c.first || c.full;
+      const r = simMove0(c.m, c.ctx, true);
+      return r.partial ? (c.first = r) : (c.full = r);
+    }
+    /* the result as simulated: up to the first hit when the move was asked to stop there */
+    exact() {
+      const c = this.core;
+      if (this.stop && (c.first || !c.full || c.full.hit)) return this.trial();
+      if (!c.full) c.full = simMove0(c.m, c.ctx, false);
+      return c.full;
+    }
+    /** @param {number} mm @returns {boolean} the wire keeps at least mm from the machine */
+    clears(mm) {
+      const c = this.core;
+      if (c.full) return c.full.min >= mm;
+      if (!c.first) {
+        if (mm <= c.sure) return true;
+        if (this.under(mm)) return false;
+        if (this.quick(mm)) return true;
+        if (this.under(mm)) return false;
+      }
+      return this.trial().min >= mm;
+    }
+    get hit() {
+      const c = this.core;
+      if (c.full) return c.full.hit;
+      if (c.first) return true;
+      if (c.sure >= 0) return false;
+      if (this.under(0)) return true;
+      /* whether it keeps the margin is asked next, so try that first */
+      return !(this.quick(c.ctx.P.margin) || this.clears(0));
+    }
+    get partial() {
+      return this.stop && this.hit;
+    }
+    get min() {
+      return this.exact().min;
+    }
+    get prim() {
+      return this.exact().prim;
+    }
+    get capped() {
+      const c = this.core;
+      return c.m.V >= LONG && !!this.exact().capped;
+    }
+    /* what is known, for a recorded plan: the simulated result, or null when only sure is */
+    get known() {
+      const c = this.core;
+      return c.full || c.first ? this.exact() : null;
+    }
+    /* does the move come closer than mm to a part that doesn't turn with the head, there where it is closest? */
+    nearFixed(mm) {
+      const c = this.core;
+      if (!this.capped && (this.clears(mm) || (!c.full && c.m.V < LONG && Track.clears(c.m, c.ctx, mm, 8) > 0)))
+        return false;
+      const { prim } = this;
+      return !!prim && prim.g === 'fixed';
+    }
+    settle() {
+      return new Result(this.exact());
+    }
+  }
+  /* a finished result: plain data, with the same questions */
+  class Result {
+    constructor(r) {
+      Object.assign(this, r);
+    }
+    clears(mm) {
+      return this.min >= mm;
+    }
+    nearFixed(mm) {
+      return (this.capped || this.min < mm) && !!this.prim && this.prim.g === 'fixed';
+    }
+    settle() {
+      return this;
+    }
+  }
   /* record / replay: a worker records every simulation result in call order; the page replays the same plan with
    those results (no collision maths), so the planner takes exactly the same path and the page gets the full plan */
   function simMove(m, ctx, stopOnHit) {
     if (ctx.replay) {
       const z = ctx.replay[ctx.ri++];
       if (!z) throw new Error('replay out of step');
-      return {
+      return new Result({
         min: z[0] >= 1e9 ? Infinity : z[0],
         t: z[1],
         p: z[2],
@@ -1365,18 +1513,25 @@
         prim: z[6] >= 0 ? ctx.M.prims[z[6]] : null,
         samples: z[7],
         capped: !!z[8],
-      };
+      });
     }
     const r = cachedMove(m, ctx, !!stopOnHit);
-    if (ctx.rec) {
-      const q = (v) => Math.round(v * 1e4) / 1e4,
-        sm =
-          r.samples.length > 160
-            ? r.samples.filter(
-                (x, i) => i % Math.ceil(r.samples.length / 160) === 0 || i === r.samples.length - 1,
-              )
-            : r.samples;
-      ctx.rec.push([
+    if (ctx.rec) ctx.rec.push(r);
+    return r;
+  }
+  /* the recorded results as plain data: exact where the simulation ran, else the clearance that is certain */
+  function traceOf(rec) {
+    const q = (v) => Math.round(v * 1e4) / 1e4;
+    return rec.map((f) => {
+      const r = f instanceof Finding ? f.known : f;
+      if (!r) return [f.core.sure, 0, null, 0, 0, 0, -1, [], 0];
+      const sm =
+        r.samples.length > 160
+          ? r.samples.filter(
+              (x, i) => i % Math.ceil(r.samples.length / 160) === 0 || i === r.samples.length - 1,
+            )
+          : r.samples;
+      return [
         isFinite(r.min) ? r.min : 1e9,
         r.t,
         r.p ? r.p.map(q) : null,
@@ -1386,9 +1541,8 @@
         r.prim ? r.prim.id : -1,
         sm.map((x) => [q(x[0]), q(x[1])]),
         r.capped ? 1 : 0,
-      ]);
-    }
-    return r;
+      ];
+    });
   }
   /* Move results, kept across plans (the most recent MOVES_MAX). The whole-part search plans the part again for every
    choice it tries, Program plans the part again after an edit elsewhere or for Find a better plan, and Design's checks
@@ -1406,55 +1560,70 @@
     return s;
   }
   function cachedMove(m, ctx, stopOnHit) {
+    const fresh = () => ({ m, ctx: { P: ctx.P, T: ctx.T, M: ctx.M, quick: ctx.quick }, sure: -Infinity, tried: Infinity, low: Infinity, full: null, first: null });
     const ck = MOVE_KEY.get(m);
-    if (!ck || !ctx.mkey) return simMove0(m, ctx, stopOnHit);
-    const key = ctx.mkey + '|' + m.kind + '|' + argsKey(ck[0]) + '|' + stateKey(ck[1]),
-      kh = key + '|' + stopOnHit,
-      ka = key + '|*',
-      k = MOVES.has(kh) ? kh : MOVES.has(ka) ? ka : null;
-    if (k) {
-      const done = MOVES.get(k);
-      MOVES.delete(k); // most recently used last
-      MOVES.set(k, done);
-      return { ...done };
-    }
-    const r = simMove0(m, ctx, stopOnHit);
-    MOVES.set(r.hit ? kh : ka, r);
+    if (!ck || !ctx.mkey) return new Finding(fresh(), stopOnHit);
+    const key = ctx.mkey + '|' + m.kind + '|' + argsKey(ck[0]) + '|' + stateKey(ck[1]);
+    let core = MOVES.get(key);
+    if (core) MOVES.delete(key); // most recently used last
+    else core = fresh();
+    MOVES.set(key, core);
     if (MOVES.size > MOVES_MAX) MOVES.delete(MOVES.keys().next().value);
-    return { ...r };
+    return new Finding(core, stopOnHit);
   }
   const FREE_STEP = 1; // mm
+  const Sweep = root.WBSimSweep || load('./sim-sweep.js'),
+    Track = root.WBSimTrack || load('./sim-track.js');
+  let CHECK = null;
   function simMove0(m, ctx, stopOnHit) {
     let t = 0,
       n = 0;
-    setQuick(!!ctx.quick);
-    const r = { min: Infinity, prim: null, t: 0, p: null, samples: [], hit: false };
+    const r = { min: Infinity, prim: null, t: 0, p: null, samples: [], hit: false },
+      R = Sweep.RUN,
+      W = Sweep.WORLD,
+      wr = ctx.T.wr;
+    const keep = (c, F) => {
+      r.min = c;
+      r.prim = R.shape >= 0 ? F.shapes[R.shape] : null;
+      const j = 3 * R.seg;
+      r.p =
+        R.shape >= 0
+          ? [
+              W[j] + (W[j + 3] - W[j]) * R.t,
+              W[j + 1] + (W[j + 4] - W[j + 1]) * R.t,
+              W[j + 2] + (W[j + 5] - W[j + 2]) * R.t,
+            ]
+          : null;
+    };
     if (m.V < 1e-12) {
-      const c = clearance(m.end, ctx);
-      r.min = c.c;
-      r.prim = c.prim;
-      r.p = c.p;
-      r.samples.push([0, c.c]);
-      r.hit = c.c < 0;
+      const F = Sweep.clearance(m.end, ctx, null, null, !!ctx.quick);
+      const c = R.best - wr;
+      keep(c, F);
+      r.samples.push([0, c]);
+      r.hit = c < 0;
       r.n = 1;
       return r;
     }
     const sMask = m.vel && m.vel.staticMask ? m.vel.staticMask : 0,
       stat = sMask
-        ? { mask: sMask, ready: false, best: Infinity, prim: null, seg: -1, t: 0 }
+        ? { mask: sMask, ready: false, best: Infinity, shape: -1, seg: -1, t: 0 }
         : null;
+    const F = Sweep.flatModel(ctx.M);
+    let on = false;
     for (;;) {
-      const S = m.at(t),
-        c = clearance(S, ctx, m.vel, stat);
+      const quick = on && Track.step(t);
+      if (!quick) Sweep.clearance(m.at(t), ctx, m.vel, stat, !!ctx.quick);
+      if (CHECK) CHECK(m, ctx, t, stat, on);
+      const c = R.best - wr;
       n++;
-      r.samples.push([t, c.c]);
-      if (c.c < r.min) {
-        r.min = c.c;
-        r.prim = c.prim;
+      r.samples.push([t, c]);
+      if (c < r.min) {
+        keep(c, F);
         r.t = t;
-        r.p = c.p;
       }
-      if (c.c < 0) {
+      if (n === 1) on = Track.start(m, ctx, t, stat);
+      else if (on && !quick) Track.resume(t);
+      if (c < 0) {
         r.hit = true;
         if (stopOnHit) {
           r.partial = true;
@@ -1466,9 +1635,7 @@
         r.capped = true; // the rest of the move is not checked
         break;
       }
-      /* no machine part near enough to bound the step (no wire out of the nozzle yet, or all of it in the die):
-         move nothing further than FREE_STEP mm, so a wire that comes out during the move is still checked */
-      const step = c.dt < Infinity ? c.dt : FREE_STEP / m.V;
+      const step = R.dt < Infinity ? R.dt : FREE_STEP / m.V;
       t = Math.min(1, t + Math.max(step, 1e-6));
     }
     r.n = n;
@@ -1480,6 +1647,7 @@
     tooling,
     buildModel,
     simMove,
+    traceOf,
     moveName,
     moveDur,
     moveRange,
@@ -1894,6 +2062,8 @@
     return out;
   }
   const API = {
+    setCheck: (f) => (CHECK = f),
+    simMove0,
     HW_TRAVEL,
     clampTravel,
     toGroup,
