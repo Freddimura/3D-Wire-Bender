@@ -1106,26 +1106,26 @@
     upToHit() {
       const c = this.core;
       if (c.first || (c.full && !c.full.hit)) return c.first || c.full;
-      const r = simMove0(c.m, c.ctx, true);
+      const r = simMove0(c.m, c.ctx, 'hit');
       return r.partial ? (c.first = r) : (c.full = r);
     }
     /* the result as simulated: up to the first hit when the move was asked to stop there */
     exact() {
       const c = this.core;
-      return this.stop ? this.upToHit() : c.full || (c.full = simMove0(c.m, c.ctx, false));
+      return this.stop ? this.upToHit() : c.full || (c.full = simMove0(c.m, c.ctx, 'end'));
     }
     /** @param {number} mm @returns {boolean} the wire keeps at least mm from the machine */
     clears(mm) {
       const c = this.core;
-      if (mm <= c.sure) return true;
+      if (mm <= c.sure || mm <= -c.ctx.T.wr) return true;
       /* how deep a hit is depends on where the move stops */
-      if (mm < 0 && this.stop) return this.exact().min >= mm;
+      if (mm < 0 && (this.stop || c.deep)) return this.min >= mm;
       if (c.full) return c.full.min >= mm;
       if (mm >= c.over || (mm >= 0 && c.first)) return false;
       if (this.quick(mm)) return true;
       if (mm >= c.over) return false;
       if (mm >= 0 && c.even && this.low) return this.low.min >= mm;
-      return (mm < 0 ? this.exact() : this.upToHit()).min >= mm;
+      return (mm < 0 ? this.spot : this.upToHit()).min >= mm;
     }
     /* where the wire comes closest when that is at the start or at the end of the move: two exact distances and one check
        of what is in between. null when it is closer on the way, or when that can't be told. */
@@ -1146,16 +1146,23 @@
       }
       return c.ends;
     }
-    /* the result as far as the closest place goes */
+    /* the result as far as the closest place goes. The wire can't be deeper in a part than with its centre line, so the
+       simulation of a hit needn't go on from there. */
     get spot() {
       const c = this.core;
-      if (c.full || c.first || c.over <= 0) return this.exact();
-      return this.low || this.exact();
+      if (c.full || this.stop || c.m.V >= LONG) return (!c.full && !c.first && !(c.over <= 0) && this.low) || this.exact();
+      if (c.deep) return c.deep;
+      const low = c.first || c.over <= 0 ? null : this.low;
+      if (low) return low;
+      const r = simMove0(c.m, c.ctx, 'deepest');
+      if (r.partial) c.deep = r;
+      else c.full = r;
+      return r;
     }
     get hit() {
       const c = this.core;
       if (c.full) return c.full.hit;
-      if (c.first) return true;
+      if (c.first || c.deep) return true;
       if (c.sure >= 0) return false;
       if (c.over <= 0) return true;
       /* whether it keeps the margin is asked next, so try that first */
@@ -1193,9 +1200,10 @@
     }
     /* a row of a recorded plan that answers what was asked so far the same way */
     outline() {
-      const { sure, over, low } = this.core,
-        hit = over <= 0 ? 1 : 0;
-      if (low) return [low.min, low.t, low.p, 0, 0, 0, low.prim ? low.prim.id : -1, [], 0];
+      const { sure, over, low, deep } = this.core,
+        at = low || deep,
+        hit = over <= 0 || deep ? 1 : 0;
+      if (at) return [at.min, at.t, at.p, hit, hit && this.stop ? 1 : 0, 0, at.prim ? at.prim.id : -1, [], 0];
       return [sure > -Infinity ? sure : over < Infinity ? over - 1e-3 : 0, 0, null, hit, hit && this.stop ? 1 : 0, 0, -1, [], 0];
     }
     /* does the move come closer than mm to a part that doesn't turn with the head, there where it is closest? */
@@ -1288,7 +1296,7 @@
     return s;
   }
   function cachedMove(m, ctx, stopOnHit) {
-    const fresh = () => ({ m, ctx: { P: ctx.P, T: ctx.T, M: ctx.M, quick: ctx.quick }, sure: -Infinity, tried: Infinity, over: Infinity, even: false, full: null, first: null, ends: null, low: undefined });
+    const fresh = () => ({ m, ctx: { P: ctx.P, T: ctx.T, M: ctx.M, quick: ctx.quick }, sure: -Infinity, tried: Infinity, over: Infinity, even: false, full: null, first: null, ends: null, low: undefined, deep: null });
     const ck = MOVE_KEY.get(m);
     if (!ck || !ctx.mkey) return new Finding(fresh(), stopOnHit);
     const key = ctx.mkey + '|' + m.kind + '|' + argsKey(ck[0]) + '|' + stateKey(ck[1]);
@@ -1327,7 +1335,8 @@
     keepSpot(r, Sweep.RUN.best - ctx.T.wr, F);
     return r;
   }
-  function simMove0(m, ctx, stopOnHit) {
+  /* upTo: the end of the move, the first hit, or the deepest a hit can be */
+  function simMove0(m, ctx, upTo) {
     let t = 0,
       n = 0;
     const r = { min: Infinity, prim: null, t: 0, p: null, samples: [], hit: false },
@@ -1364,7 +1373,7 @@
       else if (on && !quick) Track.resume(t);
       if (c < 0) {
         r.hit = true;
-        if (stopOnHit) {
+        if (upTo === 'hit' || (upTo === 'deepest' && c <= -wr)) {
           r.partial = true;
           break;
         }

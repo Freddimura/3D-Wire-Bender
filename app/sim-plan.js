@@ -265,7 +265,7 @@
       res.notes.unshift({
         msg: 'Bending starts from the last point of the drawing: that direction planned better than starting from the first point.',
       });
-    takeBest(res, best);
+    takeBest(res, best, job.P);
     bendSpeedNote(res, job.P);
     res.ok = !res.errors.length && !res.coll;
     res.ms = Date.now() - t0;
@@ -488,11 +488,16 @@
     return b2;
   }
   /* the chosen plan into the result: the part's own errors first, the plan's warnings first */
-  function takeBest(res, best) {
+  function takeBest(res, best, P) {
     const pre = { errors: res.errors.slice(), warnings: res.warnings.slice() };
     Object.assign(res, best);
     res.errors = pre.errors.concat(best.errors.filter((e) => !pre.errors.includes(e)));
-    res.warnings = best.warnings.concat(pre.warnings);
+    later(res, 'warnings', () => moveWarnings(P, best).concat(pre.warnings));
+  }
+  /* a value that is worked out when it is first read */
+  function later(o, key, work) {
+    const keep = (value) => Object.defineProperty(o, key, { value, writable: true, enumerable: true, configurable: true });
+    Object.defineProperty(o, key, { get: () => (keep(work()), o[key]), set: keep, enumerable: true, configurable: true });
   }
   /* whole-part score: errors, then colliding moves (a later first hit is better), then close calls, then clearance up to
    3× the margin (4 s of cycle time per mm), then cycle time */
@@ -714,7 +719,6 @@
         bends: [],
         moves: [],
         errors: [],
-        warnings: [],
         minC: Infinity,
         minAt: null,
         coll: 0,
@@ -765,7 +769,6 @@
       bends: out.bends.slice(),
       moves: out.moves.slice(),
       errors: out.errors.slice(),
-      warnings: out.warnings.slice(),
     };
   }
   /* PREFIX: the machine and wire at the start of bend i depend only on the bends before it (the rest of the part is
@@ -1380,8 +1383,8 @@
       if (r.capped) out.warn++;
     }
   }
-  /* The chosen plan's results: the closest approach and the warnings. A move's own result is worked out when something
-     asks for it; a recorded plan has them all, for the page. */
+  /* The chosen plan's results: the closest approach. A move's own result, a bend's closest approach and the warnings are
+     worked out when something asks for them; a recorded plan has them all, for the page. */
   function settle(out, job) {
     if (job.ctx.rec) for (const m of out.moves) m.res = m.res.settle();
     const least = closest(out, Infinity),
@@ -1390,35 +1393,25 @@
       out.minC = least;
       out.minAt = at;
     }
-    out.bends.forEach(job.ctx.rec ? bendMin : bendMinLater);
-    moveWarnings(job.P, out);
-  }
-  /* a bend's closest approach, worked out when it is first asked for */
-  function bendMinLater(b) {
-    if (!TRIED.has(b)) return;
-    const settled = (min) => Object.defineProperty(b, 'min', { value: min, writable: true, enumerable: true, configurable: true });
-    Object.defineProperty(b, 'min', {
-      get: () => (settled(leastOf(TRIED.get(b), Infinity)), TRIED.delete(b), b.min),
-      set: settled,
-      enumerable: true,
-      configurable: true,
-    });
+    if (job.ctx.rec) out.bends.forEach(bendMin);
+    else for (const q of out.bends) if (TRIED.has(q)) later(q, 'min', () => leastOf(TRIED.get(q), Infinity));
   }
   /* each move's collision, close call or capped check in words */
   function moveWarnings(P, out) {
+    const list = [];
     out.moves.forEach((m, k) => {
       const r = m.res;
       if (!r.hit && r.clears(P.margin) && !r.capped) return;
       const nm = r.prim ? S_lc(r.prim.n) : 'machine';
       if (r.min < 0) {
-        out.warnings.push({
+        list.push({
           move: k,
           bend: m.bend,
           lvl: 'err',
           msg: `${moveName(m, out)}: the wire hits the ${nm}.`,
         });
       } else if (r.min < P.margin) {
-        out.warnings.push({
+        list.push({
           move: k,
           bend: m.bend,
           lvl: 'warn',
@@ -1426,7 +1419,7 @@
         });
       }
       if (r.capped) {
-        out.warnings.push({
+        list.push({
           move: k,
           bend: m.bend,
           lvl: 'warn',
@@ -1434,6 +1427,7 @@
         });
       }
     });
+    return list;
   }
   /* shape check: the simulated wire against the drawing, placed where it should hang; and the cycle time */
   function shapeCheck(job, geo, run, rho) {
