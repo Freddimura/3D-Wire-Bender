@@ -66,10 +66,13 @@
    * @property {Int32Array} to
    * @property {Uint8Array} group
    * @property {Uint8Array} pin has a pin in it
+   * @property {Float64Array} any the same boxes, for what is on the disc: at any angle of the disc, in the arm's frame
    * @property {Uint8Array} round one shape, round about the disc's axis: turning the disc changes nothing
+   * @property {Uint8Array} pillar shapes on the disc that are round about an axis along the disc's
    * @property {Float64Array} ra farthest from the head's axis
    * @property {Float64Array} rz farthest from the disc's axis
    * @property {Float64Array} lk movement per mm of pin lift, at most
+   * @property {number} free no part that stands still is closer to the die (0, 0, 0) than this
    * @property {number[]} root the top node of each group, -1: none
    * @property {number[]} tool the nodes with shapes that come with the tooling, parents first
    * @property {Int32Array} kidOf the sub-cluster of each shape
@@ -224,8 +227,8 @@
   }
 
   /* ---------------- the tree ---------------- */
+  let SPREAD = 20;
   const LEAF = 2 /* shapes in a leaf, at most */,
-    SPREAD = 20 /* mm: how far the wire around a box usually is, for weighing one split against another */,
     BINS = 12,
     TINY = 1e-7;
   function emptyBox(b, o) {
@@ -238,11 +241,16 @@
       if (c[p + k + 3] > b[o + k + 3]) b[o + k + 3] = c[p + k + 3];
     }
   }
+  const WHERE = [-20, -70, -60, 90, 70, 60],
+    TREE = { near: 5, area: 20, mode: 1 };
   function boxCost(b, o) {
     const x = b[o + 3] - b[o] + SPREAD,
       y = b[o + 4] - b[o + 1] + SPREAD,
       z = b[o + 5] - b[o + 2] + SPREAD;
-    return x * y + y * z + z * x;
+    if (!TREE.mode) return x * y + y * z + z * x;
+    let v = 1;
+    for (let k = 0; k < 3; k++) v *= Math.max(0, Math.min(b[o + 3 + k] + TREE.near, WHERE[k + 3]) - Math.max(b[o + k] - TREE.near, WHERE[k]));
+    return v + TREE.area * (x * y + y * z + z * x) / 6;
   }
   const BIN = { n: new Int32Array(BINS), box: new Float64Array(6 * BINS), acc: new Float64Array(6) },
     COST = new Float64Array(BINS);
@@ -341,6 +349,8 @@
         n: 0,
         order: Int32Array.from({ length: ns }, (_, s) => s),
         box: new Float64Array(6 * cap),
+        any: new Float64Array(6 * cap),
+        pillar: new Uint8Array(ns),
         right: new Int32Array(cap).fill(-1),
         from: new Int32Array(cap),
         to: new Int32Array(cap),
@@ -350,6 +360,7 @@
         ra: new Float64Array(cap),
         rz: new Float64Array(cap),
         lk: new Float64Array(cap),
+        free: Infinity,
         root: [-1, -1, -1, -1],
         tool: /** @type {number[]} */ ([]),
         kidOf: new Int32Array(ns),
@@ -381,15 +392,32 @@
     });
     for (let v = 0; v < T.n; v++) {
       const s = T.order[T.from[v]];
-      if (T.group[v] === DISC && T.to[v] - T.from[v] === 1 && F.sAxis[s] === 2)
+      if (T.group[v] === DISC && T.to[v] - T.from[v] === 1 && F.sAxis[s] === 2) {
         T.round[v] = F.sCyl[5 * s] === 0 && F.sCyl[5 * s + 1] === 0 ? 1 : 0;
+        T.pillar[s] = T.round[v] ? 0 : 1;
+      }
     }
+    anyAngle(T);
+    for (let s = F.sEnd[HEAD]; s < ns; s++) T.free = Math.min(T.free, fromDie(F.sBox, 6 * s));
     return T;
+  }
+  function fromDie(b, o) {
+    const away = (k) => Math.max(b[o + k], -b[o + 3 + k], 0);
+    return Math.hypot(away(0), away(1), away(2));
+  }
+  function anyAngle(T) {
+    T.any.set(T.box);
+    for (let v = 0; v < T.n; v++) {
+      if (T.group[v] !== DISC) continue;
+      T.any[6 * v] = T.any[6 * v + 1] = -T.rz[v];
+      T.any[6 * v + 3] = T.any[6 * v + 4] = T.rz[v];
+    }
   }
   function retoolTree(T0, F, M) {
     const T = {
       ...T0,
       box: T0.box.slice(),
+      any: T0.any.slice(),
       ra: T0.ra.slice(),
       rz: T0.rz.slice(),
       lk: T0.lk.slice(),
@@ -405,10 +433,11 @@
       for (const c of [v + 1, r]) growBox(T.box, 6 * v, T.box, 6 * c);
       for (const a of [T.ra, T.rz, T.lk]) a[v] = Math.max(a[v + 1], a[r]);
     }
+    anyAngle(T);
     return T;
   }
 
-  const API = { GROUPS, DISC, LIFT, HEAD, FIXED, DIE, PIN, flatModel };
+  const API = { GROUPS, DISC, LIFT, HEAD, FIXED, DIE, PIN, flatModel, TREE, SP: (v) => { SPREAD = v; } };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBSimShapes = API;
 })(typeof window !== 'undefined' ? window : globalThis);
