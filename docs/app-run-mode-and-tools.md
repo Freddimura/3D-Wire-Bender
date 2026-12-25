@@ -6,6 +6,13 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The pin shift for bends that hit a pin without it (2026-12-25)
+
+- **Thick wire bent far was reported as a collision although the machine can make the bend.** 5 mm wire has no room left between the two pins from about 125° on. With the pin shift both pins stand to one side of the wire and nothing is in the way, but the planner only tried it from 5° below the direct limit of the disc on (122° of 127°), and a bend of 130° needs 118°. Now a part that hits the machine is planned once more, with the pin shift for bends whose only obstacle is a pin or the bend disc, and the better plan counts. Of 700 random parts that could be bent otherwise, 74 were reported as a collision; 19 of them clear now, all with 5 mm wire.
+- Plans without a collision are the same as before. Safe ranges and _Where next_ follow the same rule, so they no longer stop at such a bend; they take about a tenth longer where many of the trials hit the machine.
+- Program › Settings: the switch says "Allow the pin shift, for bends past the direct limit and bends that hit a pin without it".
+- Tests: `tests/pin-shift.test.js`; in `tests/golden/random-parts.txt` 12 of 102 lines change, all of them plans that hit the machine: 5 of these clear now, the others have fewer hits or close calls.
+
 ## Curves come out as drawn (2026-12-25)
 
 - **A curve made in small steps came out up to 5° short.** The disc turns about its own axis and the wire about the nozzle edge, so the wire turns 0.93 to 1.11 times as far as the disc while a step pushes on the curve. Program took them as equal (one-stroke bends have had the exact geometry since 2026-12-20). A half circle of R 30 in 2 mm wire ended 3.4° short and 2.4 mm off, a quarter circle of R 100 in 1 mm wire 4.7° and 3.1 mm, two turns of a Ø60 coil 12° and 5.5 mm, while the shape check said 0 mm. Each step now turns the disc to where the pin holds the wire at the step's angle, and curves are within the _Arc tolerance_ (0.1 mm).

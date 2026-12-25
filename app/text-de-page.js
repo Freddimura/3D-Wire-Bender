@@ -406,8 +406,8 @@
     ],
     ['Bend with either pin (two-sided)', 'Mit beiden Stiften biegen (zweiseitig)'],
     [
-      'Allow the pin shift for bends past the direct limit',
-      'Den Stiftwechsel für Biegungen über der direkten Grenze erlauben',
+      'Allow the pin shift, for bends past the direct limit and bends that hit a pin without it',
+      'Den Stiftwechsel erlauben, für Biegungen über der direkten Grenze und solche, die sonst einen Stift treffen',
     ],
     [
       'Pause for tooling at the start and for the cut at the end',
