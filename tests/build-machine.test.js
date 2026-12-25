@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildMachine } = require('../tools/build-machine.js');
+const { turnedMesh } = require('./helpers.js');
 
 /* a closed box as an occt-import-js mesh */
 function boxMesh(name, mn, mx) {
@@ -55,4 +56,32 @@ test('built-in machine: groups from part names, disc and pins drawn only, mesh d
     for (let k = 0; k < src.length; k++)
       assert.ok(Math.abs(qi[k] * json.q - src[k]) <= json.q / 2 + 1e-9);
   }
+});
+
+test('built-in machine: a nose turned round the wire is cylinders, to a hundredth of a millimetre', () => {
+  const { pos, idx } = turnedMesh([
+    [-60.004, 12],
+    [-45, 12],
+    [-45, 9.001],
+    [-30, 9.001],
+    [-30, 9.031],
+    [-7, 9.031],
+    [-7, 2.5],
+    [-60.004, 2.5],
+  ]);
+  const { json } = buildMachine(
+    {
+      success: true,
+      root: { name: '', meshes: [0], children: [] },
+      meshes: [
+        { name: 'head / nose', attributes: { position: { array: pos } }, index: { array: idx } },
+      ],
+    },
+    { name: 'Test machine' },
+  );
+  const size = { n: 'head / nose', g: 'head', t: 'cyl', ax: 0, c: [0, 0], part: 0 };
+  assert.deepEqual(json.model, [
+    { ...size, r: 12, lo: -60, hi: -45 },
+    { ...size, r: 9.03, lo: -45, hi: -7 },
+  ]);
 });

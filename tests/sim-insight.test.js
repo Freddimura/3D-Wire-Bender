@@ -138,5 +138,9 @@ test('the same on made-up machines with parts right beside the wire', () => {
 });
 
 test('a slanted piece can be a little farther away than its box', () => {
-  assert.ok(sameForAll([smaller(randomParts(S, P, 14, 9)[8], 0.12)]) > 0);
+  /* the nose is never that far from the wire, so this is the machine without it */
+  const { shared } = S.buildModel(P, S.tooling(P, 2, 'Mild steel')),
+    bare = S.cleanProfile({ model: shared.prims.filter((q) => !/nose/i.test(q.n)) }),
+    parts = randomParts(S, bare, 7, 9).map((part) => smaller(part, 0.12));
+  assert.ok(sameForAll([parts[2], parts[5], parts[6]], false, bare) >= 3);
 });

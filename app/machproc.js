@@ -1,6 +1,7 @@
 /* Wire Bender: turn a machine STEP (meshes from occt-import-js) into simulation parts.
    For each solid: name, triangle mesh, bounding box, a group guess, and collision boxes from a voxel fill
-   (scan-line inside test along X, Y and Z, then greedy merging of voxels into boxes). Runs in a worker and in Node. */
+   (scan-line inside test along X, Y and Z, then greedy merging of voxels into boxes). The nozzle's nose, a turned part
+   round the wire, becomes cylinders. Runs in a worker and in Node. */
 (function (root) {
   'use strict';
   function flat(a, T) {
@@ -198,6 +199,119 @@
     }
     return [{ min: bb.min.slice(), max: bb.max.slice() }];
   }
+  /* ---------------- turned parts round the wire ---------------- */
+  /* where the nozzle bushing sticks out: up to this far behind the exit, and this far from the wire's axis (mm) */
+  const EXIT = { back: 7, out: 6.5 };
+  const RAYS = 48 /* directions in which an outline is measured */,
+    FACETS = 0.035 /* a mesh of a round part is flatter than the part by this share, at most */,
+    STEP = 0.25 /* mm: a cone's cylinders are longer or wider than the cone by this much … */,
+    STEPS = 40; /* … unless it would take more of them */
+  /**
+   * A cut across the wire's axis (X): how far the part reaches from the axis, in each direction and at most, and how
+   * near it comes to it.
+   * @param {ArrayLike<number>} pos
+   * @param {ArrayLike<number>} idx
+   * @param {number} x
+   */
+  function cutAt(pos, idx, x) {
+    const rays = new Float64Array(RAYS),
+      cut = { rays, far: 0, near: Infinity };
+    for (let t = 0; t < idx.length; t += 3) {
+      const at = [];
+      for (let e = 0; e < 3; e++) {
+        const a = 3 * idx[t + e],
+          b = 3 * idx[t + ((e + 1) % 3)];
+        if (pos[a] < x === pos[b] < x) continue;
+        const k = (x - pos[a]) / (pos[b] - pos[a]);
+        at.push([1, 2].map((c) => pos[a + c] + k * (pos[b + c] - pos[a + c])));
+      }
+      if (at.length === 2) addEdge(cut, at[0], at[1]);
+    }
+    return cut;
+  }
+  /* the edge of a cut from p to q */
+  function addEdge(cut, p, q) {
+    const d = [q[0] - p[0], q[1] - p[1]],
+      l2 = d[0] * d[0] + d[1] * d[1],
+      k = l2 ? Math.max(0, Math.min(1, -(p[0] * d[0] + p[1] * d[1]) / l2)) : 0;
+    cut.near = Math.min(cut.near, Math.hypot(p[0] + k * d[0], p[1] + k * d[1]));
+    cut.far = Math.max(cut.far, Math.hypot(...p), Math.hypot(...q));
+    const turn = (2 * Math.PI) / RAYS,
+      from = Math.atan2(p[1], p[0]) / turn,
+      by = Math.atan2(p[0] * q[1] - p[1] * q[0], p[0] * q[0] + p[1] * q[1]) / turn;
+    for (let i = Math.ceil(Math.min(from, from + by)); i <= Math.max(from, from + by); i++) {
+      const c = Math.cos(i * turn),
+        s = Math.sin(i * turn),
+        r = (p[0] * d[1] - p[1] * d[0]) / (c * d[1] - s * d[0]),
+        n = (i + 2 * RAYS) % RAYS;
+      if (r > cut.rays[n]) cut.rays[n] = r;
+    }
+  }
+  /* round, but for holes and flats in up to a quarter of its outline */
+  const isRound = ({ rays, far }) =>
+    rays.filter((r) => r >= far * (1 - FACETS) - 0.05).length >= 0.75 * RAYS;
+  /**
+   * A turned part round the wire's axis as cylinders, from its back to its front. A cone becomes steps, never smaller than
+   * the part. Null when it isn't one, or when its bore is so wide that wire outside the nozzle could be in it.
+   * @param {ArrayLike<number>} pos
+   * @param {ArrayLike<number>} idx
+   * @returns {{r: number, lo: number, hi: number}[] | null}
+   */
+  function turnedShapes(pos, idx) {
+    const levels = [];
+    for (const x of [...new Set(Array.from(pos).filter((_v, i) => i % 3 === 0))].sort(
+      (a, b) => a - b,
+    ))
+      if (!levels.length || x - levels[levels.length - 1] > 0.1) levels.push(x);
+    const out = [];
+    let front = Infinity;
+    for (let k = 0; k + 1 < levels.length; k++) {
+      const lo = levels[k],
+        hi = levels[k + 1],
+        at = (f) => cutAt(pos, idx, lo + f * (hi - lo)),
+        middle = at(0.5);
+      if (!isRound(middle)) return null;
+      front = middle.near;
+      const a = at(0.001).far,
+        b = at(0.999).far,
+        steps = Math.ceil(Math.min(Math.abs(b - a), hi - lo) / STEP - 1e-6),
+        n = Math.max(1, Math.min(STEPS, steps));
+      for (let i = 0; i < n; i++)
+        addRound(out, {
+          r: Math.max(a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n, n > 1 ? 0 : middle.far),
+          lo: lo + ((hi - lo) * i) / n,
+          hi: lo + ((hi - lo) * (i + 1)) / n,
+        });
+    }
+    return out.length && front <= EXIT.out ? out : null;
+  }
+  /* cylinders of the same size become one */
+  function addRound(list, c) {
+    const last = list[list.length - 1];
+    if (last && Math.abs(last.r - c.r) < 0.05) {
+      last.hi = c.hi;
+      last.r = Math.max(last.r, c.r);
+    } else list.push(c);
+  }
+  /**
+   * The collision shapes of a part at the exit. A turned part is cylinders up to where the bushing sticks out: a bent leg
+   * comes closest there, and half a voxel more would cost degrees. In front of that it stays boxes, which leave the bore
+   * open for the wire.
+   * @param {ArrayLike<number>} pos
+   * @param {ArrayLike<number>} idx
+   * @param {{min: number[], max: number[]}[]} boxes the part's boxes
+   */
+  function exitShapes(pos, idx, boxes) {
+    const rounds = turnedShapes(pos, idx),
+      end = -EXIT.back;
+    if (!rounds) return boxes;
+    return [
+      ...rounds.filter((c) => c.lo < end).map((c) => ({ ...c, hi: Math.min(c.hi, end) })),
+      ...boxes
+        .filter((b) => b.max[0] > end + 0.1)
+        .map((b) => ({ min: [Math.max(b.min[0], end), b.min[1], b.min[2]], max: b.max })),
+    ];
+  }
   /* the wire itself (a reference wire drawn in the CAD) is never part of the machine:
    by name (REF_wire_5mm, wire, Draht, wire_2mm, dummy wire …) or by shape (a thin straight rod on the wire axis) */
   function isWire(name, bb) {
@@ -331,6 +445,8 @@
         bb.min[0] <= 1.5 &&
         Math.hypot(Math.max(0, bb.min[1], -bb.max[1]), Math.max(0, bb.min[2], -bb.max[2])) < 1 &&
         bb.max[0] > -30;
+      const atExit = nearExit && near === 0,
+        boxes = partBoxes(pos, idx, bb, vol, maxBoxes);
       parts.push({
         id: i,
         name: String(nm).slice(0, 60),
@@ -339,8 +455,8 @@
         tris: idx.length / 3,
         group: importGroup(nm, bb),
         wire: isWire(nm, bb),
-        die: nearExit && near === 0,
-        boxes: partBoxes(pos, idx, bb, vol, maxBoxes),
+        die: atExit,
+        boxes: atExit && !isWire(nm, bb) ? exitShapes(pos, idx, boxes) : boxes,
         pos,
         idx,
         color: m.color || null,
@@ -348,7 +464,8 @@
     });
     return { ok: true, parts, tris: parts.reduce((a, p) => a + p.tris, 0) };
   }
-  /* model entries for the simulator from the parts and their chosen groups (lift parts measured with the pins down move up by lift) */
+  /* Model entries for the simulator from the parts and their chosen groups (lift parts measured with the pins down move up
+     by lift). Of a part at the exit (die) the planner leaves out what is in the bushing's place (sim-model.js). */
   function toModel(parts, opt = {}) {
     const out = [],
       lift = opt.liftOffset || 0;
@@ -360,11 +477,15 @@
         out.push({
           n: p.name,
           g: p.group,
-          t: 'box',
-          min: [b.min[0], b.min[1], b.min[2] + dz],
-          max: [b.max[0], b.max[1], b.max[2] + dz],
+          ...(b.min
+            ? {
+                t: 'box',
+                min: [b.min[0], b.min[1], b.min[2] + dz],
+                max: [b.max[0], b.max[1], b.max[2] + dz],
+              }
+            : { t: 'cyl', ax: 0, c: [0, dz], r: b.r, lo: b.lo, hi: b.hi }),
           part: p.id,
-          ...(p.die ? { die: true } : {}),
+          ...(p.die && b.min ? { die: true } : {}),
         });
     }
     return out;
@@ -432,6 +553,8 @@
     machineRecord,
     meshCache,
     convert,
+    exitShapes,
+    turnedShapes,
     toModel,
     guessGroup,
     groupFromName,

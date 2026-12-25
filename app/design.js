@@ -4178,8 +4178,7 @@
       rngStop();
       return;
     }
-    const alive = () => RNG.tok === tok && curSig() === sig && !mcJob,
-      maxA = Math.min(179, (M && M.maxBend) || 179);
+    const alive = () => RNG.tok === tok && curSig() === sig && !mcJob;
     const probe = async (d, v) => {
       if (!alive()) return null;
       let x;
@@ -4207,7 +4206,7 @@
               : abs + 150
             : dir < 0
               ? Math.min(abs, 1)
-              : Math.max(abs, maxA),
+              : Math.max(abs, DCore.largestAngle(C.V[d.i], M)),
         steps = d.t === 'len' ? [3, 10, 30, 80, 150] : [5, 15, 40, 90, 180];
       let ok = abs,
         fail = null;

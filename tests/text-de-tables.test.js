@@ -22,13 +22,15 @@ const filled = (row, plural) =>
   sample(row, { plural, number: plural === false ? '1' : '12.5', known: knownOf.get(row) });
 const rows = tables.flatMap((table) => table.ROWS);
 
+const machine = JSON.parse(fs.readFileSync(path.join(APP, 'machine', 'wb5.json'), 'utf8'));
+
 /* the English the app writes: its scripts, its page and the note of the built-in machine, without the German
    modules themselves */
 const written = fs
   .readdirSync(APP)
   .filter((file) => /\.(js|html)$/.test(file) && !/^(i18n|safety-de|text-de.*)\.js$/.test(file))
   .map((file) => fs.readFileSync(path.join(APP, file), 'utf8'))
-  .concat(JSON.parse(fs.readFileSync(path.join(APP, 'machine', 'wb5.json'), 'utf8')).note)
+  .concat(machine.note)
   .join('\n')
   .replace(/&#x27;/g, "'")
   .replace(/&amp;/g, '&')
@@ -129,6 +131,16 @@ test('the German keeps every slot of the English', () => {
     for (const place of text.matchAll(/\{(\d+)/g))
       assert.ok(+place[1] <= slots.length, `no slot ${place[1]} in: ${english}`);
   }
+});
+
+/* its row holds the note of the machine's own file word for word: a new note would stay English */
+test('the line about the built-in machine is German from start to end', () => {
+  const { parts, model, note } = machine,
+    line = german(
+      `${parts.length} parts · ${model.length} collision boxes. ${note} The disc, pins and nozzle bushing follow the wire size; the pin lift tilts the arm about its pivot.`,
+    );
+  assert.match(line, /^42 Teile · \d+ Kollisionsboxen\. Sichtbare Teile .* Drehpunkt\.$/);
+  assert.doesNotMatch(line, /\b(the|parts|with|cabinet|nose|are)\b/i);
 });
 
 /* names the app gives are written by code, not by the page: WBU.say asks for the row of their place */

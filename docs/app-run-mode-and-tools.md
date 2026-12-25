@@ -6,6 +6,16 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The wire is checked against the nozzle's nose, and the nose is 7 mm shorter (2026-12-25)
+
+- **A leg bent far back ran into the nose of the nozzle, and no plan said so.** The simulation took the whole nose and the two upper head covers for the bend die, which the wire may touch, so the straight leg after a bend was never checked against them. Only the nozzle bushing is the die now. Every other part counts.
+- **The nose of the app's machine ends 7 mm behind the nozzle's exit, so the bushing sticks out** as _Bushing sticks out_ in the settings says. In the v5 CAD (version 16) both end at the exit, and then the wire of every right angle lies against the nose. The CAD is not changed yet, and the real nose (HD-02) has to be shortened before the first bend: see the list at the end of this file.
+- **The largest bend is what the nose leaves,** not only what the pins reach. In mild steel it is 125° for 0.5 mm wire, 132° for 1 mm, 137° for 2 mm, 141° for 3 mm, 149° for 4 mm and 154° for 5 mm; the app allowed 153 to 178° before. Wire that springs back more is bent farther for the same angle: music wire of 2 mm ends at 126°. Design's limit, the test bends that the calibration suggests and _Program › Tooling_ use the new number, and Tooling has a new line, _Leg touches the nose at_.
+- A curve that is made in small steps may turn farther than one bend: Design refused such a curve above the limit, although the machine can make it. Safe ranges stopped there too.
+- Machine import: a nose turned on the lathe becomes cylinders of its own size. The boxes were up to half a millimetre too large, which would cost up to 4.5° of the largest bend. In a machine that was imported before, the parts at the exit count now as well. When its nose ends at the exit, every right angle shows a collision with it.
+- In the German interface the line about the built-in machine was English since the machine model of 2026-12-24.
+- Tests: `tests/nozzle-nose.test.js`. The separate calculation of the machine (`tests/wire-machine.js`) also notices wire that runs into the nose; with the old model it found up to 2.8 mm. In `tests/golden/` no example changes. In `random-parts.txt` 72 of 102 lines change: 60 of them only in the closest approach of single moves. 6 have new hits, all from bends past the new limit (170° in 0.75 mm mild steel, 104° and 133° in 0.75 and 2 mm music wire), and 6 come closer to the nose or are planned another way.
+
 ## The springback and rod tests bend as parts are bent (2026-12-25)
 
 - **The test program of the springback wizard drove a pin into the nozzle** at disc angles above the direct limit (122 to 127°, by wire size). It turned the disc there without the pin shift, also at angles the app suggested itself for parts with bends of 120° and more. And four of five pieces were let go too early: the pins went down while one of them still pressed on the wire, in the rod test too. The test pieces are now planned and simulated like any part, so they get the pin shift, the speeds, the dwell and the release of real bends. The disc still turns by exactly the typed angle.
@@ -1184,6 +1194,8 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 
 ## Not yet verified on the real machine
 
+- **The nose of the nozzle (HD-02) has to be 7 mm shorter than in CAD version 16** (2026-12-25), so that the bushing sticks out 7 mm. The app counts on it; with the nose of the CAD the wire runs into it from a right angle on. Measure it on the machine: from the front of the bushing to the front of the nose. If it differs, _Bushing sticks out_ in Program › Settings and the nose in the app's machine model have to follow.
+- For bends over 90° thin wire also leans on the outer edge of the bushing, not only on its rounded inner edge (up to 0.45 mm off its path for 0.5 mm wire). That is about 1° of bend, which the springback calibration takes up. Calibrate thin wire with test bends over 90° too.
 - Feed steps of the v5 rolls (2026-12-24) are calculated from the CAD. On the machine, feed 500 mm with each roll pair and groove, measure it by hand and store the calibration (Machine tests › Steps/mm).
 - Rabbit GRBL is built on Grbl_Esp32 (2026-12-21, review N11). Check on the first connection: the receive buffer that `[OPT:…]` reports (the app streams 127 bytes until a long program has run cleanly), whether connecting the USB port restarts the ESP32 (DTR/RTS; then a USB glitch mid-part restarts it and loses the position), and where `$H` leaves machine zero for Y, Z and A (the switch or the pull-off point; it must repeat). The bring-up checklist asks for each.
 - Closing the app during a jog or homing (2026-12-22) was tested on the simulator only. On the Rabbit board, check that the jog stops and that `$H` ends in alarm when the window closes.

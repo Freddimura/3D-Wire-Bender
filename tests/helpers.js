@@ -174,6 +174,29 @@ function farPoints(q) {
   return out;
 }
 
+/* A part turned on the lathe round the wire's axis, as a mesh: its outline [x, radius] round and closed. `sides` flat faces
+   go round it, and `outside` can change the radius by the direction: a flat on a round part. */
+function turnedMesh(outline, { sides = 64, outside = (_direction) => 1 } = {}) {
+  const pos = [],
+    idx = [],
+    n = outline.length,
+    bore = Math.min(...outline.map(([, r]) => r));
+  for (let turn = 0; turn < sides; turn++) {
+    const a = (2 * Math.PI * turn) / sides;
+    for (const [x, r] of outline) {
+      const out = r > bore ? r * outside(a) : r;
+      pos.push(x, out * Math.cos(a), out * Math.sin(a));
+    }
+  }
+  for (let turn = 0; turn < sides; turn++)
+    for (let k = 0; k < n; k++) {
+      const [a, b] = [turn * n + k, turn * n + ((k + 1) % n)],
+        [c, d] = [((turn + 1) % sides) * n + k, ((turn + 1) % sides) * n + ((k + 1) % n)];
+      idx.push(a, b, d, a, d, c);
+    }
+  return { pos, idx };
+}
+
 module.exports = {
   farPoints,
   ROOT,
@@ -187,4 +210,5 @@ module.exports = {
   slug,
   smaller,
   roundDeep,
+  turnedMesh,
 };
