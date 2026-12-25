@@ -7,7 +7,7 @@
   'use strict';
   const load = typeof require !== 'undefined' ? require : null;
   const { DEG } = root.WBSimVector || load('./sim-vector.js');
-  const { DISC, LIFT, DIE, PIN } = root.WBSimShapes || load('./sim-shapes.js');
+  const { DISC, LIFT, FIXED, DIE, PIN } = root.WBSimShapes || load('./sim-shapes.js');
   const { exact, RUN } = root.WBSimDistance || load('./sim-distance.js');
   const { MOVE, Pose, Q, setPose, legAt, frame, ...Points } =
     root.WBSimPose || load('./sim-pose.js');
@@ -48,6 +48,28 @@
   const LOOK = new Pose(),
     /* its distance, the place on the wire (length from the die before the move) and the leg's angle then */
     GAP = { d: 0.5, lam: 0.5, leg: 0.5 };
+  function lookAt(t) {
+    const leg = MOVE.bent ? legAt(t) : 0;
+    setPose(LOOK, t, t, leg, leg);
+    return leg;
+  }
+  /* The simulation leaves out wire that lies on the feed axis (within 1e-7 mm), but for pins that cut into it. The end of
+     a closed shape comes back there. */
+  const NEAR_AXIS = 1e-6;
+  const isNear = (list, j) =>
+    Math.abs(list[j + 1]) < NEAR_AXIS && Math.abs(list[j + 2]) < NEAR_AXIS;
+  /** Does the wire segment with this piece lie along the feed axis at time t, or too near to tell? */
+  function alongAxis(piece, t) {
+    const { wire, bent } = MOVE,
+      a = wire.beg[piece],
+      b = wire.end[piece];
+    if (!bent) return isNear(wire.xyz, 3 * a) && isNear(wire.xyz, 3 * b);
+    lookAt(t);
+    frame(LOOK, FIXED);
+    onePoint(LOOK, FIXED, a, 0);
+    onePoint(LOOK, FIXED, b, 1);
+    return isNear(Q, 0) && isNear(Q, 3);
+  }
   /* how it counts then */
   const NOT = 0 /* not at all, or too near a limit to tell */,
     COUNTS = 1,
@@ -66,7 +88,7 @@
     const first = Math.max(wire.lam[wire.beg[piece]], arc) + shift,
       last = wire.lam[wire.end[piece]] + shift;
     if (!(last > Math.max(ASK.nozzle, arc) + NEAR_LIMIT)) return NOT;
-    if (piece < wire.axis && !(arc > 0)) return NOT;
+    if (alongAxis(piece, t)) return NOT;
     const flag = MOVE.F.sFlag[HIT.shape];
     if (flag & DIE) {
       const past = ASK.arc != null ? first - shift - ASK.arc - arc - ASK.die : first - MOVE.rn - 1;
@@ -82,21 +104,19 @@
   }
   /* the frame to look at the pair in: a pin stands still in the disc's */
   const frameOf = () => (HIT.f === LIFT && MOVE.tree.pillar[HIT.shape] ? DISC : HIT.f);
-  /* the pair at time t, without the wire up to the length `cut` (it is in the arc by then) */
+  /* the pair at time t: the wire that is not in the arc by then, and not nearer to the die than the length `cut` */
   function gapAt(t, cut) {
     const { wire } = MOVE,
       { piece, axis, shape } = HIT,
-      f = frameOf(),
-      leg = MOVE.bent ? legAt(t) : 0;
-    setPose(LOOK, t, t, leg, leg);
-    GAP.leg = leg;
+      f = frameOf();
+    GAP.leg = lookAt(t);
     let first = -MOVE.x * t,
       last = wire.lam[wire.axis];
     if (axis) placeAxis(LOOK, f);
     else {
       const a = wire.beg[piece],
         b = wire.end[piece];
-      first = Math.max(wire.lam[a], cut);
+      first = Math.max(wire.lam[a], cut, MOVE.bent ? MOVE.Rc * GAP.leg : cut);
       last = wire.lam[b];
       frame(LOOK, f);
       onePoint(LOOK, f, b, 1);
@@ -351,7 +371,7 @@
     return false;
   }
 
-  const API = { ASK, HIT, noticed, TOL };
+  const API = { alongAxis, ASK, HIT, noticed, TOL };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBSimNotice = API;
 })(typeof window !== 'undefined' ? window : globalThis);

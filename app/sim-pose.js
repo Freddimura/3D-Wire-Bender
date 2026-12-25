@@ -40,6 +40,7 @@
    * @typedef {object} WireNote what is known of a wire
    * @property {FlatWire | null} still as it is
    * @property {FlatWire | null} fed with the die's end in front (for feeding)
+   * @property {any} F in this machine (flatModel),
    * @property {number} A with the head at this angle
    * @property {number} head it keeps this far (mm) from the head and from what stands still
    * @property {number} Y and with the pins at this height
@@ -67,7 +68,7 @@
   function wireNote(W) {
     let note = NOTES.get(W);
     if (!note) {
-      note = { still: null, fed: null, A: NaN, head: -Infinity, Y: NaN, lift: -Infinity };
+      note = { still: null, fed: null, F: null, A: NaN, head: -Infinity, Y: NaN, lift: -Infinity };
       NOTES.set(W, note);
     }
     return note;

@@ -12,7 +12,7 @@
   const { MOVE, STILL, Pose, wireNote, setMove, setPose, setSpan, legAt, frame, ...Points } =
     root.WBSimPose || load('./sim-pose.js');
   const { placeAxis, placeRun, Q, V, CHUNKS, CURVE, CURVE_DISC, CURVE_MIX, curvesOf } = Points;
-  const { ASK, HIT, noticed, TOL } = root.WBSimNotice || load('./sim-notice.js');
+  const { alongAxis, ASK, HIT, noticed, TOL } = root.WBSimNotice || load('./sim-notice.js');
 
   const ARC_STEP = 8 * DEG /* the simulation bends the wire in steps of up to this angle */,
     ARC_SLACK = 0.005 /* of the bend radius: how much rounder the arc is than those steps */,
@@ -432,12 +432,21 @@
     }
     PART.a = a;
   }
+  /* The leg is looked at from where the arc ends at one end of the stretch. Is the closest place, on piece i, still in the
+     arc at the moment itself? */
+  function inArc(at, i) {
+    if (!MOVE.bent) return false;
+    const { lam } = MOVE.wire,
+      { Rc } = MOVE,
+      first = Math.max(lam[i], Rc * Math.min(at.leg0, at.leg1));
+    return first + (lam[i + 1] - first) * NEAR.at < Rc * at.leg - TOL;
+  }
   /* does piece i count against a shape, by the usual rule, at the moment looked at itself? */
   function countsNow(at, i, flag) {
     const { lam, beg, end } = MOVE.wire,
       shift = MOVE.x * at.t,
       start = lam[beg[i]];
-    if (lam[end[i]] + shift <= ASK.nozzle) return false;
+    if (lam[end[i]] + shift <= ASK.nozzle || inArc(at, i)) return false;
     if (flag & PIN) return Math.max(start + shift, MOVE.bent ? MOVE.Rc * at.leg : 0) >= ASK.fork;
     if (!(flag & DIE)) return true;
     if (MOVE.bent) return start > MOVE.Rc * at.leg + ASK.die;
@@ -472,6 +481,7 @@
         /* there, past the die's end? */
         if (NEAR.at * (MOVE.wire.lam[MOVE.wire.axis] + MOVE.x * at.t) <= ASK.nozzle) return 0;
       } else if (!countsNow(at, a + NEAR.i, beside ? 0 : MOVE.F.sFlag[s])) return 0;
+      else if (alongAxis(a + NEAR.i, at.t)) return AT_LIMIT; // which parts count there is left to the simulation
       HIT.t = at.t;
       HIT.piece = c === AXIS ? 0 : a + NEAR.i;
       HIT.axis = c === AXIS;
@@ -631,24 +641,29 @@
 
   /* ---------------- what holds for more than one move ---------------- */
   /* The first straight part of the leg and the arc behind it swing in one plane in front of the head. How far depends only
-     on the side, the angle and the length, so what is known to be clear for a larger swing holds for a smaller one. */
+     on the side, the angles, the length and the radii of the wire and the die, so what is known to be clear for a larger
+     swing holds for a smaller one. */
   const SWINGS = new WeakMap(); // flat model -> swings known to be clear
   const SWINGS_KEPT = 16;
   function swing() {
-    const { wire, s, path } = MOVE;
+    const { wire, s, path, Rc, rn } = MOVE,
+      { leg0, leg1 } = WORK;
     /* one straight wire segment, from the die on */
     if (!wire.straight || wire.beg[wire.axis - 1] !== 0) return null;
-    const leg = Math.max(WORK.leg0, WORK.leg1);
-    return { s, c: STILL.lc, n: STILL.ls, Y: path.Y, leg, len: wire.lam[wire.axis], mm: ASK.mm };
+    return {
+      same: [s, STILL.lc, STILL.ls, path.Y, Rc, rn],
+      from: Math.min(leg0, leg1),
+      to: Math.max(leg0, leg1),
+      len: wire.lam[wire.axis],
+      want: ASK.want,
+    };
   }
   const covers = (a, b) =>
-    a.s === b.s &&
-    a.c === b.c &&
-    a.n === b.n &&
-    a.Y === b.Y &&
-    a.leg >= b.leg &&
+    a.from <= b.from &&
+    a.to >= b.to &&
     a.len >= b.len &&
-    a.mm >= b.mm;
+    a.want >= b.want &&
+    a.same.every((v, k) => v === b.same[k]);
   function swingClear(w) {
     const list = SWINGS.get(MOVE.F);
     return !!list && list.some((k) => covers(k, w));
@@ -711,20 +726,22 @@
   function stillKnown(path, mm) {
     if (path.dX || path.dA || (path.bend && !(path.contact > path.z0))) return 0;
     const note = wireNote(path.W);
-    if (note.A !== path.A) return 0;
+    if (note.F !== MOVE.F || note.A !== path.A) return 0;
     let known = 0;
     if (note.head >= mm) known |= (1 << HEAD) | (1 << FIXED);
     if (!path.dY && note.Y === path.Y && note.lift >= mm) known |= 1 << LIFT;
     return known;
   }
-  /* what this move tells about the wire where it starts and where it ends */
+  /* what this move tells about the wire where it starts (path.W is the wire before the bend, also for its release) and
+     where it ends */
   function noteEnds(m, path, mm) {
-    noteAt(path.W, path.A, path.Y, mm);
+    if (!path.bend || path.contact > path.z0) noteAt(path.W, path.A, path.Y, mm);
     noteAt(m.end.W, m.end.A, m.end.Y, mm);
   }
   function noteAt(W, A, Y, mm) {
     const note = wireNote(W);
-    if (note.A !== A) {
+    if (note.F !== MOVE.F || note.A !== A) {
+      note.F = MOVE.F;
       note.A = A;
       note.head = -Infinity;
       note.lift = -Infinity;

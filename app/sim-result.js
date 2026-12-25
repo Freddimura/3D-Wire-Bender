@@ -12,6 +12,7 @@
   const Clear = root.WBSimClear || load('./sim-clear.js');
 
   const LONG = 3500 /* mm: a move this long could reach the sample limit, so it is always simulated */,
+    NO_MOVE = 1e-12 /* mm: a move shorter than this is looked at once */,
     SAMPLES_MAX = 40000,
     FREE_STEP = 1; // mm, when nothing limits the step
 
@@ -43,7 +44,7 @@
     const r = { min: Infinity, prim: null, t: 0, p: null, samples: [], hit: false },
       wr = ctx.T.wr,
       F = flatModel(ctx.M);
-    if (m.V < 1e-12) {
+    if (m.V < NO_MOVE) {
       scan(m.end, ctx, null, null);
       const c = RUN.best - wr;
       keepSpot(r, c, F);
@@ -149,7 +150,7 @@
     get low() {
       const c = this.core;
       if (c.low === undefined) {
-        const e = c.m.V < LONG && c.m.V > 1e-12 ? this.ends : null;
+        const e = c.m.V < LONG && c.m.V >= NO_MOVE ? this.ends : null;
         c.low =
           e && e.min >= 0 && e.min + c.ctx.T.wr < CAP && Clear.between(c.m, c.ctx, e.min) > 0
             ? e
@@ -189,8 +190,9 @@
       /* whether it keeps the margin is asked next, so try that first */
       return !(this.quick(c.ctx.P.margin) || this.clears(0));
     }
+    /* did it stop at a hit before its end? */
     get partial() {
-      return this.stop && this.hit;
+      return this.stop && this.core.m.V >= NO_MOVE && this.hit;
     }
     get min() {
       return this.spot.min;
@@ -224,7 +226,7 @@
       const { sure, over, low, deep } = this.core,
         at = low || deep,
         hit = over <= 0 || deep ? 1 : 0,
-        cut = hit && this.stop ? 1 : 0;
+        cut = hit && this.stop && this.core.m.V >= NO_MOVE ? 1 : 0;
       if (at) return [at.min, at.t, at.p, hit, cut, 0, at.prim ? at.prim.id : -1, [], 0];
       return [
         sure > -Infinity ? sure : over < Infinity ? over - 1e-3 : 0,
