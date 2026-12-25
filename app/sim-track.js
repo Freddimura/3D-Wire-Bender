@@ -6,414 +6,22 @@
 (function (root) {
   'use strict';
   const load = typeof require !== 'undefined' ? require : null;
-  const { DEG, onAx } = root.WBSimVector || load('./sim-vector.js');
-  const { liftArm, liftPose } = root.WBSimKinematics || load('./sim-kinematics.js');
-  const { DISC, LIFT, HEAD, FIXED, DIE, PIN } = root.WBSimShapes || load('./sim-shapes.js');
-  const { WORLD, INHEAD, INLIFT, INDISC, LAM, RUN, CAP, ...Distance } =
-    root.WBSimDistance || load('./sim-distance.js');
+  const { DISC, DIE, PIN } = root.WBSimShapes || load('./sim-shapes.js');
+  const { WORLD, LAM, RUN, CAP, ...Distance } = root.WBSimDistance || load('./sim-distance.js');
   const { exact, allowFor, pairV, groupSpeed, clusterSpeed, kidSpeed } = Distance;
-  const FRAME = [INDISC, INLIFT, INHEAD, WORLD];
+  const { MOVE, AT, setMove, layout, bentAt, legAt, pose, place, onAxis, BL, FRAME, ...Wire } =
+    root.WBSimTrackWire || load('./sim-track-wire.js');
+  const { AXIS, ARC, FACETS, CKIND, CDIE, CW, CQ, CBOX, chunkBox, span, SPAN } = Wire;
+  const { movement, closing, RATE } = Wire;
   const EPS = 1e-7,
     REL = 1e-9;
-
-  /* ---------------- the move being followed ---------------- */
-  const POINTS = LAM.length;
-  /* the wire at the start of the move */
-  const BX = new Float64Array(POINTS),
-    BY = new Float64Array(POINTS),
-    BZ = new Float64Array(POINTS),
-    BL = new Float64Array(POINTS);
-  const MOVE = {
-    /** @type {any} */ path: null,
-    /** @type {any} */ F: null,
-    /** @type {any} */ tree: null,
-    /** @type {any} */ P: null,
-    /* movement during the whole move: feed (mm), head (rad), pins (mm), disc (rad), leg of a bend (rad) */
-    x: 0.5,
-    a: 0.5,
-    y: 0.5,
-    z: 0.5,
-    bend: 0.5,
-    lean: 0.5 /* how far the arm of the pin lift leans at most (rad) */,
-    perArm: 0.5 /* movement of a point per mm of the pins: at the die, and more for each mm from there */,
-    atDie: 0.5,
-    rn: 0.5,
-    Rc: 0.5,
-    die: 0.5,
-    n: 0 /* points of the wire at the start */,
-    shifts: false /* the wire moves along the feed axis */,
-    added: false /* and gets one more point at the die */,
-    bent: false /* part of the wire lies round the die */,
-    groups: 15 /* the groups of parts that move against the wire */,
-  };
-  /* where everything is at this step */
-  const AT = {
-    now: 0 /* number of the step */,
-    t: 0.5,
-    shift: 0.5,
-    ca: 0.5,
-    sa: 0.5,
-    lc: 0.5,
-    ls: 0.5,
-    lx: 0.5,
-    lz: 0.5,
-    lz0: 0.5,
-    cz: 0.5,
-    sz: 0.5,
-    dieZone: 0.5,
-    forkEnd: 0.5,
-    /* a bend: its angle so far, the turning since the start, the arc's points (0 to nA), then the wire from base point
-       j0 on, off places later */
-    alpha: 0.5,
-    turned: 0.5,
-    nA: 0,
-    j0: 0,
-    off: 0,
-    n: 0,
-    first: 0 /* the wire's first point: a feed puts a new one at the die */,
-    ex: 0.5,
-    ey: 0.5,
-    ez: 0.5,
-    p0x: 0.5,
-    cr: 0.5,
-    sr: 0.5,
-    c1: 0.5,
-  };
-  /* the head's axes and the middle of the die during a bend */
-  const BEND = { s: 1, y1: 0.5, y2: 0.5, z1: 0.5, z2: 0.5, cx: 0.5, cy: 0.5, cz: 0.5 };
-
-  function legAt(path, t) {
-    const z = path.z0 + path.dz * t;
-    return Math.min(path.amax, Math.max(0, Math.max(path.floor, path.leg(z)))) * DEG;
-  }
-  function pose(t) {
-    const p = MOVE.path;
-    AT.now++;
-    AT.t = t;
-    AT.n = MOVE.n;
-    AT.off = 0;
-    AT.j0 = 0;
-    AT.shift = p.dX * t;
-    AT.first = MOVE.added && Math.abs(AT.shift) < 1e-12 ? 1 : 0;
-    if (MOVE.a > 0) setHead(p.A + p.dA * t);
-    if (MOVE.y > 0) setLift(p.Y + p.dY * t);
-    if (p.bend) poseBend(p, t);
-    else {
-      if (MOVE.z > 0) setDisc(p.Z + p.dZ * t);
-      if (p.arc != null) AT.dieZone = p.arc + p.dX * t + MOVE.rn + MOVE.die + 2;
-    }
-    RUN.dieZone = AT.dieZone;
-    RUN.forkEnd = AT.forkEnd;
-  }
-  function setHead(A) {
-    AT.ca = Math.cos(A * DEG);
-    AT.sa = Math.sin(A * DEG);
-  }
-  function setLift(Y) {
-    const L = liftPose(Y, MOVE.P);
-    AT.lc = L.c;
-    AT.ls = L.s;
-    AT.lx = L.px;
-    AT.lz0 = L.pz;
-    AT.lz = L.pz + L.dz;
-    AT.forkEnd = Y > 0.01 ? MOVE.path.fork - 1e-6 : -Infinity;
-  }
-  function setDisc(Z) {
-    AT.cz = Math.cos(Z * DEG);
-    AT.sz = Math.sin(Z * DEG);
-  }
-  function poseBend(p, t) {
-    const z = p.z0 + p.dz * t,
-      al = Math.min(p.amax, Math.max(0, Math.max(p.floor, p.leg(z)))),
-      alpha = al * DEG,
-      { Rc, rn } = MOVE;
-    setDisc(p.zs + p.s * z);
-    AT.dieZone = Rc * al * DEG + rn + MOVE.die + 2;
-    AT.turned += Math.abs(alpha - AT.alpha);
-    AT.alpha = alpha;
-    if (alpha < 1e-9) return;
-    const nA = Math.max(2, Math.ceil(alpha / (8 * DEG))),
-      La = Rc * alpha;
-    let j0 = 0;
-    while (j0 < MOVE.n && !(BL[j0] > La + 1e-9)) j0++;
-    AT.nA = nA;
-    AT.j0 = j0;
-    AT.off = nA + 1 - j0;
-    AT.n = nA + 1 + MOVE.n - j0;
-    const ang = p.s * alpha;
-    AT.p0x = -rn + La;
-    AT.cr = Math.cos(ang);
-    AT.sr = Math.sin(ang);
-    AT.c1 = 1 - AT.cr;
-    arcPoint(nA);
-    AT.ex = WORLD[3 * nA];
-    AT.ey = WORLD[3 * nA + 1];
-    AT.ez = WORLD[3 * nA + 2];
-  }
-
-  /* ---------------- points of the wire at this step ---------------- */
-  /* the step at which each point was last worked out in each frame */
-  const DONE = new Int32Array(4 * POINTS);
-  function arcPoint(k) {
-    const { s, y1, y2, cx, cy, cz } = BEND,
-      b = (AT.alpha * k) / AT.nA,
-      sb = MOVE.Rc * Math.sin(b),
-      cb = -s * MOVE.Rc * Math.cos(b),
-      j = 3 * k;
-    WORLD[j] = cx + sb;
-    WORLD[j + 1] = cy + y1 * cb;
-    WORLD[j + 2] = cz + y2 * cb;
-    LAM[k] = MOVE.Rc * b;
-  }
-  function legPoint(i) {
-    const { ex, ey, ez, p0x, cr, sr, c1 } = AT,
-      { z1, z2 } = BEND,
-      q = i - AT.off,
-      vx = BX[q] - p0x,
-      vy = BY[q],
-      vz = BZ[q],
-      d = (z1 * vy + z2 * vz) * c1,
-      j = 3 * i;
-    WORLD[j] = ex + vx * cr + (z1 * vz - z2 * vy) * sr;
-    WORLD[j + 1] = ey + vy * cr + z2 * vx * sr + z1 * d;
-    WORLD[j + 2] = ez + vz * cr - z1 * vx * sr + z2 * d;
-    LAM[i] = BL[q];
-  }
-  /* point i in the frame of group g */
-  function place(g, i) {
-    const k = 4 * i + g;
-    if (DONE[k] === AT.now) return;
-    DONE[k] = AT.now;
-    const j = 3 * i;
-    if (g === FIXED) {
-      if (MOVE.bent) {
-        if (i <= AT.nA) arcPoint(i);
-        else legPoint(i);
-      } else if (MOVE.shifts) {
-        /* the first point stays at the die */
-        WORLD[j] = i ? BX[i] + AT.shift : BX[i];
-        WORLD[j + 1] = BY[i];
-        WORLD[j + 2] = BZ[i];
-        LAM[i] = i ? BL[i] + AT.shift : BL[i];
-      }
-      return;
-    }
-    place(g + 1, i);
-    if (g === HEAD) {
-      const { ca, sa } = AT,
-        y = WORLD[j + 1],
-        z = WORLD[j + 2];
-      INHEAD[j] = WORLD[j];
-      INHEAD[j + 1] = y * ca + z * sa;
-      INHEAD[j + 2] = -y * sa + z * ca;
-    } else if (g === LIFT) {
-      const { lc, ls, lx } = AT,
-        x = INHEAD[j] - lx,
-        z = INHEAD[j + 2] - AT.lz;
-      INLIFT[j] = lx + x * lc - z * ls;
-      INLIFT[j + 1] = INHEAD[j + 1];
-      INLIFT[j + 2] = AT.lz0 + x * ls + z * lc;
-    } else {
-      const { cz, sz } = AT,
-        x = INLIFT[j],
-        y = INLIFT[j + 1];
-      INDISC[j] = x * cz + y * sz;
-      INDISC[j + 1] = -x * sz + y * cz;
-      INDISC[j + 2] = INLIFT[j + 2];
-    }
-  }
-
-  /* ---------------- chunks: short runs of wire that are looked at together ---------------- */
-  const CHUNKS = 1 << 13,
-    LONG = 12 /* mm */,
-    MANY = 8 /* segments */;
-  const PLAIN = 0,
-    AXIS = 1 /* on the feed axis: only the pins count against it */,
-    ARC = 2 /* the wire round the die */;
-  const CA = new Int32Array(CHUNKS) /* first and last point, at the start of the move */,
-    CB = new Int32Array(CHUNKS),
-    CKIND = new Uint8Array(CHUNKS),
-    CDIE = new Uint8Array(CHUNKS) /* may touch the parts at the die during the whole move */,
-    CW = new Float64Array(CHUNKS) /* fastest wire point */,
-    CQ = new Float64Array(CHUNKS) /* farthest from the head's axis */,
-    CF = new Float64Array(CHUNKS) /* farthest from the middle of the disc */,
-    CR = new Float64Array(CHUNKS) /* movement per radian of a bend */,
-    CSTAMP = new Int32Array(4 * CHUNKS),
-    CBOX = new Float64Array(24 * CHUNKS) /* its box in each frame */;
-  let chunks = 0;
-  const onAxis = (i) => Math.abs(BY[i]) < 1e-7 && Math.abs(BZ[i]) < 1e-7;
-  function addChunk(a, b, kind) {
-    const c = chunks++,
-      { Rc, path, bent } = MOVE,
-      arc = bent ? Rc * path.amax * DEG : 0;
-    CA[c] = a;
-    CB[c] = b;
-    CKIND[c] = kind;
-    let q = kind === ARC ? 2 * Rc : 0,
-      r = kind === ARC ? Rc : 0,
-      l = kind === ARC ? arc : 0,
-      far = 0;
-    if (kind !== ARC)
-      for (let i = a; i <= b; i++) {
-        const yz = BY[i] * BY[i] + BZ[i] * BZ[i],
-          x0 = BX[i] + MOVE.rn,
-          x1 = x0 - arc;
-        q = Math.max(q, Math.sqrt(yz));
-        far = Math.max(far, Math.sqrt(BX[i] * BX[i] + yz));
-        l = Math.max(l, BL[i]);
-        if (bent) r = Math.max(r, Math.sqrt(Math.max(x0 * x0, x1 * x1) + yz));
-      }
-    CQ[c] = q + EPS;
-    CF[c] = (path.bend ? 2 * Rc + MOVE.rn + l : far + MOVE.x) + EPS;
-    CR[c] = r + EPS;
-    CW[c] = MOVE.bend > 0 ? MOVE.bend * (2 * Rc + MOVE.rn + l) + EPS : MOVE.x;
-    CDIE[c] = kind === ARC || alwaysAtDie(kind === ARC ? 0 : BL[b - 1]) ? 1 : 0;
-    CSTAMP.fill(0, 4 * c, 4 * c + 4);
-  }
-  /* does wire from l on stay within reach of the die for the whole move? */
-  function alwaysAtDie(l) {
-    const { path, rn, Rc, die } = MOVE,
-      zone = rn + die + 2 - 1e-6;
-    if (path.bend) return l <= Math.min(legAt(path, 0), legAt(path, 1)) * Rc + zone;
-    return path.arc != null ? l <= path.arc + zone : l + Math.max(0, path.dX) <= rn + 1 - 1e-6;
-  }
-  function makeChunks() {
-    const n = MOVE.n;
-    chunks = 0;
-    let i = 0;
-    if (MOVE.bent) addChunk(0, 0, ARC);
-    else {
-      while (i < n - 1 && onAxis(i) && onAxis(i + 1)) i++;
-      if (i > 0) addChunk(0, i, AXIS);
-    }
-    let a = i,
-      len = 0;
-    for (; i < n - 1; i++) {
-      const dx = BX[i + 1] - BX[i],
-        dy = BY[i + 1] - BY[i],
-        dz = BZ[i + 1] - BZ[i],
-        l = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      if (i > a && (len + l > LONG || i - a >= MANY)) {
-        addChunk(a, i, PLAIN);
-        a = i;
-        len = 0;
-      }
-      len += l;
-    }
-    if (n - 1 > a) addChunk(a, n - 1, PLAIN);
-  }
-  /* the first and last point of chunk c at this step (none left when hi <= lo) */
-  const SPAN = { lo: 0, hi: 0 };
-  function span(c) {
-    if (CKIND[c] === ARC) {
-      SPAN.lo = 0;
-      SPAN.hi = AT.nA;
-      return;
-    }
-    SPAN.lo = MOVE.bent && CA[c] < AT.j0 - 1 ? AT.nA : CA[c] + AT.off;
-    SPAN.hi = CB[c] + AT.off;
-  }
-  /* the box of chunk c in the frame of group g; returns where it is in CBOX */
-  function chunkBox(c, g) {
-    const k = 4 * c + g,
-      o = 6 * k;
-    if (CSTAMP[k] === AT.now) return o;
-    CSTAMP[k] = AT.now;
-    span(c);
-    const q = FRAME[g];
-    let x0 = Infinity,
-      y0 = Infinity,
-      z0 = Infinity,
-      x1 = -Infinity,
-      y1 = -Infinity,
-      z1 = -Infinity;
-    if (SPAN.hi > SPAN.lo)
-      for (let i = SPAN.lo; i <= SPAN.hi; i++) {
-        place(g, i);
-        const x = q[3 * i],
-          y = q[3 * i + 1],
-          z = q[3 * i + 2];
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
-        if (y < y0) y0 = y;
-        if (y > y1) y1 = y;
-        if (z < z0) z0 = z;
-        if (z > z1) z1 = z;
-      }
-    CBOX[o] = x0;
-    CBOX[o + 1] = y0;
-    CBOX[o + 2] = z0;
-    CBOX[o + 3] = x1;
-    CBOX[o + 4] = y1;
-    CBOX[o + 5] = z1;
-    return o;
-  }
-
-  /* ---------------- how fast can they come closer? ---------------- */
-  /* The most chunk c and the shapes of node v can move against each other along each axis of the node's frame: during
-     the whole move (x, y, z), and per radian of a bend (bx, by, bz). */
-  const GO = { x: 0.5, y: 0.5, z: 0.5, bx: 0.5, by: 0.5, bz: 0.5 };
-  /* A distance over CAP is that of the boxes. It isn't the same seen from the wire and from the part, so what counts then
-     (far) is how the wire moves in the part's frame. */
-  function movementFar(c, g) {
-    const all = MOVE.x + (g < FIXED ? MOVE.a * CQ[c] : 0) + (g < HEAD ? MOVE.y * (CF[c] * MOVE.perArm + MOVE.atDie) : 0) + (g < LIFT ? MOVE.z * CF[c] : 0);
-    GO.x = GO.y = GO.z = all;
-    GO.bx = GO.by = GO.bz = MOVE.bent ? CR[c] : 0;
-  }
-  function movement(c, v, far) {
-    const T = MOVE.tree,
-      g = T.group[v],
-      feed = MOVE.x,
-      b = MOVE.bent ? CR[c] : 0;
-    if (far) {
-      movementFar(c, g);
-      return;
-    }
-    GO.x = feed;
-    GO.y = GO.z = 0;
-    GO.bx = GO.by = b;
-    GO.bz = g === HEAD ? 0 : b;
-    if (g === FIXED) return;
-    const q = CQ[c],
-      ra = T.ra[v],
-      turn = MOVE.a * (q < ra ? q : ra);
-    GO.y = turn;
-    GO.z = turn;
-    if (g === HEAD) return;
-    /* the arm tilts about its pivot, which runs across the feed: the wire then moves a little along the other axis too */
-    const { lean } = MOVE,
-      lift = MOVE.y * T.lk[v];
-    GO.x = feed + turn * lean + lift;
-    GO.z = turn + feed * lean + lift;
-    GO.bz = b * lean;
-    if (g === LIFT) return;
-    /* on the disc, whatever its angle */
-    GO.x = Math.sqrt(GO.x * GO.x + turn * turn) + (T.round[v] ? 0 : MOVE.z * T.rz[v]);
-    GO.y = GO.x;
-    GO.bx = GO.by = b * Math.SQRT2;
-  }
-  /* A certain distance d, with the direction (x, y, z) it was measured in: how much of it the movement GO can use up,
-     during the whole move and per radian. */
-  const RATE = { t: 0.5, a: 0.5 };
-  function closing(x, y, z, d) {
-    if (d > 0) {
-      const ax = Math.abs(x) / d,
-        ay = Math.abs(y) / d,
-        az = Math.abs(z) / d;
-      RATE.t = ax * GO.x + ay * GO.y + az * GO.z;
-      RATE.a = ax * GO.bx + ay * GO.by + az * GO.bz;
-    } else {
-      RATE.t = Math.sqrt(GO.x * GO.x + GO.y * GO.y + GO.z * GO.z);
-      RATE.a = Math.sqrt(GO.bx * GO.bx + GO.by * GO.by + GO.bz * GO.bz);
-    }
-  }
 
   /* ---------------- one wire segment and one shape, exactly as the walk measures them ---------------- */
   /* why a pair counts, or doesn't: the wire touches some parts by design */
   const TOUCH = 0,
     COUNTS = 1,
     PIN_AT_AXIS = 2 /* a pin beside wire on the feed axis: it counts when it cuts into the wire */,
-    PIN_IN_FORK = 3 /* a pin the wire passes between: the same */;
+    PIN_IN_FORK = 3; /* a pin the wire passes between: the same */
   function pairKind(i, s) {
     const l0 = LAM[i],
       l1 = LAM[i + 1],
@@ -432,7 +40,8 @@
     if (flag & PIN && lo < AT.forkEnd) return RUN.bending ? TOUCH : PIN_IN_FORK;
     return COUNTS;
   }
-  const farOut = (j) => Math.sqrt(WORLD[j] * WORLD[j] + WORLD[j + 1] * WORLD[j + 1] + WORLD[j + 2] * WORLD[j + 2]),
+  const farOut = (j) =>
+      Math.sqrt(WORLD[j] * WORLD[j] + WORLD[j + 1] * WORLD[j + 1] + WORLD[j + 2] * WORLD[j + 2]),
     offAxis = (j) => Math.sqrt(WORLD[j + 1] * WORLD[j + 1] + WORLD[j + 2] * WORLD[j + 2]);
   function shapeSpeed(s) {
     const { sV, vel, shapes } = MOVE.F;
@@ -527,12 +136,12 @@
             : rx
               ? 0
               : ONE.base,
-      limits = v > 0 && near < CAP;
-    if (!limits && near > 0) return;
+      slows = v > 0 && near < CAP;
+    if (!slows && near > 0) return;
     exact(q, i, MOVE.F, s);
     ONE.real = RUN.d;
     ONE.at = RUN.at;
-    if (limits) {
+    if (slows) {
       const gap = Math.max(RUN.d - wr + 0.1, 0);
       ONE.f = Math.max(Math.min(0.25 * gap, gap), Math.min(0.25, wr * 0.5)) / v;
     }
@@ -603,19 +212,20 @@
   /* ---------------- the front: pairs of a chunk and a node that together cover everything ---------------- */
   /* Most of them stay out of reach for many steps: a certain distance at some moment, less what the movement since then
      can have used up, is still enough. */
-  const PAIRS = 1 << 16;
+  const PAIRS = 1 << 16; // at most, in the front and in the window
   const FC = new Int32Array(PAIRS),
     FN = new Int32Array(PAIRS),
     FG = new Float64Array(PAIRS) /* the distance of their boxes */,
-    FNOW = new Int32Array(PAIRS) /* at this step */,
+    FNOW = new Float64Array(PAIRS) /* at this step */,
     FD = new Float64Array(PAIRS) /* the same with the movement up to then added */,
     FT = new Float64Array(PAIRS) /* movement during the whole move */,
     FA = new Float64Array(PAIRS) /* and per radian of a bend */,
     FV = new Float64Array(PAIRS) /* the most their speeds can add up to */,
-    FF = new Uint8Array(PAIRS) /* 1: that also holds for distances over CAP */;
+    FF = new Uint8Array(PAIRS); /* 1: that also holds for distances over CAP */
   let front = 0;
   /* node v can't count against chunk c at any time */
-  const idle = (c, v) => (CKIND[c] === AXIS && !MOVE.tree.pin[v]) || (CDIE[c] === 1 && MOVE.tree.die[v] === 1);
+  const idle = (c, v) =>
+    (CKIND[c] === AXIS && !MOVE.tree.pin[v]) || (CDIE[c] === 1 && MOVE.tree.die[v] === 1);
   function setFront(k, c, v) {
     const T = MOVE.tree;
     FC[k] = c;
@@ -632,26 +242,33 @@
     FA[k] = RATE.a;
     FD[k] = gap + RATE.t * AT.t + RATE.a * AT.turned;
   }
-  /* The halves of the node of pair k: one takes its place, the other goes to the end. Returns where that is, -1 when it
-     can't count. */
+  const NONE = -1,
+    FULL = -2;
+  /* The halves of the node of pair k: one takes its place, the other goes to the end. Returns where that is, NONE when it
+     can't count, or FULL: there is no room for it, and pair k is as it was. */
   function split(k) {
+    if (front >= PAIRS) return FULL;
     const c = FC[k],
       v = FN[k] + 1,
       r = MOVE.tree.right[FN[k]];
     if (idle(c, v)) {
       setFront(k, c, r);
-      return -1;
+      return NONE;
     }
     setFront(k, c, v);
-    if (idle(c, r)) return -1;
+    if (idle(c, r)) return NONE;
     setFront(front, c, r);
     return front++;
   }
-  /* all pairs of a chunk and one of these groups (a bit each) */
+  /* All pairs of a chunk and one of these groups (a bit each). false: there is no room for them. */
   function addRoots(groups) {
     const { root: roots } = MOVE.tree;
-    for (let c = 0; c < chunks; c++)
-      for (let g = 0; g < 4; g++) if (groups & (1 << g) && roots[g] >= 0 && !idle(c, roots[g])) setFront(front++, c, roots[g]);
+    if (front + 4 * MOVE.chunks > PAIRS) return false;
+    for (let c = 0; c < MOVE.chunks; c++)
+      for (let g = 0; g < 4; g++)
+        if (groups & (1 << g) && roots[g] >= 0 && !idle(c, roots[g]))
+          setFront(front++, c, roots[g]);
+    return true;
   }
   /* distance of the boxes of chunk c and node v, and how fast it can shrink (RATE) */
   function gapTo(c, v, far) {
@@ -659,27 +276,48 @@
       p = chunkBox(c, group[v]),
       o = 6 * v,
       x = b[o] > CBOX[p + 3] ? b[o] - CBOX[p + 3] : CBOX[p] > b[o + 3] ? CBOX[p] - b[o + 3] : 0,
-      y = b[o + 1] > CBOX[p + 4] ? b[o + 1] - CBOX[p + 4] : CBOX[p + 1] > b[o + 4] ? CBOX[p + 1] - b[o + 4] : 0,
-      z = b[o + 2] > CBOX[p + 5] ? b[o + 2] - CBOX[p + 5] : CBOX[p + 2] > b[o + 5] ? CBOX[p + 2] - b[o + 5] : 0,
+      y =
+        b[o + 1] > CBOX[p + 4]
+          ? b[o + 1] - CBOX[p + 4]
+          : CBOX[p + 1] > b[o + 4]
+            ? CBOX[p + 1] - b[o + 4]
+            : 0,
+      z =
+        b[o + 2] > CBOX[p + 5]
+          ? b[o + 2] - CBOX[p + 5]
+          : CBOX[p + 2] > b[o + 5]
+            ? CBOX[p + 2] - b[o + 5]
+            : 0,
       gap = Math.sqrt(x * x + y * y + z * z);
     movement(c, v, far);
     closing(x, y, z, gap);
     return CKIND[c] === ARC ? gap - FACETS * MOVE.Rc : gap;
   }
-  /* the arc is drawn with straight pieces, more of them as it grows: so much (times its radius) can that change it */
-  const FACETS = 0.005;
 
   /* ---------------- the window: single pairs that can matter during the next steps ---------------- */
   const STEPS = 6 /* it is made for about so many steps */,
-    GROW = 1.6 /* and for limits that grow this much */;
-  const WIN = { n: 0, hot: 0, t: -1, turned: 0.5, d: 0.5, f: 0.5, j0: 0, shift: 0.5, arc: 0.5, die: 0.5 };
+    GROW = 1.6; /* and for limits that grow this much */
+  const WIN = {
+    n: 0,
+    hot: 0,
+    t: -1,
+    turned: 0.5,
+    d: 0.5,
+    f: 0.5,
+    j0: 0,
+    shift: 0.5,
+    arc: 0.5,
+    die: 0.5,
+  };
   /* pairs that belong to the same chunk and leaf (hot) */
   const HC = new Int32Array(PAIRS),
     HN = new Int32Array(PAIRS),
     HV = new Float64Array(PAIRS),
     HF = new Uint8Array(PAIRS),
     HEND = new Int32Array(PAIRS);
-  const WI = new Int32Array(PAIRS) /* segment, numbered as at the start of the move; -1: all of the arc */,
+  const WI = new Int32Array(
+      PAIRS,
+    ) /* segment, numbered as at the start of the move; -1: all of the arc */,
     WS = new Int32Array(PAIRS),
     WD = new Float64Array(PAIRS) /* as FD, FT and FA */,
     WT = new Float64Array(PAIRS),
@@ -688,15 +326,16 @@
     WQ = new Float64Array(PAIRS) /* the wire's distance from the head's axis */,
     WP = new Uint8Array(PAIRS) /* 1: may be a pin that the wire lies beside on purpose */,
     WH = new Int32Array(PAIRS) /* its chunk and leaf */,
-    WSEEN = new Int32Array(PAIRS) /* the step it was measured in last */;
-  /* Makes the window: what may come within the limits, grown a little, during the next steps of about f. */
+    WSEEN = new Float64Array(PAIRS); /* the step it was measured in last */
+  /* Makes the window: what may come within the limits, grown a little, during the next steps of about f. false: that is
+     too much. */
   function plan(f) {
     const T = MOVE.tree,
       { t, turned } = AT;
     WIN.d = LIM.d * GROW;
     WIN.f = LIM.f * GROW;
     WIN.t = Math.min(1, t + (f < Infinity ? STEPS * f : 1));
-    WIN.turned = MOVE.bent ? turned + Math.abs(legAt(MOVE.path, WIN.t) - AT.alpha) + EPS : turned;
+    WIN.turned = MOVE.bent ? turned + Math.abs(legAt(WIN.t) - AT.alpha) + EPS : turned;
     WIN.j0 = AT.j0;
     windowEnd();
     WIN.n = 0;
@@ -710,24 +349,26 @@
           far = lim > CAP ? 1 : 0;
         if (far <= FF[k] && FD[k] - FT[k] * WIN.t - FA[k] * WIN.turned >= lim) break;
         if (FNOW[k] !== AT.now || far > FF[k]) lookAtFront(k, far);
-        else if (T.right[v] >= 0) split(k);
-        else {
+        else if (T.right[v] < 0) {
           addPairs(c, v, FV[k], lim);
           break;
-        }
+        } else if (split(k) === FULL) return false;
       }
+    return WIN.n <= PAIRS;
   }
   /* where the wire and the zones that don't count are at the end of the window */
   function windowEnd() {
     const { path, Rc, rn, die, bent } = MOVE,
       { t } = WIN;
     WIN.shift = path.dX * t;
-    WIN.arc = bent ? Rc * legAt(path, t) : 0;
-    WIN.die = path.bend ? Rc * legAt(path, t) + rn + die + 2 : path.arc != null ? path.arc + WIN.shift + rn + die + 2 : rn + 1;
+    WIN.arc = bent ? Rc * legAt(t) : 0;
+    if (path.bend) WIN.die = Rc * legAt(t) + rn + die + 2;
+    else WIN.die = path.arc != null ? path.arc + WIN.shift + rn + die + 2 : rn + 1;
   }
   /* What doesn't count against wire segment i as long as the window lasts: the parts at the die (DIE), the pins (PIN),
-     everything but the pins on the disc (OTHERS), all (ALL). BESIDE: it may lie beside a pin on purpose. The limits of these zones and the wire's lengths only go one
-     way during a move, so what holds now and at the end of the window holds in between. */
+     everything but the pins on the disc (OTHERS), all (ALL). BESIDE: it may lie beside a pin on purpose. The limits of
+     these zones and the wire's lengths only go one way during a move, so what holds now and at the end of the window
+     holds in between. */
   const BESIDE = 32,
     OTHERS = 64,
     ALL = 128,
@@ -738,7 +379,8 @@
       { nA, dieZone, forkEnd } = AT,
       l0 = LAM[i],
       l1 = LAM[i + 1],
-      late = (k) => (bent ? (k <= nA ? WIN.arc : BL[k - AT.off]) : shifts && k ? BL[k] + WIN.shift : BL[k]),
+      late = (k) =>
+        bent ? (k <= nA ? WIN.arc : BL[k - AT.off]) : shifts && k ? BL[k] + WIN.shift : BL[k],
       e0 = late(i),
       e1 = late(i + 1);
     if (Math.max(l0, l1, e0, e1) <= rn + 0.5 - SURE) return ALL;
@@ -750,8 +392,10 @@
     let out = 0;
     if (lo <= dieZone - SURE && le <= WIN.die - SURE) out |= DIE;
     if (axis) out |= OTHERS;
-    else if (RUN.bending && (leg || !bent) && !(MOVE.y > 0) && Math.max(lo, le) < forkEnd - SURE) out |= PIN;
-    if (axis || (bent && !leg) || (!RUN.bending && Math.min(lo, le) < MOVE.path.fork)) out |= BESIDE;
+    else if (RUN.bending && (leg || !bent) && !(MOVE.y > 0) && Math.max(lo, le) < forkEnd - SURE)
+      out |= PIN;
+    if (axis || (bent && !leg) || (!RUN.bending && Math.min(lo, le) < MOVE.path.fork))
+      out |= BESIDE;
     return out;
   }
   /* the pairs of chunk c and leaf v that may come closer than lim before the window ends */
@@ -768,7 +412,8 @@
     HV[h] = speed;
     HF[h] = lim > CAP ? 1 : 0;
     movement(c, v, HF[h]);
-    if (CKIND[c] === ARC) for (let e = from[v]; e < to[v]; e++) addPair(h, -1, order[e], speed, 0, 0);
+    if (CKIND[c] === ARC)
+      for (let e = from[v]; e < to[v]; e++) addPair(h, -1, order[e], speed, 0, 0);
     else {
       span(c);
       const { lo, hi } = SPAN;
@@ -784,7 +429,10 @@
           const gap = boxGap(FRAME[g], i, sBox, 6 * s);
           closing(GAP.x, GAP.y, GAP.z, gap);
           if (gap - RATE.t * dt - RATE.a * da >= lim) continue;
-          certain(addPair(h, i - AT.off, s, vw + shapeSpeed(s), q, out & BESIDE && flag & PIN ? 1 : 0), gap);
+          certain(
+            addPair(h, i - AT.off, s, vw + shapeSpeed(s), q, out & BESIDE && flag & PIN ? 1 : 0),
+            gap,
+          );
         }
       }
     }
@@ -1023,7 +671,8 @@
     out = both(out, goesOn(gapTo6(F.cBox, 6 * c), speed, vw, rq, PIECE));
     if (!out) return 0;
     boxes(q, i, i + 1, true);
-    if (F.cMulti[c]) out = both(out, goesOn(gapTo6(F.cBox, 6 * c), speed, M.vw[k], M.rq[k], CLUSTER));
+    if (F.cMulti[c])
+      out = both(out, goesOn(gapTo6(F.cBox, 6 * c), speed, M.vw[k], M.rq[k], CLUSTER));
     if (out && F.kOwn[kid])
       out = both(out, goesOn(gapTo6(F.kBox, 6 * kid), kidSpeed(F, kid), M.vw[k], M.rq[k], KID));
     return out;
@@ -1119,7 +768,8 @@
     HEAP[p] = k;
     return out;
   }
-  /* The closest pair in the front from place `from` on, at this step; and, with `moving`, the shortest step. */
+  /* The closest pair in the front from place `from` on, at this step; and, with `moving`, the shortest step. false: the
+     front has no room for all it takes. */
   function search(from, moving) {
     BEST.d = BEST.key = Infinity;
     BEST.f = moving ? Infinity : 0;
@@ -1130,20 +780,23 @@
       const k = pop();
       if (!promising(k, FG[k])) {
         if (moving) continue;
-        return;
+        return true;
       }
       if (MOVE.tree.right[FN[k]] < 0) {
         inLeaf(k);
         continue;
       }
       const other = split(k);
+      if (other === FULL) return false;
       push(k);
       if (other >= 0) push(other);
     }
+    return true;
   }
   /* can pair k of the front still hold something closer, or that allows a shorter step? */
   const promising = (k, gap) =>
-    gap <= BEST.d || (BEST.f > 0 && gap < limitOf(FV[k], CQ[FC[k]], MOVE.tree.pin[FN[k]], BEST.d, BEST.f));
+    gap <= BEST.d ||
+    (BEST.f > 0 && gap < limitOf(FV[k], CQ[FC[k]], MOVE.tree.pin[FN[k]], BEST.d, BEST.f));
   function inLeaf(k) {
     const { group, from, to, order } = MOVE.tree,
       c = FC[k],
@@ -1193,87 +846,15 @@
     Object.assign(JOB.still, NOTHING, { mask: staticMask });
     JOB.live = !!path;
     if (!path) return;
-    const F = Distance.prepare(ctx, m.vel),
-      { rate } = path;
-    Object.assign(MOVE, {
-      path,
-      F,
-      tree: F.tree,
-      P: ctx.P,
-      x: rate.x,
-      a: rate.a,
-      y: rate.y,
-      z: rate.z,
-      bend: rate.bend,
-      ...tilting(path, ctx.P),
-      rn: ctx.T.rn,
-      Rc: ctx.T.Rc,
-      die: ctx.T.bushOD / 2,
-      groups: 15 & ~staticMask,
-    });
+    setMove(path, ctx, Distance.prepare(ctx, m.vel), staticMask);
     RUN.bending = !!path.bend || path.pushing;
-    layout(0);
+    lay(0);
   }
-  /* how the arm of the pin lift tilts during the move */
-  function tilting(path, P) {
-    const arm = liftArm(P);
-    if (!arm) return { lean: 0, perArm: 0, atDie: 1 };
-    const { px, pz } = liftPose(path.Y, P);
-    return {
-      lean: Math.max(Math.abs(P.lift - path.Y), Math.abs(P.lift - path.Y - path.dY)) / arm,
-      perArm: 1 / arm,
-      atDie: 1 + Math.sqrt(px * px + pz * pz) / arm,
-    };
-  }
-  function loadWire(W, from) {
-    let n = 0;
-    const add = (x, y, z, l) => {
-      BX[n] = WORLD[3 * n] = x;
-      BY[n] = WORLD[3 * n + 1] = y;
-      BZ[n] = WORLD[3 * n + 2] = z;
-      BL[n] = LAM[n] = l;
-      n++;
-    };
-    if (MOVE.shifts) add(-MOVE.rn, 0, 0, 0);
-    for (let i = from; i < W.p.length; i++) add(W.p[i][0], W.p[i][1], W.p[i][2], W.lam[i]);
-    MOVE.n = n;
-  }
-  /* The wire's points and chunks from step t on. A bend starts with the wire as it was; once some of it lies round the
-     die there is an arc in it. */
-  function layout(t) {
-    const p = MOVE.path;
-    MOVE.shifts = !p.bend && p.dX !== 0;
-    MOVE.bent = !!p.bend && legAt(p, t) >= 1e-9;
-    /* a feed this short may leave the wire as it is (feedW): not worth following */
-    if (MOVE.shifts && Math.abs(p.dX) < 1e-5) JOB.live = false;
-    if (!JOB.live) return;
-    /* as feedW does it */
-    const straight = p.W.p.length > 1 && onAx(p.W.p[0]) && onAx(p.W.p[1]);
-    MOVE.added = MOVE.shifts && !straight;
-    loadWire(p.W, MOVE.shifts && straight ? 1 : 0);
-    if (p.bend) {
-      const { Rc, rn } = MOVE,
-        ca = Math.cos(p.A * DEG),
-        sa = Math.sin(p.A * DEG);
-      Object.assign(BEND, { s: p.s, y1: ca, y2: sa, z1: -sa, z2: ca, cx: -rn, cy: p.s * Rc * ca, cz: p.s * Rc * sa });
-      if (MOVE.bent && !straightAtDie(Rc * p.amax * DEG)) JOB.live = false;
-    }
-    /* what stays put during the move */
-    setHead(p.A);
-    setLift(p.Y);
-    setDisc(p.Z);
-    AT.dieZone = p.arc != null ? p.arc + MOVE.rn + MOVE.die + 2 : MOVE.rn + 1;
-    AT.turned = 0;
-    AT.alpha = p.bend ? legAt(p, t) : 0;
-    makeChunks();
+  /* the wire from time t of the move on */
+  function lay(t) {
+    JOB.live = layout(t);
     WIN.t = -1;
     JOB.last.best = JOB.last.limit = -1;
-  }
-  /* only wire that lies straight along the feed axis may go into the arc */
-  function straightAtDie(length) {
-    for (let i = 0; i < MOVE.n; i++)
-      if (BL[i] <= length + 1e-6 && !(onAxis(i) && Math.abs(BX[i] + MOVE.rn - BL[i]) < 1e-6)) return false;
-    return true;
   }
   /**
    * The state at time t of the move, which comes after the last one: RUN then holds the closest distance (best) with its
@@ -1281,22 +862,29 @@
    * @param {number} t
    */
   function step(t) {
-    if (JOB.live && JOB.m.vel.path.bend && legAt(MOVE.path, t) >= 1e-9 !== MOVE.bent) layout(t);
-    if (!JOB.live) return walk(t);
-    pose(t);
-    limits();
-    const { f } = LIM;
-    for (let round = 0; round < 12; round++) {
-      if (!covered() || WIN.t - t > 3 * STEPS * f) plan(f);
-      gather();
-      if (M.n > ROOM || WIN.n >= PAIRS - 64 || front >= PAIRS - 64) break;
-      if (resolve(JOB.first ? Infinity : JOB.still.best)) return finish();
+    if (JOB.live && bentAt(t) !== MOVE.bent) lay(t);
+    if (JOB.live) {
+      pose(t);
+      if (follow()) return;
+      JOB.live = false;
     }
     walk(t);
   }
+  /* false: it takes more than there is room for, or doesn't come to an end (then the walk does the rest of the move) */
+  function follow() {
+    if (!limits()) return false;
+    const { f } = LIM;
+    for (let round = 0; round < 12; round++) {
+      if ((!covered() || WIN.t - AT.t > 3 * STEPS * f) && !plan(f)) return false;
+      gather();
+      if (M.n > ROOM) return false;
+      if (resolve(JOB.first ? Infinity : JOB.still.best)) return finish();
+    }
+    return false;
+  }
   const covered = () =>
     AT.t <= WIN.t && AT.turned <= WIN.turned && LIM.d <= WIN.d && LIM.f <= WIN.f && AT.j0 >= WIN.j0;
-  /* the first limits: from the pairs that set the last step */
+  /* The first limits: from the pairs that set the last step. false: there is no room to look for others. */
   function limits() {
     const { last, still, first } = JOB;
     M.n = 0;
@@ -1310,8 +898,7 @@
     }
     if (d === Infinity || f === Infinity) {
       front = 0;
-      addRoots(MOVE.groups);
-      search(0, true);
+      if (!addRoots(MOVE.groups) || !search(0, true)) return false;
       d = Math.min(d, BEST.d);
       f = Math.min(f, BEST.f);
     }
@@ -1320,18 +907,24 @@
     if (JOB.goesOn) f = Math.min(f, LIM.end);
     LIM.d = d * (1 + REL) + EPS;
     LIM.f = f * (1 + REL);
+    return true;
   }
-  /* the step's result into RUN */
+  /* what the parts that don't move against the wire are away from it */
+  function lookAtStill() {
+    const { still } = JOB,
+      moving = front,
+      room = addRoots(still.mask) && search(moving, false);
+    front = moving;
+    if (!room) return false;
+    const { d: best, s: shape, i: seg, at } = BEST;
+    Object.assign(still, { ready: true, best, shape, seg, t: shape < 0 ? 0 : at });
+    return true;
+  }
+  /* the step's result into RUN; false: there is no room to look for it */
   function finish() {
     const { still, last, first } = JOB,
       { best, limit } = LAST;
-    if (first && still.mask) {
-      const moving = front;
-      addRoots(still.mask);
-      search(moving, false);
-      front = moving;
-      Object.assign(still, { ready: true, best: BEST.d, shape: BEST.s, seg: BEST.i, t: BEST.s < 0 ? 0 : BEST.at });
-    }
+    if (first && still.mask && !lookAtStill()) return false;
     /* of two just as close, the walk keeps the one it meets first: at the start of the move the parts that move */
     const own = best >= 0 && (!first || !(still.best < M.d[best]));
     RUN.best = own ? M.d[best] : still.best;
@@ -1342,6 +935,7 @@
     last.best = best >= 0 ? M.entry[best] : -1;
     last.limit = limit >= 0 ? M.entry[limit] : -1;
     JOB.first = false;
+    return true;
   }
   /* the same from the walk over all shapes */
   function walk(t) {

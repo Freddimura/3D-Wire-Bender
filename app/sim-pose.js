@@ -47,12 +47,14 @@
   /** @type {WeakMap<object, WireNote>} */
   const NOTES = new WeakMap();
   /* the flat copies made last; the oldest makes room for a new one */
-  const KEEP = 256;
+  const KEEP = 256,
+    KEEP_LONG = 32 /* of a wire with more points than this: */,
+    MANY = 4096;
   /** @type {FlatWire[]} */
   const RING = [];
   let turn = 0;
   function recycled(room) {
-    const k = turn++ % KEEP,
+    const k = turn++ % (room > MANY ? KEEP_LONG : KEEP),
       w = RING[k];
     if (w && w.owner) {
       if (w.owner.still === w) w.owner.still = null;
