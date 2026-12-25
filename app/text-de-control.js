@@ -56,7 +56,7 @@
     ],
     ['Connecting: {}{} at {} baud…', 'Verbinden: {1}{2} mit {3} Baud…'],
     ['That file is too long (over 200,000 lines)', 'Diese Datei ist zu lang (über 200 000 Zeilen)'],
-    ['Loaded {}: {} commands from {} lines.', '{1} geladen: {2} Befehle aus {3} Zeilen.'],
+    ['Loaded {t}: {} commands from {} lines.', '{1} geladen: {2} Befehle aus {3} Zeilen.'],
     [
       'This program was not simulated, so Control shows it but will not start it. Plan the part in Program and send it from there.',
       'Dieses Programm wurde nicht simuliert. Steuerung zeigt es deshalb an, startet es aber nicht. Das Teil in Programm planen und von dort senden.',
@@ -70,16 +70,11 @@
     ['Connect first', 'Zuerst verbinden'],
     ['Check', 'Prüfen'],
     [
-      'GRBL is {}. It must be Idle to start.',
-      'GRBL ist {1}. Zum Starten muss es bereit (Idle) sein.',
-    ],
-    ['Start refused:{?}', 'Start abgelehnt:{1}'],
-    [
       'A program is running or paused. Stop it first.',
       'Ein Programm läuft oder ist pausiert. Zuerst stoppen.',
     ],
     ['Checking {} (no motion)…', '{1} wird geprüft (ohne Bewegung)…'],
-    ['Running {}…', '{1} läuft…'],
+    ['Running {t}…', '{1} läuft…'],
     [
       'The simulator acts like GRBL with 4 axes, so you can try everything without the machine.',
       'Der Simulator verhält sich wie GRBL mit 4 Achsen. So lässt sich alles ohne die Maschine ausprobieren.',
@@ -121,18 +116,14 @@
       'Homing is off on the board ($22=0). Turn it on in Machine setup › Settings.',
       'Die Referenzfahrt ist auf der Platine aus ($22=0). In Maschine einrichten › Einstellungen einschalten.',
     ],
-    [
-      'The machine is {}: wait until it is idle',
-      'Die Maschine ist {1}: warten, bis sie bereit ist',
-    ],
-    ['Homing refused:{?}', 'Referenzfahrt abgelehnt:{1}'],
+    ['Homing refused: {t}', 'Referenzfahrt abgelehnt: {1}'],
     [
       'Homing is not available (homing.js did not load)',
       'Die Referenzfahrt ist nicht verfügbar (homing.js wurde nicht geladen)',
     ],
     ['Unlock ($X) was refused', 'Entsperren ($X) wurde abgelehnt'],
     [
-      'Homing not accepted: {}. Clear it, then home again.',
+      'Homing not accepted: {t}. Clear it, then home again.',
       'Referenzfahrt nicht angenommen: {1}. Beheben, dann erneut Referenzfahrt.',
     ],
     ['The machine must be Idle', 'Die Maschine muss bereit (Idle) sein'],
@@ -143,7 +134,7 @@
     ['Set X0', 'X0 setzen'],
     ['Wire zero set: X0 is the nozzle exit', 'Draht-Nullpunkt gesetzt: X0 ist der Düsenaustritt'],
     ['G92 X0 was refused', 'G92 X0 wurde abgelehnt'],
-    ['Go to zero refused:{?}', 'Nullpunkt anfahren abgelehnt:{1}'],
+    ['Go to zero refused: {t}', 'Nullpunkt anfahren abgelehnt: {1}'],
     [
       'The pins go down, then the head turns to A0 and the disc to Z0. The wire does not move. Is the bending area clear, with no part sticking out of the nozzle?',
       'Die Stifte fahren nach unten, dann dreht der Kopf auf A0 und die Scheibe auf Z0. Der Draht bewegt sich nicht. Ist der Biegebereich frei, und ragt kein Teil aus der Düse?',
@@ -152,7 +143,7 @@
       'GRBL is in alarm: home or unlock first',
       'GRBL ist im Alarm: zuerst Referenzfahrt oder entsperren',
     ],
-    ['Jog refused:{?}', 'Verfahren abgelehnt:{1}'],
+    ['Jog refused: {t}', 'Verfahren abgelehnt: {1}'],
     [
       '{}: the jogs already sent reach the end of its travel',
       '{1}: Die schon gesendeten Fahrbefehle reichen bis ans Ende des Verfahrwegs',
@@ -166,11 +157,18 @@
       'Something changed since the check. Fix the items marked ✕ first.',
       'Seit der Prüfung hat sich etwas geändert. Zuerst die mit ✕ markierten Punkte beheben.',
     ],
-    ['(wire at X {} mm)', '(Draht bei X {1} mm)'],
     ['An unfinished run', 'Ein unfertiger Lauf'],
     [
-      "“{}” stopped at bend {}{}, {}. After a power loss or a closed app the machine no longer knows where it is, so that part can't be finished.",
-      '„{1}“ hat bei Biegung {2}{3} angehalten, {4}. Nach einem Stromausfall oder einer geschlossenen App weiß die Maschine nicht mehr, wo sie steht. Dieses Teil kann deshalb nicht fertig gebogen werden.',
+      "“{}” stopped at bend {} (wire at X {n} mm), {}. After a power loss or a closed app the machine no longer knows where it is, so that part can't be finished.",
+      '„{1}“ hat bei Biegung {2} (Draht bei X {3} mm) angehalten, {4}. Nach einem Stromausfall oder einer geschlossenen App weiß die Maschine nicht mehr, wo sie steht. Dieses Teil kann deshalb nicht fertig gebogen werden.',
+    ],
+    [
+      "“{}” stopped at bend {n}, {}. After a power loss or a closed app the machine no longer knows where it is, so that part can't be finished.",
+      '„{1}“ hat bei Biegung {2} angehalten, {3}. Nach einem Stromausfall oder einer geschlossenen App weiß die Maschine nicht mehr, wo sie steht. Dieses Teil kann deshalb nicht fertig gebogen werden.',
+    ],
+    [
+      "“{}” stopped at bend ?, {}. After a power loss or a closed app the machine no longer knows where it is, so that part can't be finished.",
+      '„{1}“ hat bei einer unbekannten Biegung angehalten, {2}. Nach einem Stromausfall oder einer geschlossenen App weiß die Maschine nicht mehr, wo sie steht. Dieses Teil kann deshalb nicht fertig gebogen werden.',
     ],
     [
       'Take the half-made part out: cut it off at the nozzle.',
@@ -204,14 +202,9 @@
     ],
     ['Prompt sound:{?}', 'Hinweiston:{1}'],
     [
-      '{} is {}{}, the plan expects {}{} (±{}{})',
-      '{1} ist bei {2}{3}, der Plan erwartet {4}{5} (±{6}{7})',
-    ],
-    [
       'Feed hold: the machine left the planned path.',
       'Vorschubhalt: Die Maschine hat die geplante Bahn verlassen.',
     ],
-    ['During “{}”:', 'Während „{1}“:'],
     ['next line', 'nächste Zeile'],
     [
       'first-part check skipped: springback known',
@@ -253,7 +246,14 @@
       'First-part check skipped: springback for this wire is known to ±{}° from {} parts',
       'Prüfung des ersten Teils übersprungen: Die Rückfederung für diesen Draht ist aus {2} Teilen auf ±{1}° bekannt',
     ],
-    ['First-part check:{?}', 'Prüfung des ersten Teils:{1}'],
+    [
+      'First-part check: {n} bend{s} corrected; the next part uses the new program.',
+      'Prüfung des ersten Teils: {1} {1:Biegung|Biegungen} korrigiert; das nächste Teil läuft mit dem neuen Programm.',
+    ],
+    [
+      'Could not save {} (storage full or blocked): the next start may use an older record.',
+      '{1} konnte nicht gespeichert werden (Speicher voll oder gesperrt): Der nächste Start nutzt vielleicht einen älteren Stand.',
+    ],
     [
       'Recovery record not saved: {}. After a crash, resume needs the bend number.',
       'Wiederherstellung nicht gespeichert: {1}. Nach einem Absturz braucht das Fortsetzen die Nummer der Biegung.',
@@ -267,7 +267,7 @@
     ['{}: measure it, then make the rest', '{1}: messen, dann den Rest biegen'],
     ['Queue finished.', 'Auftragsliste fertig.'],
     ['Queue finished', 'Auftragsliste fertig'],
-    ['{} parts made', '{1} Teile gebogen'],
+    ['{n} part{s} made', '{1} {1:Teil|Teile} gebogen'],
     ['Queue: next is {} × {}.', 'Auftragsliste: Als Nächstes {1} × {2}.'],
     ['Queue item done', 'Eintrag der Auftragsliste fertig'],
     ['Next:', 'Als Nächstes:'],
@@ -296,7 +296,7 @@
     ],
     ['Click again to clear', 'Zum Löschen noch einmal klicken'],
     ['Resumed after the prompt.', 'Nach der Meldung fortgesetzt.'],
-    ['Running · {}%', 'Läuft · {1}%'],
+    ['{T} · {n}%', '{1} · {2}%'],
     [
       'The feed rolls push wire out of the nozzle, toward you. Take the wire out first, or 10 mm will be fed.',
       'Die Vorschubrollen schieben Draht aus der Düse, auf Sie zu. Zuerst den Draht herausnehmen, sonst werden 10 mm gefördert.',
@@ -323,9 +323,10 @@
     ],
     ['Planner blocks', 'Planer-Blöcke'],
     ['Receive buffer', 'Empfangspuffer'],
+    ['{n} bytes', '{1} Bytes'],
     ['State', 'Zustand'],
     [
-      "{} The board's G-code dwell (G4 P) counts milliseconds.",
+      "{t} The board's G-code dwell (G4 P) counts milliseconds.",
       '{1} Die Verweilzeit der Platine im G-Code (G4 P) zählt Millisekunden.',
     ],
     ['For this machine', 'Für diese Maschine'],
@@ -375,7 +376,11 @@
       'Bei der ersten Referenzfahrt eine Hand am Not-Halt lassen. Die App findet zuerst jedes Schraubenkopf-Ziel mit kurzen Fahrten und führt dann $H aus. Danach so verfahren, dass die Stifte den Draht zwischen sich haben und die Biegeebene waagerecht ist, dann den G54-Nullpunkt einmal speichern (G10 L20 P1 Y0 Z0 A0). Sensoren jetzt:',
     ],
     ['(P = wire at the sensor).', '(P = Draht am Sensor).'],
-    ['Receive buffer set to {}', 'Empfangspuffer auf {1} gesetzt'],
+    ['Receive buffer set to {n}', 'Empfangspuffer auf {1} gesetzt'],
+    [
+      'Receive buffer set to {n} bytes (the board reports {n}).',
+      'Empfangspuffer auf {1} Bytes gesetzt (die Platine meldet {2}).',
+    ],
     ['The machine must be Idle or in Alarm', 'Die Maschine muss bereit (Idle) oder im Alarm sein'],
     ['Nothing ticked', 'Nichts angehakt'],
     ['G54 zero stored: Y0 Z0 A0 here', 'G54-Nullpunkt gespeichert: Y0 Z0 A0 hier'],
@@ -456,10 +461,6 @@
       'Batch: part {} of {} starts in 2 s (load a new rod at the prompt).',
       'Serie: Teil {1} von {2} beginnt in 2 s (bei der Meldung eine neue Stange einlegen).',
     ],
-    ['Ø{} {t} · part {}', 'Ø{1} {2} · Teil {3}'],
-    ['Ø{} {t} · from bend {}', 'Ø{1} {2} · ab Biegung {3}'],
-    ['Ø{} {t} · part {} · from bend {}', 'Ø{1} {2} · Teil {3} · ab Biegung {4}'],
-    ['Ø{} {t} · calibration', 'Ø{1} {2} · Kalibrierung'],
     ['correct', 'richtig'],
     ['reversed: will be flipped', 'andersherum: wird umgedreht'],
     [
@@ -467,6 +468,15 @@
       'keine Bewegung: Verdrahtung, Freigabe und ${1} prüfen',
     ],
     ['{n} part{s} · {} mm of wire', '{1} {1:Teil|Teile} · {3} mm Draht'],
+    ['· {} mm each', '· je {1} mm'],
+    ['· {} mm each ·', '· je {1} mm ·'],
+    ['· {} mm each · done', '· je {1} mm · fertig'],
+    ['· {} mm each · running', '· je {1} mm · läuft'],
+    ['asking…', 'wird abgefragt…'],
+    ['Quantity of {}', 'Stückzahl von {1}'],
+    ['Move up', 'Nach oben'],
+    ['Remove “{}”', '„{1}“ entfernen'],
+    ['Remove', 'Entfernen'],
     ['Ø{} {t} · {} mm each', 'Ø{1} {2} · je {3} mm'],
     ['Ø{} {t} · {} mm each · done', 'Ø{1} {2} · je {3} mm · fertig'],
     ['Ø{} {t} · {} mm each · running', 'Ø{1} {2} · je {3} mm · läuft'],
@@ -513,6 +523,26 @@
     ['The current order is already as good.', 'Die jetzige Reihenfolge ist schon genauso gut.'],
     ['Use this order', 'Diese Reihenfolge übernehmen'],
     ['$100 set to {} for set {}', '$100 auf {1} gesetzt für Satz {2}'],
+    ['$100 set to {} steps/mm', '$100 auf {1} Schritte/mm gesetzt'],
+    ['${} set to {}', '${1} auf {2} gesetzt'],
+    ['Write ${}', '${1} schreiben'],
+    ['Macro G-code', 'G-Code des Makros'],
+    ['Running {t}.', 'Läuft: {1}.'],
+    [
+      'Done. Run it again? A short check comes first.',
+      'Fertig. Noch einmal starten? Zuerst kommt eine kurze Prüfung.',
+    ],
+    ['Ready: {t}. A short check comes first.', 'Bereit: {1}. Zuerst kommt eine kurze Prüfung.'],
+    /* run-log-core.js: how a run ended, in the run log */
+    ['done', 'fertig'],
+    ['done · {n} err', 'fertig · {1} Fehler'],
+    ['running', 'läuft'],
+    ['running · {n} err', 'läuft · {1} Fehler'],
+    ['stopped', 'gestoppt'],
+    ['stopped · {n} err', 'gestoppt · {1} Fehler'],
+    ['stopped at bend {n}', 'gestoppt bei Biegung {1}'],
+    ['stopped at bend {n} · {n} err', 'gestoppt bei Biegung {1} · {2} Fehler'],
+    ['{n} (suggested)', '{1} (vorgeschlagen)'],
     [
       '$100 was refused: the machine must be Idle',
       '$100 wurde abgelehnt: Die Maschine muss bereit (Idle) sein',
@@ -524,10 +554,6 @@
     [
       '{n} line{s} had characters GRBL would read as realtime commands; they were removed.',
       '{1} {1:Zeile enthielt|Zeilen enthielten} Zeichen, die GRBL als Echtzeitbefehle lesen würde; sie wurden entfernt.',
-    ],
-    [
-      'Feed hold: the machine left the planned path. {}',
-      'Vorschubhalt: Die Maschine hat die geplante Bahn verlassen. {1}',
     ],
     /* feed.js */
     ['Feed monitor simulator', 'Simulator der Vorschubmessung'],
@@ -564,8 +590,8 @@
     ],
     ['Feed: {} mm of scrap first, because {t}.', 'Vorschub: zuerst {1} mm Verschnitt, denn {2}.'],
     [
-      'Cut off the {} mm scrap piece with the rod joint at the nozzle, then continue. ({t}.)',
-      'Das {1} mm lange Verschnittstück mit dem Stangenstoß an der Düse abschneiden, dann fortsetzen. ({2}.)',
+      'Cut off the {n} mm scrap piece with the rod joint at the nozzle, then continue. ({t}.)',
+      'Das {1} mm lange Reststück mit dem Stangenstoß an der Düse abschneiden, dann fortsetzen. ({2}.)',
     ],
     [
       'Feed: {} of {} mm measured, topping up {} mm.',
@@ -616,10 +642,18 @@
       'Cycle start button: nothing is paused. Start a part from the screen.',
       'Taster Zyklusstart: Nichts ist pausiert. Ein Teil am Bildschirm starten.',
     ],
-    ['driver alarm on {}', 'Treiberalarm an {1}'],
+    ['driver alarm on {l}', 'Treiberalarm an {1}'],
+    ['X feed', 'X (Vorschub)'],
+    ['Y lift', 'Y (Stifthub)'],
+    ['Z bend', 'Z (Biegescheibe)'],
+    ['A rotate', 'A (Kopfdrehung)'],
     [
-      'Driver alarm on {}. That motor stopped following, so the axis has lost its position. Stop the part, clear the alarm (motor power off and on), then home.',
+      'Driver alarm on {l}. That motor stopped following, so the axis has lost its position. Stop the part, clear the alarm (motor power off and on), then home.',
       'Treiberalarm an {1}. Dieser Motor ist nicht mehr gefolgt, die Achse hat also ihre Position verloren. Das Teil stoppen, den Alarm löschen (Motorstrom aus und ein), dann Referenzfahrt.',
+    ],
+    [
+      'Driver alarm on {l}. That motor stopped following, so the axis has lost its position. Stop{…}',
+      'Treiberalarm an {1}. Dieser Motor ist nicht mehr gefolgt, die Achse hat also ihre Position verloren. Das Teil stoppen.',
     ],
     ['Driver alarm', 'Treiberalarm'],
     [
@@ -650,11 +684,21 @@
       'Die hintere Klemme öffnen, eine neue Stange einschieben, bis sie die alte berührt, die Klemme schließen. Die App macht weiter, sobald der Sensor Draht sieht.',
     ],
     ['The rod ends in this part', 'Die Stange endet in diesem Teil'],
+    ['The rod ends in this part: {T}', 'Die Stange endet in diesem Teil: {1}'],
+    [
+      'This part needs {} mm, but the joint to the next rod is expected at the nozzle after {} mm. Continue{…}',
+      'Dieses Teil braucht {1} mm, der Stoß zur nächsten Stange wird aber schon nach {2} mm an der Düse erwartet.',
+    ],
     [
       'This part needs {} mm, but the joint to the next rod is expected at the nozzle after {} mm. Continue feeds the rest of this rod out as scrap, with the rod change on the way, and then makes the part from the new rod. If the rod is longer than the {} mm set in the feed card, stop and correct the setting.',
       'Dieses Teil braucht {1} mm, der Stoß zur nächsten Stange wird aber schon nach {2} mm an der Düse erwartet. „Weiter“ fördert den Rest dieser Stange als Verschnitt heraus, mit dem Stangenwechsel dazwischen, und fertigt das Teil dann aus der neuen Stange. Ist die Stange länger als die {3} mm in der Karte „Vorschubmessung“, stoppen Sie und korrigieren Sie die Einstellung.',
     ],
     ['Rod joint in this part', 'Stangenstoß in diesem Teil'],
+    ['Rod joint in this part: {T}', 'Stangenstoß in diesem Teil: {1}'],
+    [
+      'The rod ended while this part is made. Its joint to the next rod will lie in the part, {} mm before the part’s end. Stop{…}',
+      'Die Stange ist während dieses Teils zu Ende gegangen. Ihr Stoß zur nächsten Stange wird im Teil liegen, {1} mm vor dem Teilende.',
+    ],
     [
       'The rod ended while this part is made. Its joint to the next rod will lie in the part, {} mm before the part’s end. Stop the part and take it out, or continue if the joint may stay in it.',
       'Die Stange ist während dieses Teils zu Ende gegangen. Ihr Stoß zur nächsten Stange wird im Teil liegen, {1} mm vor dem Teilende. Stoppen Sie das Teil und nehmen Sie es heraus, oder fahren Sie fort, wenn der Stoß darin bleiben darf.',
@@ -664,6 +708,14 @@
       'Den Draht an der Düse abschneiden ({1} mm), dann fortsetzen. Das Stangenende kam nicht: Die Stange ist länger als in der Karte „Vorschubmessung“ eingestellt.',
     ],
     ['The rod is used up', 'Die Stange ist aufgebraucht'],
+    ['The rod is used up: {T}', 'Die Stange ist aufgebraucht: {1}'],
+    ['Change the rod: {T}', 'Stange wechseln: {1}'],
+    ['Cut off the scrap: {T}', 'Reststück abschneiden: {1}'],
+    ['Feed stopped: {T}', 'Vorschub gestoppt: {1}'],
+    [
+      'The wheel measured {} mm for a {} mm feed. The wire slipped or jammed. Check{…}',
+      'Das Messrad hat {1} mm bei {2} mm Vorschub gemessen. Der Draht ist gerutscht oder klemmt. Rollen, Klemmen und Drahtweg prüfen.',
+    ],
     [
       'Take out the old rod’s end, load a new rod with its tip flush at the nozzle, then stop this part and start it again.',
       'Das Ende der alten Stange herausnehmen, eine neue Stange mit der Spitze bündig an der Düse einlegen, dann dieses Teil stoppen und neu starten.',
@@ -686,10 +738,32 @@
       'Last {} feeds: the wheel measured {} % less than commanded.',
       'Letzte {1} Vorschübe: Das Messrad hat {2} % weniger gemessen als befohlen.',
     ],
-    ['Driver alarm: {}', 'Treiberalarm: {1}'],
+    ['Driver alarm: {l}', 'Treiberalarm: {1}'],
     ['Drivers OK', 'Treiber OK'],
     ['Lid open', 'Deckel offen'],
     ['Lid closed', 'Deckel geschlossen'],
+    /* the same line when nothing in it is highlighted: "Drivers OK · Lid closed · E-stop released" */
+    ['Drivers OK ·', 'Treiber OK ·'],
+    ['Drivers OK · Lid closed', 'Treiber OK · Deckel geschlossen'],
+    ['Drivers OK · Lid closed ·', 'Treiber OK · Deckel geschlossen ·'],
+    ['Drivers OK · E-stop released', 'Treiber OK · Not-Halt entriegelt'],
+    [
+      'Drivers OK · Lid closed · E-stop released',
+      'Treiber OK · Deckel geschlossen · Not-Halt entriegelt',
+    ],
+    ['· Lid closed', '· Deckel geschlossen'],
+    ['· Lid closed ·', '· Deckel geschlossen ·'],
+    ['· Lid closed · E-stop released', '· Deckel geschlossen · Not-Halt entriegelt'],
+    ['· E-stop released', '· Not-Halt entriegelt'],
+    ['LED off', 'LED aus'],
+    ['LED on', 'LED an'],
+    ['LED slow', 'LED blinkt langsam'],
+    ['LED fast', 'LED blinkt schnell'],
+    ['Connected', 'Verbunden'],
+    [
+      'Feed how many mm of wire? Use free wire you can measure; it is cut off afterwards.',
+      'Wie viele mm Draht fördern? Freien Draht verwenden, den Sie messen können; er wird danach abgeschnitten.',
+    ],
     ['E-stop pressed', 'Not-Halt gedrückt'],
     ['E-stop released', 'Not-Halt entriegelt'],
     ['Clear Z alarm', 'Z-Alarm löschen'],
@@ -817,8 +891,10 @@
     ['state: Idle', 'Bereit'],
     ['state: Run', 'Läuft'],
     ['state: Hold', 'Halt'],
+    ['state: Hold:{n}', 'Halt:{1}'],
     ['state: Jog', 'Tippbetrieb'],
     ['state: Door', 'Tür offen'],
+    ['state: Door:{n}', 'Tür:{1}'],
     ['state: Check', 'Prüfmodus'],
     ['state: Sleep', 'Ruhezustand'],
     ['state: Home', 'Referenzfahrt'],
@@ -847,7 +923,6 @@
       'the machine is not homed (since connecting, a driver alarm or the E-stop). Home ($H) first',
       'die Maschine ist nicht referenziert (seit dem Verbinden, einem Treiberalarm oder dem Not-Halt). Zuerst Referenzfahrt ($H)',
     ],
-    ['{} {} instead of {n}', '{1} {2} statt {3}'],
     ['an arc move (G2)', 'eine Bogenbewegung (G2)'],
     ['an arc move (G3)', 'eine Bogenbewegung (G3)'],
     ['a work offset change (G10)', 'eine Änderung der Nullpunktverschiebung (G10)'],
@@ -866,10 +941,6 @@
     ],
     ['the program leaves the travel ({})', 'das Programm verlässt den Verfahrweg ({1})'],
     [
-      'the machine moved since the resume program was made ({}). Make it again',
-      'die Maschine hat sich bewegt, seit das Programm zum Fortsetzen erstellt wurde ({1}). Neu erstellen',
-    ],
-    [
       'the plan has errors or collisions. Fix it in Program first',
       'der Plan hat Fehler oder Kollisionen. Zuerst in Programm beheben',
     ],
@@ -880,13 +951,13 @@
     ],
     ['Running item {} of {}', 'Eintrag {1} von {2} läuft'],
     ['The planner has not loaded yet.', 'Der Planer ist noch nicht geladen.'],
-    /* run-log-core.js */
+    /* run-log-core.js, control-charts.js, the measured angle's field */
+    ['measured', 'gemessen'],
+    ['{n} run{s}', '{1} {1:Lauf|Läufe}'],
+    ['{n} stop{s}', '{1} {1:Stopp|Stopps}'],
+    ['other', 'sonst'],
+    ['other: {}×', 'sonst: {1}×'],
     ['at bend', 'bei Biegung'],
-    ['done about {}', 'fertig gegen {1}'],
-    ['{} m of wire', '{1} m Draht'],
-    ['{} per rod · {} mm left', '{1} pro Stange · {2} mm übrig'],
-    ['feed top-ups {n}', 'Nachförderungen {1}'],
-    ['feed top-ups {n} · stops {n}', 'Nachförderungen {1} · Stopps {2}'],
     /* run-screen-core.js */
     ['Held', 'Angehalten'],
     ['Starting', 'Startet'],
@@ -894,7 +965,7 @@
     ['Clearance', 'Abstand'],
     ['mm to the', 'mm bis'],
     /* homing.js */
-    ['Homing stopped:{?}', 'Referenzfahrt gestoppt:{1}'],
+    ['Homing stopped: {t}', 'Referenzfahrt gestoppt: {1}'],
     [
       'The {} jog was refused or did not finish',
       'Die Fahrt von {1} wurde abgelehnt oder nicht fertig',
@@ -925,17 +996,23 @@
       'GRBL refused line {} ({}) and skipped it. Confirm on the run screen that the part may go on without it, or Stop',
       'GRBL hat Zeile {1} ({2}) abgelehnt und übersprungen. In der Laufanzeige bestätigen, dass das Teil ohne sie weitergehen darf, oder Stopp',
     ],
-    ['Resume refused:{?}', 'Fortsetzen abgelehnt:{1}'],
     [
       'Not sent while a program is running or paused: {}',
       'Nicht gesendet, solange ein Programm läuft oder pausiert ist: {1}',
     ],
-    ['Not moving:{?}', 'Keine Bewegung:{1}'],
-    ['Not sent ({}): {}', 'Nicht gesendet ({1}): {2}'],
-    ['Unknown error', 'Unbekannter Fehler'],
+    ['Not moving: {t}', 'Keine Bewegung: {1}'],
+    ['Not sent ({t}): {}', 'Nicht gesendet ({1}): {2}'],
     [
       'Program paused at line {} because of the error.',
       'Programm wegen des Fehlers in Zeile {1} pausiert.',
+    ],
+    [
+      'Program paused at line {} because of the error (feed hold). GRBL skipped that line: Stop ends the part; Resume first asks you to confirm carrying on without it.',
+      'Programm wegen des Fehlers in Zeile {1} pausiert (Vorschubhalt). GRBL hat diese Zeile übersprungen: Stopp beendet das Teil; Fortsetzen fragt zuerst, ob es ohne sie weitergehen soll.',
+    ],
+    [
+      'Program: "{}" is not possible while the part is {}; ignored.',
+      'Programm: „{1}“ ist nicht möglich, während das Teil im Zustand „{2}“ ist; ignoriert.',
     ],
     [
       'Program paused (feed hold): GRBL refused a feed-monitor line. Resume or Stop.',
@@ -1013,6 +1090,8 @@
   /* rows whose English the code joins from pieces ('Collision' + ' in bend ' + n): a search for the sentence
      cannot find them in the code, so the test looks for their words */
   const JOINED = [
+    "“{}” stopped at bend ?, {}. After a power loss or a closed app the machine no longer knows where it is, so that part can't be finished.",
+    'Done. Run it again? A short check comes first.',
     '{n} line is longer than the receive buffer and will fail.',
     '{n} lines are longer than the receive buffer and will fail.',
     "The app doesn't know where the bend disc (Z) was left (first homing, or the last move was cut off). Jog it until its screw head is within about {}° of its sensor (Jog card), with the pins down. The app then searches up to {}° each way.",

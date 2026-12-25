@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { make, sample, clean } = require('../app/text-de-table.js');
+const { make, sample, clean, known, useLabels } = require('../app/text-de-table.js');
 
 const table = make([
   ['Save part', 'Teil speichern'],
@@ -114,4 +114,38 @@ test('a {t} slot may also be a name that another table knows', () => {
   );
   assert.equal(other.translate('Bent Brass wire'), 'Messing-Draht gebogen');
   assert.equal(other.translate('Bent Copper wire'), 'Copper-Draht gebogen');
+});
+
+test('a slot for the cut-off end of a text: the German leaves it out', () => {
+  const cut = make([
+    [
+      'The rod ends in this part. Take the part{…}',
+      'Die Stange endet in diesem Teil. Das Teil entnehmen.',
+    ],
+  ]);
+  /* a notification holds 140 characters (feed.js), wherever that is in the sentence */
+  for (const end of ['', ' out and', ' out and load a new rod.'])
+    assert.equal(
+      cut.translate(`The rod ends in this part. Take the part${end}`),
+      'Die Stange endet in diesem Teil. Das Teil entnehmen.',
+    );
+  assert.equal(cut.translate('The rod ends in this part. Take'), null);
+});
+
+/* German sentences kept English names in the middle, because a slot was only looked up in the table of its own row */
+test('a slot knows the words of every other table of the app, and the labels of i18n.js', () => {
+  const words = make([['Bend the test piece', 'Probestück biegen']], known);
+  const messages = make([['Step done: {t}', 'Schritt fertig: {1}']], known);
+  assert.equal(words.translate('Bend the test piece'), 'Probestück biegen');
+  assert.equal(
+    messages.translate('Step done: Bend the test piece'),
+    'Schritt fertig: Probestück biegen',
+  );
+  assert.equal(messages.translate('Step done: Mild steel'), 'Schritt fertig: Baustahl');
+  assert.equal(messages.translate('Step done: Wind it'), 'Schritt fertig: Wind it');
+  useLabels({ 'Wind it': 'Aufwickeln' });
+  assert.equal(messages.translate('Step done: Wind it'), 'Schritt fertig: Aufwickeln');
+  useLabels({});
+  /* a table on its own (this one) keeps out of the others */
+  assert.equal(known('Save part'), null);
 });

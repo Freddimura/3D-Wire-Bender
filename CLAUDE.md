@@ -186,6 +186,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `program-testpiece.js` | `WBProgramTestPiece` | The L-shaped test pieces of the springback calibration and of a new wire rod, planned like real parts, and their program (G-code) | **yes** |
 | `program-calibration.js` | `WBProgramCalibration` | The springback calibration wizard: used angles, test angles, the test program (G-code), measured bends | **yes** |
 | `program-measure.js` | `WBProgramMeasure` | Program › Measure: corrections from measured parts, the bends springback learns from, the rod test and its factor | **yes** |
+| `setup-sheet.js` | `WBSetupSheet` | The setup sheet to print for the operator (an HTML file, so its German comes from code): wire, tooling, start, every bend, a picture | **yes** |
 | `program.js` | `WBProgram`, `WBTool` | **Program** workspace: CAM UI, 3D playback, G-code export | no |
 | `spotlight.js` | – | First-run tour of the three workspaces | no |
 | `filedrop.js` | – | Window-wide drag-and-drop file opener (part imports and G-code preview) | no |
@@ -193,7 +194,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `machine/wb5.json`, `wb5.mesh.txt` | – | Built-in machine (v5 visible parts) for the collision check and the 3D view; rebuild with `node tools/build-machine.js <step> app/machine/wb5`. Its nose is 7 mm shorter than in CAD version 16 (`tests/nozzle-nose.test.js` checks it) | data |
 
 Pure engine code (`sim.js` and its `sim-*.js` parts, `grblsim.js`, `homing.js`, `grbl-sender.js`, `feed-core.js`, `importers.js`, `stepwire.js`, `stepexport.js`, `design-core.js`,
-`design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `design-library.js`, `next-step.js`, `view-sharpness.js`, `update-core.js`, `program-insights.js`, `program-testpiece.js`, `program-calibration.js`, `program-measure.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`, `preflight-core.js`, `run-log-core.js`, `queue-core.js`, `run-screen-core.js`, `machine-settings.js`, `safety-de.js`, `text-de.js`, `text-de-table.js`, `text-de-page.js`, `text-de-program.js`, `text-de-control.js`, `text-de-setup.js`, `text-de-design.js`) uses a UMD footer
+`design-shapes.js`, `design-fix.js`, `design-sketches.js`, `design-explain.js`, `design-library.js`, `next-step.js`, `view-sharpness.js`, `update-core.js`, `program-insights.js`, `program-testpiece.js`, `program-calibration.js`, `program-measure.js`, `setup-sheet.js`, `setup-backup.js`, `bringup-core.js`, `operator-core.js`, `preflight-core.js`, `run-log-core.js`, `queue-core.js`, `run-screen-core.js`, `machine-settings.js`, `safety-de.js`, `text-de.js`, `text-de-table.js`, `text-de-page.js`, `text-de-program.js`, `text-de-control.js`, `text-de-setup.js`, `text-de-design.js`) uses a UMD footer
 (`module.exports` in Node, `window.WB*` in the page) and must not touch the DOM: that is what makes it
 testable. Keep new engine logic there, not in the workspace files.
 
@@ -245,6 +246,10 @@ user's own words are never taken for the app's. The console's own notes use `WBI
 The Electron shell has its own table, `desktop/text.js` (window menu, file types, message boxes). On a first start
 with nothing stored, `ui.js` takes the language from the system. G-code with its comments, what the board says, the
 run log CSV, the bring-up report and the diagnostics stay English.
+
+**A new text needs its German**: `tests/text-de-code.test.js` reads the texts in the app's code and fails on one that has
+none or keeps English words. In a row of a `text-de-*.js` table `{n}` is a number and `{t}` a name or a reason the app
+writes (looked up in all tables and labels). `{}` stays as it is: only for what the user typed or the board says.
 
 ## Persistence
 

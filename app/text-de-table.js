@@ -2,11 +2,13 @@
    for the tests). A row is [English, German]. The English may hold slots for what changes:
      {}   any text, kept as it is (a name, a file, a number with its unit)
      {n}  one number
-     {t}  text that is itself looked up in the table (a state, a material)
+     {t}  text that has German of its own, in this table or another (a state, a material, a reason)
      {T}  the same, but the row only applies when that text has German (for a row that is nearly all slots)
-     {l}  a list with commas, each item looked up in the table
+     {l}  a list with commas, each item looked up the same way
      {s}  the plural s, there or not
      {?}  text that may be missing
+     {…}  the end of a text that was cut off (feed.js cuts a system notification after 140 characters): the
+          German leaves it out
    The German names the slots by their place, {1}, {2}, …, and picks a word by a count with {1:one|many}: the
    first word when slot 1 is the number 1 (or a plural s that is not there), the second otherwise.
      ['Opened “{}”', '„{1}“ geöffnet']
@@ -17,7 +19,7 @@
 (function (root) {
   'use strict';
   const NUMBER = String.raw`[+−-]?\d+(?:\.\d+)?`;
-  const SLOT = /\{(n|t|T|l|s|\?)?\}/g;
+  const SLOT = /\{(n|t|T|l|s|\?|…)?\}/g;
   const KINDS = {
     '': '(.+?)',
     n: `(${NUMBER})`,
@@ -26,6 +28,7 @@
     l: '(.+?)',
     s: '(s?)',
     '?': '(.*?)',
+    '…': '(.*)',
   };
   /* {2} or {2:one|many} in the German */
   const PLACE = /\{(\d+)(?::([^|}]*)\|([^}]*))?\}/g;
@@ -87,12 +90,16 @@
     });
   }
 
+  /** @type {Array<(text: unknown) => string | null>} the tables of the app, for the slots of the other tables */
+  const made = [];
+
   /**
    * @param {Array<[string, string]>} rows English and German
-   * @param {(text: string) => string | null} [known] what a {t} or {l} slot may also be: a name another table has
+   * @param {(text: string) => string | null} [other] what a {t} or {l} slot may also be. A table of the app gives the
+   *   function known below; a table without it stands alone
    * @returns {{ rows: Array<[string, string]>, translate: (text: unknown) => string | null }}
    */
-  function make(rows, known) {
+  function make(rows, other) {
     /** @type {Map<string, string>} */
     const exact = new Map();
     const patterns = [];
@@ -104,7 +111,7 @@
     patterns.sort((a, b) => b.fixed - a.fixed);
 
     /** @param {string} text */
-    const inner = (text) => translate(text) || (known ? known(text) : null);
+    const inner = (text) => translate(text) || (other ? other(text) : null);
 
     /** @param {unknown} text @returns {string | null} */
     function translate(text) {
@@ -123,6 +130,7 @@
       }
       return null;
     }
+    if (other) made.push(translate);
     return { rows, translate };
   }
 
@@ -134,7 +142,7 @@
    */
   function sample([en, de], values) {
     const text = (values && values.text) || 'Xq7';
-    const known = (values && values.known) || [text, text];
+    const looked = (values && values.known) || [text, text];
     const number = (values && values.number) || '12.5';
     const plural = !values || values.plural !== false;
     /** @type {string[]} */
@@ -144,25 +152,54 @@
     const english = clean(en).replace(SLOT, (_, kind) => {
       kinds.push(kind || '');
       filled.push(
-        kind === 'n' ? number : kind === 's' ? (plural ? 's' : '') : kind === 'T' ? known[1] : text,
+        kind === 'n'
+          ? number
+          : kind === 's'
+            ? plural
+              ? 's'
+              : ''
+            : kind === 'T'
+              ? looked[1]
+              : text,
       );
-      return kind === 'T' ? known[0] : filled[filled.length - 1];
+      return kind === 'T' ? looked[0] : filled[filled.length - 1];
     });
     return { english, german: fill(de, filled, kinds) };
   }
 
-  /* names a {t} or {l} slot may hold that the modules loaded before the tables know: a material (safety-de.js), a
-     part of the built-in machine or a piece of the job's text (text-de.js) */
+  /* what a {t} or {l} slot may hold that the table itself does not know: a material or the reason of a refusal
+     (safety-de.js), a part of the built-in machine or a piece of the job's text (text-de.js), a label, or a text of
+     another table. The labels are in i18n.js, which loads after the tables and hands them over */
+  /** @type {Record<string, string>} */
+  let labels = {};
+  /** @param {Record<string, string>} table English label → German */
+  function useLabels(table) {
+    labels = table;
+  }
   const load = typeof require !== 'undefined' ? require : null;
   const safetyText = /** @type {any} */ (root).WBSafetyDE || (load ? load('./safety-de.js') : null);
   const jobText = /** @type {any} */ (root).WBTextDE || (load ? load('./text-de.js') : null);
   /** @param {string} text @returns {string | null} */
-  const known = (text) =>
-    (safetyText && safetyText.MATERIAL[text]) ||
-    (jobText && (jobText.partGerman(text) || jobText.translate(text))) ||
-    null;
+  function fromTables(text) {
+    for (const translate of made) {
+      const german = translate(text);
+      if (german) return german;
+    }
+    return null;
+  }
+  /** @param {string} text @returns {string | null} */
+  function known(text) {
+    const why = safetyText ? safetyText.reason(text) : text;
+    if (why !== text) return why;
+    return (
+      (safetyText && safetyText.MATERIAL[text]) ||
+      (jobText && (jobText.partGerman(text) || jobText.translate(text))) ||
+      (Object.hasOwn(labels, text) ? labels[text] : null) ||
+      fromTables(text)
+    );
+  }
 
-  const API = { make, sample, clean, known };
+  const API = { make, sample, clean, known, useLabels };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else /** @type {any} */ (root).WBTextTable = API;
 })(typeof window !== 'undefined' ? window : globalThis);

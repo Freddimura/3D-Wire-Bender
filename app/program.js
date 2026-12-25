@@ -1312,10 +1312,8 @@
     [mark.visible, curMark.visible, gCue.visible, gTrail.visible] = vis;
     show();
     renderer.render(scene, camera);
-    const m = R.moves[st.k],
-      b = R.bends.find((z) => z.i === m.bend);
     e.querySelector('.pvt').innerHTML =
-      `<b>${mmss(t)}</b>${b ? ` · bend ${b.dn}` : m.tail ? ' · tail' : ''} · ${esc(S.moveName(m, R))}<span class="${lvl}">${c.prim ? (lvl === 'err' ? 'hits the ' + esc(S.partName(c.prim.n)) : lvl === 'warn' ? fx(c.c, 1) + ' mm to the ' + esc(S.partName(c.prim.n)) : '') : ''}</span>`;
+      `<b>${mmss(t)}</b> · ${esc(S.moveName(R.moves[st.k], R))}<span class="${lvl}">${c.prim ? (lvl === 'err' ? 'hits the ' + esc(S.partName(c.prim.n)) : lvl === 'warn' ? fx(c.c, 1) + ' mm to the ' + esc(S.partName(c.prim.n)) : '') : ''}</span>`;
   }
   function pvSoon(t) {
     PV.want = t;
@@ -3784,16 +3782,10 @@
             .map((a) => a + '°')
             .join(
               ', ',
-            )}${cp.used.length > 8 ? '…' : ''})${cp.known.n ? ` and the ${cp.known.n} bends already measured` : ''}. Springback at those angles: known to ±${fx(cp.before, 1)}° now, about ±${fx(cp.after, 1)}° after these pieces.${
-            cp.angles.some((x) => /off by/.test(x.why))
-              ? ' ' +
-                cp.angles
-                  .filter((x) => /off by/.test(x.why))
-                  .map((x) => fx(x.angle, 0) + '°: ' + x.why)
-                  .join('; ') +
-                '.'
-              : ''
-          }</small> <button class="btn sm" id="wzUseS">Use these</button></div>`
+            )}${cp.used.length > 8 ? '…' : ''})${cp.known.n ? ` and the ${cp.known.n} bends already measured` : ''}. Springback at those angles: known to ±${fx(cp.before, 1)}° now, about ±${fx(cp.after, 1)}° after these pieces.${cp.angles
+            .filter((x) => /off by/.test(x.why))
+            .map((x) => ` <span>${fx(x.angle, 0)}°: ${esc(x.why)}.</span>`)
+            .join('')}</small> <button class="btn sm" id="wzUseS">Use these</button></div>`
         : `<p class="hint">Springback for these angles is already known to ±${fx(cp.before, 1)}°: no test pieces needed. You can still bend some below.</p>`;
     })()}
     <label class="f" style="margin-top:8px">Disc angles for the test pieces (°)<input id="wzA" class="ti" data-nodecimal value="${esc(wz.angles)}"></label>
@@ -4527,24 +4519,25 @@
   /* setup sheet: a printable page for the operator */
   $('#pSheet').onclick = () => {
     if (!R) return toast('Simulate a part first');
+    if (planPending()) return;
     const keep = tau;
     seek(TL.total, false);
     show();
     GL().render(scene, camera);
     const img = canvas.toDataURL('image/png');
     seek(keep, false);
-    const T = R.T,
-      rows = bendGroups
-        .map((g) => {
-          const b = g.first;
-          return `<tr><td>${g.dn}</td><td>${g.pt}</td><td>${fx(g.theta, 1)}°</td><td>${g.step ? `R ${fx(g.step.R, 1)}, ${g.bends.length} steps` : `${fx(b.s * b.zcmd, 2)}°`}</td><td>${fx(b.A, 1)}°</td><td>${fx(b.X, 2)}</td><td>${b.s < 0 ? '−' : '+'}${b.shift && !g.step ? ' shift' : ''}</td><td>${g.min < 0 ? 'HIT' : fx(g.min, 1)}</td></tr>`;
-        })
-        .join('');
-    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Setup sheet: ${esc(R.part.name || 'part')}</title><style>body{font:13px/1.45 system-ui,sans-serif;margin:24px;color:#111}h1{font-size:22px;margin:0}table{border-collapse:collapse;width:100%;margin-top:10px}td,th{border:1px solid #bbb;padding:4px 6px;text-align:right}th{background:#eee}td:first-child,th:first-child{text-align:center}.g{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;margin:12px 0}.g b{display:block;font-size:18px}img{width:100%;border:1px solid #ccc;border-radius:6px}@media print{body{margin:10mm}}</style></head><body>
-    <h1>${esc(R.part.name || 'Wire part')}</h1><div>Wire Bender · ${new Date().toLocaleString()}</div>
-    <div class="g"><div>Wire<b>Ø${fx(T.wireD)} mm ${esc(R.part.material || '')}</b></div><div>Tooling set<b>${T.set || '?'} (pin head Ø${fx(T.head, 1)}, $100 ${T.s100 ? fx(T.s100, 2) : '?'})</b></div><div>Nozzle bushing<b>${fx(T.bore)} × ${T.bushOD} mm, exit R ${fx(T.rn)}</b></div><div>Springback<b>${fx(T.sb.k, 2)} % + ${fx(T.sb.c, 2)}° (${T.sb.src})</b></div><div>Wire length<b>${fx(R.U, 1)} mm</b></div><div>Run time<b>${mmss(R.time)}</b></div><div>Simulation<b>${esc(planStatus().t)}, closest ${fx(R.minC, 1)} mm</b></div><div>Start from<b>${R.rev ? 'last' : 'first'} point of the drawing</b></div></div>
-    <img src="${img}" alt="Finished part in the machine"><table><thead><tr><th>Bend</th><th>Point</th><th>Angle</th><th>Disc</th><th>Head A</th><th>Feed X</th><th>Side</th><th>Clear mm</th></tr></thead><tbody>${rows}</tbody></table>
-    <p>Before running: home the machine, check G54 (Z0 = pins straddle the wire, A0 = bend plane horizontal), fit the tooling above, tip flush with the nozzle.</p></body></html>`;
+    const html = window.WBSetupSheet.html(
+      {
+        plan: R,
+        bends: bendGroups,
+        status: planStatus().t,
+        springback: SBSRC[R.T.sb.src] || R.T.sb.src,
+        time: mmss(R.time),
+        made: new Date().toLocaleString(),
+        image: img,
+      },
+      { say: WBU.say, esc, lang: window.WBI18N ? window.WBI18N.lang : 'en' },
+    );
     saveText(fname().replace(/\.nc$/, '_setup.html'), html, 'text/html');
   };
 

@@ -10,9 +10,13 @@ const Fix = require('../app/design-fix.js');
 const Next = require('../app/next-step.js');
 const Run = require('../app/run-screen-core.js');
 const { JOB } = require('../app/grbl-sender.js');
+const Explain = require('../app/design-explain.js');
+const Expected = require('../app/machine-settings.js');
+const Log = require('../app/run-log-core.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const { APP, loadExamples, loadSim } = require('./helpers');
+const { englishWord, htmlPieces, lookup } = require('./german');
 
 const S = loadSim();
 const EX = loadExamples();
@@ -220,7 +224,21 @@ test('geometry helper: every kind of change has German words', () => {
   ];
   for (const change of changes) de(Fix.fixText({ chs: [change] }, n, M));
   de(Fix.fixText({ chs: changes.slice(0, 2) }, n, M));
-  for (const split of [1, 3]) de(Fix.fixText({ split }, n, M));
+  for (const split of [0, 1, 2, 3]) {
+    if (split) whole(Fix.fixText({ split }, n, M));
+    const name = Fix.segmentName(split, n);
+    whole(`Split at ${name}: both halves bend without collisions`);
+    whole(`It's ${name} (shown in red) that swings into it while bending.`);
+    whole(`It's ${name} (shown in red) that touches it.`);
+  }
+  assert.equal(
+    whole('Split at straight 1–2: both halves bend without collisions'),
+    'Teil an der Geraden 1–2 trennen: Beide Hälften biegen ohne Kollision',
+  );
+  assert.equal(
+    whole('Split at the tail (3–4) into two parts'),
+    'Teil am Ende (3–4) in zwei Teile trennen',
+  );
   assert.equal(
     de('✓ Lengthen straight 1–2 from 120 to 126.3 mm'),
     '✓ Die Gerade 1–2 von 120 auf 126.3 mm verlängern',
@@ -423,6 +441,210 @@ test('the rarer sentences, written as their templates in the code write them', (
     'R 30.0 curve, 180.0° in 24 steps',
   ];
   for (const line of lines) de(line);
+});
+
+/** A text the way the page finds its German, which must be German from start to end. */
+const page = lookup();
+const whole = (/** @type {string} */ text) => {
+  const found = page.german(text);
+  assert.ok(found || page.isSame(text), `no German for: ${text}`);
+  assert.equal(englishWord(found || ''), null, `half English: ${found}`);
+  return found || text;
+};
+
+/* "Diese Gerade (1–2) clears the machine. Closest 2.5 mm, to the nose, while …": the tips were half English */
+test("Design's tips at the wire say in German what comes close, when and where", () => {
+  const kinds = ['feed', 'rot', 'lift', 'disc', 'bend', 'release', 'something new'];
+  const prims = ['nose', 'pin +Y', 'pin lift arm', 'bend disc', 'head plate', 'machine'];
+  let count = 0;
+  for (const key of ['s0', 's1', 'p2', 'p12'])
+    for (const kind of kinds)
+      for (const where of ['', 'below', 'behind', 'side'])
+        for (const prim of prims)
+          for (const c of [-1.2, 2.5, 17])
+            for (const tail of [false, true]) {
+              whole(Explain.clearanceText(key, { c, kind, where, prim, bend: 3, tail }));
+              count++;
+            }
+  whole(Explain.clearanceText('s1', null));
+  whole(Explain.clearanceText('p1', null));
+  assert.ok(count > 1000, `${count} tips`);
+  assert.equal(
+    whole(
+      Explain.clearanceText('s1', { c: 2.5, kind: 'rot', where: 'side', prim: 'nose', bend: 3 }),
+    ),
+    'Diese Gerade (1–2) kommt bis auf 2.5 mm an „Düsennase“ heran, während der Kopf für Biegung 3 dreht. In diesem Moment läuft sie neben dem Kopf vorbei.',
+  );
+});
+
+/* parts nobody should draw, but may: every error, warning and note about them, and the reasons in the bend list */
+test('the planner: what is wrong with a broken part is said in German', () => {
+  const profile = S.cleanProfile({ maxStock: 300 });
+  const shapes = {
+    'one point': [[0, 0, 0]],
+    straight: [
+      [0, 0, 0],
+      [50, 0, 0],
+    ],
+    'bends too close': [
+      [0, 0, 0],
+      [4, 0, 0],
+      [4, 40, 0],
+      [8, 40, 0],
+    ],
+    'folds back': [
+      [0, 0, 0],
+      [80, 0, 0],
+      [2, 1, 0],
+    ],
+    'into the nose': [
+      [0, 0, 0],
+      [60, 0, 0],
+      [60, 60, 0],
+      [2, 60, 0],
+      [2, 4, 0],
+      [56, 4, 0],
+    ],
+    'curve without a lead': [
+      [0, 0, 0],
+      [100, 0, 0, 60],
+      [100, 100, 0, 60],
+      [0, 100, 0],
+    ],
+    'longer than the rod': [
+      [0, 0, 0],
+      [200, 0, 0],
+      [200, 300, 0],
+    ],
+    'hook at the end': [
+      [0, 0, 0],
+      [60, 0, 0],
+      [60, 60, 0],
+      [100, 60, 0],
+      [70, 62, 20],
+    ],
+  };
+  const wires = [
+    { wireD: 2, material: 'Mild steel' },
+    { wireD: 2, material: '' },
+    { wireD: 5, material: 'Stainless steel' },
+    { wireD: 6, material: 'Stainless steel' },
+  ];
+  const kinds = new Set();
+  for (const [name, points] of Object.entries(shapes))
+    for (const wire of wires) {
+      const pts = points.map(([x, y, z, r]) => ({ x, y, z, r: r || 3 }));
+      const plan = S.plan({ name, ...wire, pts }, profile, { optimize: { ms: 1e9, max: 4 } });
+      for (const { msg } of [...plan.errors, ...plan.warnings, ...plan.notes]) {
+        if (!msg) continue;
+        kinds.add(msg.replace(/[\d.]+/g, '#'));
+        whole(msg);
+      }
+      if (plan.shape) whole(plan.shape.label);
+      for (const bend of plan.bends) if (bend.why) whole(bend.why);
+    }
+  assert.ok(kinds.size >= 40, `${kinds.size} kinds of messages`);
+});
+
+test('Design › Shapes: one turn and several turns of a coil', () => {
+  assert.equal(whole('Coil Ø30 × 1 turn, pitch 5'), 'Spirale Ø30 × 1 Windung, Teilung 5');
+  assert.equal(whole('Coil Ø30 × 2.5 turns, pitch 5'), 'Spirale Ø30 × 2.5 Windungen, Teilung 5');
+  assert.equal(
+    whole('1 turn · mean Ø 32 · 101.5 mm of wire'),
+    '1 Windung · mittlerer Ø 32 · 101.5 mm Draht',
+  );
+  assert.equal(whole('Use 1 turn'), '1 Windung verwenden');
+  assert.equal(whole('At 0.75 turns'), 'Bei 0.75 Windungen');
+  assert.equal(
+    whole(
+      'Nothing near these settings clears 3 turns. The most that clears is 1 turn (pitch 6 mm, lead-in 25 mm). Another Ø often helps.',
+    ),
+    'In der Nähe dieser Einstellungen bleiben 3 Windungen nicht frei. Frei bleibt höchstens 1 Windung (Teilung 6 mm, Anfangsschenkel 25 mm). Ein anderer Ø hilft oft.',
+  );
+});
+
+test('Control: a run in the run log and the figures under a batch', () => {
+  assert.equal(
+    whole('Ø2 Spring steel · part 1/3 · from bend 2 · calibration'),
+    'Ø2 Federstahl · Teil 1/3 · ab Biegung 2 · Kalibrierung',
+  );
+  assert.equal(whole('Ø2.5 · part 2'), 'Ø2.5 · Teil 2');
+  /* a file opened from disk has no wire and material */
+  assert.equal(whole('· from bend 4'), '· ab Biegung 4');
+  const batches = [
+    { batch: { times: [], n: 10, used: 0 }, wire: 0, feed: null },
+    { batch: { times: [12.6], n: 10, used: 140 }, wire: 140, feed: null },
+    {
+      batch: { times: [12.6, 13], n: 10, used: 280, rod: 3000 },
+      wire: 140,
+      feed: { fixes: 2, stops: 1 },
+    },
+    {
+      batch: { times: [12.6, 13], n: 2, used: 280, rod: 3000 },
+      wire: 140,
+      feed: { fixes: 0, stops: 0 },
+    },
+  ];
+  for (const { batch, wire, feed } of batches)
+    for (const { text } of htmlPieces(Log.productionLine(batch, wire, 1.7e12, feed))) whole(text);
+  /* the parts of the line that the page draws are what the German is made of */
+  assert.match(
+    whole(
+      'made · 0:13 each · 286/h · 1.4 m of wire · 21 per rod · 2,720 mm left · feed top-ups 2 · stops 1',
+    ),
+    /^fertig · je 0:13 · 286\/h · 1\.4 m Draht · 21 pro Stange · .*mm übrig · Nachförderungen 2 · Stopps 1$/,
+  );
+});
+
+/* names inside a sentence: a step of the setup, a unit, the reason for a test piece */
+test('a sentence with a name of the app in it is German, the name too', () => {
+  const setup = fs.readFileSync(path.join(APP, 'setup.js'), 'utf8');
+  const steps = /const STEPS = \[([^\]]*)\]/.exec(setup)[1].match(/\w+/g);
+  assert.ok(steps.length >= 7, steps.join());
+  for (const step of steps) {
+    const found = whole(
+      `${step} has a problem (see the log). Fix it, then try this step again, or go on.`,
+    );
+    assert.doesNotMatch(found, new RegExp(`\\b${step}\\b`), step);
+  }
+  for (const unit of ['inches', 'feet'])
+    assert.doesNotMatch(
+      whole(
+        `The file's unit is ${unit}, which would make the part 12 m across, so it was read as mm.`,
+      ),
+      new RegExp(unit),
+    );
+  /* why the wizard wants a piece at an angle: the bends measured there don't fit the line */
+  const profile = S.cleanProfile({}),
+    pts = [20, 25, 60, 65, 90, 95, 120, 125].map((angle) => [
+      angle * 1.05 + (angle < 40 ? 2 : 4),
+      angle,
+    ]);
+  const fit = S.fitSpringback(pts, 0);
+  profile.cal = { [S.calKey('Mild steel', 2)]: { k: fit.k, c: fit.c, pts, date: '2026-12-20' } };
+  const off = S.calPlan(profile, 'Mild steel', 2, [30, 60, 90, 120]).angles.filter((piece) =>
+    /off by/.test(piece.why),
+  );
+  assert.ok(off.length, 'the wizard asks for a piece where the fit is off');
+  for (const piece of off) whole(`${piece.angle}°: ${piece.why}.`);
+  assert.equal(
+    whole('75°: bends of 60–90° are off by 1.2° on average.'),
+    '75°: Biegungen von 60–90° liegen im Mittel um 1.2° daneben.',
+  );
+});
+
+test('Control: what this machine expects of each setting of the board', () => {
+  const tooling = { set: 'T3', wireD: 2 };
+  const settings = [
+    ...Expected.expected(null, null, null),
+    ...Expected.expected(S.cleanProfile({}), tooling, 66.5),
+  ];
+  for (const [number, label, , , why] of settings) {
+    whole(label);
+    if (why) whole(why);
+    assert.ok(number >= 0);
+  }
+  assert.ok(settings.length > 60, `${settings.length} settings`);
 });
 
 /* German from this module, or from the table in i18n.js that is tried first */

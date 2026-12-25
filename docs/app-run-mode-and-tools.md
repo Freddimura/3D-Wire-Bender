@@ -6,6 +6,14 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The German interface is German throughout (2026-12-25)
+
+- **Many messages were half English in the German interface, safety messages among them:** „Referenzfahrt abgelehnt: the lid is open“, the reasons in the safety bar, Design's tips at the wire. A sentence looked up a name or a reason inside it only in its own word list. It asks all of them now, and the labels too. What had no German at all has it now: messages about collisions close to the machine, notes of the planner, import and setup dialogs, the states GRBL reports, the undo list, the rest of Control's log.
+- **The setup sheet for the operator is printed in the language of the interface.** It was always English. And it needs a finished plan: while a new one was being worked out, the sheet showed the old one.
+- **Locks, fixes and critical dimensions name the bend by its number.** "Lock bend 3" and "Fix: open bend 3" meant the point, which is another bend as soon as a point before it is straight.
+- The readout above Program's 3D view named the bend twice, a helper ended in "……", and "1 parts made", "1 points" and "1 turns" are gone.
+- A new text without German fails a test: `tests/text-de-code.test.js` reads the texts in the app's code (about 1,300 whole ones and 750 with values in them) and looks each one up, also for English words left in the German. More tests: `tests/setup-sheet.test.js`, every reason in every safety message and every state of the board in `tests/safety-de.test.js`, Design's tips and the planner's messages about broken parts in `tests/text-de.test.js`.
+
 ## Imports read what CAD programs really save (2026-12-25)
 
 - **A STEP wire whose bends touch, or that ends in a bend, was refused or came in wrong.** The reader looked for straights and guessed the bends between them. Three arcs in a row (R 10, 50, 10) became one bend, 2.9 mm off, and the app could not read back its own STEP file of an S. It follows the round faces now, from one flat end of the wire to the other: arcs that touch, half circles, arcs at the ends, a ring with a gap, faces cut lengthwise or across. Of 56 wires made with a CAD kernel (Open CASCADE) 47 were refused or wrong before; now all are right within 0.0002 mm. Bends with free-form faces are still worked out from the straights beside them.
