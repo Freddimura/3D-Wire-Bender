@@ -145,7 +145,9 @@ test(
       assert.deepEqual(third.asked, []);
       /* 2 mm to the joint: fed out by hand */
       await page.evaluate(() => window.WBControl.machine.send('G91G1X5F2000'));
-      await page.waitForFunction(() => window.WBFeed.RT.joint == null);
+      await page.waitForFunction(
+        () => window.WBFeed.RT.joint == null && window.WBControl._G.st === 'Idle',
+      );
       const last = await make(page, 230);
       assert.deepEqual(last.asked, ['Change the rod']);
       assert.equal(last.state, 'done');

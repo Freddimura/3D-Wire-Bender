@@ -73,6 +73,7 @@
     rodStart: 0,
     lastWire: null,
     nextTail: null,
+    probeX: null,
   }; /* rod tracking, in mm of wire fed */
   /* wire fed: the wheel when the Pico is connected, otherwise the machine's own X (forward moves only) */
   const MX = { sum: 0, last: null };
@@ -103,6 +104,11 @@
       this.timer = setInterval(() => this.tick(), 20);
     }
     tick() {
+      this.follow();
+      this.emit();
+    }
+    /* the wire goes as far as the simulated machine has moved */
+    follow() {
       const sim = window.WBControl && WBControl._sim,
         G = I() && I().state;
       const x = sim ? sim.pos[0] : G && G.mpos && G.mpos.length ? G.mpos[0] : null;
@@ -118,7 +124,6 @@
           this.wire = 0;
         }
       }
-      this.emit();
     }
     emit() {
       this.onData && this.onData(`E ${Math.round(this.c)} ${this.wire}\n`);
@@ -155,7 +160,7 @@
           }
         }
         if (ch === 'Z') this.c = 0;
-        else if (ch === '?') this.emit();
+        else if (ch === '?') this.tick();
         else if (ch === 'I') this.line(`S 0 0 ${this.alarm} ${this.lid} ${this.led}`);
         else if (ch === 'H') this.line('FEEDMON 1.0 simulator');
         else if (ch === 'L') this.pl = true;
@@ -327,6 +332,18 @@
     clearJoint();
     renderSoon();
   }
+  /* the counter lags behind the probe message, and the axis runs on a little after the sensor has switched. Once
+     the machine stands and the wheel has settled, the tail is where the sensor switched (machine X) */
+  function exactTail() {
+    if (RT.probeX == null) return;
+    const past = (I().state.mpos[0] || 0) - RT.probeX;
+    /* further than an axis runs on: the position was lost meanwhile, and the first reading stays */
+    if (RT.Fs != null && past >= 0 && past < 20) {
+      RT.Fs = fed() - past;
+      RT.joint = RT.Fs + FC.sensorToExit;
+    }
+    RT.probeX = null;
+  }
   function clearJoint() {
     const next = RT.lastWire === 0 ? RT.nextTail : null;
     RT.Fs = next;
@@ -431,6 +448,7 @@
       return HOLD;
     }
     scrap.t = 0;
+    exactTail();
     const step = core.scrapStep(scrap, rodState(), FC),
       feed = `F${FC.fixF * 4}`;
     if (step && 'pause' in step) {
@@ -592,6 +610,7 @@
       write('?');
       return HOLD;
     }
+    exactTail();
     /* the probe move of this line stopped at the rod's tail: only the rest of the line is still to be fed */
     if (st.prb && st.prb.ln === c.ln) {
       wx = Math.min(xt, st.prb.x0 + (G.mpos[0] || 0) - st.prb.m0);
@@ -644,13 +663,9 @@
   function prb(v, ok) {
     if (!ok) return;
     const C = I();
-    /* without the wheel the machine's X counts the wire, and the last status report is older than the tail */
-    if (!FM.connected && MX.last != null && v[0] > MX.last) {
-      MX.sum += v[0] - MX.last;
-      MX.last = v[0];
-    }
     RT.lastWire = 0;
     wireChange(0, true);
+    RT.probeX = v[0];
     C.log(
       `Feed: rod tail at the sensor (X ${fx(v[0], 2)}). The joint reaches the nozzle after ${fx(FC.sensorToExit, 0)} mm more feed.`,
       'info',
@@ -1288,6 +1303,7 @@
   window.WBFeedBlock = blockWhy;
   window.WBFeed = {
     simWire() {
+      if (FM.sim) FM.sim.follow();
       return FM.sim ? FM.sim.wire === 1 : true;
     },
     wireNow,

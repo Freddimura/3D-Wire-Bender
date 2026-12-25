@@ -38,7 +38,7 @@ Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runal
   - The scrap before a part went out in one move, also past the point where the next rod has to be pushed in. It now stops there for the rod change.
   - After a joint that left the nozzle without being cut off, the end of the next rod was not noticed, and the machine fed without wire. Every rod's end counts now.
   - After the probe move that finds the rod's end, the app took the whole feed for still to do: it asked for a rod too early, pushed up to 64 mm too much wire, and stopped with "The wire slipped or jammed".
-  - Without the feed monitor the rod's end is taken from where the probe move stopped, not from the last status report.
+  - The rod's end is taken from where the sensor switched in the probe move, not from the last count or status report before it.
 - **Import**
   - DXF: blocks are read (moved, turned, mirrored, scaled, in rows and columns, blocks inside blocks). They were left out without a word. SVG: rounded rectangles keep their corners. Circles, ellipses and linked clones in an SVG, and blocks that can't be read, are named in the notes.
   - The notes of an import are in German where they were still English ("3 curves were read as …").

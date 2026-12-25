@@ -216,6 +216,9 @@ test(
         });
       });
       await press(page, '#jRunScr');
+      /* the run screen shows its settings one frame later: then switch the first-part check off */
+      await page.waitForFunction(() => document.querySelector('#rFp').checked);
+      await press(page, '#rFp');
 
       const runs = () =>
         page
@@ -258,7 +261,6 @@ test(
           const quantity = document.querySelector('#rQty');
           quantity.value = '3';
           quantity.dispatchEvent(new Event('change', { bubbles: true }));
-          document.querySelector('#rFp').checked && document.querySelector('#rFp').click();
           document.activeElement.blur();
         });
         const before = await runs();
