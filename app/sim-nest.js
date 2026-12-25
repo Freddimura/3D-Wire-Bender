@@ -25,6 +25,51 @@
     }
     return { rods, scrap: scrap + (R - pos), used: seq.reduce((a, x) => a + x.U, 0) };
   }
+  /* The 2D parts that fill `cap` mm best, longest first: a bounded knapsack on whole millimetres. The lengths that can be
+     reached are bits side by side, 32 to a number, so that a part is added to all of them at once. */
+  function fillRod(left, cap) {
+    if (cap <= 0) return [];
+    const words = (cap >> 5) + 1,
+      reached = new Int32Array(words),
+      last = new Array(cap + 1); // the part that first reached a length
+    reached[0] = 1;
+    const isReached = (mm) => (reached[mm >> 5] & (1 << (mm & 31))) !== 0;
+    for (const x of left) {
+      if (x.threeD) continue;
+      const u = Math.max(1, Math.ceil(x.U));
+      /* one more of the same part, until that reaches no new length (then more of them don't either) */
+      for (let k = 0; k < x.n && (k + 1) * u <= cap; k++) if (!addPart(reached, last, x, u, cap)) break;
+      if (isReached(cap)) break;
+    }
+    let mm = cap;
+    while (mm > 0 && !isReached(mm)) mm--;
+    const pick = [];
+    while (mm > 0) {
+      pick.push(last[mm]);
+      mm -= Math.max(1, Math.ceil(last[mm].U));
+    }
+    return pick.sort((a, b) => b.U - a.U);
+  }
+  /* each length reached so far, and part x (u mm) after it. Returns whether that reaches a new length. */
+  function addPart(reached, last, x, u, cap) {
+    const skip = u >> 5,
+      up = u & 31;
+    let found = false;
+    /* from the long end, so that the part is added once */
+    for (let w = reached.length - 1; w >= skip; w--) {
+      let bits = reached[w - skip] << up;
+      if (up && w > skip) bits |= reached[w - skip - 1] >>> (32 - up);
+      bits &= ~reached[w];
+      if (!bits) continue;
+      reached[w] |= bits;
+      found = true;
+      for (; bits; bits &= bits - 1) {
+        const mm = 32 * w + 31 - Math.clz32(bits & -bits);
+        if (mm <= cap) last[mm] = x;
+      }
+    }
+    return found;
+  }
   function nestRods(items, o = {}) {
     const R = +o.rodLen || 1000,
       loose = o.loose != null ? +o.loose : 419,
@@ -45,44 +90,11 @@
         c.n--;
         pos += c.U;
       }
-      /* fill the rest with 2D parts: bounded knapsack on mm */
-      const cap = Math.floor(R - pos),
-        two = left.filter((x) => x.n > 0 && !x.threeD);
-      if (two.length && cap > 0) {
-        const best = new Int32Array(cap + 1).fill(-1),
-          from = new Int32Array(cap + 1).fill(-1),
-          prev = new Int32Array(cap + 1).fill(-1);
-        best[0] = 0;
-        const units = [];
-        for (const x of two) {
-          const u = Math.max(1, Math.ceil(x.U));
-          for (let k = 0; k < x.n && k * u <= cap; k++) units.push([x, u]);
-        }
-        const reach = new Uint8Array(cap + 1);
-        reach[0] = 1;
-        for (let ui = 0; ui < units.length; ui++) {
-          const u = units[ui][1];
-          for (let c2 = cap; c2 >= u; c2--)
-            if (!reach[c2] && reach[c2 - u]) {
-              reach[c2] = 1;
-              from[c2] = ui;
-              prev[c2] = c2 - u;
-            }
-        }
-        let c2 = cap;
-        while (c2 > 0 && !reach[c2]) c2--;
-        const pick = [];
-        while (c2 > 0 && from[c2] >= 0) {
-          pick.push(units[from[c2]][0]);
-          c2 = prev[c2];
-        }
-        pick
-          .sort((a, b) => b.U - a.U)
-          .forEach((x) => {
-            rod.push(x.key);
-            x.n--;
-            pos += x.U;
-          });
+      /* fill the rest with 2D parts */
+      for (const x of fillRod(left, Math.floor(R - pos))) {
+        rod.push(x.key);
+        x.n--;
+        pos += x.U;
       }
       if (!rod.length) {
         const c = left.filter((x) => x.n > 0).sort((a, b) => b.U - a.U)[0];
