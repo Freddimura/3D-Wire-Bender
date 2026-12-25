@@ -4780,8 +4780,9 @@
       if (P.simpleModel) return 'simple model';
       return builtin ? builtin.name : 'built-in model';
     },
-    /* how many plans can run at once (workers) */
+    /* how many plans can run at once (workers), and how many short questions (verdict) */
     par: () => planningWorkers.parallelism,
+    questions: () => planningWorkers.questions,
     /* resume at design bend dn; x = where the machine last reported X (if known). Returns the text and the first move index. */
     /* the program that finishes a stopped part from design bend dn; at = where Y, Z and A stand now (work
        coordinates). check.hit = the way from there to the bend touches the machine (sim.js resumeMoves) */
