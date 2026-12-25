@@ -861,11 +861,11 @@
     ['Homing step 5', 'Referenzfahrt Schritt 5'],
     ['Homing step 6', 'Referenzfahrt Schritt 6'],
     ['Y max travel (mm)', 'Y Verfahrweg (mm)'],
-    ['bounds the $H seek to 18 mm', 'begrenzt die Suche von $H auf 18 mm'],
+    ['bounds the $H seek to 13.2 mm', 'begrenzt die Suche von $H auf 13.2 mm'],
     ['Z max travel (°)', 'Z Verfahrweg (°)'],
-    ['bounds the $H seek to 30°', 'begrenzt die Suche von $H auf 30°'],
+    ['bounds the $H seek to 22°', 'begrenzt die Suche von $H auf 22°'],
     ['A max travel (°)', 'A Verfahrweg (°)'],
-    ['bounds the $H seek to 30° (cables)', 'begrenzt die Suche von $H auf 30° (Kabel)'],
+    ['bounds the $H seek to 22° (cables)', 'begrenzt die Suche von $H auf 22° (Kabel)'],
     ['the app needs the machine position', 'die App braucht die Maschinenposition'],
   ];
 

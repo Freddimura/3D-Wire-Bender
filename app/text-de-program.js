@@ -309,7 +309,6 @@
       'Kein Stangenfaktor für Ø{1} {2}: die Kalibrierung wird unverändert verwendet.',
     ],
     ['Test bend loaded in Control', 'Probebiegung in die Steuerung geladen'],
-    ['Connect the machine in Control first', 'Verbinden Sie zuerst die Maschine in der Steuerung'],
     [
       'Enter the measured angle of the test bend (about 90°).',
       'Tragen Sie den gemessenen Winkel der Probebiegung ein (etwa 90°).',

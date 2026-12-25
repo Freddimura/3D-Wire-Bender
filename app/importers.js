@@ -164,7 +164,7 @@
       );
     if (kinks)
       notes.push(
-        `${kinks} joint${kinks > 1 ? 's' : ''} between a curve and a line ${kinks > 1 ? 'are' : 'is'} not tangent; ${kinks > 1 ? 'they get' : 'it gets'} a sharp bend there.`,
+        `${kinks} joint${kinks > 1 ? 's' : ''} between a curve and a line not tangent: a sharp bend there.`,
       );
     return { pts: out.map((q) => ({ x: r4(q.x), y: r4(q.y), z: r4(q.z), r: r4(q.r) })), notes };
   }
@@ -224,6 +224,198 @@
     6: ['m', 1000],
     0: ['unitless (read as mm)', 1],
   };
+  /* the entities of a drawing and its blocks (named groups of entities that INSERT places), as group codes */
+  function dxfRead(pairs) {
+    const ents = [],
+      blocks = new Map();
+    let sec = '',
+      list = null, // where the entities of this section go
+      cur = null;
+    for (let i = 0; i < pairs.length; i++) {
+      const [c, v] = pairs[i];
+      if (c === 0) {
+        cur = null;
+        if (v === 'SECTION' || v === 'ENDSEC') {
+          const nx = pairs[i + 1];
+          sec = v === 'SECTION' && nx && nx[0] === 2 ? nx[1] : '';
+          list = sec === 'ENTITIES' ? ents : null;
+        } else if (sec === 'BLOCKS' && (v === 'BLOCK' || v === 'ENDBLK')) {
+          cur = v === 'BLOCK' ? { type: v, f: {}, verts: [], ents: [] } : null;
+          list = cur && cur.ents;
+        } else if (list) {
+          cur = { type: v, f: {}, verts: [] };
+          list.push(cur);
+        }
+        continue;
+      }
+      if (!cur) continue;
+      dxfField(cur, c, v);
+      if (cur.type === 'BLOCK' && c === 2) blocks.set(v.toUpperCase(), cur);
+    }
+    const unit = pairs[pairs.findIndex(([c, v]) => c === 9 && v === '$INSUNITS') + 1];
+    return { ents, blocks, units: unit && unit[0] === 70 ? +unit[1] : 0 };
+  }
+  function dxfField(ent, c, v) {
+    const num = parseFloat(v),
+      last = ent.verts[ent.verts.length - 1];
+    if (ent.type !== 'LWPOLYLINE') ent.f[c] = c === 8 || c === 2 ? v : num;
+    else if (c === 10) ent.verts.push({ x: num, y: 0, b: 0 });
+    else if (c === 20 && last) last.y = num;
+    else if (c === 42 && last) last.b = num;
+    else ent.f[c] = num;
+  }
+
+  const isFlipped = (f) => f[230] != null && f[230] < 0;
+  /* the common mirrored-extrusion case */
+  const ocs = (f, x, y, z) => (isFlipped(f) ? [-x, y, -z] : [x, y, z]);
+
+  /* one straight or bulged piece of a polyline. a and b are already mirrored for a flipped extrusion, so the arc
+     turns the other way too (zsign) */
+  function bulgePrim(a, b, bulge, zsign) {
+    if (Math.abs(bulge) < 1e-9) return { t: 'L', a, b };
+    const th = 4 * Math.atan(bulge * zsign),
+      ch = sub(b, a),
+      c = len(ch);
+    if (c < 1e-12) return null;
+    return {
+      t: 'A',
+      a,
+      b,
+      c: add(mul(add(a, b), 0.5), mul([-ch[1] / c, ch[0] / c, 0], c / 2 / Math.tan(th / 2))),
+      r: Math.abs(c / 2 / Math.sin(th / 2)),
+      n: [0, 0, Math.sign(th)],
+      phi: Math.abs(th),
+    };
+  }
+  function polyPrims(vs, closed, zs) {
+    const out = [];
+    for (let k = 0; k < vs.length - (closed ? 0 : 1); k++)
+      out.push(bulgePrim(vs[k].p, vs[(k + 1) % vs.length].p, vs[k].b || 0, zs));
+    return out.filter(Boolean);
+  }
+  function arcPrim(f, zs) {
+    const r = f[40] || 0,
+      x = f[10] || 0,
+      y = f[20] || 0,
+      z = f[30] || 0,
+      from = (f[50] || 0) * D,
+      to = (f[51] || 0) * D;
+    let phi = to - from;
+    while (phi <= 0) phi += 2 * Math.PI;
+    const pt = (t) => ocs(f, x + r * Math.cos(t), y + r * Math.sin(t), z);
+    return { t: 'A', a: pt(from), b: pt(to), c: ocs(f, x, y, z), r, n: [0, 0, zs], phi };
+  }
+  /* a primitive moved, turned, mirrored and scaled the same in every direction */
+  const placed = (p, at, scale, mirrored) => {
+    const q = { ...p, a: at(p.a), b: at(p.b) };
+    if (p.t !== 'A') return q;
+    return { ...q, c: at(p.c), r: p.r * scale, n: mirrored ? mul(p.n, -1) : p.n };
+  };
+
+  /* entities that hold no wire path and are left out without a word */
+  const NO_PATH = new Set(
+    'SEQEND VERTEX POINT TEXT MTEXT DIMENSION HATCH SOLID ATTRIB ATTDEF VIEWPORT'.split(' '),
+  );
+  const MAX_PRIMS = 20000,
+    MAX_NESTED = 8;
+
+  const linePrim = (f) => ({
+    t: 'L',
+    a: [f[10] || 0, f[20] || 0, f[30] || 0],
+    b: [f[11] || 0, f[21] || 0, f[31] || 0],
+  });
+  /* an old-style polyline: its corners are the VERTEX entities after it */
+  function oldPolyPrims(f, vertices, zs) {
+    const flags = f[70] | 0,
+      vs = vertices
+        .filter((v) => !((v.f[70] | 0) & 16))
+        .map(({ f: g }) => ({
+          p: ocs(f, g[10] || 0, g[20] || 0, g[30] || 0),
+          b: flags & 8 ? 0 : g[42] || 0,
+        }));
+    return polyPrims(vs, flags & 1, zs);
+  }
+
+  /* the lines and arcs of a list of entities in the drawing's own unit; `ctx` counts what was left out */
+  function dxfPrims(ents, ctx, depth = 0) {
+    const prims = [];
+    for (let i = 0; i < ents.length && ctx.made + prims.length < MAX_PRIMS; i++) {
+      const e = ents[i],
+        f = e.f,
+        zs = isFlipped(f) ? -1 : 1;
+      if (e.type === 'LINE') prims.push(linePrim(f));
+      else if (e.type === 'ARC') prims.push(arcPrim(f, zs));
+      else if (e.type === 'LWPOLYLINE') {
+        const vs = e.verts.map((v) => ({ p: ocs(f, v.x, v.y, f[38] || 0), b: v.b }));
+        prims.push(...polyPrims(vs, (f[70] | 0) & 1, zs));
+      } else if (e.type === 'POLYLINE') {
+        const from = i + 1;
+        while (i + 1 < ents.length && ents[i + 1].type === 'VERTEX') i++;
+        prims.push(...oldPolyPrims(f, ents.slice(from, i + 1), zs));
+      } else if (e.type === 'INSERT') prims.push(...insertPrims(f, ctx, depth));
+      else if (!NO_PATH.has(e.type)) ctx.skipped[e.type] = (ctx.skipped[e.type] || 0) + 1;
+    }
+    ctx.made += prims.length;
+    return prims;
+  }
+
+  /* a block reference: the block's lines and arcs at its place, turned, scaled and in rows and columns */
+  function insertPrims(f, ctx, depth) {
+    const block = ctx.blocks.get(String(f[2] || '').toUpperCase());
+    if (!block || depth >= MAX_NESTED) {
+      ctx.lost++;
+      return [];
+    }
+    const inner = dxfPrims(block.ents, ctx, depth + 1),
+      sx = f[41] || 1,
+      sy = f[42] || 1,
+      scale = Math.abs(sx);
+    if (!inner.length) return [];
+    if (Math.abs(scale - Math.abs(sy)) > 1e-6 * scale && inner.some((p) => p.t === 'A')) {
+      ctx.uneven++;
+      return [];
+    }
+    const base = block.f,
+      turn = (f[50] || 0) * D,
+      cos = Math.cos(turn),
+      sin = Math.sin(turn),
+      out = [];
+    /* the sign of the x and y scale mirrors the block, a flipped extrusion mirrors it once more */
+    const mirrored = sx * sy < 0 !== isFlipped(f);
+    for (let row = 0; row < Math.max(1, f[71] | 0); row++)
+      for (let col = 0; col < Math.max(1, f[70] | 0); col++) {
+        const at = (p) => {
+          const x = (p[0] - (base[10] || 0)) * sx + col * (f[44] || 0),
+            y = (p[1] - (base[20] || 0)) * sy + row * (f[45] || 0),
+            z = (p[2] - (base[30] || 0)) * (f[43] || 1);
+          return ocs(
+            f,
+            (f[10] || 0) + x * cos - y * sin,
+            (f[20] || 0) + x * sin + y * cos,
+            (f[30] || 0) + z,
+          );
+        };
+        if (ctx.made + out.length > MAX_PRIMS) return out;
+        for (const p of inner) out.push(placed(p, at, scale, mirrored));
+      }
+    return out;
+  }
+
+  /* what was left out, in words */
+  function dxfNotes(ctx) {
+    const notes = Object.entries(ctx.skipped).map(
+      ([type, n]) => `${n} ${type} entit${n > 1 ? 'ies' : 'y'} skipped.`,
+    );
+    if (ctx.skipped.SPLINE) notes.push('Convert splines to polylines with arcs first.');
+    if (ctx.uneven)
+      notes.push(
+        `${ctx.uneven} block${ctx.uneven > 1 ? 's' : ''} with arcs skipped: stretched more in one direction than in the other. Explode the block in the drawing program first.`,
+      );
+    if (ctx.lost)
+      notes.push(`${ctx.lost} block${ctx.lost > 1 ? 's' : ''} skipped: not found in the file.`);
+    return notes;
+  }
+
   function dxf(text, o = {}) {
     o = { defR: 2, gap: 2, ...o };
     const L = text.split(/\r\n|\r|\n/),
@@ -236,57 +428,17 @@
         return { ok: false, reason: 'This is not a text DXF file (binary DXF is not supported).' };
       pairs.push([c, L[i + 1].trim()]);
     }
-    let sec = '',
-      units = 0,
-      cur = null;
-    const ents = [],
-      notes = [],
-      skipped = {};
-    for (let i = 0; i < pairs.length; i++) {
-      const [c, v] = pairs[i];
-      if (c === 0) {
-        if (cur) ents.push(cur);
-        cur = null;
-        if (v === 'SECTION') {
-          const nx = pairs[i + 1];
-          sec = nx && nx[0] === 2 ? nx[1] : '';
-          continue;
-        }
-        if (v === 'ENDSEC') {
-          sec = '';
-          continue;
-        }
-        if (sec === 'ENTITIES') {
-          cur = { type: v, f: {}, verts: [] };
-          continue;
-        }
-        continue;
-      }
-      if (sec === 'HEADER' && c === 9 && v === '$INSUNITS') {
-        const nx = pairs[i + 1];
-        if (nx && nx[0] === 70) units = +nx[1];
-      }
-      if (!cur) continue;
-      const f = cur.f,
-        num = parseFloat(v);
-      if (cur.type === 'LWPOLYLINE') {
-        if (c === 10) cur.verts.push({ x: num, y: 0, b: 0 });
-        else if (c === 20 && cur.verts.length) cur.verts[cur.verts.length - 1].y = num;
-        else if (c === 42 && cur.verts.length) cur.verts[cur.verts.length - 1].b = num;
-        else f[c] = num;
-      } else f[c] = c === 8 || c === 2 ? v : num;
-    }
-    if (cur) ents.push(cur);
+    const { ents, blocks, units } = dxfRead(pairs),
+      ctx = { blocks, skipped: {}, uneven: 0, lost: 0, made: 0 },
+      drawn = dxfPrims(ents, ctx),
+      notes = [];
     let [uname, us] = DXFUNITS[units] || ['mm', 1];
-    const prims = [];
     /* many files say metres or feet for a drawing made in mm: if the stated unit makes the part kilometres long, read mm */
     if (us > 25.4) {
-      let mx = 0;
-      for (const e of ents) {
-        const f = e.f;
-        for (const k of [10, 20, 11, 21]) if (isFinite(f[k])) mx = Math.max(mx, Math.abs(f[k]));
-        for (const v of e.verts) mx = Math.max(mx, Math.abs(v.x), Math.abs(v.y));
-      }
+      const mx = drawn.reduce(
+        (m, p) => Math.max(m, ...[...p.a.slice(0, 2), ...p.b.slice(0, 2)].map(Math.abs)),
+        0,
+      );
       if (mx * us > 20000 && mx < 5000) {
         notes.push(
           `The file's unit is ${uname}, which would make the part ${((mx * us) / 1000).toFixed(0)} m across, so it was read as mm.`,
@@ -295,101 +447,8 @@
         us = 1;
       }
     }
-    const ocs = (f, x, y, z) =>
-      f[230] != null && f[230] < 0
-        ? [-x, y, -z]
-        : [x, y, z]; /* the common mirrored-extrusion case */
-    const S = (p) => mul(p, us);
-    const seg = (a, b, bulge, zsign) => {
-      if (Math.abs(bulge) < 1e-9) {
-        prims.push({ t: 'L', a: S(a), b: S(b) });
-        return;
-      }
-      /* a and b are already mirrored for a flipped extrusion, so the arc turns the other way too */
-      const th = 4 * Math.atan(bulge * zsign),
-        ch = sub(b, a),
-        c = len(ch);
-      if (c < 1e-12) return;
-      const m = mul(add(a, b), 0.5),
-        nl = [-ch[1] / c, ch[0] / c, 0],
-        cen = add(m, mul(nl, c / 2 / Math.tan(th / 2)));
-      prims.push({
-        t: 'A',
-        a: S(a),
-        b: S(b),
-        c: S(cen),
-        r: Math.abs(c / 2 / Math.sin(th / 2)) * us,
-        n: [0, 0, Math.sign(th)],
-        phi: Math.abs(th),
-      });
-    };
-    const polyPrims = (vs, closed, zs) => {
-      for (let k = 0; k < vs.length - (closed ? 0 : 1); k++) {
-        const a = vs[k],
-          b = vs[(k + 1) % vs.length];
-        seg(a.p, b.p, a.b || 0, zs);
-      }
-    };
-    for (let i = 0; i < ents.length; i++) {
-      const e = ents[i],
-        f = e.f,
-        zs = f[230] != null && f[230] < 0 ? -1 : 1;
-      if (e.type === 'LINE')
-        prims.push({
-          t: 'L',
-          a: S([f[10] || 0, f[20] || 0, f[30] || 0]),
-          b: S([f[11] || 0, f[21] || 0, f[31] || 0]),
-        });
-      else if (e.type === 'ARC') {
-        const c = ocs(f, f[10] || 0, f[20] || 0, f[30] || 0),
-          r = f[40] || 0,
-          s = (f[50] || 0) * D,
-          e2 = (f[51] || 0) * D;
-        let phi = e2 - s;
-        while (phi <= 0) phi += 2 * Math.PI;
-        const pt = (t) =>
-          ocs(f, (f[10] || 0) + r * Math.cos(t), (f[20] || 0) + r * Math.sin(t), f[30] || 0);
-        prims.push({ t: 'A', a: S(pt(s)), b: S(pt(e2)), c: S(c), r: r * us, n: [0, 0, zs], phi });
-      } else if (e.type === 'LWPOLYLINE') {
-        const el = f[38] || 0;
-        polyPrims(
-          e.verts.map((v) => ({ p: ocs(f, v.x, v.y, el), b: v.b })),
-          (f[70] | 0) & 1,
-          zs,
-        );
-      } else if (e.type === 'POLYLINE') {
-        const vs = [];
-        let j = i + 1;
-        for (; j < ents.length && ents[j].type === 'VERTEX'; j++) {
-          const g = ents[j].f;
-          if ((g[70] | 0) & 16) continue;
-          vs.push({
-            p: ocs(f, g[10] || 0, g[20] || 0, g[30] || 0),
-            b: (f[70] | 0) & 8 ? 0 : g[42] || 0,
-          });
-        }
-        i = j;
-        polyPrims(vs, (f[70] | 0) & 1, zs);
-      } else if (
-        ![
-          'SEQEND',
-          'VERTEX',
-          'POINT',
-          'TEXT',
-          'MTEXT',
-          'DIMENSION',
-          'INSERT',
-          'HATCH',
-          'SOLID',
-        ].includes(e.type)
-      )
-        skipped[e.type] = (skipped[e.type] || 0) + 1;
-    }
-    for (const k in skipped)
-      notes.push(
-        `${skipped[k]} ${k} entit${skipped[k] > 1 ? 'ies were' : 'y was'} skipped${k === 'SPLINE' ? ' (convert splines to polylines with arcs)' : ''}.`,
-      );
-    return finish(prims, o, uname, notes);
+    const prims = drawn.map((p) => placed(p, (q) => mul(q, us), us, false));
+    return finish(prims, o, uname, [...notes, ...dxfNotes(ctx)]);
   }
 
   /* ---------- SVG ---------- */
@@ -449,6 +508,50 @@
     px: 25.4 / 96,
     '': 25.4 / 96,
   };
+  /* a rectangle, with rounded corners when it has a corner radius: one radius stands for both, and is no more than
+     half a side. A rounded one starts in the middle of its top side, so that the open end is on a straight */
+  function svgRect([x, y, w, h], [rx, ry], line, corner) {
+    if (!(w > 0 && h > 0)) return;
+    const a = Math.min(rx || ry, w / 2),
+      b = Math.min(ry || rx, h / 2),
+      [r, d] = [x + w, y + h];
+    if (!(a > 0 && b > 0)) {
+      line([x, y], [r, y]);
+      line([r, y], [r, d]);
+      line([r, d], [x, d]);
+      line([x, d], [x, y]);
+      return;
+    }
+    const top = [x + w / 2, y];
+    line(top, [r - a, y]);
+    corner([r - a, y], [r, y], [r, y + b]);
+    line([r, y + b], [r, d - b]);
+    corner([r, d - b], [r, d], [r - a, d]);
+    line([r - a, d], [x + a, d]);
+    corner([x + a, d], [x, d], [x, d - b]);
+    line([x, d - b], [x, y + b]);
+    corner([x, y + b], [x, y], [x + a, y]);
+    line([x + a, y], top);
+  }
+  /* shapes that are left out, in words */
+  function svgSkipped(root) {
+    const count = (tags) =>
+      [...root.querySelectorAll(tags)].filter(
+        (e) => !e.closest('defs,clipPath,mask,symbol,pattern,marker'),
+      ).length;
+    const notes = [],
+      circles = count('circle,ellipse'),
+      clones = count('use');
+    if (circles)
+      notes.push(
+        `${circles} circle${circles > 1 ? 's' : ''} or ellipse${circles > 1 ? 's' : ''} skipped: a wire needs two ends.`,
+      );
+    if (clones)
+      notes.push(
+        `${clones} linked clone${clones > 1 ? 's' : ''} skipped. Unlink them in the drawing program first.`,
+      );
+    return notes;
+  }
   function svg(text, o = {}) {
     o = { defR: 2, gap: 2, ...o };
     if (typeof DOMParser === 'undefined')
@@ -593,15 +696,7 @@
           y = g('y'),
           w = g('width'),
           h = g('height');
-        if (w > 0 && h > 0) {
-          const q = [
-            [x, y],
-            [x + w, y],
-            [x + w, y + h],
-            [x, y + h],
-          ];
-          for (let k = 0; k < 4; k++) line(q[k], q[(k + 1) % 4]);
-        }
+        svgRect([x, y, w, h], [g('rx'), g('ry')], line, corner);
       } else if (tag === 'polyline' || tag === 'polygon') {
         const v = (e.getAttribute('points') || '')
             .trim()
@@ -723,9 +818,10 @@
     }
     if (curves)
       notes.push(
-        `${curves} curve${curves > 1 ? 's were' : ' was'} read as rounded corners: the bend point is where the curve's end tangents cross.`,
+        `${curves} curve${curves > 1 ? 's' : ''} read as rounded corners: the bend point is where the curve's end tangents cross.`,
       );
-    if (ell) notes.push(`${ell} elliptical arc${ell > 1 ? 's were' : ' was'} read as circular.`);
+    if (ell) notes.push(`${ell} elliptical arc${ell > 1 ? 's' : ''} read as circular.`);
+    notes.push(...svgSkipped(root));
     notes.push('The drawing lies flat in the XY plane, seen from the top.');
     return finish(prims, o, units, notes);
   }

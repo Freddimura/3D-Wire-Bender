@@ -1,6 +1,6 @@
 /* Control in the browser, on the built-in simulator: the queue, the batch quantity, angles typed on the run screen,
    a speed test that is closed too early, the machine setup and the bring-up checklist. */
-/* global window, document */
+/* global window, document, KeyboardEvent */
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -222,14 +222,38 @@ test(
           .locator('#clog')
           .evaluate((log) => (log.textContent.match(/Running batch\.nc/g) || []).length);
       const ways = {
-        'the Stop button': () => page.locator('#rStop').click(),
-        'the Hold button': () => page.locator('#rHold').click(),
-        Escape: () => page.keyboard.press('Escape'),
-        Space: () => page.keyboard.press('Space'),
-        'the hold button on the machine': () => press(page, '#fmSimHold'),
-        'the lid': () => press(page, '#fmSimLid'),
+        'the Stop button': { click: '#rStop' },
+        'the Hold button': { click: '#rHold' },
+        Escape: { key: 'Escape', code: 'Escape' },
+        Space: { key: ' ', code: 'Space' },
+        'the hold button on the machine': { click: '#fmSimHold' },
+        'the lid': { click: '#fmSimLid' },
       };
-      for (const [name, stop] of Object.entries(ways)) {
+      /* the pause lasts 2 s, which a slow computer can need for one click from outside: so the page itself waits for
+         the pause and presses */
+      const stopInPause = (how) =>
+        page.evaluate(
+          (way) =>
+            new Promise((resolve, reject) => {
+              const started = Date.now();
+              const timer = setInterval(() => {
+                const waiting =
+                  !document.querySelector('#cStop').disabled &&
+                  window.WBControl._G.job.state === 'done';
+                if (!waiting && Date.now() - started < 30_000) return;
+                clearInterval(timer);
+                if (!waiting) return reject(new Error('the pause between two parts never came'));
+                if (way.click) document.querySelector(way.click).click();
+                else
+                  document.body.dispatchEvent(
+                    new KeyboardEvent('keydown', { ...way, bubbles: true, cancelable: true }),
+                  );
+                resolve();
+              }, 10);
+            }),
+          how,
+        );
+      for (const [name, how] of Object.entries(ways)) {
         await page.evaluate(() => {
           const quantity = document.querySelector('#rQty');
           quantity.value = '3';
@@ -243,11 +267,7 @@ test(
         await dialog.waitFor();
         for (const box of await dialog.getByRole('checkbox').all()) await box.check();
         await dialog.getByRole('button', { name: 'Start', exact: true }).click();
-        await page.waitForFunction(
-          () =>
-            !document.querySelector('#cStop').disabled && window.WBControl._G.job.state === 'done',
-        );
-        await stop();
+        await stopInPause(how);
         await page.waitForFunction(() => document.querySelector('#rQty').value === '2', null, {
           timeout: 5000,
         });

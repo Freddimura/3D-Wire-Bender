@@ -21,6 +21,17 @@ test('the stored log keeps entries with an id, the newest 400', () => {
   assert.equal(kept[0].id, 51);
 });
 
+test('a run that was going on when the app closed reads as stopped after the next start', () => {
+  const running = RL.newEntry(job, { i: 1, n: 1 }, 77);
+  const done = RL.endEntry(RL.newEntry(job, { i: 1, n: 1 }, 78), 'done', 0, null, 99);
+  const kept = RL.cleanRunLog([running, done]);
+  assert.deepEqual(kept.map(RL.resultOf), [
+    { text: 'stopped', level: 'warn' },
+    { text: 'done', level: 'ok' },
+  ]);
+  assert.equal(running.state, RL.RUNNING, 'the stored value itself is not changed');
+});
+
 test('a new entry is running, with the batch position; ending it records how and where', () => {
   const e = RL.newEntry(job, { i: 2, n: 5 }, 77);
   assert.deepEqual(

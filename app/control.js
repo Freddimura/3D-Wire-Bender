@@ -1741,7 +1741,9 @@
         .then((w) => {
           wakeL = w;
         })
-        .catch(() => {});
+        .catch(() => {
+          /* the screen may still dim: see shopSet */
+        });
   });
   $('#jCheck').onclick = () => startJob(true);
   $('#jPause').onclick = pauseJob;
@@ -2195,10 +2197,7 @@
     $('#rStepMode').checked = j && act ? !!j.stepMode : RS.step;
     /* batch */
     const B = RS.batch,
-      U =
-        j && j.meta && j.meta.U
-          ? j.meta.U + (window.WBProgram && WBProgram.plan() ? WBProgram.plan().P.cutAllow || 0 : 0)
-          : 0;
+      U = (j && j.meta && j.meta.U) || 0;
     $('#rQty').value = B.n;
     $('#rRod').value = B.rod || '';
     $('#rBatchT').innerHTML =
@@ -2589,9 +2588,7 @@
     const B = RS.batch;
     if (state === JOB.DONE && !j.check && j.t0) B.times.push((j.end - j.t0) / 1000);
     if (state === JOB.DONE && B.n > 1 && B.i < B.n) {
-      const U =
-        ((j.meta && j.meta.U) || 0) +
-        ((window.WBProgram && WBProgram.plan() && WBProgram.plan().P.cutAllow) || 0);
+      const U = (j.meta && j.meta.U) || 0;
       B.used += U;
       B.i++;
       const newRod = B.rod && U && B.rod - B.used < U;
@@ -2685,7 +2682,7 @@
     }
     const name = j.name,
       gc = WBProgram.gcode(),
-      meta = { ...j.meta, U: R.U || j.meta.U, sig: gc };
+      meta = { ...j.meta, U: R.U ? R.U + (+R.P.cutAllow || 0) : j.meta.U, sig: gc };
     loadProgram(name, gc, meta);
     log(
       `First-part check: ${n} bend${n > 1 ? 's' : ''} corrected; the next part uses the new program.`,
@@ -3255,6 +3252,8 @@
     });
   };
   renderQueue();
+  /* once more with the rods it takes: the planner (sim.js) loads after this file */
+  window.addEventListener('load', renderQueue);
 
   /* ---------- 11. not connected: one big way in, the simulator, and USB help ---------- */
   function renderHero() {

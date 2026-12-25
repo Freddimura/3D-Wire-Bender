@@ -31,6 +31,12 @@ ipcRenderer.on('menu:cmd', (_ev, cmd) => {
   if (menuHandler && typeof cmd === 'string') menuHandler(cmd);
 });
 
+// The settings could not be written to disk (desktop/store.js): the page says so (app/host.js)
+let saveFailedListener = null;
+ipcRenderer.on('store:saveFailed', (_ev, reason) => {
+  if (saveFailedListener) saveFailedListener(String(reason));
+});
+
 // The app's own updates (desktop/updater.js): the page shows the state (app/updates.js)
 let updateListener = null;
 ipcRenderer.on('update:state', (_ev, state) => {
@@ -61,6 +67,9 @@ contextBridge.exposeInMainWorld('WBHost', {
     del(key) {
       delete kvCache[key];
       ipcRenderer.send('store:delKV', key);
+    },
+    onSaveFailed(cb) {
+      saveFailedListener = typeof cb === 'function' ? cb : null;
     },
   },
 

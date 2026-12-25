@@ -23,6 +23,12 @@ test('PDF drawing labels preserve drawing symbols and escape literal delimiters'
   );
 });
 
+test('PDF drawing labels write letters and signs their fonts lack as the nearest ones', () => {
+  const pdf = labelPDF('Dvořák Łódź ≤ 5 ≥ 3 ≈ ⌀2 €');
+  assert.ok(pdf.includes(String.raw`(Dvor\341k L\363dz <= 5 >= 3 ~ \3302 \200) Tj`), pdf);
+  assert.ok(labelPDF('“Š” ‘ž’ •').includes(String.raw`(\223\212\224 \221\236\222 \225) Tj`));
+});
+
 test('PDF drawing labels replace unsupported code points with question marks', () => {
   const pdf = labelPDF('A\n\x7f\x85東京😀Z');
   assert.ok(pdf.includes('(A??????Z) Tj'));

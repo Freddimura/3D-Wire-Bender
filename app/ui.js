@@ -36,6 +36,11 @@
        interface language: the German of the tables with decimal commas, or the text as it is. With a place,
        only that place's rows count ("drawing: Front"), so a user's own words are never taken for the app's */
     say: (text, where) => (window.WBI18N ? window.WBI18N.say(text, where) : text),
+    /* the day here as 2026-12-25 (toISOString gives the day in London) */
+    day: (d = new Date()) =>
+      [d.getFullYear(), d.getMonth() + 1, d.getDate()]
+        .map((n) => String(n).padStart(2, '0'))
+        .join('-'),
     /* text into HTML */
     esc: (s) =>
       String(s).replace(

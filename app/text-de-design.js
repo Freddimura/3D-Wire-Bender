@@ -946,7 +946,24 @@
       'Die Einheit der Datei ist {1}, damit wäre das Teil {2} m groß; sie wurde deshalb als mm gelesen.',
     ],
     ['mm (file says', 'mm (die Datei sagt'],
-    ['(convert splines to polylines with arcs)', '(Splines in Polylinien mit Bögen umwandeln)'],
+    ['{n} {} entity skipped.', '{1} Element {2} übersprungen.'],
+    ['{n} {} entities skipped.', '{1} Elemente {2} übersprungen.'],
+    [
+      'Convert splines to polylines with arcs first.',
+      'Splines zuerst in Polylinien mit Bögen umwandeln.',
+    ],
+    [
+      '{n} block{s} with arcs skipped: stretched more in one direction than in the other. Explode the block in the drawing program first.',
+      '{1} {1:Block|Blöcke} mit Bögen übersprungen: in einer Richtung stärker gestreckt als in der anderen. Den Block zuerst im Zeichenprogramm auflösen.',
+    ],
+    [
+      '{n} block{s} skipped: not found in the file.',
+      '{1} {1:Block|Blöcke} übersprungen: in der Datei nicht gefunden.',
+    ],
+    [
+      '{n} joint{s} between a curve and a line not tangent: a sharp bend there.',
+      '{1} {1:Übergang|Übergänge} zwischen Bogen und Gerade nicht tangential: dort ein scharfer Knick.',
+    ],
     ['SVG import needs a browser.', 'Der SVG-Import braucht einen Browser.'],
     ['This file is not a readable SVG.', 'Diese Datei ist kein lesbares SVG.'],
     ['px at 96 dpi', 'px bei 96 dpi'],
@@ -958,6 +975,14 @@
     [
       '{n} elliptical arc{s} read as circular.',
       '{1} {1:elliptischer Bogen|elliptische Bögen} als Kreisbogen gelesen.',
+    ],
+    [
+      '{n} circle{s} or ellipse{s} skipped: a wire needs two ends.',
+      '{1} {1:Kreis oder Ellipse|Kreise oder Ellipsen} übersprungen: Ein Draht braucht zwei Enden.',
+    ],
+    [
+      '{n} linked clone{s} skipped. Unlink them in the drawing program first.',
+      '{1} {1:verknüpfter Klon|verknüpfte Klone} übersprungen. Zuerst im Zeichenprogramm die Verknüpfung lösen.',
     ],
     [
       'The drawing lies flat in the XY plane, seen from the top.',
@@ -1050,6 +1075,10 @@
       'Diagnose gespeichert: {1} Fehler, {3} Abstürze. Die Datei mit einer Notiz senden, was Sie gerade getan haben.',
     ],
     /* host.js */
+    [
+      'The settings could not be saved to disk ({}). Check the free space and the rights of the data folder; changes are lost when the app closes.',
+      'Die Einstellungen konnten nicht auf die Platte geschrieben werden ({1}). Prüfen Sie den freien Platz und die Rechte des Datenordners; Änderungen gehen verloren, wenn die App geschlossen wird.',
+    ],
     ['Could not save {}: {}', '{1} konnte nicht gespeichert werden: {2}'],
     /* webhost.js */
     [

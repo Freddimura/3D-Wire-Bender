@@ -203,13 +203,14 @@
   IDB.get('machine')
     .then((v) => {
       if (v && v.parts) {
-        if (noWireParts(v.parts)) IDB.set('machine', v).catch(() => {});
+        if (noWireParts(v.parts))
+          IDB.set('machine', v).catch((e) => console.warn('Machine not saved:', e && e.message));
         machMesh = v;
         if (R) buildMachine(R.M);
         renderMachineTab();
       }
     })
-    .catch(() => {});
+    .catch((e) => console.warn('Machine not read:', e && e.message));
 
   /* ---------- state ---------- */
   let R = null,
@@ -2652,7 +2653,10 @@
     const change = Insights.bestChange(d.last.res, parts.length);
     me.shown = 1;
     if (window.WBNotify) WBNotify('Machine changes simulated', change.notice);
-    await searchUIFinish(me, change.summary).catch(() => {});
+    await searchUIFinish(me, change.summary).catch((e) =>
+      /* only the closing picture is missing: the result is in the list */
+      console.warn('Search result:', e && e.message),
+    );
     hwRun = null;
     searchUIClose();
     renderHW();
@@ -3986,14 +3990,9 @@
   }
   $('#rodSend').onclick = () => {
     const { g, c } = rodProgram();
-    if (
-      window.WBControl &&
-      window.WBControl.load(Measure.rodProgramName(c.d, c.mat), g, {
-        calibration: true,
-      })
-    ) {
+    /* refused only while a program runs: Control says so itself */
+    if (window.WBControl.load(Measure.rodProgramName(c.d, c.mat), g, { calibration: true }))
       toast('Test bend loaded in Control');
-    } else toast('Connect the machine in Control first');
   };
   $('#rodUse').onclick = () => {
     const m = parseFloat($('#rodMeas').value);
@@ -4442,19 +4441,19 @@
     if (!window.WBControl) return toast('The Control workspace is not available');
     riskPreview(() => send2());
   }
+  /* what Control needs to know about the plan: how much wire a part takes (with the extra feed after it), … */
+  const planMeta = () => ({
+    plan: true,
+    sig: G,
+    part: R.part.name,
+    material: R.part.material,
+    wireD: R.part.wireD,
+    U: R.U + (+R.P.cutAllow || 0),
+    bends: R.nDesign,
+  });
   function send2() {
     if (!R || !G || planPending()) return;
-    if (
-      window.WBControl.load(fname(), G, {
-        plan: true,
-        sig: G,
-        part: R.part.name,
-        material: R.part.material,
-        wireD: R.part.wireD,
-        U: R.U,
-        bends: R.nDesign,
-      })
-    ) {
+    if (window.WBControl.load(fname(), G, planMeta())) {
       location.hash = 'control';
       toast('Program loaded in Control');
     }
@@ -4503,20 +4502,7 @@
       return toast('The simulation found problems. Fix them before queueing this part.');
     if (!window.WBControl || !WBControl.queue)
       return toast('The Control workspace is not available');
-    WBControl.queue({
-      name: fname(),
-      gcode: G,
-      part: R.part.name,
-      meta: {
-        plan: true,
-        sig: G,
-        part: R.part.name,
-        material: R.part.material,
-        wireD: R.part.wireD,
-        U: R.U,
-        bends: R.nDesign,
-      },
-    });
+    WBControl.queue({ name: fname(), gcode: G, part: R.part.name, meta: planMeta() });
   }
   $('#pQueue').onclick = addQueue;
   $('#pQueue2').onclick = addQueue;
@@ -4565,7 +4551,7 @@
           return `<tr><td>${g.dn}</td><td>${g.pt}</td><td>${fx(g.theta, 1)}°</td><td>${g.step ? `R ${fx(g.step.R, 1)}, ${g.bends.length} steps` : `${fx(b.s * b.zcmd, 2)}°`}</td><td>${fx(b.A, 1)}°</td><td>${fx(b.X, 2)}</td><td>${b.s < 0 ? '−' : '+'}${b.shift && !g.step ? ' shift' : ''}</td><td>${g.min < 0 ? 'HIT' : fx(g.min, 1)}</td></tr>`;
         })
         .join('');
-    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Setup sheet: ${esc(R.part.name || 'part')}</title><style>body{font:var(--t-m)/1.45 system-ui,sans-serif;margin:24px;color:#111}h1{font-size:22px;margin:0}table{border-collapse:collapse;width:100%;margin-top:10px}td,th{border:1px solid #bbb;padding:4px 6px;text-align:right}th{background:#eee}td:first-child,th:first-child{text-align:center}.g{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;margin:12px 0}.g b{display:block;font-size:var(--t-h)}img{width:100%;border:1px solid #ccc;border-radius:6px}@media print{body{margin:10mm}}</style></head><body>
+    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Setup sheet: ${esc(R.part.name || 'part')}</title><style>body{font:13px/1.45 system-ui,sans-serif;margin:24px;color:#111}h1{font-size:22px;margin:0}table{border-collapse:collapse;width:100%;margin-top:10px}td,th{border:1px solid #bbb;padding:4px 6px;text-align:right}th{background:#eee}td:first-child,th:first-child{text-align:center}.g{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;margin:12px 0}.g b{display:block;font-size:18px}img{width:100%;border:1px solid #ccc;border-radius:6px}@media print{body{margin:10mm}}</style></head><body>
     <h1>${esc(R.part.name || 'Wire part')}</h1><div>Wire Bender · ${new Date().toLocaleString()}</div>
     <div class="g"><div>Wire<b>Ø${fx(T.wireD)} mm ${esc(R.part.material || '')}</b></div><div>Tooling set<b>${T.set || '?'} (pin head Ø${fx(T.head, 1)}, $100 ${T.s100 ? fx(T.s100, 2) : '?'})</b></div><div>Nozzle bushing<b>${fx(T.bore)} × ${T.bushOD} mm, exit R ${fx(T.rn)}</b></div><div>Springback<b>${fx(T.sb.k, 2)} % + ${fx(T.sb.c, 2)}° (${T.sb.src})</b></div><div>Wire length<b>${fx(R.U, 1)} mm</b></div><div>Run time<b>${mmss(R.time)}</b></div><div>Simulation<b>${esc(planStatus().t)}, closest ${fx(R.minC, 1)} mm</b></div><div>Start from<b>${R.rev ? 'last' : 'first'} point of the drawing</b></div></div>
     <img src="${img}" alt="Finished part in the machine"><table><thead><tr><th>Bend</th><th>Point</th><th>Angle</th><th>Disc</th><th>Head A</th><th>Feed X</th><th>Side</th><th>Clear mm</th></tr></thead><tbody>${rows}</tbody></table>

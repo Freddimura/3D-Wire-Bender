@@ -156,7 +156,9 @@
     if (G.st === 'Alarm') {
       log('Unlock ($X) so settings can be written.');
       await sendP('$X');
-      await idle(5000).catch(() => {});
+      await idle(5000).catch(() => {
+        /* still in alarm: the board refuses the next command, which is reported */
+      });
     }
     for (const o of list) {
       if (ST.cancel) break;
@@ -428,7 +430,9 @@
     const G = I().state;
     if (G.st === 'Alarm') {
       await sendP('$X');
-      await idle(5000).catch(() => {});
+      await idle(5000).catch(() => {
+        /* still in alarm: the board refuses the next command, which is reported */
+      });
     }
     let mask = parseInt(settings()[3] || '0', 10) || 0;
     const start = mask;

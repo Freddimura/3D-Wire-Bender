@@ -233,7 +233,7 @@
     const now = Date.now();
     const txt = B.buildReport(rec, snapshot(), now);
     const d = new Date(now);
-    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const day = WBU.day(d);
     if (window.WBSaveFile) await WBSaveFile(`bring-up-report-${day}.md`, txt);
   }
   async function startOver() {

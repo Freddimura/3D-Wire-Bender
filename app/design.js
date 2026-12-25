@@ -5312,7 +5312,7 @@
       const all = libList();
       const out = exportSetupBackup(localStorage, all);
       const res = await window.WBSaveFile(
-        `wire-bender-setup-${new Date().toISOString().slice(0, 10)}.json`,
+        `wire-bender-setup-${WBU.day()}.json`,
         JSON.stringify(out, null, 1),
         { quiet: true },
       );
@@ -5337,10 +5337,13 @@
             return;
           applySetupBackup(parsed, localStorage);
           let n = 0;
-          for (const r of parsed.library) {
-            const id = r.id || newId(),
-              rec = { ...r };
-            delete rec.id;
+          const taken = Library.takenIds(libList(), parsed.library);
+          for (const { id, rec } of Library.importRecords(
+            parsed.library,
+            taken,
+            newId,
+            Date.now(),
+          )) {
             try {
               await diskSavePart(id, rec);
               n++;
@@ -7722,6 +7725,8 @@
       material: keep.material,
       wireD: keep.wireD,
       pts: p.map((q) => ({ x: q.x, y: q.y, z: q.z, r: q.r })),
+      folder: keep.folder,
+      tags: keep.tags,
     };
     let rec;
     try {
@@ -8047,7 +8052,7 @@
       tolA: o.tolA,
       by: o.by,
       notes: o.notes,
-      date: new Date().toISOString().slice(0, 10),
+      date: WBU.day(),
     };
   }
   let drwOpt = LS.get('wirecam.drawing') || { tolL: 0.5, tolA: 1, by: '', notes: '' };

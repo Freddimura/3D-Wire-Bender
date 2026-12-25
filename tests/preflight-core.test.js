@@ -265,6 +265,13 @@ test('a target past the travel, or a move the text cannot be checked for, blocks
     'line 5: an arc move (G2)',
     '…',
   ]);
+  /* numbers in inches, or counted from another zero, are not the machine's mm and degrees */
+  assert.deepEqual(travelOf('G20\nG1 Y0.3\nG55\nG59 G1 Z10\nG43.1 Z5\nG54'), [
+    'line 1: inches (G20)',
+    'line 3: another work offset (G55)',
+    'line 4: another work offset (G59)',
+    'line 5: a tool length offset (G43.1)',
+  ]);
   /* written with 3 decimals: a hair past the limit is the limit */
   assert.deepEqual(travelOf('G1 Z155.0004 A-180.0004 Y10.0004'), []);
   const items = PF.checkItems(ready({ travel: bad }));

@@ -41,7 +41,12 @@ protocol.registerSchemesAsPrivileged([
 
 let mainWindow = null;
 let store = null;
-const serial = new SerialManager();
+const serial = new SerialManager({
+  onProblem: (reason) => {
+    console.warn(`[serial] ${reason}`);
+    crashlog.appendCrash(store.dataDir, { kind: 'serial', reason, version: app.getVersion() });
+  },
+});
 /** @type {InstanceType<typeof Updater> | null} */
 let updater = null;
 let lastSaveDir = '';
@@ -449,7 +454,12 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
-  store = new DiskStore(app.getPath('userData'));
+  store = new DiskStore(app.getPath('userData'), {
+    onSaveFailed: (reason) => {
+      if (mainWindow && !mainWindow.isDestroyed())
+        mainWindow.webContents.send('store:saveFailed', reason);
+    },
+  });
   updater = createUpdater();
   registerAppProtocol();
   registerIPC();
@@ -491,5 +501,7 @@ app.on('will-quit', () => {
   // The page saves its last settings while it closes, after before-quit
   if (store) store.flushSync();
   if (updater) updater.closed();
-  serial.closeAll().catch(() => {});
+  serial.closeAll().catch(() => {
+    /* the app is gone in a moment, and the system closes its ports */
+  });
 });
