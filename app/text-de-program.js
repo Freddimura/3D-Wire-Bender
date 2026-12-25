@@ -547,6 +547,13 @@
       'The clearance margin cannot be below 0 mm',
       'Der Sicherheitsabstand kann nicht unter 0 mm liegen',
     ],
+    /* sim-plan.js */
+    [
+      'The part takes {n} bends (a curve counts every step) and {n} mm of wire: too much to check in one piece. Make it shorter, or give curves a larger arc tolerance (Program › Tooling).',
+      'Das Teil braucht {1} Biegungen (bei einem Bogen zählt jeder Schritt) und {2} mm Draht: zu viel, um es in einem Stück zu prüfen. Das Teil kürzen oder den Bögen eine größere Bogentoleranz geben (Programm › Werkzeug).',
+    ],
+    /* program-workers.js */
+    ['The part is too large to check', 'Das Teil ist zu groß für die Prüfung'],
     /* sim-nest.js */
     [
       'A part is longer than the {} mm that can be used of each rod.',

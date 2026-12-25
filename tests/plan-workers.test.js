@@ -369,6 +369,18 @@ test('when workers fail, the page makes the plans itself', async () => {
   assert.deepEqual(await q.ask('a'), { page: 'a' });
   assert.equal(q.pool.available, false);
 
+  /* a worker that dies while it plans (out of memory): the page doesn't try that plan, the next one gets a new worker */
+  const d = startPool({ cores: 2 }),
+    [large, next] = ['large', 'next'].map((n) => d.question(n));
+  await settled();
+  d.workers[0].say({ t: 'prog', id: d.workers[0].given[0].id, f: 0.1 });
+  d.workers[0].onerror({ preventDefault() {} });
+  await assert.rejects(large, /too large/);
+  assert.deepEqual(d.onPage, []);
+  assert.equal(d.pool.available, true);
+  d.workers[1].answer('next');
+  assert.deepEqual(await next, { name: 'next' });
+
   /* an error in one plan is that plan's own: the worker stays */
   const r = startPool({ cores: 2 }),
     bad = r.ask('a');

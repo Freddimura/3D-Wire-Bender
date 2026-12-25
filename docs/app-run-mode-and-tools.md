@@ -6,6 +6,15 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Long springs, curves that don't fit, very large machines (2026-12-25)
+
+- **A long spring could close the app.** A plan keeps the wire as it is after every move. For a spring of 50 turns, 15 mm wide, that came to more than 3.5 GB: the background worker died, the page then tried the same plan itself and no longer answered. Long wires are packed into plain numbers now, which takes less than half of the memory (20 turns, 40 mm wide: 1.1 GB before, 0.5 GB now), and the spring of 50 turns is planned in about two minutes with 1.7 GB. The results are the same to the last bit.
+- **A part that would take more than that is refused in words:** "The part takes 1920 bends (a curve counts every step) and 15000 mm of wire: too much to check in one piece." Program shows "Not simulated" for it, and there is no program to send. If a worker does run out of memory, its plan ends with "The part is too large to check", and the page goes on.
+- **A radius far too large for the legs beside it hung the planner.** A curve is made in small steps, and one that doesn't fit got thousands of them. It stays one bend now, and the message names by how much the bends overlap, in the same words from both ends of the wire.
+- **An imported machine was cut off after 4000 shapes:** the wire was never checked against the rest, and nothing said so. All of them count now. In a machine with more than 12,000 shapes the small parts away from the wire get coarser ones, so that it stays quick and fits in the settings. A flat part, a surface without a thickness, was left out; it gets a box.
+- _Apply_ in the list of machine parts counted the shapes instead of the parts. The yellow warning in Design covered the buttons of a shape dialog.
+- Tests: `tests/curve-fit.test.js`, `tests/sim-kinematics.test.js`, `tests/machproc.test.js`, `tests/plan-workers.test.js`, `tests/sim.fixes.test.js`, `tests/web/limits.test.js`. In `tests/golden/` no example changes; in `random-parts.txt` 4 of 102 lines do, all of the two parts with a curve that doesn't fit.
+
 ## Design checks again after a change in Program (2026-12-25)
 
 - **Design went on saying "Machine: clears" when a setting, the tooling, the springback or the machine was changed in Program.** Its check on the machine knew the part it was made for, but not the machine and settings: with the disc's travel set to 60° a part that can't be bent any more still "cleared", also in the hover tips, the safe ranges, "Where next" and the next step, until the part itself was changed. Program counts every change of its settings and of the machine now, and Design checks the open part again, at the latest when you go back to it. The plan in Program and the G-code were always made with the settings of the moment.

@@ -176,16 +176,16 @@
         }
     return boxes;
   }
-  /* collision boxes for one solid: a single box when it fills its bounding box, else a voxel fill coarse enough to stay under maxBoxes */
+  /* parts this near to the exit (mm) get fine voxels: they are what the wire passes closest to */
+  const NEAR = 120,
+    fromExit = (bb) => Math.hypot(...[0, 1, 2].map((k) => Math.max(0, bb.min[k], -bb.max[k])));
+  /* collision boxes for one solid: a single box when it fills its bounding box or is flat, else a voxel fill coarse enough to stay under maxBoxes */
   function partBoxes(pos, idx, bb, vol, maxBoxes, opt) {
     const sz = [0, 1, 2].map((k) => bb.max[k] - bb.min[k]),
       bv = sz[0] * sz[1] * sz[2];
-    if (bv <= 0) return [];
-    if (vol >= 0.97 * bv || Math.max(...sz) < 4)
+    if (bv <= 0 || vol >= 0.97 * bv || Math.max(...sz) < 4)
       return [{ min: bb.min.slice(), max: bb.max.slice() }];
-    /* parts near the bend zone get fine voxels: they are what the wire passes closest to */
-    const dO = Math.hypot(...[0, 1, 2].map((k) => Math.max(0, bb.min[k], -bb.max[k]))),
-      near = dO < (opt && opt.near != null ? opt.near : 120);
+    const near = fromExit(bb) < (opt && opt.near != null ? opt.near : NEAR);
     const minD = Math.max(0.5, Math.min(...sz.filter((v) => v > 0)));
     let vox = near
       ? Math.max(0.6, Math.min(minD / 8, 1))
@@ -428,6 +428,24 @@
     return g === 'disc' ? 'ignore' : g || guessGroup(name, bb);
   }
   /* full conversion */
+  /* The planner is quick with this many shapes, and they fit in the settings of the app. */
+  const MOST_SHAPES = 12000;
+  /**
+   * A machine of very many parts: its small parts away from the wire get coarser shapes, step by step, until there are no
+   * more than `most` in all. No part is left out. A large part keeps its shapes, as one box around a frame would fill the
+   * room the wire needs. Changes the parts.
+   * @param {{boxes: any[], pos: ArrayLike<number>, idx: ArrayLike<number>, bb: {min: number[], max: number[]}, vol: number}[]} parts
+   * @param {number} [most]
+   */
+  function thinOut(parts, most = MOST_SHAPES) {
+    const small = parts.filter(
+        ({ bb }) => fromExit(bb) >= NEAR && Math.max(...bb.max.map((v, k) => v - bb.min[k])) < 100,
+      ),
+      tooMany = () => parts.reduce((n, p) => n + p.boxes.length, 0) > most;
+    for (let each = 30; each >= 1 && tooMany(); each = each >> 1)
+      for (const p of small)
+        if (p.boxes.length > each) p.boxes = partBoxes(p.pos, p.idx, p.bb, p.vol, each);
+  }
   function convert(res, opt = {}) {
     if (!res || !res.success) return { ok: false, reason: 'The STEP file could not be read.' };
     const names = meshNames(res),
@@ -462,6 +480,7 @@
         color: m.color || null,
       });
     });
+    thinOut(parts);
     return { ok: true, parts, tris: parts.reduce((a, p) => a + p.tris, 0) };
   }
   /* Model entries for the simulator from the parts and their chosen groups (lift parts measured with the pins down move up
@@ -555,6 +574,7 @@
     convert,
     exitShapes,
     turnedShapes,
+    thinOut,
     toModel,
     guessGroup,
     groupFromName,

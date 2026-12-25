@@ -6,6 +6,72 @@
   const load = typeof require !== 'undefined' ? require : null;
   const { DEG, onAx } = root.WBSimVector || load('./sim-vector.js');
 
+  /* ---------------- long wires ---------------- */
+  /* A plan keeps the whole wire as it is after every move. For a spring of many turns that is thousands of wires with
+     thousands of points each, more than the browser has memory for. So a wire with more than LONG points is packed into
+     plain numbers when IN_USE others have been used since, and gets its points back when something reads them: the very
+     same numbers, in less than a third of the memory. */
+  const LONG = 400,
+    IN_USE = 64;
+  /** @type {LongWire[]} */
+  const USED = [];
+  let turn = 0;
+  function nowInUse(W) {
+    const oldest = USED[turn];
+    USED[turn] = W;
+    turn = (turn + 1) % IN_USE;
+    if (oldest) oldest.pack();
+  }
+  class LongWire {
+    /**
+     * @param {number[][]} p
+     * @param {number[]} lam
+     */
+    constructor(p, lam) {
+      /** @type {{p: number[][], lam: number[]} | null} */
+      this.open = { p, lam };
+      /** @type {Float64Array | null} */
+      this.packed = null;
+      nowInUse(this);
+    }
+    get p() {
+      return this.unpacked().p;
+    }
+    get lam() {
+      return this.unpacked().lam;
+    }
+    unpacked() {
+      if (this.open) return this.open;
+      const from = this.packed,
+        n = from.length / 4,
+        p = new Array(n),
+        lam = new Array(n);
+      for (let i = 0, k = 0; i < n; i++, k += 4) {
+        p[i] = [from[k], from[k + 1], from[k + 2]];
+        lam[i] = from[k + 3];
+      }
+      this.open = { p, lam };
+      nowInUse(this);
+      return this.open;
+    }
+    pack() {
+      if (!this.packed) {
+        const { p, lam } = this.open,
+          to = new Float64Array(4 * p.length);
+        for (let i = 0, k = 0; i < p.length; i++, k += 4) {
+          to[k] = p[i][0];
+          to[k + 1] = p[i][1];
+          to[k + 2] = p[i][2];
+          to[k + 3] = lam[i];
+        }
+        this.packed = to;
+      }
+      this.open = null;
+    }
+  }
+  /** @returns {{p: number[][], lam: number[]}} the wire with these points */
+  const wireOf = (p, lam) => (p.length > LONG ? new LongWire(p, lam) : { p, lam });
+
   /* ---------------- wire kinematics ---------------- */
   /* W = {p:[root..tip], lam:[0..]}: root is the tangent point at X = -rn, lam = wire length from the root. */
   function feedW(W, d, rn) {
@@ -25,7 +91,7 @@
       p[k] = [q[0] + d, q[1], q[2]];
       lam[k] = wl[i] + d;
     }
-    return { p, lam };
+    return wireOf(p, lam);
   }
   function axisEnd(W) {
     let l = 0;
@@ -532,7 +598,7 @@
         ]);
         lam.push(bl[i]);
       }
-    return { p, lam };
+    return wireOf(p, lam);
   }
 
   /* ---------------- pin lift ---------------- */
