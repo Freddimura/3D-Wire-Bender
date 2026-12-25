@@ -491,6 +491,11 @@
     ],
     ['Wire changed — load it', 'Draht gewechselt — laden'],
     ['Load it', 'Laden'],
+    ['Ø{} {t} rod {n}:', 'Ø{1} {2} Stange {3}:'],
+    [
+      'Each item runs its parts as a batch. Between items the run screen stops and asks you to check the wire; it says when the size or material changes.',
+      'Jeder Eintrag fertigt seine Teile als Serie. Zwischen den Einträgen hält der Laufbildschirm an und bittet Sie, den Draht zu prüfen; er sagt, wenn sich Stärke oder Werkstoff ändern.',
+    ],
     ['{n} rod{s}', '{1} {1:Stange|Stangen}'],
     [
       'This order: {n} rod{s}, {} % scrap',
@@ -647,6 +652,20 @@
     [
       'Open the rear clamp, push a new rod in until it touches the old one, close the clamp. The app continues when the sensor sees wire.',
       'Die hintere Klemme öffnen, eine neue Stange einschieben, bis sie die alte berührt, die Klemme schließen. Die App macht weiter, sobald der Sensor Draht sieht.',
+    ],
+    ['The rod ends in this part', 'Die Stange endet in diesem Teil'],
+    [
+      'This part needs {} mm, but the joint to the next rod is expected at the nozzle after {} mm. Continue feeds the rest of this rod out as scrap, with the rod change on the way, and then makes the part from the new rod. If the rod is longer than the {} mm set in the feed card, stop and correct the setting.',
+      'Dieses Teil braucht {1} mm, der Stoß zur nächsten Stange wird aber schon nach {2} mm an der Düse erwartet. „Weiter“ fördert den Rest dieser Stange als Verschnitt heraus, mit dem Stangenwechsel dazwischen, und fertigt das Teil dann aus der neuen Stange. Ist die Stange länger als die {3} mm in der Karte „Vorschubmessung“, stoppen Sie und korrigieren Sie die Einstellung.',
+    ],
+    ['Rod joint in this part', 'Stangenstoß in diesem Teil'],
+    [
+      'The rod ended while this part is made. Its joint to the next rod will lie in the part, {} mm before the part’s end. Stop the part and take it out, or continue if the joint may stay in it.',
+      'Die Stange ist während dieses Teils zu Ende gegangen. Ihr Stoß zur nächsten Stange wird im Teil liegen, {1} mm vor dem Teilende. Stoppen Sie das Teil und nehmen Sie es heraus, oder fahren Sie fort, wenn der Stoß darin bleiben darf.',
+    ],
+    [
+      'Cut the wire off at the nozzle ({} mm), then continue. The rod’s end did not come: the rod is longer than set in the feed card.',
+      'Den Draht an der Düse abschneiden ({1} mm), dann fortsetzen. Das Stangenende kam nicht: Die Stange ist länger als in der Karte „Vorschubmessung“ eingestellt.',
     ],
     ['The rod is used up', 'Die Stange ist aufgebraucht'],
     [
@@ -838,6 +857,9 @@
     ['a work offset change (G10)', 'eine Änderung der Nullpunktverschiebung (G10)'],
     ['a move to a stored position (G28)', 'eine Fahrt zu einer gespeicherten Position (G28)'],
     ['a move to a stored position (G30)', 'eine Fahrt zu einer gespeicherten Position (G30)'],
+    ['inches (G20)', 'Zoll (G20)'],
+    ['a tool length offset (G43.1)', 'ein Werkzeuglängenversatz (G43.1)'],
+    ['another work offset (G{})', 'ein anderer Nullpunkt (G{1})'],
     ['a move in machine coordinates (G53)', 'eine Bewegung in Maschinenkoordinaten (G53)'],
     ['a system command ({})', 'ein Systembefehl ({1})'],
     ['a relative move (G91) on {}', 'eine relative Bewegung (G91) auf {1}'],

@@ -24,6 +24,8 @@
   const PAUSE = Object.freeze({
     ROD: 'rod' /* push the next rod in */,
     ROD_END: 'rodend' /* the rod is used up and rods are not pushed through one another */,
+    JOINT: 'joint' /* the rod is expected to end so that its joint would lie in the next part */,
+    INSIDE: 'inside' /* the rod ended while a part is made, and its joint will lie in this part */,
     SCRAP: 'scrap' /* cut off the scrap fed in front of the rod joint */,
     JAM: 'jam' /* the wheel disagrees with the command */,
   });
@@ -36,6 +38,8 @@
   const SCRAP_PAST_JOINT = 3;
   /* the part counts as crossing the joint when it ends closer than this to it */
   const JOINT_MARGIN = 1;
+  /* scrap is fed in steps of this length until the rod's tail is seen, when the sensor can't stop the move */
+  const SEEK_STEP = 20;
 
   /**
    * The wire feed target (program X) of a program line, or null when the line does not feed: no X, an
@@ -50,17 +54,16 @@
   }
 
   /**
-   * The wire a whole part uses: the furthest feed target in the program plus the cut allowance.
+   * The wire a whole part uses: the furthest feed target in the program.
    * @param {{t: string}[]} cmds program lines
-   * @param {number} [cutAllow]
    */
-  function partLength(cmds, cutAllow) {
+  function partLength(cmds) {
     let most = 0;
     for (const cmd of cmds) {
       const x = feedTarget(cmd.t);
       if (x != null && x > most) most = x;
     }
-    return most + (cutAllow || 0);
+    return most;
   }
 
   /**
@@ -112,6 +115,65 @@
   }
 
   /**
+   * Where the rod's tail and the joint behind it are expected before the sensor has seen the tail: from the rod
+   * length and the wire fed since the rod's front passed the sensor. Null when nothing can be said: no wire at the
+   * sensor, tail seen, no rod length, or the rod is longer than its setting. A rod that was in the machine before
+   * the app counted ends sooner than this, never later.
+   * @param {{wire: number | null, tailSeen: boolean, rodLen: number, used: number, sensorToExit: number,
+   *   probeWin: number}} input
+   * @returns {{tailIn: number, toExit: number} | null} mm of feed until each passes its place
+   */
+  function expectedJoint(input) {
+    if (input.wire !== 1 || input.tailSeen || !(input.rodLen > 0)) return null;
+    const tailIn = input.rodLen - input.used;
+    if (tailIn < -input.probeWin) return null;
+    return { tailIn: Math.max(0, tailIn), toExit: tailIn + input.sensorToExit };
+  }
+
+  /**
+   * Would a part that starts now end past the joint that is expected (see expectedJoint)?
+   * @param {{expected: ReturnType<typeof expectedJoint>, partLength: number, push: boolean, resume?: boolean}} input
+   */
+  const crossesExpected = (input) =>
+    !!input.expected &&
+    input.push &&
+    !input.resume &&
+    input.partLength > input.expected.toExit - JOINT_MARGIN;
+
+  /**
+   * The rod ended while a part is made: will its joint lie in this part? The check before the part can't know that
+   * when the rod's end comes sooner than expected.
+   * @param {{rod: ReturnType<typeof rodPosition>, left: number, push: boolean}} input left = wire this part still
+   *   needs (mm)
+   */
+  const jointInside = (input) =>
+    !!input.rod && input.push && input.rod.toExit > 0 && input.left > input.rod.toExit;
+
+  /**
+   * The next piece of the scrap that is fed before a part: up to the rod's tail while that is not seen yet, up to
+   * the rod change, or the rest. The caller feeds it, waits for the end of the move and asks again.
+   * @param {{left: number | null, seek: number}} scrap left = mm still to feed, null while the tail is not seen;
+   *   seek = mm after which the tail must have come
+   * @param {ReturnType<typeof rodPosition>} rod
+   * @param {{push: boolean, toX2: number, toX1: number, sensor: string}} cfg
+   * @returns {{seek: number} | {pause: string} | {feed: number, left: number} | null} null = all of it is out
+   */
+  function scrapStep(scrap, rod, cfg) {
+    let left = scrap.left;
+    if (left == null && rod) left = rod.toExit + SCRAP_PAST_JOINT;
+    if (left == null) {
+      if (!(scrap.seek > 0)) return null;
+      /* a probe move stops at the tail by itself; without it the tail must not run far past the sensor */
+      return { seek: cfg.sensor === 'probe' ? scrap.seek : Math.min(scrap.seek, SEEK_STEP) };
+    }
+    if (left < 0.05) return null;
+    const change = rodChange(rod, left, cfg);
+    if (change && 'pause' in change) return change;
+    const feed = change && 'split' in change ? change.split : left;
+    return { feed, left: left - feed };
+  }
+
+  /**
    * Compare what the wheel measured with what the feed commanded.
    * @param {number} commanded mm
    * @param {number} measured mm
@@ -140,7 +202,9 @@
     if (!rod) return null;
     if (cfg.push && !rod.newRod) {
       if (rod.pastX2) return { pause: PAUSE.ROD };
-      if (rod.past + len > cfg.toX2) return { split: cfg.toX2 + ROD_PAUSE_PAST_X2 - rod.past };
+      /* never more than the feed itself: the wire can't go back */
+      if (rod.past + len > cfg.toX2)
+        return { split: Math.min(len, cfg.toX2 + ROD_PAUSE_PAST_X2 - rod.past) };
     }
     if (!cfg.push && rod.past + len > cfg.toX1 - ROD_END_MARGIN) return { pause: PAUSE.ROD_END };
     return null;
@@ -204,6 +268,10 @@
     turnsHead,
     rodPosition,
     jointCheck,
+    expectedJoint,
+    crossesExpected,
+    jointInside,
+    scrapStep,
     feedCheck,
     rodChange,
     probeDue,

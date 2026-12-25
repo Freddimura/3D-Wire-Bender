@@ -12,7 +12,7 @@ The feed has V-groove rolls (90°), a toggle-clamp quick release on each pressur
   - Closed-loop top-ups, over-feed flags and the jam stop.
   - `G38.5` tail capture when the rod's end is due (rod length setting, 40 mm window).
   - Rod-change pause between the roll pairs, with the feed split so the pause lands at 62.5 mm.
-  - Scrap before a part that would cross the joint, and before 3D parts from the loose tail (setting allows them).
+  - Scrap before a part that would cross the joint (also when the joint is only expected), with the rod change on the way, and before 3D parts from the loose tail (setting allows them).
   - `$100` trend suggestion and counts-per-mm calibration.
   - Rod tracking without the Pico (from the machine's X).
   - Pico firmware (2026-12-07, see below).
@@ -102,6 +102,9 @@ The decisions in this section and the next ones (feed check, rod joint, rod chan
 2. **Old rod passes X2:** once the joint is ≥ 62.5 mm past the sensor, it has passed the X2 nip. At the next safe point (pins down, no bend running) and **before the joint reaches the X1 nip (155 mm after the sensor)**, the app pauses. Message: "Open the rear clamp, push in a new rod until it touches, close the clamp, continue." `Pn:P` must show again before continue is allowed.
 3. **Continue:** the joint is tracked by feed length (the encoder measures whichever rod is under the wheel; both move together).
 4. **Parts never span the joint.** The planner fills the remaining old-rod length with whole parts. The piece between the last part's end and the joint is scrap and is pushed out by the next feeds.
+   - Before a part (2026-12-25): with the tail past the sensor the joint is known (`jointCheck`). Before that it is expected from the rod length and the wire fed since the rod's front passed the sensor (`expectedJoint`); the app then asks before it feeds the rest of the rod out. That scrap goes in steps (`scrapStep`): to the tail with `G38.5`, to the rod change, then to 3 mm past the joint.
+   - While a part is made: a tail that comes sooner than expected stops the part when the joint will lie in it (`jointInside`).
+   - A joint that has left the nozzle is forgotten, so the next rod's end counts. With rods shorter than the 574 mm from the sensor to the nozzle, two joints can be in the machine at once: only the first is followed, and the next end counts once that one is out.
 5. **Loose tail:** once the joint has passed the X1 nip, the old rod is no longer gripped and can turn in the guides.
    - Default: parts that need A moves are not made from the loose tail.
    - Setting "3D parts from the tail (may twist)": allows them, with a warning.
