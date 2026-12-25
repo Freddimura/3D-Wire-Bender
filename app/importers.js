@@ -51,6 +51,8 @@
         ? p.r * p.phi
         : len(sub(p.k, p.a)) + len(sub(p.b, p.k));
 
+  const pathLength = (prims) => prims.reduce((sum, p) => sum + plen(p), 0);
+
   /* join primitives end to end; returns every chain, longest first */
   function chains(prims, tol) {
     const left = prims.filter((p) => plen(p) > tol * 0.01),
@@ -90,11 +92,66 @@
       }
       out.push({
         prims: ch,
-        length: ch.reduce((s, q) => s + plen(q), 0),
+        length: pathLength(ch),
         closed: ch.length > 1 && near(ch[0].a, ch[ch.length - 1].b),
       });
     }
     return out.sort((a, b) => b.length - a.length);
+  }
+
+  /* An arc up to this angle stays one bend: a little more than the machine bends in one go (154° in 5 mm wire). A tight
+     arc cut in two could not be bent at all, because the second half would have no straight to push on. */
+  const ONE_BEND = 155;
+  /* the pieces of a longer arc */
+  const ARC_PIECE = 120;
+
+  /* the path without its last bit of this length */
+  function shorten(prims, cut) {
+    const out = [...prims],
+      reach = (p) => (p.t === 'K' ? len(sub(p.b, p.k)) : plen(p));
+    while (out.length > 1 && reach(out[out.length - 1]) <= cut)
+      cut = Math.max(0, cut - plen(out.pop()));
+    const p = out[out.length - 1],
+      keep = Math.max(0, 1 - cut / reach(p));
+    out[out.length - 1] =
+      p.t === 'L'
+        ? { ...p, b: add(p.a, mul(sub(p.b, p.a), keep)) }
+        : p.t === 'A'
+          ? { ...p, b: add(p.c, rot(sub(p.a, p.c), p.n, p.phi * keep)), phi: p.phi * keep }
+          : { ...p, b: add(p.k, mul(sub(p.b, p.k), keep)), r: p.r * keep };
+    return out;
+  }
+
+  /* A closed outline as a wire with two ends and a gap between them: at its first point when straights meet there, else in
+     the middle of its longest straight. A wire that ends right at a bend is hard to make: nothing to push on or to hold. */
+  function openEnds(prims, gap) {
+    const room = prims.map((p) => (p.t === 'L' ? plen(p) : 0)),
+      longest = room.reduce((most, L, i) => (L > room[most] + 1e-6 ? i : most), 0),
+      asDrawn = room[0] > 0 && room[room.length - 1] > 2 * gap,
+      moved = !asDrawn && room[longest] > 2 * gap;
+    if (!moved) return { prims: shorten(prims, gap), moved };
+    const p = prims[longest],
+      middle = mul(add(p.a, p.b), 0.5);
+    const path = [
+      { ...p, a: middle },
+      ...prims.slice(longest + 1),
+      ...prims.slice(0, longest),
+      { ...p, b: middle },
+    ];
+    return { prims: shorten(path, gap), moved };
+  }
+
+  /* arcs that follow each other on one circle are one arc: an outline or a face that was cut there */
+  function joinArcs(prims) {
+    const out = [];
+    for (const p of prims) {
+      const q = out[out.length - 1],
+        same =
+          q && q.t === 'A' && p.t === 'A' && len(sub(q.c, p.c)) < 1e-3 && dot(q.n, p.n) > 1 - 1e-6;
+      if (same) out[out.length - 1] = { ...q, b: p.b, phi: q.phi + p.phi };
+      else out.push(p);
+    }
+    return out;
   }
 
   /* chain → bend points. Arcs give a point where their end tangents cross; sharp joints get the default radius. */
@@ -105,7 +162,13 @@
       notes = [];
     let split = 0,
       kinks = 0;
-    const prims = ch.prims;
+    const gap = o.gap || 2,
+      open = ch.closed ? openEnds(ch.prims, gap) : null,
+      prims = joinArcs(open ? open.prims : ch.prims);
+    if (open)
+      notes.push(
+        `The outline is closed. It starts ${open.moved ? 'in the middle of its longest straight' : 'at its first point'} and stops ${+gap.toFixed(2)} mm short so the ends don't touch.`,
+      );
     P(prims[0].a, defR);
     prims.forEach((p, i) => {
       if (i > 0) {
@@ -120,7 +183,7 @@
         }
       }
       if (p.t === 'A') {
-        const m = Math.max(1, Math.ceil(p.phi / (120 * D) - 1e-9));
+        const m = p.phi <= ONE_BEND * D ? 1 : Math.ceil(p.phi / (ARC_PIECE * D) - 1e-9);
         if (m > 1) split++;
         const ps = p.phi / m;
         let s = sub(p.a, p.c);
@@ -143,24 +206,9 @@
       }
       out.push(q);
     }
-    if (ch.closed && out.length > 2) {
-      const g = o.gap || 2,
-        a = out[out.length - 2],
-        b = out[out.length - 1],
-        d = [b.x - a.x, b.y - a.y, b.z - a.z],
-        L = len(d);
-      if (L > g * 2) {
-        b.x -= (d[0] / L) * g;
-        b.y -= (d[1] / L) * g;
-        b.z -= (d[2] / L) * g;
-        notes.push(
-          `The outline is closed. It starts at its first point and the last straight stops ${+g.toFixed(2)} mm short so the ends don't touch.`,
-        );
-      }
-    }
     if (split)
       notes.push(
-        `${split} arc${split > 1 ? 's' : ''} of 120° or more became two or more bends with no straight between them.`,
+        `${split} arc${split > 1 ? 's' : ''} of more than ${ONE_BEND}° became two or more bends with no straight between them.`,
       );
     if (kinks)
       notes.push(
@@ -904,7 +952,7 @@
     return { ok: true, ...stats(pts), pts, notes, units: 'mm, degrees', wireD: null };
   }
 
-  const API = { dxf, svg, lra, stats, chains, toPts, fromPrims: finish };
+  const API = { dxf, svg, lra, stats, chains, pathLength, toPts, fromPrims: finish };
   if (typeof module !== 'undefined') module.exports = API;
   else window.WBImp = API;
 })();

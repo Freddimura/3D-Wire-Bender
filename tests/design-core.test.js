@@ -433,3 +433,8 @@ test('every parametric shape makes a part the check accepts (coils: arcs meet wi
   assert.ok(c.r < c.R && c.R - c.r < 0.01, 'the bend radius rounds down to the micron');
   assert.equal(c.pts[0].r, M.defR);
 });
+
+test('a corner of an imported wire may take the machine radius, a wide curve keeps its own', () => {
+  assert.equal(D.widestCorner(2.5, 1), 5, 'twice the radius the machine bends to');
+  assert.equal(D.widestCorner(2.5, 2), 6, 'three times the wire');
+});

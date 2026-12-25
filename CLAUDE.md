@@ -121,9 +121,9 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `text-de-design.js` | `WBTextDEDesign` | Design's text in German beyond the checks and fixes (`text-de.js` has those): menus and dialogs, the sketch hints, locks and parameters, the collision rules, the geometry helper, the parts library, imports and exports, the drawing dialog, the shortcuts and the tour | **yes** |
 | `i18n.js` | `WBI18N` | German interface: rewrites the shown text and the hover help from a table (and `safety-de.js`, `text-de.js`, the `text-de-*.js` tables in its list `TABLES`), keeps the English in `data-en`; `say` and `t` give code the German of text that does not pass the page; dates and large numbers the German way | no |
 | `vendor/three/*` | `THREE` | 3D rendering | no |
-| `stepwire.js` | `WBStep` | STEP → bend points, radii, wire diameter | **yes** |
+| `stepwire.js` | `WBStep` | STEP → bend points, radii, wire diameter: follows the wire's round faces from one flat end to the other; from the straights alone when the bends have free-form faces; from the curves of a file without a solid | **yes** |
 | `stepexport.js` | `WBStepOut` | Wire part → exact STEP solid (cylinders, torus bends, end caps) | **yes** |
-| `importers.js` | `WBImp` | DXF, SVG (browser only), LRA import | **yes** (not SVG) |
+| `importers.js` | `WBImp` | DXF, SVG (browser only), LRA import; joins lines and arcs to a path and turns it into bend points, for `stepwire.js` too | **yes** (not SVG) |
 | `drawing.js` | `WBDraw` | 2D drawings (SVG/PDF), in the interface language | no |
 | `index.html`, `styles.css` | – | Page markup and styles | n/a |
 | `decimal-input.js` | – | Accepts a decimal comma in number fields | no |

@@ -18,6 +18,12 @@
       return l > 1e-15 ? mul(a, 1 / l) : [0, 0, 0];
     };
   const DEG = Math.PI / 180;
+  const TOUCH = 0.02; // mm: ends this close together meet
+  const SAME_R = 0.01; // mm: radii this close are the same
+  /** @param {number[]} p @param {number[]} q */
+  const meet = (p, q) => len(sub(p, q)) < TOUCH;
+  /** the readers of paths and arcs (importers.js), looked up when a file is read: it loads after this file */
+  const importers = () => root.WBImp || require('./importers.js');
 
   /* ---------- STEP text -> entities ---------- */
   function entities(text) {
@@ -206,7 +212,12 @@
           if (!o) continue;
           const ec = A(o[3].ref);
           if (!ec) continue;
-          out.push({ v1: ec[1] && ec[1].ref, v2: ec[2] && ec[2].ref, c: curveOf(ec[3].ref) });
+          out.push({
+            v1: ec[1] && ec[1].ref,
+            v2: ec[2] && ec[2].ref,
+            c: curveOf(ec[3].ref),
+            sense: ec[4] !== '.F.',
+          });
         }
       }
       return out;
@@ -248,8 +259,17 @@
           cyls.push({ o: p.o, z: p.z, r, t0: Math.min(...ts), t1: Math.max(...ts), face: id });
       } else if (st === 'TOROIDAL_SURFACE') {
         stats.tor++;
-        const p = ax2(sa[1].ref);
-        tors.push({ o: p.o, z: p.z, R: sa[2] * sc, r: sa[3] * sc });
+        const p = ax2(sa[1].ref),
+          tor = { o: p.o, z: p.z, R: sa[2] * sc, r: sa[3] * sc };
+        const circles = faceEdges(id)
+          .filter((ed) => T(ed.c) === 'CIRCLE')
+          .map(({ c, v1, v2, sense }) => ({
+            ...ax2(A(c)[1].ref),
+            sense,
+            p1: vpt(v1),
+            p2: vpt(v2),
+          }));
+        tors.push({ ...tor, arc: bendArc(tor, circles) });
       } else if (st === 'PLANE') {
         stats.plane++;
         const es = faceEdges(id);
@@ -390,66 +410,76 @@
     return { U, stats, cyls, tors, caps, prims, skipped };
   }
 
-  /* ---------- find the wire ---------- */
-  function findWire(text) {
-    let G;
-    try {
-      G = read(text);
-    } catch (e) {
-      return { ok: false, reason: e.message || 'The file could not be read.' };
+  /* ---------- the pieces of a wire ---------- */
+  /**
+   * A bend as its face says it: the arc of the wire's centre line, a piece as importers.js joins them. The circles round
+   * the wire are the two ends of the face; a circle along the wire (the seam, or a cut lengthwise) says which way round
+   * the torus the face goes. null when the edges do not say.
+   * @param {{o: number[], z: number[], R: number}} tor
+   * @param {any[]} circles the edges of the face that are circles: centre o, axis z, from p1 to p2 (null: not in the file),
+   *   sense: along the circle's own direction
+   */
+  function bendArc(tor, circles) {
+    /** @param {number[]} p from the axis of the torus to p */
+    const spoke = (p) => {
+      const d = sub(p, tor.o);
+      return sub(d, mul(tor.z, dot(d, tor.z)));
+    };
+    /** @param {number[]} u @param {number[]} v @param {number[]} n the turn from u to v about n, up to a full one */
+    const turn = (u, v, n) => {
+      const a = Math.atan2(dot(cross(u, v), n), dot(u, v));
+      return a > 1e-9 ? a : a + 2 * Math.PI;
+    };
+    const ends = /** @type {number[][]} */ ([]);
+    let along = null;
+    for (const c of circles) {
+      if (Math.abs(len(spoke(c.o)) - tor.R) < TOUCH) {
+        if (!ends.some((e) => meet(e, c.o))) ends.push(c.o);
+      } else if (c.p1 && c.p2)
+        along = { from: spoke(c.p1), to: spoke(c.p2), z: c.sense ? c.z : mul(c.z, -1) };
     }
-    const { U, stats, cyls, tors, caps, prims, skipped } = G;
-    const no = (why) => ({ ok: false, reason: why, stats, units: U.name });
-    if (!stats.faces) {
-      const IMP =
-        root.WBImp ||
-        (typeof require !== 'undefined'
-          ? (() => {
-              try {
-                return require('./importers.js');
-              } catch (e) {
-                return null;
-              }
-            })()
-          : null);
-      if (prims.length && IMP && IMP.fromPrims) {
-        const notes = [
-          'Read the wire path from its curves (a 3D sketch or centreline): straight lines become legs, arcs become bends with their radius.',
-        ];
-        for (const k in skipped)
-          notes.push(
-            `${skipped[k]} ${k === 'spline' ? 'curved spline' : k.toLowerCase()} piece${skipped[k] > 1 ? 's were' : ' was'} skipped${k === 'spline' ? ' (draw the path with lines and arcs)' : ''}.`,
-          );
-        const r = IMP.fromPrims(
-          prims.map((p) => ({ ...p })),
-          { defR: 2, gap: 0.2 },
-          U.name,
-          notes,
-        );
-        if (r.ok) return { ...r, wireD: null, path: true };
-        return no(r.reason);
-      }
-      return no(
-        skipped.spline
-          ? 'The path is made of curved splines. Draw the wire path with lines and arcs (or fillets) and export it again.'
-          : 'The file has no solid faces and no wire path. Export the wire as a solid body, or its centreline as a 3D sketch.',
+    if (ends.length !== 2 || !along) return null;
+    const half = turn(along.from, along.to, along.z) / 2,
+      middle = add(
+        mul(along.from, Math.cos(half)),
+        mul(cross(along.z, along.from), Math.sin(half)),
       );
-    }
-    if (!cyls.length)
-      return no(
-        `No round straight sections found (${describe(stats)}). A wire part is a solid swept circle: straight cylinders joined by bends.`,
+    const [a, b] = ends,
+      whole = turn(spoke(a), spoke(b), tor.z),
+      forward = turn(spoke(a), middle, tor.z) < whole;
+    return {
+      t: 'A',
+      a,
+      b,
+      c: tor.o,
+      r: tor.R,
+      n: forward ? tor.z : mul(tor.z, -1),
+      phi: forward ? whole : 2 * Math.PI - whole,
+    };
+  }
+
+  /** The bends of one wire radius. A bend cut lengthwise has two faces and counts once. @param {any[]} tors @param {number} r */
+  function bendArcs(tors, r) {
+    const arcs = /** @type {any[]} */ ([]);
+    for (const { r: tube, arc } of tors) {
+      if (!arc || Math.abs(tube - r) >= SAME_R) continue;
+      const again = arcs.some(
+        (q) =>
+          meet(q.c, arc.c) &&
+          (dot(q.n, arc.n) > 0
+            ? meet(q.a, arc.a) && meet(q.b, arc.b)
+            : meet(q.a, arc.b) && meet(q.b, arc.a)),
       );
-    /* dominant wire radius by total straight length */
-    const byR = new Map();
-    for (const c of cyls) {
-      const k = Math.round(c.r * 200) / 200;
-      byR.set(k, (byR.get(k) || 0) + (c.t1 - c.t0));
+      if (!again) arcs.push(arc);
     }
-    const r = [...byR.entries()].sort((a, b) => b[1] - a[1])[0][0];
-    const cs = cyls.filter((c) => Math.abs(c.r - r) < 0.01);
-    /* merge faces of the same straight section (split cylinders) */
+    return arcs;
+  }
+
+  /** The straight sections of one wire radius; faces of the same section (split cylinders) are merged. @param {any[]} cyls @param {number} r */
+  function straights(cyls, r) {
     const segs = [];
-    for (const c of cs) {
+    for (const c of cyls) {
+      if (Math.abs(c.r - r) >= SAME_R) continue;
       const z = c.z;
       let m = null;
       for (const s of segs) {
@@ -471,19 +501,108 @@
       }
       if (!m) segs.push({ o: c.o, z: c.z, t0: c.t0, t1: c.t1 });
     }
-    for (const s of segs) {
-      s.e = [add(s.o, mul(s.z, s.t0)), add(s.o, mul(s.z, s.t1))];
-      s.L = s.t1 - s.t0;
+    return segs
+      .map((s) => ({
+        z: s.z,
+        e: [add(s.o, mul(s.z, s.t0)), add(s.o, mul(s.z, s.t1))],
+        L: s.t1 - s.t0,
+      }))
+      .filter((s) => s.L > 1e-3);
+  }
+
+  /**
+   * The flat round ends of a wire of radius r.
+   * @param {any[]} caps
+   * @param {number} r
+   * @returns {{at: number[][], has: (p: number[]) => boolean}} their centres, and whether one is at p
+   */
+  function flatEnds(caps, r) {
+    const at = caps.filter((c) => Math.abs(c.r - r) < SAME_R).map((c) => c.c);
+    return { at, has: (p) => at.some((end) => meet(end, p)) };
+  }
+
+  /**
+   * A straight as pieces of a wire, cut at the flat round ends that lie inside it: two straights in one line that touch
+   * there have come out of straights() as one. Pieces without a length are nothing to chains().
+   * @param {{e: number[][], z: number[], L: number}} s
+   * @param {number[][]} ends
+   */
+  function cutStraight(s, ends) {
+    const along = (/** @type {number} */ t) => add(s.e[0], mul(s.z, t)),
+      cuts = ends
+        .map((p) => dot(sub(p, s.e[0]), s.z))
+        .filter((t, i) => t > 0 && t < s.L && meet(ends[i], along(t)))
+        .sort((a, b) => a - b);
+    return [...cuts, s.L].map((t, i) => ({ t: 'L', a: along(i ? cuts[i - 1] : 0), b: along(t) }));
+  }
+
+  /**
+   * A chain of pieces cut at every flat round end in it: wires that touch, or a wire whose own ends meet.
+   * @param {{prims: any[], closed: boolean}} chain
+   * @param {(p: number[]) => boolean} isEnd
+   * @returns {{prims: any[], closed: boolean}[]} closed: a ring without ends
+   */
+  function cutAtEnds({ prims, closed }, isEnd) {
+    const first = closed ? prims.findIndex((p) => isEnd(p.a)) : 0;
+    if (first < 0) return [{ prims, closed }];
+    const wires = /** @type {any[][]} */ ([]);
+    for (const p of [...prims.slice(first), ...prims.slice(0, first)]) {
+      if (!wires.length || isEnd(p.a)) wires.push([]);
+      wires[wires.length - 1].push(p);
     }
-    const segsOk = segs.filter((s) => s.L > 1e-3);
-    /* join ends: two straights meet at a bend when their lines cross and both tangent lengths match */
+    return wires.map((pieces) => ({ prims: pieces, closed: false }));
+  }
+
+  /* ---------- find the wire ---------- */
+  /**
+   * The bent wires whose round faces follow each other from one flat round end to the other, longest first. In a file
+   * with nothing but round faces also a frame that is closed in itself; elsewhere that could be a groove.
+   * @param {any} G the file (read)
+   */
+  function wiresByFaces({ stats, cyls, tors, caps }) {
+    const radii = /** @type {number[]} */ ([]),
+      wires = /** @type {any[]} */ ([]),
+      onlyRound = !stats.plane && !stats.other;
+    for (const { r } of onlyRound ? tors : caps)
+      if (!radii.some((k) => Math.abs(k - r) < SAME_R)) radii.push(r);
+    for (const r of radii) {
+      const ends = flatEnds(caps, r),
+        pieces = [
+          ...straights(cyls, r).flatMap((s) => cutStraight(s, ends.at)),
+          ...bendArcs(tors, r),
+        ];
+      for (const chain of importers().chains(pieces, TOUCH))
+        for (const { prims, closed } of cutAtEnds(chain, ends.has)) {
+          const whole = ends.has(prims[0].a) && ends.has(prims[prims.length - 1].b);
+          if (prims.some((p) => p.t === 'A') && (whole || (closed && onlyRound)))
+            wires.push({ r, prims, closed, length: importers().pathLength(prims) });
+        }
+    }
+    return wires.sort((a, b) => b.length - a.length);
+  }
+
+  /**
+   * The wire from its straight sections alone, for bends whose faces do not say enough (free-form faces, sharp corners):
+   * two straights meet at a bend when their lines cross and both tangent lengths match.
+   * @param {any} G the file (read)
+   * @returns {{r: number, pts: any[], count: number, notes: string[], reason?: string}}
+   */
+  function wireByStraights({ stats, cyls, tors, caps }) {
+    /* dominant wire radius by total straight length */
+    const byR = new Map();
+    for (const c of cyls) {
+      const k = Math.round(c.r * 200) / 200;
+      byR.set(k, (byR.get(k) || 0) + (c.t1 - c.t0));
+    }
+    const r = [...byR.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const segs = straights(cyls, r);
     const cand = [];
-    for (let i = 0; i < segsOk.length; i++)
-      for (let j = i + 1; j < segsOk.length; j++)
+    for (let i = 0; i < segs.length; i++)
+      for (let j = i + 1; j < segs.length; j++)
         for (const ea of [0, 1])
           for (const eb of [0, 1]) {
-            const A = segsOk[i],
-              B = segsOk[j],
+            const A = segs[i],
+              B = segs[j],
               pa = A.e[ea],
               pb = B.e[eb],
               da = mul(A.z, ea ? 1 : -1),
@@ -521,7 +640,7 @@
       for (let g = 0; g < 10000; g++) {
         if (seen.has(si)) break;
         seen.add(si);
-        const s = segsOk[si];
+        const s = segs[si];
         ch.push({ s, inEnd: se, outEnd: 1 - se });
         const k = si + ':' + (1 - se),
           l = link.get(k);
@@ -533,10 +652,10 @@
       }
       return ch;
     };
-    for (let i = 0; i < segsOk.length; i++)
+    for (let i = 0; i < segs.length; i++)
       for (const e of [0, 1])
         if (!seen.has(i) && !link.has(i + ':' + e)) chains.push(walk(i + ':' + e));
-    for (let i = 0; i < segsOk.length; i++)
+    for (let i = 0; i < segs.length; i++)
       if (!seen.has(i)) chains.push(walk(i + ':0')); /* closed loops */
     const clen = (ch) => ch.reduce((a, c) => a + c.s.L, 0);
     chains.sort((a, b) => clen(b) - clen(a));
@@ -548,20 +667,26 @@
     }
     const last = ch[ch.length - 1];
     pts.push({ p: last.s.e[last.outEnd], r: 0 });
+    const found = {
+      r,
+      pts: /** @type {any[]} */ ([]),
+      count: chains.length,
+      notes: /** @type {string[]} */ ([]),
+    };
     /* is it really a wire? both ends need a flat round cap of the wire radius */
-    const capAt = (p) => caps.some((c) => Math.abs(c.r - r) < 0.01 && len(sub(c.c, p)) < 0.02);
-    const endsCapped = capAt(pts[0].p) && capAt(pts[pts.length - 1].p);
-    if (!endsCapped)
-      return no(
-        `Found round sections of Ø${fx(2 * r)} mm, but their ends aren't round wire ends (flat caps), so this looks like a hole or shaft in another part, not a wire. (${describe(stats)})`,
-      );
+    const ends = flatEnds(caps, r);
+    if (!ends.has(pts[0].p) || !ends.has(pts[pts.length - 1].p))
+      return {
+        ...found,
+        reason: `Found round sections of Ø${fx(2 * r)} mm, but their ends aren't round wire ends (flat caps), so this looks like a hole or shaft in another part, not a wire. (${describe(stats)})`,
+      };
     /* bend radius cross-check with torus faces */
-    const notes = [];
     let torMatch = 0;
     for (const q of pts)
       if (q.th) {
         const t = tors.find(
-          (tor) => Math.abs(tor.r - r) < 0.01 && Math.abs(tor.R - q.r) < Math.max(0.02, q.r * 0.01),
+          (tor) =>
+            Math.abs(tor.r - r) < SAME_R && Math.abs(tor.R - q.r) < Math.max(0.02, q.r * 0.01),
         );
         if (t) {
           q.r = t.R;
@@ -570,39 +695,105 @@
       }
     const nb = pts.length - 2;
     if (nb && torMatch < nb)
-      notes.push(
+      found.notes.push(
         `${nb - torMatch} of ${nb} bends have no matching torus face; their radii were worked out from the straight ends.`,
       );
-    if (chains.length > 1)
+    const r4 = (v) => +v.toFixed(4) || 0;
+    found.pts = pts.map(({ p, r: R }) => ({ x: r4(p[0]), y: r4(p[1]), z: r4(p[2]), r: r4(R) }));
+    return found;
+  }
+
+  /**
+   * A wire drawn as a path without a solid: a 3D sketch, centreline curves.
+   * @param {any} G the file (read)
+   * @param {{defR?: number, gap?: number}} o
+   */
+  function wireFromCurves({ U, prims, skipped }, o) {
+    if (!prims.length)
+      return {
+        ok: false,
+        reason: skipped.spline
+          ? 'The path is made of curved splines. Draw the wire path with lines and arcs (or fillets) and export it again.'
+          : 'The file has no solid faces and no wire path. Export the wire as a solid body, or its centreline as a 3D sketch.',
+      };
+    const notes = [
+      'Read the wire path from its curves (a 3D sketch or centreline): straight lines become legs, arcs become bends with their radius.',
+    ];
+    for (const [kind, n] of Object.entries(skipped))
       notes.push(
-        `${chains.length} separate wire pieces found; imported the longest (${fx(clen(ch), 1)} mm of straights).`,
+        kind === 'spline'
+          ? `Skipped ${n} curved spline${n > 1 ? 's' : ''}: draw the path with lines and arcs.`
+          : `Skipped ${n} curve${n > 1 ? 's' : ''} of another kind (${kind.toLowerCase().replace(/_/g, ' ')}).`,
       );
-    if (byR.size > 1)
+    const r = importers().fromPrims(
+      prims.map((p) => ({ ...p })),
+      { defR: o.defR || 2, gap: o.gap },
+      U.name,
+      notes,
+    );
+    return r.ok ? { ...r, wireD: null, path: true } : r;
+  }
+
+  /**
+   * The wire in a STEP file: its bend points, radii and diameter, or why there is none.
+   * @param {string} text the file
+   * @param {{defR?: number, gap?: number}} [o] for a path without a solid, as for the other importers: the bend radius
+   *   of a sharp corner, and how far the ends of a closed path stay apart (mm)
+   */
+  function findWire(text, o = {}) {
+    let G;
+    try {
+      G = read(text);
+    } catch (e) {
+      /* a line that is cut off or points nowhere stops the reader somewhere in the middle */
+      const damaged = e instanceof TypeError;
+      return {
+        ok: false,
+        reason: damaged
+          ? 'The STEP file is damaged: some of its data is missing or cut off.'
+          : e.message || 'The file could not be read.',
+      };
+    }
+    const { U, stats, cyls } = G;
+    const no = (why) => ({ ok: false, reason: why, stats, units: U.name });
+    if (!stats.faces) {
+      const r = wireFromCurves(G, o);
+      return r.ok ? r : no(r.reason);
+    }
+    const wires = wiresByFaces(G);
+    if (!wires.length && !cyls.length)
+      return no(
+        `No round straight sections found (${describe(stats)}). A wire part is a solid swept circle: straight cylinders joined by bends.`,
+      );
+    const wire = wires.length
+      ? {
+          r: wires[0].r,
+          count: wires.length,
+          ...importers().toPts(wires[0], { defR: 0, gap: Math.max(2, 3 * wires[0].r) }),
+        }
+      : wireByStraights(G);
+    if (wire.reason) return no(wire.reason);
+    const { r, pts, notes } = wire,
+      size = importers().stats(pts);
+    if (wire.count > 1)
       notes.push(
-        `Round sections of other diameters were ignored (${[...byR.keys()]
-          .filter((k) => k !== r)
-          .map((k) => 'Ø' + fx(2 * k))
-          .join(', ')}).`,
+        `${wire.count} separate wire pieces found; imported the longest (${fx(size.length, 1)} mm).`,
+      );
+    const others = [...new Set(cyls.map((c) => Math.round(c.r * 200) / 200))].filter(
+      (k) => Math.abs(k - r) >= SAME_R,
+    );
+    if (others.length)
+      notes.push(
+        `Round sections of other diameters were ignored (${others.map((k) => 'Ø' + fx(2 * k)).join(', ')}).`,
       );
     if (stats.bodies > 1) notes.push(`The file has ${stats.bodies} solid bodies.`);
     if (stats.other)
       notes.push(`Other faces ignored: ${describe({ ...stats, cyl: 0, tor: 0, plane: 0 })}.`);
-    let dev = 0;
-    for (let k = 0; k < ch.length; k++) dev += ch[k].s.L;
-    for (const q of pts) if (q.th) dev += q.r * q.th;
-    const radii = [...new Set(pts.filter((q) => q.th).map((q) => +q.r.toFixed(3)))];
     return {
       ok: true,
       wireD: +(2 * r).toFixed(4),
-      pts: pts.map((q) => ({
-        x: +q.p[0].toFixed(4),
-        y: +q.p[1].toFixed(4),
-        z: +q.p[2].toFixed(4),
-        r: +(q.r || 0).toFixed(4),
-      })),
-      bends: nb,
-      length: dev,
-      radii,
+      pts,
+      ...size,
       notes,
       stats,
       units: U.name,
@@ -625,16 +816,28 @@
       qb = add(pb, mul(db, tb));
     return { ta, tb, d: len(sub(qa, qb)), S: mul(add(qa, qb), 0.5) };
   }
+  /* how messages call the other faces; every kind that is not here is free-form (splines) */
+  /** @type {Record<string, string>} */
+  const FACE_KIND = {
+    CONICAL_SURFACE: 'conical',
+    SPHERICAL_SURFACE: 'spherical',
+    SURFACE_OF_REVOLUTION: 'turned',
+    SURFACE_OF_LINEAR_EXTRUSION: 'extruded',
+  };
+  /** The faces of a file in words: "2 cylindrical, 1 torus, 2 flat faces". @param {any} s the counts (read) */
   function describe(s) {
-    const parts = [];
-    if (s.cyl) parts.push(`${s.cyl} cylindrical`);
-    if (s.tor) parts.push(`${s.tor} torus`);
-    if (s.plane) parts.push(`${s.plane} flat`);
-    for (const k in s.otherTypes || {})
-      parts.push(
-        `${s.otherTypes[k]} ${k.toLowerCase().replace(/_/g, ' ').replace(' surface', '')}`,
-      );
-    return parts.join(', ') + ' faces';
+    const counts = new Map([
+      ['cylindrical', s.cyl],
+      ['torus', s.tor],
+      ['flat', s.plane],
+    ]);
+    for (const [type, n] of Object.entries(s.otherTypes || {})) {
+      const kind = FACE_KIND[type] || 'free-form';
+      counts.set(kind, (counts.get(kind) || 0) + n);
+    }
+    const parts = [...counts].filter(([, n]) => n),
+      all = parts.reduce((sum, [, n]) => sum + n, 0);
+    return `${parts.map(([kind, n]) => `${n} ${kind}`).join(', ')} face${all === 1 ? '' : 's'}`;
   }
   function fx(v, d = 2) {
     let s = (+v).toFixed(d);

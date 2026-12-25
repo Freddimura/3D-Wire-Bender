@@ -3,7 +3,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { open, skipTour } = require('./helpers');
+const { open, skipTour, englishIn } = require('./helpers');
 
 const svg = (body) =>
   `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="200mm" viewBox="0 0 200 200">${body}</svg>`;
@@ -81,6 +81,77 @@ test('the queue shows its rods right after the start, and the empty program list
       ),
       /Noch kein G-Code/,
     );
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+  }
+});
+
+test('a STEP file: the window speaks German, and a wide curve keeps its radius', async () => {
+  const { context, page, errors, url, close } = await open();
+  try {
+    await context.addInitScript(() =>
+      window.localStorage.setItem('wirecam.app', JSON.stringify({ lang: 'de' })),
+    );
+    await page.goto(url);
+    await skipTour(page);
+    /* a corner of R 3, then a half circle of R 30 as two bends that touch */
+    const file = await page.evaluate(() => {
+      const pts = [
+        [0, 0, 0],
+        [40, 0, 3],
+        [40, 90, 30],
+        [-20, 90, 30],
+        [-20, 40, 0],
+      ].map(([x, y, r]) => ({ x, y, z: 0, r }));
+      return window.WBStepOut.toStep({ name: 'Haken', wireD: 2, pts }).text;
+    });
+    const choose = (name, text) =>
+      page
+        .locator('#imp')
+        .setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await choose('Haken.step', file);
+    await page.locator('#stepRad').waitFor();
+    assert.deepEqual(await englishIn(page, '#modal'), []);
+    assert.match(
+      await page.locator('#mbody').textContent(),
+      /Bögen über R 6 behalten ihren Radius/,
+    );
+    assert.equal(await page.locator('#stepRad').isChecked(), true);
+    await page.locator('[data-stepimp]').click();
+    assert.deepEqual(
+      await page.evaluate(() => window.WB.part().pts.map((p) => p.r)),
+      [2.5, 2.5, 30, 30, 2.5],
+    );
+    await page.waitForFunction(() =>
+      /„Haken“ importiert: 3 Biegungen/.test(document.body.textContent),
+    );
+
+    /* a closed path without a solid opens as far as this wire needs */
+    const corners = ['0.,0.', '60.,0.', '60.,40.', '0.,40.', '0.,0.'];
+    await choose(
+      'Rahmen.step',
+      `ISO-10303-21;\nDATA;\n#1=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));
+${corners.map((xy, i) => `#${i + 2}=CARTESIAN_POINT('',(${xy},0.));`).join('\n')}
+#9=POLYLINE('',(#2,#3,#4,#5,#6));\nENDSEC;`,
+    );
+    await page.locator('[data-stepimp]').waitFor();
+    assert.deepEqual(await englishIn(page, '#modal'), []);
+    assert.match(await page.locator('#mbody').textContent(), /endet 3 mm vorher/);
+    await page.locator('[data-stepimp]').click();
+    assert.deepEqual(await page.evaluate(() => window.WB.part().pts.map((p) => [p.x, p.y, p.r])), [
+      [0, 0, 2.5],
+      [60, 0, 2.5],
+      [60, 40, 2.5],
+      [0, 40, 2.5],
+      [0, 3, 2.5],
+    ]);
+
+    /* a file without a wire says why, in German too */
+    await choose('Platte.step', file.replace(/=PLANE\(/g, '=CONICAL_SURFACE('));
+    await page.locator('#mbody p').first().waitFor();
+    assert.deepEqual(await englishIn(page, '#modal'), []);
+    assert.match(await page.locator('#mbody').textContent(), /2 kegelige Flächen/);
     assert.deepEqual(errors, []);
   } finally {
     await close();
