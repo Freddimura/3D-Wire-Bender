@@ -122,26 +122,38 @@ test('lift moves: the fast wire-to-arm transform in the collision check matches 
     model: [{ n: 'Arm block', g: 'lift', t: 'box', min: [-60, -6, -30], max: [-5, 6, -12] }],
   });
   const R = S.plan(part, P2, { optimize: false });
-  const ctx = { P: P2, T: R.T, M: R.M };
-  const prims = R.M.prims.filter((q) => (q.g === 'lift' || q.g === 'disc') && !q.gen);
+  /* the arm block alone, without the pins, the disc and the bushing the planner adds */
+  const block = R.M.prims.find((q) => q.n === 'Arm block'),
+    { bmin, bmax } = block,
+    none = { fixed: [], head: [], disc: [] },
+    M = {
+      Rhead: R.M.Rhead,
+      Rdisc: R.M.Rdisc,
+      prims: [block],
+      groups: { ...none, lift: [block] },
+      clusters: { ...none, lift: [{ g: 'lift', bmin, bmax, prims: [block] }] },
+    },
+    ctx = { P: P2, T: R.T, M };
   let checked = 0;
   for (const m of R.moves.filter((x) => x.kind === 'lift')) {
     const st = m.at(0.5),
-      segs = Dist.segClear(st, ctx),
-      pts = st.W.p;
-    for (let i = 0; i < segs.length; i++) {
-      const s = segs[i];
-      if (!s || !prims.includes(s.prim)) continue;
+      { p: pts, lam } = st.W;
+    for (let i = 0; i < pts.length - 1; i++) {
+      /* one segment of the wire by itself */
+      const alone = { p: [pts[i], pts[i + 1]], lam: [lam[i], lam[i + 1]] },
+        s = Dist.clearance({ ...st, W: alone }, ctx);
+      /* wire at the die doesn't count, and far away only the boxes are compared */
+      if (!s.prim || s.c > 35) continue;
       let best = Infinity;
       for (let k = 0; k <= 400; k++) {
         const t = k / 400,
           w = pts[i].map((v, j) => v + (pts[i + 1][j] - v) * t),
-          g = Dist.toGroup(w, s.prim.g, st, P2);
-        best = Math.min(best, pointDist(g, s.prim));
+          g = Dist.toGroup(w, 'lift', st, P2);
+        best = Math.min(best, pointDist(g, block));
       }
-      near(s.c, best - R.T.wr, 0.05, `segment ${i} to ${s.prim.n}`);
+      near(s.c, best - R.T.wr, 0.05, `segment ${i} to the arm block`);
       checked++;
     }
   }
-  assert.ok(checked > 0, 'some segments were within reach of the arm block');
+  assert.ok(checked > 30, `${checked} segments were within reach of the arm block`);
 });

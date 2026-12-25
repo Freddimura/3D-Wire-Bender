@@ -3822,6 +3822,7 @@
 
   let draftT;
   /* live machine check while drawing: after each settled change, the part is simulated in a worker (first collision only) */
+  const SETTLED = 250; // ms without another change; a check takes about a tenth of that
   let mcT = null,
     mcJob = null,
     mcRes = null,
@@ -3836,7 +3837,7 @@
     mcT = setTimeout(() => {
       mcT = null;
       machCheck();
-    }, 900);
+    }, SETTLED);
     try {
       if (FXA.st === 'busy' && FXA.base !== JSON.stringify(part.pts) && FX && FX.headless)
         fxAutoCancel();
@@ -4175,7 +4176,7 @@
         return false;
       }
       if (x.errs) return false;
-      const job = fxCheck(x.pts, null, 'auto', { quick: true, bg: true });
+      const job = fxCheck(x.pts, null, 'auto', { quick: true, verdict: true, bg: true });
       if (!job) return null;
       run.jobs.add(job);
       const r = await job.catch(() => null);
@@ -4518,7 +4519,7 @@
     RM.Ls.forEach((L, j) => RM.dirs.forEach((d, k) => q.push({ k, j, L })));
     let qi = 0,
       done = 0;
-    const K = Math.max(2, WBProgram.par ? WBProgram.par() : 2),
+    const K = Math.max(2, WBProgram.questions ? WBProgram.questions() : 2),
       alive = () => RM.tok === tok && mode === 'draw';
     const advance = () => {
       done++;
@@ -4532,28 +4533,34 @@
         reachLeg.innerHTML = `<b>Where next</b> · simulating… ${Math.round((done / q.length) * 100)} %`;
       }
     };
+    /* resolves to what the point gives, or null when nobody waits for it any more */
+    const ask = async (t) => {
+      if (!alive()) return null;
+      const pnt = a.clone().addScaledVector(RM.dirs[t.k].d, t.L),
+        np = { x: rnd(pnt.x), y: rnd(pnt.y), z: rnd(pnt.z), r: M.defR },
+        src = part.pts.map((p) => ({ x: p.x, y: p.y, z: p.z, r: p.r })),
+        pts = drawFrom === 'start' ? [np, ...src] : [...src, np];
+      const job = WBProgram.check(
+        { name: part.name, material: part.material, wireD: part.wireD, pts },
+        null,
+        { dir: 'auto', verdict: true },
+      );
+      RM.jobs.add(job);
+      const r = await job.catch(() => null);
+      if (!alive()) return null;
+      RM.jobs.delete(job);
+      return !r ? 'err' : r.coll ? 'hit' : r.errors.length ? 'err' : 'ok';
+    };
+    const middle = {}; // the answer of each direction's middle distance: when that hits, so does the far one
     const one = async () => {
       while (qi < q.length && alive()) {
-        const t = q[qi++];
-        if (t.j === 2 && RM.res[t.k + ':1'] === 'hit') {
-          RM.res[t.k + ':2'] = 'hit';
-          advance();
-          continue;
-        }
-        const pnt = a.clone().addScaledVector(RM.dirs[t.k].d, t.L),
-          np = { x: rnd(pnt.x), y: rnd(pnt.y), z: rnd(pnt.z), r: M.defR },
-          src = part.pts.map((p) => ({ x: p.x, y: p.y, z: p.z, r: p.r })),
-          pts = drawFrom === 'start' ? [np, ...src] : [...src, np];
-        const job = WBProgram.check(
-          { name: part.name, material: part.material, wireD: part.wireD, pts },
-          null,
-          { dir: 'auto' },
-        );
-        RM.jobs.add(job);
-        const r = await job.catch(() => null);
+        const t = q[qi++],
+          hitBefore = t.j === 2 && (await middle[t.k]) === 'hit',
+          answer = hitBefore ? 'hit' : ask(t);
+        if (t.j === 1) middle[t.k] = answer;
+        const st = await answer;
         if (!alive()) return;
-        RM.jobs.delete(job);
-        RM.res[t.k + ':' + t.j] = !r ? 'err' : r.coll ? 'hit' : r.errors.length ? 'err' : 'ok';
+        RM.res[t.k + ':' + t.j] = st;
         advance();
       }
     };
@@ -6571,7 +6578,7 @@
       el.className = 'shchk';
       el.innerHTML = '<span class="mute">Simulating…</span>';
     }
-    shT = setTimeout(shCheck, 600);
+    shT = setTimeout(shCheck, SETTLED);
   }
   function shRun(pts, onp) {
     if (!window.WBProgram || !WBProgram.check) return null;
@@ -6815,7 +6822,7 @@
         pts: pts.map((p) => ({ x: p.x, y: p.y, z: p.z, r: p.r })),
       },
       onp,
-      { dir: dir || 'auto', bg: !!(FX && FX.headless) || !!(o && o.bg), quick: !!(o && o.quick) },
+      { ...o, dir: dir || 'auto', bg: !!(FX && FX.headless) || !!(o && o.bg) },
     );
   }
   function fxOpen() {
@@ -6922,7 +6929,7 @@
       const b = JSON.stringify(part.pts);
       if (FXA.base === b && FXA.st !== 'idle') return fixChipRender();
       fxAuto('D:' + b);
-    }, 500);
+    }, SETTLED);
   }
   function fixChipAt() {
     const r = mcRes;
@@ -7684,7 +7691,7 @@
       if (o2) o2.innerHTML = fxOutcome(r);
       const row = $(`#fxBody [data-fxc="${k}"] b`);
       if (row) row.textContent = fxDesc(c);
-    }, 500);
+    }, SETTLED);
   }
   async function libSaveRaw(p, name) {
     const keep = part,

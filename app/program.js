@@ -2008,11 +2008,12 @@
   }
 
   /* ---------- planning ---------- */
+  const SETTLED = 150; // ms without another change, then the part is planned again
   function invalidate() {
     syncDesign();
     stale = true;
     clearTimeout(runT);
-    if (visible()) runT = setTimeout(run, 350);
+    if (visible()) runT = setTimeout(run, SETTLED);
   }
   function chip(cls, text) {
     const c = $('#pChip');
@@ -4763,6 +4764,8 @@
           stopAtHit: true,
           bg: !!o.bg,
           ...(o.quick ? { quick: true } : {}),
+          /* only whether it bends without a hit or an error (sim-plan.js) */
+          ...(o.verdict ? { verdict: true } : {}),
         },
         onp,
       );
@@ -4777,8 +4780,9 @@
       if (P.simpleModel) return 'simple model';
       return builtin ? builtin.name : 'built-in model';
     },
-    /* how many plans can run at once (workers) */
+    /* how many plans can run at once (workers), and how many short questions (verdict) */
     par: () => planningWorkers.parallelism,
+    questions: () => planningWorkers.questions,
     /* resume at design bend dn; x = where the machine last reported X (if known). Returns the text and the first move index. */
     /* the program that finishes a stopped part from design bend dn; at = where Y, Z and A stand now (work
        coordinates). check.hit = the way from there to the bend touches the machine (sim.js resumeMoves) */
@@ -4992,7 +4996,7 @@
     renderTool();
     if (visible()) {
       clearTimeout(runT);
-      runT = setTimeout(run, 450);
+      runT = setTimeout(run, SETTLED);
     }
   });
   function onWS(w) {

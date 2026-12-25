@@ -145,23 +145,7 @@
       "count": 1
     }
   },
-  "app/sim-accuracy.js": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "app/sim-distance.js": {
-    "max-params": {
-      "count": 2
-    }
-  },
   "app/sim-nest.js": {
-    "complexity": {
-      "count": 1
-    },
     "no-loop-func": {
       "count": 1
     }
@@ -173,13 +157,7 @@
   },
   "app/sim.js": {
     "complexity": {
-      "count": 9
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
+      "count": 6
     }
   },
   "app/stepexport.js": {

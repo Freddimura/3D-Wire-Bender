@@ -1,7 +1,6 @@
 /* Wire Bender planner (sim.js), part: wire kinematics: feeding, the fork and pins around the wire, the wire bent round the
    die, and the pose of the pin lift arm.
-   No DOM; also runs in Node and in the planning worker. Split out of sim.js along its sections: the code is
-   unchanged, sim.js loads it and re-exports what its callers use. */
+   No DOM; also runs in Node and in the planning worker. sim.js re-exports what its callers use. */
 (function (root) {
   'use strict';
   const load = typeof require !== 'undefined' ? require : null;
@@ -65,58 +64,139 @@
     }
     return null;
   }
+  /* ---------------- pins beside the wire, in the bend plane ---------------- */
+  /* The wire as 2D segments, for a search that turns a pin along its circle. Every step of such a search measures from
+     the pin centre to the nearest segment. As the search closes in on a small arc, only the segments that can still be
+     nearest somewhere on that arc are measured. */
+  const FLAT = { xy: new Float64Array(1024), n: 0 };
+  /** @typedef {{which: Int32Array, sq: Float64Array, n: number}} Near the segments that can still be nearest */
+  /** @returns {Near} */
+  const nearList = () => ({ which: new Int32Array(256), sq: new Float64Array(256), n: 0 });
+  const NEAR = [nearList(), nearList()];
+  function flatStart() {
+    FLAT.n = 0;
+  }
+  function flatAdd(ax, ay, bx, by) {
+    const j = 4 * FLAT.n++;
+    if (j + 4 > FLAT.xy.length) {
+      const more = new Float64Array(2 * FLAT.xy.length);
+      more.set(FLAT.xy);
+      FLAT.xy = more;
+    }
+    FLAT.xy[j] = ax;
+    FLAT.xy[j + 1] = ay;
+    FLAT.xy[j + 2] = bx;
+    FLAT.xy[j + 3] = by;
+  }
+  /** @param {Near} near */
+  function nearAll(near) {
+    if (near.which.length < FLAT.n) {
+      near.which = new Int32Array(2 * FLAT.n);
+      near.sq = new Float64Array(2 * FLAT.n);
+    }
+    near.n = FLAT.n;
+    for (let k = 0; k < near.n; k++) near.which[k] = k;
+  }
+  /* distance from (px, py) to the nearest segment, a rounding error off at most (exactDist has the exact figure). The
+     next points are within reach of this one: segments that can't be nearest there are dropped. */
+  /** @param {Near} near */
+  function nearDist(near, px, py, reach) {
+    const { which, sq } = near,
+      { xy } = FLAT;
+    let least = Infinity;
+    for (let k = 0; k < near.n; k++) {
+      const j = 4 * which[k],
+        ax = xy[j],
+        ay = xy[j + 1],
+        ux = xy[j + 2] - ax,
+        uy = xy[j + 3] - ay,
+        l2 = ux * ux + uy * uy;
+      let t = l2 ? ((px - ax) * ux + (py - ay) * uy) / l2 : 0;
+      t = t > 0 ? (t < 1 ? t : 1) : 0;
+      const dx = ax + ux * t - px,
+        dy = ay + uy * t - py,
+        d2 = dx * dx + dy * dy;
+      sq[k] = d2;
+      if (d2 < least) least = d2;
+    }
+    const d = Math.sqrt(least);
+    if (reach < Infinity) {
+      const lim = d + 2 * reach + 1e-6,
+        lim2 = lim * lim;
+      let m = 0;
+      for (let k = 0; k < near.n; k++) if (sq[k] <= lim2) which[m++] = which[k];
+      near.n = m;
+    }
+    return d;
+  }
+  /* the same distance to the last bit as the search has always worked it out */
+  /** @param {Near} near */
+  function exactDist(near, px, py) {
+    const { xy } = FLAT;
+    let b = Infinity;
+    for (let k = 0; k < near.n; k++) {
+      const j = 4 * near.which[k],
+        ax = xy[j],
+        ay = xy[j + 1],
+        ux = xy[j + 2] - ax,
+        uy = xy[j + 3] - ay,
+        l2 = ux * ux + uy * uy;
+      let t = l2 ? ((px - ax) * ux + (py - ay) * uy) / l2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      const d = Math.hypot(ax + ux * t - px, ay + uy * t - py);
+      if (d < b) b = d;
+    }
+    return b;
+  }
+  const NOISE = 1e-9; // mm: closer than this, nearDist can't tell which is larger
   /* fork angle: the disc angle at which both pins are the same distance from the wire (the fork centred on it) */
-  function pinGaps(xy, z, T, P) {
+  /* how much farther the leading pin is from the wire than the other one with the fork at z: only its sign counts. The
+     next angles are within span degrees of z. */
+  function forkLean(z, span, T, P) {
     const r = P.pinR,
       a1 = (z + P.pinAng) * DEG,
       a2 = (z - P.pinAng) * DEG,
-      p1 = [r * Math.cos(a1), r * Math.sin(a1)],
-      p2 = [r * Math.cos(a2), r * Math.sin(a2)];
-    const dl = (p) => {
-      let b = Infinity;
-      for (const [a, c] of xy) {
-        const ux = c[0] - a[0],
-          uy = c[1] - a[1],
-          l2 = ux * ux + uy * uy;
-        let t = l2 ? ((p[0] - a[0]) * ux + (p[1] - a[1]) * uy) / l2 : 0;
-        t = Math.max(0, Math.min(1, t));
-        const d = Math.hypot(a[0] + ux * t - p[0], a[1] + uy * t - p[1]);
-        if (d < b) b = d;
-      }
-      return b;
-    };
-    return [dl(p1) - T.hr - T.wr, dl(p2) - T.hr - T.wr];
+      x1 = r * Math.cos(a1),
+      y1 = r * Math.sin(a1),
+      x2 = r * Math.cos(a2),
+      y2 = r * Math.sin(a2),
+      reach = r * span * DEG,
+      lean = nearDist(NEAR[0], x1, y1, reach) - nearDist(NEAR[1], x2, y2, reach);
+    if (Math.abs(lean) > NOISE) return lean;
+    return exactDist(NEAR[0], x1, y1) - T.hr - T.wr - (exactDist(NEAR[1], x2, y2) - T.hr - T.wr);
   }
-  /* wire segments in the bend plane (head frame), as 2D pairs */
-  function forkXY(W, A, P) {
+  /* wire segments in the bend plane (head frame), as flat 2D segments */
+  function forkWire(W, A) {
     const ca = Math.cos(A * DEG),
       sa = Math.sin(A * DEG),
-      H = (p) => [p[0], p[1] * ca + p[2] * sa, -p[1] * sa + p[2] * ca],
-      out = [];
-    for (let i = 0; i < W.p.length - 1; i++) {
-      const a = H(W.p[i]),
-        b = H(W.p[i + 1]);
-      if (Math.abs(a[2]) < 3 && Math.abs(b[2]) < 3)
-        out.push([
-          [a[0], a[1]],
-          [b[0], b[1]],
-        ]);
+      { p } = W;
+    flatStart();
+    let ax = 0,
+      ay = 0,
+      az = Infinity;
+    for (let i = 0; i < p.length; i++) {
+      const q = p[i],
+        x = q[0],
+        y = q[1] * ca + q[2] * sa,
+        z = -q[1] * sa + q[2] * ca;
+      if (i && Math.abs(az) < 3 && Math.abs(z) < 3) flatAdd(ax, ay, x, y);
+      ax = x;
+      ay = y;
+      az = z;
     }
-    return out;
   }
-  function balanceFork(xy, z0, T, P) {
-    if (xy.length < 2) return z0;
+  function balanceFork(z0, T, P) {
+    if (FLAT.n < 2) return z0;
     let lo = z0 - 15,
       hi = z0 + 15;
-    const f = (z) => {
-      const g = pinGaps(xy, z, T, P);
-      return g[0] - g[1];
-    };
-    let flo = f(lo);
-    if (flo * f(hi) > 0) return z0;
+    nearAll(NEAR[0]);
+    nearAll(NEAR[1]);
+    /* the pins stay within 30 degrees of where the fork starts */
+    let flo = forkLean(lo, 30, T, P);
+    if (flo * forkLean(hi, 30, T, P) > 0) return z0;
     for (let k = 0; k < 40; k++) {
       const m = (lo + hi) / 2,
-        fm = f(m);
+        fm = forkLean(m, (hi - lo) / 2, T, P);
       if (fm * flo <= 0) {
         hi = m;
       } else {
@@ -129,7 +209,8 @@
   function forkAngle(W, A, T, P) {
     const c = crossAt(W, A, P.pinR);
     if (!c || Math.abs(c.ang) >= 60) return 0;
-    return balanceFork(forkXY(W, A, P), c.ang, T, P);
+    forkWire(W, A);
+    return balanceFork(c.ang, T, P);
   }
   /* Step bends use the shifted pins: only the pushing pin is next to the wire (the other is 2 x pinAng behind),
    so any curve works. Find the pusher angle that leaves gap gs to the wire on the outside of the bend (side s),
@@ -142,53 +223,55 @@
     const xy = pinSlabXY(W, A, T, P),
       cross = slabCross(xy, pinReachR(T, P)),
       w0 = cross ?? 0;
-    const g = (z) => {
-      const r = P.pinR,
-        a = z * DEG,
-        p = [r * Math.cos(a), r * Math.sin(a)];
-      let b = Infinity;
-      for (const [u, v] of xy) {
-        const ux = v[0] - u[0],
-          uy = v[1] - u[1],
-          l2 = ux * ux + uy * uy;
-        let t = l2 ? ((p[0] - u[0]) * ux + (p[1] - u[1]) * uy) / l2 : 0;
-        t = Math.max(0, Math.min(1, t));
-        const d = Math.hypot(u[0] + ux * t - p[0], u[1] + uy * t - p[1]);
-        if (d < b) b = d;
-      }
-      return b - T.hr - T.wr;
-    };
-    /* from 70° behind the crossing, turn toward it in 1° steps to the first angle within target of the wire,
-       then bisect that step: the first contact the pusher makes, even where the curve doubles back */
-    const solve = (target) => {
-      const far0 = w0 - s * 70;
-      if (g(far0) < target) return far0;
-      let far = far0;
-      for (let k = 1; k <= 70; k++) {
-        const near = far0 + s * k;
-        if (g(near) < target) {
-          for (let j = 0; j < 40; j++) {
-            const m = (near + far) / 2;
-            if (g(m) >= target) far = m;
-            else return bisect(m, far, target);
-          }
-          return far;
-        }
-        far = near;
-      }
-      return far;
-    };
-    const bisect = (near, far, target) => {
-      for (let k = 0; k < 50; k++) {
-        const m = (near + far) / 2;
-        if (g(m) >= target) far = m;
-        else near = m;
-      }
-      return far;
-    };
-    const zp = solve(gs),
-      zt = solve(0);
+    flatStart();
+    for (const [u, v] of xy) flatAdd(u[0], u[1], v[0], v[1]);
+    const zp = firstTouch(w0 - s * 70, s, gs, T, P),
+      zt = firstTouch(w0 - s * 70, s, 0, T, P);
     return { zs: zp - s * P.pinAng, lost: Math.abs(zp - zt), zp, reach: cross != null };
+  }
+  /* is the pusher at angle z closer than target to the wire? The next angles are within span degrees of z. PUSH.gap:
+     how close it is */
+  const PUSH = { gap: 0.5 };
+  function closerThan(z, target, span, T, P) {
+    const r = P.pinR,
+      a = z * DEG,
+      x = r * Math.cos(a),
+      y = r * Math.sin(a),
+      gap = nearDist(NEAR[0], x, y, r * span * DEG) - T.hr - T.wr;
+    PUSH.gap = gap;
+    if (Math.abs(gap - target) > NOISE) return gap < target;
+    return exactDist(NEAR[0], x, y) - T.hr - T.wr < target;
+  }
+  /* from far0, turn toward the wire in 1° steps (at most 70) to the first angle within target of it, then bisect that
+     step: the first contact the pusher makes, even where the curve doubles back. The pin's gap can't close faster than
+     the pin moves, so steps that can't reach the target yet are passed over. */
+  function firstTouch(far0, s, target, T, P) {
+    nearAll(NEAR[0]);
+    if (closerThan(far0, target, 71, T, P)) return far0;
+    const perDeg = P.pinR * DEG;
+    let k = 0;
+    for (;;) {
+      k += Math.max(1, Math.floor((PUSH.gap - target) / perDeg - 1e-6));
+      if (k > 70) return far0 + s * 70;
+      if (closerThan(far0 + s * k, target, 71 - k, T, P)) break;
+    }
+    const near = far0 + s * k;
+    let far = k > 1 ? far0 + s * (k - 1) : far0;
+    nearAll(NEAR[0]);
+    for (let j = 0; j < 40; j++) {
+      const m = (near + far) / 2;
+      if (!closerThan(m, target, 1, T, P)) far = m;
+      else return halve(m, far, target, T, P);
+    }
+    return far;
+  }
+  function halve(near, far, target, T, P) {
+    for (let k = 0; k < 50; k++) {
+      const m = (near + far) / 2;
+      if (!closerThan(m, target, Math.abs(far - near) / 2, T, P)) far = m;
+      else near = m;
+    }
+    return far;
   }
   /* the wire in the head frame cut to the height the pins cover (discTop to pinTop, widened by the wire radius),
    as 2D segments in the bend plane, root first */
@@ -280,10 +363,13 @@
   function legAngle(z, T, P, phi0 = -P.pinAng) {
     const phi = phi0 + z;
     if (pushGap(0, phi, T, P) <= 0) return 0;
+    const start = Math.floor(z - 30),
+      quick = legCell(start, phi, T, P);
+    if (quick >= 0) return quick;
     /* the first zero from 0 up (the gap is a sinusoid in al): 1° steps from a little below the answer (the leg is
        within about 20° of the disc travel), then bisect */
     let lo = 0;
-    for (let g = Math.floor(z - 30); g > 0; g -= 15)
+    for (let g = start; g > 0; g -= 15)
       if (pushGap(g, phi, T, P) > 0) {
         lo = g;
         break;
@@ -297,6 +383,43 @@
       else hi = m;
     }
     return (lo + hi) / 2;
+  }
+  /* The same answer as the search in legAngle, without the search. The gap is rho cos(al + psi) + Rc + hr + wr, so its
+     first zero has a closed form; the 40 halvings of a 1° step end in the cell of 2^-40° that holds it. The gap's sign
+     at that cell's ends (and at the whole degrees round it) proves that the search ends there too. -1 when it does not. */
+  const HALVINGS = 2 ** 40;
+  function legCell(start, phi, T, P) {
+    const u = P.pinR * Math.sin(phi * DEG) - T.Rc,
+      v = P.pinR * Math.cos(phi * DEG) + T.rn,
+      c = -(T.Rc + T.hr + T.wr) / Math.sqrt(u * u + v * v);
+    if (!(c > -1 && c < 1)) return -1;
+    let a = (Math.acos(c) - Math.atan2(v, u)) / DEG;
+    if (a < 0) a += 360;
+    const deg = Math.floor(a);
+    if (!(a > 0 && deg < 179 && start <= deg)) return -1;
+    const lo = deg + Math.floor((a - deg) * HALVINGS) / HALVINGS,
+      hi = lo + 1 / HALVINGS;
+    if (
+      pushGap(lo, phi, T, P) > 0 &&
+      pushGap(hi, phi, T, P) <= 0 &&
+      (lo === deg || pushGap(deg, phi, T, P) > 0) &&
+      (hi === deg + 1 || pushGap(deg + 1, phi, T, P) <= 0)
+    )
+      return (lo + hi) / 2;
+    return -1;
+  }
+  /**
+   * How much faster than the disc the leg can turn in a plain bend, at most. With d = phi - al the leg's rate is
+   * pinR cos(d) / (pinR cos(d) + rn cos(al) - Rc sin(al)), and sin(d) is limited by the gap being 0.
+   * @param {{hr: number, wr: number, rn: number, Rc: number}} T tooling
+   * @param {{pinR: number}} P machine profile
+   * @returns {number} Infinity when there is no such limit
+   */
+  function legLead(T, P) {
+    const e = Math.hypot(T.rn, T.Rc),
+      sd = (e + T.Rc + T.hr + T.wr) / P.pinR,
+      q = sd < 1 ? P.pinR * Math.sqrt(1 - sd * sd) : 0;
+    return q > e ? 1 / (1 - e / q) : Infinity;
   }
   /**
    * The disc travel (deg) that bends the leg to al (deg, springback included): the inverse of legAngle.
@@ -453,6 +576,7 @@
     headToLift,
     lamMax,
     legAngle,
+    legLead,
     liftArm,
     liftPose,
     liftToHead,

@@ -3,6 +3,9 @@
 /* Planning worker pool with a local fallback for Program. */
 window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
   let builtinModel = null;
+  /* A worker gets up to this many short questions (does the part clear, yes or no: opt.verdict) at once. Each takes a few
+     milliseconds, so without that the worker would wait most of the time for a page that is busy drawing. */
+  const AHEAD = 6;
   const POOL = {
     ws: [],
     q: [],
@@ -16,18 +19,20 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
   };
   function poolWorker() {
     const w = new Worker('planworker.js');
-    w.busy = null;
+    w.jobs = new Map(); // what it has to do, by id, in the order it was handed over
+    w.seen = 0; // when it last said something, or got something to do
     if (builtinModel) w.postMessage({ t: 'model', model: builtinModel });
     w.onmessage = (e) => {
       const m = e.data,
-        j = w.busy;
-      if (!j || j.id !== m.id) return;
-      j.seen = Date.now();
+        j = w.jobs.get(m.id);
+      w.seen = Date.now();
+      if (m.t === 'warm') bootSoon();
+      if (!j) return;
       if (m.t === 'prog') {
         if (j.onp) j.onp(m.f);
         return;
       }
-      w.busy = null;
+      w.jobs.delete(j.id);
       POOL.stalls = 0;
       if (m.t === 'done') j.res(m.res);
       else if (m.t === 'cancelled') j.res(null);
@@ -36,80 +41,91 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
     };
     w.onerror = (e) => {
       e.preventDefault && e.preventDefault();
-      const j = w.busy;
-      w.busy = null;
-      POOL.ws = POOL.ws.filter((x) => x !== w);
-      try {
-        w.terminate();
-      } catch (_) {
-        /* the worker is already gone */
-      }
       POOL.ok = false;
-      if (j) j.fallback();
-      poolNext();
+      retire(w);
     };
+    POOL.ws.push(w);
     return w;
+  }
+  /* gives up on a worker: the page makes the plan it was at, the ones behind that go to another worker */
+  function retire(w) {
+    const [current, ...waiting] = w.jobs.values();
+    w.jobs.clear();
+    POOL.ws = POOL.ws.filter((x) => x !== w);
+    try {
+      w.terminate();
+    } catch (_) {
+      /* the worker is already gone */
+    }
+    POOL.q.unshift(...waiting);
+    if (current) current.fallback();
+    poolNext();
   }
   setInterval(() => {
     const now = Date.now();
-    for (const w of POOL.ws) {
-      const j = w.busy;
-      if (j && now - (j.seen || j.sent || now) > 20000) {
-        POOL.ws = POOL.ws.filter((x) => x !== w);
-        try {
-          w.terminate();
-        } catch (_) {
-          /* the worker is already gone */
-        }
+    for (const w of POOL.ws)
+      if (w.jobs.size && now - w.seen > 20000) {
         /* one slow plan only replaces that worker; the page plans by itself after three stalls in a row */
         if (++POOL.stalls >= 3) POOL.ok = false;
-        w.busy = null;
-        j.fallback();
-        poolNext();
+        retire(w);
       }
-    }
   }, 5000);
-  /* background jobs (the automatic geometry fixes) wait behind the page's own plans and use at most half the workers,
-   so the simulation and the 3D view keep their CPU */
-  function poolTake() {
-    const fi = POOL.q.findIndex((j) => !j.bg);
-    if (fi >= 0) return POOL.q.splice(fi, 1)[0];
-    const bgMax = Math.max(1, Math.floor(POOL.n / 2)),
-      bgBusy = POOL.ws.filter((w) => w.busy && w.busy.bg).length;
-    return bgBusy < bgMax ? POOL.q.shift() : null;
+  const bgMax = Math.max(1, Math.floor(POOL.n / 2)),
+    first = (w) => w.jobs.values().next().value,
+    bgBusy = () => POOL.ws.filter((w) => w.jobs.size && first(w).bg).length;
+  /* The workers start ahead of the first plan, one after the other while the page is idle: each warms up (planworker.js)
+     before the next one starts, so that takes no more than one core. */
+  function bootSoon() {
+    const boot = () => {
+      if (!POOL.ok || POOL.ws.length >= POOL.n) return;
+      try {
+        poolWorker();
+      } catch (e) {
+        POOL.ok = false;
+      }
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(boot, { timeout: 600 });
+    else setTimeout(boot, 50);
+  }
+  /* The worker for a job: one with nothing to do, or a new one. When there is none, a short question goes to the worker
+     with the fewest others of its kind. Background jobs (the automatic geometry fixes) use at most half the workers, so
+     the simulation and the 3D view keep their CPU. */
+  function workerFor(job) {
+    if (!job.bg || bgBusy() < bgMax) {
+      const idle = POOL.ws.find((w) => !w.jobs.size);
+      if (idle) return idle;
+      if (POOL.ws.length < POOL.n) return poolWorker();
+    }
+    if (!job.opt.verdict) return null;
+    const alike = (j) => j.opt.verdict && j.bg === job.bg;
+    return (
+      POOL.ws
+        .filter((w) => w.jobs.size && w.jobs.size < AHEAD && [...w.jobs.values()].every(alike))
+        .sort((a, b) => a.jobs.size - b.jobs.size)[0] || null
+    );
   }
   function poolNext() {
     while (POOL.q.length) {
-      if (!POOL.ok) {
-        const j = POOL.q.shift();
-        j.fallback();
-        continue;
-      }
-      if (
-        !POOL.q.some((j) => !j.bg) &&
-        POOL.ws.filter((w) => w.busy && w.busy.bg).length >= Math.max(1, Math.floor(POOL.n / 2))
-      )
-        break;
-      let w = POOL.ws.find((x) => !x.busy);
-      if (!w && POOL.ws.length < POOL.n) {
+      /* background jobs wait behind the page's own plans */
+      const j = POOL.q.find((x) => !x.bg) || POOL.q[0];
+      let w = null;
+      if (POOL.ok && !j.cancelled) {
         try {
-          w = poolWorker();
-          POOL.ws.push(w);
+          w = workerFor(j);
         } catch (e) {
           POOL.ok = false;
           continue;
         }
+        if (!w) break;
       }
-      if (!w) break;
-      const j = poolTake();
-      if (!j) break;
-      if (j.cancelled) {
-        j.res(null);
+      POOL.q.splice(POOL.q.indexOf(j), 1);
+      if (!w) {
+        j.fallback();
         continue;
       }
-      w.busy = j;
+      if (!w.jobs.size) w.seen = Date.now();
+      w.jobs.set(j.id, j);
       j.w = w;
-      j.sent = Date.now();
       w.postMessage({ t: 'plan', id: j.id, part: j.part, P: j.P, opt: j.opt });
     }
   }
@@ -187,7 +203,7 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
     pr.cancel = () => {
       j.cancelled = true;
       if (j.local) j.local.cancel();
-      else if (j.w && j.w.busy === j) j.w.postMessage({ t: 'cancel', id: j.id });
+      else if (j.w && j.w.jobs.has(j.id)) j.w.postMessage({ t: 'cancel', id: j.id });
       else {
         POOL.q = POOL.q.filter((x) => x !== j);
         j.res(null);
@@ -208,19 +224,7 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
       modelGen++;
       DONE.clear();
       POOL.ws.forEach((w) => w.postMessage({ t: 'model', model }));
-      /* Pre-warm one worker while idle so the first Program visit or Design check skips worker boot & importScripts. */
-      if (POOL.ok && !POOL.ws.length) {
-        const boot = () => {
-          if (!POOL.ok || POOL.ws.length) return;
-          try {
-            POOL.ws.push(poolWorker());
-          } catch (e) {
-            POOL.ok = false;
-          }
-        };
-        if (typeof requestIdleCallback === 'function') requestIdleCallback(boot, { timeout: 600 });
-        else setTimeout(boot, 50);
-      }
+      if (!POOL.ws.length) bootSoon();
     },
     get model() {
       return builtinModel;
@@ -230,6 +234,10 @@ window.WBProgramWorkers = function ({ S, modelReadyP, planAsync }) {
     },
     get parallelism() {
       return POOL.ok ? POOL.n : 1;
+    },
+    /* how many short questions (opt.verdict) at once keep all workers busy */
+    get questions() {
+      return POOL.ok ? POOL.n * AHEAD : 1;
     },
   };
 };

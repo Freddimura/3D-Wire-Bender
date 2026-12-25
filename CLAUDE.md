@@ -161,11 +161,22 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `sim-vector.js` | `WBSimVector` | Planner part: vector arithmetic and angle helpers | **yes** |
 | `sim-nest.js` | `WBSimNest` | Planner part: nesting parts on feed rods (`rodSim`, `nestRods`) | **yes** |
 | `sim-accuracy.js` | `WBSimAccuracy` | Planner part: predicted accuracy of a part (`tolPredict`, Monte Carlo) | **yes** |
-| `sim-distance.js` | `WBSimDistance` | Planner part: wire-to-machine distance, `clearance()` at every time step, the design insight's per-segment distances | **yes** |
 | `sim-kinematics.js` | `WBSimKinematics` | Planner part: feeding, fork and pins around the wire, the wire bent round the die, the pose of the tilting pin lift arm (`liftPose`) | **yes** |
+| `sim-model.js` | `WBSimModel` | Planner part: the machine as the collision check sees it: boxes and cylinders of the built-in, imported or default machine, and the five shapes that depend on the tooling | **yes** |
+| `sim-shapes.js` | `WBSimShapes` | Planner part: that machine as flat arrays of numbers, with a tree of boxes over the shapes of each group (fixed, disc, pins, die, lift, head) | **yes** |
+| `sim-distance.js` | `WBSimDistance` | Planner part: the distance from the wire to the machine at one moment and how far the move can go on. **The reference**: the quicker checks below must agree with it to the last bit | **yes** |
+| `sim-pose.js` | `WBSimPose` | Planner part: where the wire is, seen from each group of machine parts, at any moment of a move, and how much its way can curve | **yes** |
+| `sim-notice.js` | `WBSimNotice` | Planner part: when the whole-move check finds the wire too close at some moment, whether the step by step simulation is sure to notice it | **yes** |
+| `sim-clear.js` | `WBSimClear` | Planner part: the whole-move check: does the wire keep a distance from the machine during a whole move (`keeps`)? Answers yes, no, or "not sure" | **yes** |
+| `sim-wire.js` | `WBSimWire` | Planner part: the wire at one step of a move, only the points that are asked for, with boxes round short runs of it | **yes** |
+| `sim-track.js` | `WBSimTrack` | Planner part: the step by step simulation of a move from the few shapes that can matter next; same numbers as `sim-distance.js` | **yes** |
+| `sim-moves.js` | `WBSimMoves` | Planner part: the move builders (feed, head turn, lift, disc, several at once, bend and release) with the state at any moment and the speeds | **yes** |
+| `sim-result.js` | `WBSimResult` | Planner part: what a move comes to (clear, closest approach, trace), worked out only as far as something asks for it, by the cheapest check that settles it, and kept (`forget` empties it) | **yes** |
+| `sim-insight.js` | `WBSimInsight` | Planner part: where each piece of a part comes closest to the machine while it is made (Design's hover tips and colours) | **yes** |
 | `sim-part.js` | `WBSimPart` | Planner part: bend list from the bend points, stepped curves, CAM geometry, shape recognition | **yes** |
 | `sim-notes.js` | `WBSimNotes` | Planner part: what `planGen` says in words: the part's notes and warnings, what the whole-part search changed, the bend speed note, the number format `fx` | **yes** |
-| `sim-plan.js` | `WBSimPlan` | Planner part: the bend planner itself: `planGen` (greedy pass from each end, the whole-part search, the result) and `runPlan`'s phases, the prefix cache of part states. Builds and simulates moves through the functions `sim.js` hands it with `connect` | **yes** |
+| `sim-score.js` | `WBSimScore` | Planner part: how good a plan is and which of two is better, asking for as few exact distances as settle it | **yes** |
+| `sim-plan.js` | `WBSimPlan` | Planner part: the bend planner itself: `planGen` (greedy pass from each end, the whole-part search, the result) and `runPlan`'s phases, the prefix cache of part states. Builds and simulates moves through the functions `sim.js` hands it with `connect`; `opt.verdict` stops at the first collision (safe ranges, Where next) | **yes** |
 | `sim.js` | `WBSim` | **Planner and simulator**: bend sequence, collision check, springback, G-code. Loads the `sim-*.js` parts above and re-exports what callers use | **yes** |
 | `machproc.js` | `WBMach` | Machine STEP import (uses `occt-import-js` in `machworker.js`) | partly |
 | `program-workers.js` | `WBProgramWorkers` | Planning worker pool and local fallback | no |
@@ -194,6 +205,18 @@ closest approach (`minC`), cycle time; `S.gcode(R)` writes Rabbit GRBL G-code. T
 is time-bounded by default; pass `opt.optimize = {ms, max}` (or `false`) for repeatable results.
 See `tests/sim.golden.test.js` for a working example. `index.html` and `planworker.js` load the
 `sim-*.js` parts before `sim.js`, in the same order (`tests/app.test.js` checks it); Node `require`s them.
+
+### The collision check
+
+A plan checks hundreds of moves, so `sim-result.js` asks the cheapest check that settles the question: the whole-move
+check (`sim-clear.js`), then the distances at the two ends of the move, then the step by step simulation
+(`sim-track.js`). The walk in `sim-distance.js` defines the right answer. **All of them give the same results to the
+last bit**: verdicts, closest approach and its place, and the simulated moments. A change in one of these files must keep
+that, or change the reference too and be treated as a planner change. The tests compare them on the example parts, on
+random parts and on made-up machines with parts right beside the wire (`oddMachine` in `tests/helpers.js`), which finds
+mistakes the real machine never shows: `sim-clear`, `sim-track`, `sim-result`, `sim-insight`, `sim-verdict` and
+`sim.golden`. What is kept between plans (moves, distances, flat models) belongs to one machine: call `forget` when the
+machine changes.
 
 ## Machine conventions (do not guess these)
 

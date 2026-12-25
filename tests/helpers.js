@@ -25,6 +25,124 @@ const slug = (s) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
 
+/* An example (design-examples.js) as a part with the bend radius of its wire's tooling. */
+function examplePart(S, P, name, wireD = 2, material = 'Mild steel') {
+  const { p } = loadExamples().find((e) => e.n === name),
+    { Rc } = S.tooling(P, wireD, material);
+  return { name, material, wireD, pts: p.map(([x, y, z]) => ({ x, y, z, r: Rc })) };
+}
+
+/* Numbers from 0 to 1 that look random, the same ones for the same seed. */
+function randomFrom(seed) {
+  let s = seed;
+  return () => (s = (s * 16807) % 2147483647) / 2147483647;
+}
+
+/* Parts with random legs, bends and wires, the same ones for the same seed: flat and in space, some with large radii,
+   many of them hit the machine. */
+function randomParts(S, P, seed, count) {
+  const rnd = randomFrom(seed),
+    pick = (list) => list[Math.floor(rnd() * list.length)],
+    round = (v) => +v.toFixed(3);
+  return Array.from({ length: count }, (_, k) => {
+    const wireD = pick([0.75, 1, 1.5, 2, 2, 3, 4, 5]),
+      material = pick(['Mild steel', 'Stainless steel', 'Copper', 'Music wire', 'Aluminium']),
+      { Rc } = S.tooling(P, wireD, material),
+      flat = rnd() < 0.4,
+      pts = [];
+    let x = 0,
+      y = 0,
+      z = 0,
+      [u, v, w] = [1, 0, 0]; // the way the next leg goes
+    for (let i = 3 + Math.floor(rnd() * 7); i > 0; i--) {
+      const large = rnd() < 0.12,
+        r = large ? +(Rc * (2 + 6 * rnd())).toFixed(2) : Rc,
+        leg = (large ? 48 : 18) + 140 * rnd() * rnd();
+      pts.push({ x: round(x), y: round(y), z: round(z), r });
+      x += u * leg;
+      y += v * leg;
+      z += w * leg;
+      const a = (rnd() * 2 - 1) * 2.4,
+        b = flat ? 0 : (rnd() * 2 - 1) * 1.6,
+        ahead = u * Math.cos(a) - v * Math.sin(a);
+      v = u * Math.sin(a) + v * Math.cos(a);
+      u = ahead * Math.cos(b) - w * Math.sin(b);
+      w = ahead * Math.sin(b) + w * Math.cos(b);
+    }
+    return { name: `random ${seed}-${k}`, material, wireD, pts };
+  });
+}
+
+/* The same part at another size. Much smaller, and its bends overlap: that is an error, but it is planned all the same. */
+const smaller = (part, factor) => ({
+  ...part,
+  name: `${part.name} at ${factor}`,
+  pts: part.pts.map((q) => ({ ...q, x: q.x * factor, y: q.y * factor, z: q.z * factor })),
+});
+
+/* A made-up machine with parts in odd places, many of them right beside the wire (the real machine hardly has any there),
+   and parts to bend on it: random ones, and one whose end comes back to the feed axis. The same for the same seed. */
+function oddMachine(S, seed) {
+  const rnd = randomFrom(97 * seed + 13),
+    pick = (list) => list[Math.floor(rnd() * list.length)],
+    near = pick([25, 60, 120]),
+    anywhere = () => (rnd() * 2 - 1) * near;
+  function shape(_, i) {
+    const g = pick(['fixed', 'fixed', 'head', 'head', 'lift', 'disc']),
+      half = 0.5 + 12 * rnd() * rnd(),
+      long = half * pick([1, 1, 4, 10]),
+      at = [rnd() < 0.5 ? 4 + 1.5 * near * rnd() : anywhere(), anywhere(), anywhere()];
+    if (rnd() < 0.5) {
+      const size = [half, long, half],
+        min = at.map((v, k) => v - size[k]),
+        max = at.map((v, k) => v + size[k]);
+      return {
+        n: `Box ${i}`,
+        g,
+        t: 'box',
+        min,
+        max,
+        ...(rnd() < 0.3 && { part: `Part ${i % 4}` }),
+      };
+    }
+    const ax = pick([0, 1, 2]),
+      c = at.filter((_v, k) => k !== ax);
+    return { n: `Post ${i}`, g, t: 'cyl', ax, c, r: half, lo: at[ax] - long, hi: at[ax] + long };
+  }
+  const P = S.cleanProfile(
+    pick([{}, { margin: 2 }, { margin: 0.4 }, { liftPivotX: 0 }, { rotLimit: 120 }]),
+  );
+  P.model = S.cleanModel(Array.from({ length: pick([3, 8, 20, 50]) }, shape));
+  const wires = pick([
+      [0.5, 0.75, 1],
+      [1.25, 1.5, 1.75, 2],
+      [1, 2, 4],
+      [2.25, 2.5, 3],
+      [4.5, 5],
+    ]),
+    a = 25 + 50 * rnd(),
+    b = 20 + 50 * rnd(),
+    corners = [
+      [0.4 * a, 0],
+      [a, 0],
+      [a, b],
+      [0, b],
+      [0, 0],
+      [a * (0.2 + rnd()), 0],
+    ],
+    closed = {
+      name: `closed ${seed}`,
+      material: 'Mild steel',
+      pts: corners.map(([x, y]) => ({ x: +x.toFixed(3), y: +y.toFixed(3), z: 0 })),
+    };
+  const parts = [...randomParts(S, P, 13 * seed + 5, 4), closed].map((part) => {
+    const wireD = pick(wires),
+      { Rc } = S.tooling(P, wireD, part.material);
+    return { ...part, wireD, pts: part.pts.map((q) => ({ ...q, r: Rc })) };
+  });
+  return { P, parts, rnd };
+}
+
 /* Round every number so tiny float noise across platforms does not break a snapshot. */
 function roundDeep(v, dp = 4) {
   if (typeof v === 'number') return Number.isFinite(v) ? +v.toFixed(dp) : String(v);
@@ -37,4 +155,16 @@ function roundDeep(v, dp = 4) {
   return v;
 }
 
-module.exports = { ROOT, APP, loadExamples, loadSim, slug, roundDeep };
+module.exports = {
+  ROOT,
+  APP,
+  loadExamples,
+  loadSim,
+  examplePart,
+  oddMachine,
+  randomFrom,
+  randomParts,
+  slug,
+  smaller,
+  roundDeep,
+};
