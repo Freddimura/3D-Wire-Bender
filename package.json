@@ -1,6 +1,6 @@
 {
   "name": "wire-bender",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Standalone desktop CAD, CAM, simulation, and GRBL controller for the 3D Wire Bender CNC machine.",
   "license": "GPL-3.0-or-later",
   "author": "Freddimura",
