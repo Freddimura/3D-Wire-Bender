@@ -57,7 +57,7 @@ test(
       await hit.waitFor({ timeout: 60_000 });
       const said = await hit.evaluate((el) => el.textContent);
       assert.match(said, /^Biegung 1, Biegen: Der Draht kollidiert mit „Düsennase“\./);
-      assert.match(said, /Dieser Draht lässt sich in einer Biegung bis 137,2° biegen\./);
+      assert.match(said, /Dieser Draht lässt sich in einer Biegung bis 137,9° biegen\./);
       assert.match(await page.locator('#pTiles').textContent(), / · „Düsennase“/);
       /* the hardware insights keep the name of the CAD and show the plain one */
       const insights = page.locator('#hwBody');

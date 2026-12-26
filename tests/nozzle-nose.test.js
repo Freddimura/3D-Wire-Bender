@@ -68,7 +68,7 @@ test('the largest drawn bend is what the nose and the pins leave', () => {
   assert.ok(Math.abs(largest({}, 2) - finished(S.tooling(P, 2).nose)) < 1e-9);
   assert.ok(largest({}, 2) > 136 && largest({}, 2) < 139);
   assert.ok(largest({}, 5) > largest({}, 2), 'thick wire bends in a wider curve');
-  assert.ok(largest({}, 2, 'Music wire') < largest({}, 2) - 10, 'more springback');
+  assert.ok(largest({}, 2, 'Music wire') < largest({}, 2) - 8, 'more springback');
   /* a nose that ends at the exit stops every leg at a right angle, one far behind it none */
   assert.ok(Math.abs(S.tooling(S.cleanProfile({ bushOut: 0 }), 2).nose - 90) < 1e-9);
   const far = S.cleanProfile({ bushOut: 40 });

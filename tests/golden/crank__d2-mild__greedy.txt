@@ -21,13 +21,13 @@
   "ok": true,
   "rev": false,
   "rho": 0,
-  "time": 6.042,
+  "time": 6.0214,
   "warn": 0
 }
 --- G-code ---
 ; Crank  (Wire Bender)
 ; Wire D2 mm Mild steel | tooling set T2 (pin head D13, $100 63.17) | nozzle bore 2.1 mm, exit R 1.5 | bend R 2.5 (centreline)
-; Springback 0.82 % + 2.07 deg (physics) | lost motion 1.2 deg | developed length 182.9 mm
+; Springback 0.82 % + 1.38 deg (physics) | lost motion 1.2 deg | developed length 182.9 mm
 ; Simulated: no collisions, closest 2.2 mm (pin +Y); shape within 0.01 mm of the design
 ; Before running: home ($H) and check G54: Z0 = pins straddle the wire, A0 = bend plane horizontal.
 ; X counts the wire fed from the tip at the nozzle exit (G92 X0 below).
@@ -37,15 +37,15 @@ G1 Y0 F1200
 G1 Z0 F7200
 G1 A0 F7200
 M0 (Fit tooling set T2 pins, rolls, guides and the 2.1 x 6 nozzle bushing. Load D2 mm Mild steel wire with the tip flush with the nozzle. Then press Resume.)
-; --- Bend 1 of 2 (point 1): +90 deg (disc 91.29 deg: springback 2.81, pin contact after 1.2), plane A 0 deg
+; --- Bend 1 of 2 (point 1): +90 deg (disc 90.68 deg: springback 2.12, pin contact after 1.2), plane A 0 deg
 G1 X99.927 Y10 F4020   ; feed + pins up
-G1 Z91.292 F7200        ; bend
+G1 Z90.676 F7200        ; bend
 G1 Z87.58 F7200         ; release
-; --- Bend 2 of 2 (point 2): -90 deg (disc 91.29 deg: springback 2.81, pin contact after 1.2), plane A 0 deg
+; --- Bend 2 of 2 (point 2): -90 deg (disc 90.68 deg: springback 2.12, pin contact after 1.2), plane A 0 deg
 G1 X102.252 Y0 F1232   ; pins down + feed
 G1 X133.854 Z0 F7654   ; feed + disc to the wire
 G1 Y10 F1200            ; pins up
-G1 Z-91.292 F7200       ; bend
+G1 Z-90.676 F7200       ; bend
 G1 Z-87.58 F7200        ; release
 G1 X136.179 Y0 F1232   ; pins down + feed
 ; --- Tail: feed out, then cut at the nozzle

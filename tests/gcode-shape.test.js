@@ -145,8 +145,8 @@ test('the check notices a degree too much, a bend to the other side and a leg th
       return distanceTo(run(gcode.replace(from, to), R.T, P), pts, () => R.T.Rc);
     };
   assert.ok(off(/$/, '') < PLAIN);
-  assert.ok(off(/Z91\.292/, 'Z92.292') > 0.1);
-  assert.ok(off(/Z-91\.292/, 'Z91.292') > 5);
+  assert.ok(off(/Z90\.676/, 'Z91.676') > 0.1);
+  assert.ok(off(/Z-90\.676/, 'Z90.676') > 5);
   assert.ok(off(/X126\.781/, 'X127.781') > 0.1);
   const mirrored = points.map((q) => ({ ...q, z: -q.z }));
   assert.ok(off(/$/, '', mirrored) > 5, 'its mirror image is another part');

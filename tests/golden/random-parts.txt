@@ -1,102 +1,102 @@
-random 59-0 (default; stop at hit) | 0 hits, 2 close calls, 0 errors | closest 0.5706 mm | 6 moves, 5.224 s | 467e5eef3d1d | 348cb31e2f10
-random 59-0 (simpleModel:true; search) | 0 hits, 0 close calls, 0 errors | closest 1.0984 mm | 6 moves, 5.224 s | 0839269891a4 | 6fff78e53304
-random 59-1 (margin:2; greedy) | 3 hits, 21 close calls, 2 errors | closest -2.5000 mm | 77 moves, 33.160 s | 4f36f9db4559 | c012acb10b5f
-random 59-1 (rotLimit:90; stop at hit) | 0 hits, 2 close calls, 2 errors | closest 0.0287 mm | 10 moves, 6.943 s | eb2e392b6582 | 8ffe04e264fe
-random 59-2 (simpleModel:true; quick) | 0 hits, 0 close calls, 0 errors | closest 1.8737 mm | 15 moves, 6.982 s | 40d14736d36d | 333a0c3818dd
-random 59-2 (zMax:110,zMin:-110; greedy) | 0 hits, 0 close calls, 0 errors | closest 1.8735 mm | 15 moves, 6.982 s | ad7cd8ca6d03 | 333a0c3818dd
-random 59-3 (rotLimit:90; search) | 0 hits, 0 close calls, 1 errors | closest 2.8552 mm | 15 moves, 8.207 s | d362de54f26f | 1ff781a025f7
-random 59-3 (default; quick) | 0 hits, 0 close calls, 1 errors | closest 2.8549 mm | 15 moves, 8.207 s | 3e188314643f | c85803f2d14f
-random 59-4 (zMax:110,zMin:-110; stop at hit) | 1 hits, 0 close calls, 1 errors | closest -0.5000 mm | 29 moves, 18.636 s | a6678f01329a | 5639d623414d
-random 59-4 (margin:2; search) | 0 hits, 0 close calls, 0 errors | closest 2.1786 mm | 42 moves, 24.085 s | 73867b936683 | ac21b278782b
-random 59-5 (default; greedy) | 4 hits, 1 close calls, 1 errors | closest -1.0000 mm | 21 moves, 12.746 s | ae10f0a40bbf | 8cc5b03f6fc5
-random 59-5 (simpleModel:true; stop at hit) | 2 hits, 0 close calls, 0 errors | closest -0.8632 mm | 8 moves, 5.135 s | 3f37da17f3ef | b96ec5e42192
-random 59-6 (margin:2; quick) | 1 hits, 13 close calls, 1 errors | closest -0.1122 mm | 103 moves, 19.726 s | 7bad15e28f49 | e4550a41dfac
-random 59-6 (rotLimit:90; greedy) | 1 hits, 0 close calls, 1 errors | closest -0.1140 mm | 102 moves, 18.565 s | 970688b63891 | cc5a2059b803
-random 59-7 (simpleModel:true; search) | 0 hits, 0 close calls, 0 errors | closest 2.8073 mm | 5 moves, 2.270 s | 144429e574a8 | 5994a526ad14
-random 59-7 (zMax:110,zMin:-110; quick) | 0 hits, 0 close calls, 0 errors | closest 2.8075 mm | 5 moves, 2.270 s | 9dc679ee7aa7 | 5994a526ad14
-random 59-8 (rotLimit:90; stop at hit) | 4 hits, 1 close calls, 1 errors | closest -2.5000 mm | 9 moves, 5.732 s | 046d5fedb95c | 21d70b47f521
-random 59-8 (default; search) | 4 hits, 1 close calls, 1 errors | closest -2.5000 mm | 15 moves, 9.790 s | 731d52f9806c | 80e48f43f14b
-random 59-9 (zMax:110,zMin:-110; greedy) | 0 hits, 0 close calls, 2 errors | closest 1.2447 mm | 49 moves, 17.365 s | bdea1c538c29 | f94679c59a23
-random 59-9 (margin:2; stop at hit) | 0 hits, 7 close calls, 1 errors | closest 1.2447 mm | 49 moves, 17.365 s | 77b577b5cf87 | f361cc3f9020
-random 59-10 (default; quick) | 0 hits, 0 close calls, 0 errors | closest 1.1492 mm | 54 moves, 27.364 s | a0662bab8af6 | 19b52708ffd4
-random 59-10 (simpleModel:true; greedy) | 0 hits, 0 close calls, 0 errors | closest 1.3765 mm | 54 moves, 27.364 s | 2f7d2cdaeee5 | 982a9c8d8958
-random 59-11 (margin:2; search) | 0 hits, 6 close calls, 0 errors | closest 0.9914 mm | 81 moves, 34.921 s | 51334f39705b | 6f0c5f752a14
-random 59-11 (rotLimit:90; quick) | 0 hits, 1 close calls, 0 errors | closest 0.9914 mm | 80 moves, 34.390 s | d765c9e2626d | 7e062be9d0f0
-random 122-0 (default; search) | 9 hits, 0 close calls, 3 errors | closest -0.3750 mm | 35 moves, 39.837 s | c3225d576e59 | b4d407f5dd8f
-random 122-0 (simpleModel:true; quick) | 9 hits, 0 close calls, 3 errors | closest -0.3750 mm | 35 moves, 40.627 s | c9b1423c830f | f9d3ba43e4f7
-random 122-1 (margin:2; stop at hit) | 0 hits, 4 close calls, 1 errors | closest 0.6801 mm | 20 moves, 10.085 s | dd7e636720a2 | 82ca8d61ca0a
-random 122-1 (rotLimit:90; search) | 5 hits, 1 close calls, 1 errors | closest -2.0000 mm | 21 moves, 10.331 s | db7dd0993b2e | af125c2cf254
-random 122-2 (simpleModel:true; greedy) | 5 hits, 0 close calls, 2 errors | closest -2.0000 mm | 39 moves, 19.900 s | d8bfdd16ea37 | 1e5da2fa9b1b
-random 122-2 (zMax:110,zMin:-110; stop at hit) | 1 hits, 0 close calls, 1 errors | closest -2.0000 mm | 15 moves, 9.200 s | 4907de55fcad | a5d8c003949e
-random 122-3 (rotLimit:90; quick) | 4 hits, 0 close calls, 0 errors | closest -1.0000 mm | 128 moves, 35.196 s | 046f6e027f33 | 9bfe1289bd60
-random 122-3 (default; greedy) | 4 hits, 0 close calls, 0 errors | closest -1.0000 mm | 128 moves, 35.585 s | 16aa15b322ef | 0aa547f7896e
-random 122-4 (zMax:110,zMin:-110; search) | 0 hits, 0 close calls, 1 errors | closest 1.2519 mm | 15 moves, 7.576 s | 88d52f0c5700 | e3f222833609
-random 122-4 (margin:2; quick) | 0 hits, 2 close calls, 0 errors | closest 1.8313 mm | 15 moves, 7.265 s | 437d3486acdf | 2591cc25f9d6
-random 122-5 (default; stop at hit) | 0 hits, 0 close calls, 1 errors | closest 2.4511 mm | 30 moves, 14.643 s | 2e9904d8c419 | 37a540b55b4a
-random 122-5 (simpleModel:true; search) | 0 hits, 0 close calls, 1 errors | closest 2.4511 mm | 30 moves, 14.643 s | 487a8e00febf | 37a540b55b4a
-random 122-6 (margin:2; greedy) | 0 hits, 3 close calls, 1 errors | closest 1.3184 mm | 84 moves, 21.733 s | a4dbf9253a44 | 7aee28b8e4a1
-random 122-6 (rotLimit:90; stop at hit) | 6 hits, 0 close calls, 0 errors | closest -0.7500 mm | 11 moves, 4.488 s | 89dc43df9030 | 0f95edbc2ca5
-random 122-7 (simpleModel:true; quick) | 8 hits, 1 close calls, 0 errors | closest -2.0000 mm | 33 moves, 20.927 s | ba8175207a15 | cc137458b2c2
-random 122-7 (zMax:110,zMin:-110; greedy) | 16 hits, 2 close calls, 5 errors | closest -2.0000 mm | 34 moves, 22.359 s | 23be7be29dce | b404c8a2f633
-random 122-8 (rotLimit:90; search) | 0 hits, 0 close calls, 0 errors | closest 2.3309 mm | 10 moves, 4.360 s | 45f3d1bd6805 | a9fcde565ccc
-random 122-8 (default; quick) | 0 hits, 0 close calls, 0 errors | closest 2.3324 mm | 10 moves, 4.360 s | 58ce67343a96 | a9fcde565ccc
-random 122-9 (zMax:110,zMin:-110; stop at hit) | 0 hits, 0 close calls, 1 errors | closest 2.0717 mm | 9 moves, 4.495 s | 24d6e57f556e | 06ac23c7d22b
-random 122-9 (margin:2; search) | 0 hits, 0 close calls, 1 errors | closest 2.0717 mm | 9 moves, 4.495 s | 25804b51db30 | 06ac23c7d22b
-random 122-10 (default; greedy) | 0 hits, 0 close calls, 1 errors | closest 1.2586 mm | 87 moves, 27.779 s | 4d2ad57b70f1 | f620cfd51f87
-random 122-10 (simpleModel:true; stop at hit) | 2 hits, 0 close calls, 0 errors | closest -0.0161 mm | 80 moves, 23.206 s | f75caa2ff357 | d8e328e04f8f
-random 122-11 (margin:2; quick) | 6 hits, 3 close calls, 2 errors | closest -2.0000 mm | 23 moves, 12.172 s | adda6b4d3ba7 | f7682091c482
-random 122-11 (rotLimit:90; greedy) | 18 hits, 1 close calls, 2 errors | closest -2.0000 mm | 26 moves, 12.592 s | 1125a487cb3d | ba375426e123
-random 332-0 (default; greedy) | 2 hits, 0 close calls, 0 errors | closest -0.3750 mm | 11 moves, 8.602 s | 0b92c44e96f7 | 9332781b15fd
-random 332-0 (simpleModel:true; stop at hit) | 2 hits, 0 close calls, 0 errors | closest -0.0342 mm | 10 moves, 6.896 s | 2192e21a4572 | d276147cd906
-random 332-1 (margin:2; quick) | 0 hits, 2 close calls, 0 errors | closest 0.5275 mm | 5 moves, 2.797 s | 1bf39721843d | ff52a594406c
-random 332-1 (rotLimit:90; greedy) | 0 hits, 1 close calls, 0 errors | closest 0.5276 mm | 5 moves, 2.797 s | 47a4252956b4 | ff52a594406c
-random 332-2 (simpleModel:true; search) | 0 hits, 0 close calls, 2 errors | closest 1.8825 mm | 30 moves, 15.499 s | bbafa2edecfd | 38bf94654134
-random 332-2 (zMax:110,zMin:-110; quick) | 0 hits, 0 close calls, 2 errors | closest 1.8804 mm | 30 moves, 15.499 s | 85227956071d | 38bf94654134
-random 332-3 (rotLimit:90; stop at hit) | 0 hits, 0 close calls, 1 errors | closest 1.3692 mm | 26 moves, 11.302 s | 5ed2ff756e8d | 2aa8c8a5e001
-random 332-3 (default; search) | 0 hits, 0 close calls, 1 errors | closest 1.3673 mm | 26 moves, 11.302 s | 1b7bf001ce0d | 2aa8c8a5e001
-random 332-4 (zMax:110,zMin:-110; greedy) | 0 hits, 0 close calls, 0 errors | closest 1.6277 mm | 33 moves, 12.323 s | 5ee344f7810e | 9cc12ed69cae
-random 332-4 (margin:2; stop at hit) | 0 hits, 4 close calls, 0 errors | closest 1.6277 mm | 33 moves, 12.323 s | eec5b948cc05 | 9cc12ed69cae
-random 332-5 (default; quick) | 0 hits, 0 close calls, 1 errors | closest 1.2607 mm | 46 moves, 11.328 s | d8cce034535a | c802c8fbbe12
-random 332-5 (simpleModel:true; greedy) | 0 hits, 0 close calls, 1 errors | closest 1.2607 mm | 46 moves, 11.328 s | cb39a274fcb7 | c802c8fbbe12
-random 332-6 (margin:2; search) | 0 hits, 0 close calls, 0 errors | closest 2.6285 mm | 25 moves, 11.256 s | bf4ebaec067f | 6d9ac1ee75c5
-random 332-6 (rotLimit:90; quick) | 0 hits, 0 close calls, 0 errors | closest 2.6285 mm | 25 moves, 11.256 s | 9acf2edfb5cb | 6d9ac1ee75c5
-random 332-7 (simpleModel:true; stop at hit) | 4 hits, 0 close calls, 1 errors | closest -1.0000 mm | 9 moves, 5.030 s | b32d73048593 | 1d4ca489fd19
-random 332-7 (zMax:110,zMin:-110; search) | 0 hits, 0 close calls, 2 errors | closest 2.0327 mm | 21 moves, 11.968 s | 9d297dca84fe | 6902f047a031
-random 332-8 (rotLimit:90; greedy) | 3 hits, 29 close calls, 1 errors | closest -1.5000 mm | 60 moves, 10.493 s | ff7479ccb83c | 95e20eba00de
-random 332-8 (default; stop at hit) | 0 hits, 0 close calls, 1 errors | closest 2.0650 mm | 46 moves, 6.669 s | 0588ae9ff7ec | 90e14f90ba35
-random 332-9 (zMax:110,zMin:-110; quick) | 0 hits, 0 close calls, 1 errors | closest 1.4815 mm | 41 moves, 13.756 s | dc2eda78fa1f | 6766e3d4aa03
-random 332-9 (margin:2; greedy) | 0 hits, 1 close calls, 1 errors | closest 1.4815 mm | 41 moves, 13.756 s | f29dec3e3d18 | 6766e3d4aa03
-random 332-10 (default; search) | 6 hits, 0 close calls, 3 errors | closest -1.0000 mm | 26 moves, 18.179 s | 9986adc2d923 | 90fa498ecfaa
-random 332-10 (simpleModel:true; quick) | 6 hits, 0 close calls, 3 errors | closest -1.0000 mm | 27 moves, 20.301 s | a0ece6e62936 | 3ecd62996fe9
-random 332-11 (margin:2; stop at hit) | 0 hits, 1 close calls, 0 errors | closest 1.6800 mm | 5 moves, 3.320 s | 844bc3ce9f4a | c1dc2c9bdc92
-random 332-11 (rotLimit:90; search) | 0 hits, 0 close calls, 0 errors | closest 1.6799 mm | 5 moves, 3.320 s | 1056f33e6d15 | c1dc2c9bdc92
-random 31-0 (machine 2; greedy) | 0 hits, 1 close calls, 0 errors | closest 0.1120 mm | 10 moves, 5.690 s | 8526f11741dc | 17d804ee73f2
-random 31-1 (machine 2; quick) | 0 hits, 12 close calls, 1 errors | closest 0.5399 mm | 35 moves, 19.253 s | 434974fa240b | 192712b1d8ab
-random 31-2 (machine 2; search) | 0 hits, 2 close calls, 0 errors | closest 1.8039 mm | 16 moves, 8.786 s | 9dcaf1fe252b | 2d8c489f855b
-random 31-3 (machine 2; stop at hit) | 0 hits, 0 close calls, 0 errors | closest 2.0399 mm | 5 moves, 4.195 s | 7c5af7f03473 | d3467c030d78
-closed 2 (machine 2; greedy) | 1 hits, 4 close calls, 0 errors | closest -0.8493 mm | 20 moves, 11.613 s | 522dfde7f6b2 | bc9f171e9fb6
-random 122-0 (machine 9; greedy) | 31 hits, 0 close calls, 2 errors | closest -2.5000 mm | 42 moves, 23.592 s | 95662e670566 | be67cd47f8be
-random 122-1 (machine 9; quick) | 13 hits, 0 close calls, 1 errors | closest -2.5000 mm | 25 moves, 13.897 s | 9fddda7e591d | 12df23659142
-random 122-2 (machine 9; search) | 13 hits, 1 close calls, 2 errors | closest -2.2500 mm | 41 moves, 23.234 s | 3d0d2d770569 | 38fca8d2241a
-random 122-3 (machine 9; stop at hit) | 1 hits, 0 close calls, 0 errors | closest -2.5000 mm | 4 moves, 2.844 s | 62c391a5a538 | 4e6b90959b3e
-closed 9 (machine 9; greedy) | 10 hits, 0 close calls, 1 errors | closest -2.2500 mm | 24 moves, 13.852 s | 23a38eed2f4f | 5ec6101a2113
-random 148-0 (machine 11; greedy) | 0 hits, 0 close calls, 0 errors | closest 1.6873 mm | 35 moves, 28.125 s | c23fd9863fb9 | bca5896608de
-random 148-1 (machine 11; quick) | 4 hits, 0 close calls, 1 errors | closest -0.7500 mm | 26 moves, 17.225 s | 27466c83f071 | acf6078bcc8f
-random 148-2 (machine 11; search) | 0 hits, 0 close calls, 0 errors | closest 2.0607 mm | 35 moves, 18.008 s | 8fe9778540a7 | ddaec50ad9f6
-random 148-3 (machine 11; stop at hit) | 0 hits, 0 close calls, 0 errors | closest 1.3709 mm | 30 moves, 17.881 s | 83134f173fb5 | 80a56a07c42a
-closed 11 (machine 11; greedy) | 0 hits, 0 close calls, 0 errors | closest 2.4677 mm | 20 moves, 10.774 s | ed014d544653 | 18d46001dac4
-random 408-0 (machine 31; greedy) | 5 hits, 0 close calls, 0 errors | closest -1.2500 mm | 7 moves, 4.734 s | 71b481795749 | dba030d1e9de
-random 408-1 (machine 31; quick) | 14 hits, 0 close calls, 0 errors | closest -1.5000 mm | 20 moves, 12.390 s | 487620a6fa80 | b0c205700d36
-random 408-2 (machine 31; search) | 28 hits, 1 close calls, 2 errors | closest -1.1250 mm | 33 moves, 14.362 s | 22062249dff2 | 2c029d4be223
-random 408-3 (machine 31; stop at hit) | 3 hits, 0 close calls, 0 errors | closest -1.2500 mm | 4 moves, 2.690 s | 1cbb0cd158fa | 4e1b7432a24a
-closed 31 (machine 31; greedy) | 17 hits, 3 close calls, 3 errors | closest -1.2500 mm | 23 moves, 10.851 s | 6db7086a4a9c | 27f2f0245e36
-random 2657-0 (machine 204; greedy) | 14 hits, 0 close calls, 0 errors | closest -0.7500 mm | 30 moves, 19.120 s | 22bf2978a74c | e2b8c989ca34
-random 2657-1 (machine 204; quick) | 4 hits, 0 close calls, 0 errors | closest -0.6250 mm | 6 moves, 3.336 s | 488253f1291e | 936ccf6c885a
-random 2657-2 (machine 204; search) | 16 hits, 0 close calls, 2 errors | closest -0.6250 mm | 29 moves, 14.897 s | 52bb85a0651d | 4853755cf448
-random 2657-3 (machine 204; stop at hit) | 3 hits, 0 close calls, 0 errors | closest -0.8750 mm | 5 moves, 3.836 s | bc7d067c06cf | b867c5e6115f
-closed 204 (machine 204; greedy) | 8 hits, 0 close calls, 0 errors | closest -1.0000 mm | 24 moves, 16.708 s | a43325000734 | bbc730a6b5c4
-random 2683-0 (machine 206; greedy) | 2 hits, 10 close calls, 0 errors | closest -0.1221 mm | 21 moves, 12.412 s | 8d6194925677 | 6c4265405153
-random 2683-1 (machine 206; quick) | 0 hits, 2 close calls, 0 errors | closest 0.8612 mm | 10 moves, 5.088 s | 4ece294f9224 | cdea1001d313
-random 2683-2 (machine 206; search) | 0 hits, 4 close calls, 0 errors | closest 0.8612 mm | 16 moves, 8.928 s | df02fe763e47 | 2ba148c834f6
-random 2683-3 (machine 206; stop at hit) | 0 hits, 4 close calls, 0 errors | closest 0.4862 mm | 5 moves, 3.188 s | 6035ca0b8169 | 0e46839f4c01
-closed 206 (machine 206; greedy) | 2 hits, 15 close calls, 0 errors | closest -1.5000 mm | 21 moves, 10.912 s | d1452ce20e4d | b2b91edfc0da
+random 59-0 (default; stop at hit) | 0 hits, 0 close calls, 0 errors | closest 2.0457 mm | 6 moves, 5.081 s | a252a04dd957 | 5c3aa4c768a5
+random 59-0 (simpleModel:true; search) | 0 hits, 0 close calls, 0 errors | closest 2.4770 mm | 6 moves, 5.081 s | 574eb6f93e06 | 9184fe027958
+random 59-1 (margin:2; greedy) | 3 hits, 21 close calls, 2 errors | closest -2.5000 mm | 77 moves, 32.681 s | 45c1e7a953c9 | ae18397ec956
+random 59-1 (rotLimit:90; stop at hit) | 0 hits, 2 close calls, 2 errors | closest 0.0287 mm | 10 moves, 6.878 s | 80eb91798f0c | ba3d987e001d
+random 59-2 (simpleModel:true; quick) | 0 hits, 0 close calls, 0 errors | closest 1.8737 mm | 15 moves, 6.915 s | 40d14736d36d | 049f8253c742
+random 59-2 (zMax:110,zMin:-110; greedy) | 0 hits, 0 close calls, 0 errors | closest 1.8735 mm | 15 moves, 6.915 s | ad7cd8ca6d03 | 049f8253c742
+random 59-3 (rotLimit:90; search) | 0 hits, 0 close calls, 1 errors | closest 2.8552 mm | 15 moves, 8.130 s | f5f64f9a9903 | 6adc151a0c92
+random 59-3 (default; quick) | 0 hits, 0 close calls, 1 errors | closest 2.8549 mm | 15 moves, 8.130 s | 8f979a62a177 | 8ea436f3bf1a
+random 59-4 (zMax:110,zMin:-110; stop at hit) | 4 hits, 0 close calls, 1 errors | closest -0.5000 mm | 29 moves, 16.894 s | 696d42704ddc | fe11a0bfa6f4
+random 59-4 (margin:2; search) | 0 hits, 0 close calls, 0 errors | closest 2.1786 mm | 42 moves, 23.643 s | e6c95261def0 | 1c71f25d4316
+random 59-5 (default; greedy) | 4 hits, 1 close calls, 1 errors | closest -1.0000 mm | 21 moves, 12.704 s | 7fd3827e4b20 | 60f775c6f3c4
+random 59-5 (simpleModel:true; stop at hit) | 3 hits, 0 close calls, 1 errors | closest -1.0000 mm | 14 moves, 8.351 s | 02973047b509 | 8103a8578208
+random 59-6 (margin:2; quick) | 1 hits, 13 close calls, 1 errors | closest -0.1122 mm | 103 moves, 19.577 s | 1b1a70cf6363 | 450febe2ff9d
+random 59-6 (rotLimit:90; greedy) | 1 hits, 0 close calls, 1 errors | closest -0.1140 mm | 102 moves, 18.416 s | 7baccff7bfcd | a830d715f622
+random 59-7 (simpleModel:true; search) | 0 hits, 0 close calls, 0 errors | closest 2.8073 mm | 5 moves, 2.247 s | 144429e574a8 | c4eee73bab81
+random 59-7 (zMax:110,zMin:-110; quick) | 0 hits, 0 close calls, 0 errors | closest 2.8075 mm | 5 moves, 2.247 s | 9dc679ee7aa7 | c4eee73bab81
+random 59-8 (rotLimit:90; stop at hit) | 4 hits, 1 close calls, 1 errors | closest -2.5000 mm | 9 moves, 5.725 s | 046d5fedb95c | 12033ad46960
+random 59-8 (default; search) | 4 hits, 1 close calls, 1 errors | closest -2.5000 mm | 15 moves, 9.778 s | 731d52f9806c | 4b02ac723e65
+random 59-9 (zMax:110,zMin:-110; greedy) | 0 hits, 0 close calls, 2 errors | closest 1.2447 mm | 49 moves, 17.322 s | d729b0d9a0f3 | 77fa47b54965
+random 59-9 (margin:2; stop at hit) | 0 hits, 7 close calls, 1 errors | closest 1.2447 mm | 49 moves, 17.322 s | 3c700a8f77dc | cb4cbadd79b8
+random 59-10 (default; quick) | 0 hits, 0 close calls, 0 errors | closest 1.3765 mm | 54 moves, 26.373 s | 78c70cd5d1fb | e910cac330fb
+random 59-10 (simpleModel:true; greedy) | 0 hits, 0 close calls, 0 errors | closest 1.3765 mm | 54 moves, 26.373 s | 652992932993 | e910cac330fb
+random 59-11 (margin:2; search) | 0 hits, 6 close calls, 0 errors | closest 0.9914 mm | 81 moves, 33.856 s | a6a2eed59423 | 325f5a756ad2
+random 59-11 (rotLimit:90; quick) | 0 hits, 1 close calls, 0 errors | closest 0.9914 mm | 80 moves, 33.325 s | b3cb42b152a3 | 81dcd3ed65dd
+random 122-0 (default; search) | 9 hits, 0 close calls, 3 errors | closest -0.3750 mm | 35 moves, 38.914 s | 5297130bfc54 | 18580697b0c6
+random 122-0 (simpleModel:true; quick) | 9 hits, 0 close calls, 3 errors | closest -0.3750 mm | 35 moves, 39.704 s | 2f8f83fb8b5a | 36016ab68e1a
+random 122-1 (margin:2; stop at hit) | 0 hits, 4 close calls, 1 errors | closest 0.6801 mm | 20 moves, 10.066 s | 4148193487a5 | e86bbd535afd
+random 122-1 (rotLimit:90; search) | 5 hits, 1 close calls, 1 errors | closest -2.0000 mm | 21 moves, 10.312 s | 2dfc1c93e18a | a9947737b8b2
+random 122-2 (simpleModel:true; greedy) | 5 hits, 0 close calls, 2 errors | closest -2.0000 mm | 39 moves, 19.865 s | d8bfdd16ea37 | 5e88ba4a7f1a
+random 122-2 (zMax:110,zMin:-110; stop at hit) | 1 hits, 0 close calls, 1 errors | closest -2.0000 mm | 15 moves, 9.185 s | 4907de55fcad | ce1973c56bcd
+random 122-3 (rotLimit:90; quick) | 4 hits, 0 close calls, 0 errors | closest -1.0000 mm | 128 moves, 34.312 s | 9f364c4e35ae | c2c7e8f8e454
+random 122-3 (default; greedy) | 4 hits, 0 close calls, 0 errors | closest -1.0000 mm | 128 moves, 34.701 s | cd07e583539a | 136e03ec0baa
+random 122-4 (zMax:110,zMin:-110; search) | 0 hits, 0 close calls, 1 errors | closest 1.2519 mm | 15 moves, 7.542 s | 375e653f66d7 | 87c43a850241
+random 122-4 (margin:2; quick) | 0 hits, 2 close calls, 0 errors | closest 1.8313 mm | 15 moves, 7.231 s | 3bb5322f7845 | 2079fefe4c8c
+random 122-5 (default; stop at hit) | 0 hits, 0 close calls, 1 errors | closest 2.4511 mm | 30 moves, 14.573 s | 93156c872236 | 22f25ca69960
+random 122-5 (simpleModel:true; search) | 0 hits, 0 close calls, 1 errors | closest 2.4511 mm | 30 moves, 14.573 s | b3047a7a002c | 22f25ca69960
+random 122-6 (margin:2; greedy) | 0 hits, 3 close calls, 1 errors | closest 1.3184 mm | 84 moves, 21.067 s | 067d61c6ed83 | 19d410a2871d
+random 122-6 (rotLimit:90; stop at hit) | 6 hits, 0 close calls, 0 errors | closest -0.7500 mm | 11 moves, 4.435 s | c15583135369 | 79a1184bb06d
+random 122-7 (simpleModel:true; quick) | 8 hits, 1 close calls, 0 errors | closest -2.0000 mm | 33 moves, 20.898 s | f1ede85a64c0 | 7ba28ca1f9f3
+random 122-7 (zMax:110,zMin:-110; greedy) | 16 hits, 2 close calls, 5 errors | closest -2.0000 mm | 34 moves, 22.330 s | d07a5351ff8d | d3bcedd0358e
+random 122-8 (rotLimit:90; search) | 0 hits, 0 close calls, 0 errors | closest 2.3309 mm | 10 moves, 4.328 s | 45f3d1bd6805 | 2537d3cae3ef
+random 122-8 (default; quick) | 0 hits, 0 close calls, 0 errors | closest 2.3324 mm | 10 moves, 4.328 s | 58ce67343a96 | 2537d3cae3ef
+random 122-9 (zMax:110,zMin:-110; stop at hit) | 0 hits, 0 close calls, 1 errors | closest 2.0717 mm | 9 moves, 4.470 s | f60559b7bbce | 8e742fb63aad
+random 122-9 (margin:2; search) | 0 hits, 0 close calls, 1 errors | closest 2.0717 mm | 9 moves, 4.470 s | 24f14311228d | 8e742fb63aad
+random 122-10 (default; greedy) | 0 hits, 0 close calls, 1 errors | closest 1.2586 mm | 87 moves, 27.290 s | 6dea1d525ae1 | 4693fe583c12
+random 122-10 (simpleModel:true; stop at hit) | 2 hits, 0 close calls, 0 errors | closest -0.0106 mm | 80 moves, 22.739 s | 66673ac49f7e | cc097f90a710
+random 122-11 (margin:2; quick) | 6 hits, 3 close calls, 2 errors | closest -2.0000 mm | 23 moves, 12.152 s | adda6b4d3ba7 | d1f644375ebb
+random 122-11 (rotLimit:90; greedy) | 18 hits, 1 close calls, 2 errors | closest -2.0000 mm | 26 moves, 12.572 s | 1125a487cb3d | 896e3b644746
+random 332-0 (default; greedy) | 0 hits, 2 close calls, 0 errors | closest 0.8259 mm | 10 moves, 6.891 s | d314ef3cacfd | 3481f66669d2
+random 332-0 (simpleModel:true; stop at hit) | 0 hits, 0 close calls, 0 errors | closest 1.3379 mm | 10 moves, 6.891 s | 4eac5717b5b7 | aeedbca5154a
+random 332-1 (margin:2; quick) | 0 hits, 2 close calls, 0 errors | closest 0.5275 mm | 5 moves, 2.790 s | 1bf39721843d | 2be170dde25a
+random 332-1 (rotLimit:90; greedy) | 0 hits, 1 close calls, 0 errors | closest 0.5276 mm | 5 moves, 2.790 s | 47a4252956b4 | 2be170dde25a
+random 332-2 (simpleModel:true; search) | 0 hits, 0 close calls, 2 errors | closest 1.8825 mm | 30 moves, 15.411 s | 8dac9da2edec | c857e5f2f6e0
+random 332-2 (zMax:110,zMin:-110; quick) | 0 hits, 0 close calls, 2 errors | closest 1.8804 mm | 30 moves, 15.411 s | 85227956071d | c857e5f2f6e0
+random 332-3 (rotLimit:90; stop at hit) | 0 hits, 0 close calls, 1 errors | closest 1.3692 mm | 26 moves, 11.277 s | 385dfbdb3313 | 547953f08015
+random 332-3 (default; search) | 0 hits, 0 close calls, 1 errors | closest 1.3673 mm | 26 moves, 11.277 s | 641d4b5a85dd | 547953f08015
+random 332-4 (zMax:110,zMin:-110; greedy) | 0 hits, 0 close calls, 0 errors | closest 1.6277 mm | 33 moves, 12.271 s | ab5c280bad4d | 5657313bbd2a
+random 332-4 (margin:2; stop at hit) | 0 hits, 4 close calls, 0 errors | closest 1.6277 mm | 33 moves, 12.271 s | 5a980308eb71 | 5657313bbd2a
+random 332-5 (default; quick) | 0 hits, 0 close calls, 1 errors | closest 1.2607 mm | 46 moves, 11.171 s | 8884745cd010 | 35d23b49b9d8
+random 332-5 (simpleModel:true; greedy) | 0 hits, 0 close calls, 1 errors | closest 1.2607 mm | 46 moves, 11.171 s | 593a2f62116c | 35d23b49b9d8
+random 332-6 (margin:2; search) | 0 hits, 0 close calls, 0 errors | closest 2.6285 mm | 25 moves, 11.148 s | 9bc13a9ba817 | 642153b2e601
+random 332-6 (rotLimit:90; quick) | 0 hits, 0 close calls, 0 errors | closest 2.6285 mm | 25 moves, 11.148 s | 5d6c631a604f | 642153b2e601
+random 332-7 (simpleModel:true; stop at hit) | 4 hits, 0 close calls, 1 errors | closest -1.0000 mm | 9 moves, 4.986 s | f60526a435c2 | 6cf7bc06cd2c
+random 332-7 (zMax:110,zMin:-110; search) | 0 hits, 0 close calls, 2 errors | closest 2.0327 mm | 21 moves, 11.878 s | 5fd06bd2714b | 5747fedbeecf
+random 332-8 (rotLimit:90; greedy) | 3 hits, 29 close calls, 1 errors | closest -1.5000 mm | 60 moves, 10.405 s | ff7479ccb83c | b4a1e09ed601
+random 332-8 (default; stop at hit) | 0 hits, 0 close calls, 1 errors | closest 2.0650 mm | 46 moves, 6.582 s | e7d5428fc49c | 7a6b5c40bd33
+random 332-9 (zMax:110,zMin:-110; quick) | 0 hits, 0 close calls, 1 errors | closest 1.4815 mm | 41 moves, 13.341 s | eb44a0a53c0c | 023741064505
+random 332-9 (margin:2; greedy) | 0 hits, 1 close calls, 1 errors | closest 1.4815 mm | 41 moves, 13.341 s | 6ed5da98e567 | 023741064505
+random 332-10 (default; search) | 6 hits, 0 close calls, 3 errors | closest -1.0000 mm | 26 moves, 17.833 s | d5a2c09a4808 | 89b3f7c7a43f
+random 332-10 (simpleModel:true; quick) | 4 hits, 2 close calls, 3 errors | closest -1.0000 mm | 26 moves, 18.455 s | 587122feb00a | d0963f81bc58
+random 332-11 (margin:2; stop at hit) | 0 hits, 1 close calls, 0 errors | closest 1.6800 mm | 5 moves, 3.313 s | 844bc3ce9f4a | 9b3d81dafe1c
+random 332-11 (rotLimit:90; search) | 0 hits, 0 close calls, 0 errors | closest 1.6799 mm | 5 moves, 3.313 s | 1056f33e6d15 | 9b3d81dafe1c
+random 31-0 (machine 2; greedy) | 0 hits, 1 close calls, 0 errors | closest 0.1120 mm | 10 moves, 5.648 s | b36cc8f1b89b | fd49777d83c5
+random 31-1 (machine 2; quick) | 0 hits, 12 close calls, 1 errors | closest 0.5399 mm | 35 moves, 19.190 s | 00a37eed5040 | 16e986884349
+random 31-2 (machine 2; search) | 0 hits, 2 close calls, 0 errors | closest 1.8039 mm | 16 moves, 8.751 s | 4054d9c839da | 89180e12d8a9
+random 31-3 (machine 2; stop at hit) | 0 hits, 0 close calls, 0 errors | closest 2.0399 mm | 5 moves, 4.151 s | 7c5af7f03473 | 1f51246f7ef8
+closed 2 (machine 2; greedy) | 1 hits, 4 close calls, 0 errors | closest -0.8493 mm | 20 moves, 11.572 s | f3752d027efd | a79c3990fde5
+random 122-0 (machine 9; greedy) | 31 hits, 0 close calls, 2 errors | closest -2.5000 mm | 42 moves, 23.561 s | 2b76c462cebd | 75dc6c4100d0
+random 122-1 (machine 9; quick) | 13 hits, 0 close calls, 1 errors | closest -2.5000 mm | 25 moves, 13.882 s | 9fddda7e591d | 67eb7cb66f3d
+random 122-2 (machine 9; search) | 13 hits, 1 close calls, 2 errors | closest -2.2500 mm | 41 moves, 23.204 s | aa0e690963f1 | c7c5e2e36103
+random 122-3 (machine 9; stop at hit) | 1 hits, 0 close calls, 0 errors | closest -2.5000 mm | 4 moves, 2.837 s | 62c391a5a538 | 5ae566122016
+closed 9 (machine 9; greedy) | 10 hits, 0 close calls, 1 errors | closest -2.2500 mm | 24 moves, 13.835 s | 23a38eed2f4f | b642b527223d
+random 148-0 (machine 11; greedy) | 0 hits, 0 close calls, 0 errors | closest 1.6873 mm | 35 moves, 27.941 s | 950e64ebd97a | 609cae139919
+random 148-1 (machine 11; quick) | 4 hits, 0 close calls, 1 errors | closest -0.7500 mm | 26 moves, 16.828 s | 27466c83f071 | 4c906691c4a3
+random 148-2 (machine 11; search) | 0 hits, 0 close calls, 0 errors | closest 2.0607 mm | 35 moves, 17.865 s | 8fe9778540a7 | b238d914976a
+random 148-3 (machine 11; stop at hit) | 0 hits, 0 close calls, 0 errors | closest 1.3709 mm | 30 moves, 17.771 s | 421d1ea43335 | 69dd30a72f3e
+closed 11 (machine 11; greedy) | 0 hits, 0 close calls, 0 errors | closest 2.4677 mm | 20 moves, 10.707 s | ed014d544653 | 55d05bcf2233
+random 408-0 (machine 31; greedy) | 5 hits, 0 close calls, 0 errors | closest -1.2500 mm | 7 moves, 4.699 s | 71b481795749 | 1f8ae57e18fd
+random 408-1 (machine 31; quick) | 14 hits, 0 close calls, 0 errors | closest -1.5000 mm | 20 moves, 12.368 s | 487620a6fa80 | 5fae49918bd1
+random 408-2 (machine 31; search) | 28 hits, 1 close calls, 2 errors | closest -1.1250 mm | 33 moves, 14.263 s | 22062249dff2 | ff0dc55ecd42
+random 408-3 (machine 31; stop at hit) | 3 hits, 0 close calls, 0 errors | closest -1.2500 mm | 4 moves, 2.682 s | 1cbb0cd158fa | 8f461db152e0
+closed 31 (machine 31; greedy) | 17 hits, 3 close calls, 3 errors | closest -1.2500 mm | 23 moves, 10.819 s | 6db7086a4a9c | 166595360906
+random 2657-0 (machine 204; greedy) | 14 hits, 0 close calls, 0 errors | closest -0.7500 mm | 30 moves, 19.040 s | f4731fc551b1 | ef6d15df14f9
+random 2657-1 (machine 204; quick) | 4 hits, 0 close calls, 0 errors | closest -0.6250 mm | 6 moves, 3.317 s | 488253f1291e | 16bbcfd5f537
+random 2657-2 (machine 204; search) | 16 hits, 0 close calls, 2 errors | closest -0.6250 mm | 29 moves, 14.779 s | e1ead8f04781 | e387020e93a8
+random 2657-3 (machine 204; stop at hit) | 3 hits, 0 close calls, 0 errors | closest -0.8750 mm | 5 moves, 3.782 s | bc7d067c06cf | 9eded52c7d78
+closed 204 (machine 204; greedy) | 8 hits, 0 close calls, 0 errors | closest -1.0000 mm | 24 moves, 16.667 s | 1909a2a6c65f | 46d12f212131
+random 2683-0 (machine 206; greedy) | 2 hits, 10 close calls, 0 errors | closest -0.1221 mm | 21 moves, 12.341 s | 4eafd85a98e8 | a4346e58bb84
+random 2683-1 (machine 206; quick) | 0 hits, 2 close calls, 0 errors | closest 0.8612 mm | 10 moves, 5.047 s | 731ea591503d | 872c5934c958
+random 2683-2 (machine 206; search) | 0 hits, 4 close calls, 0 errors | closest 0.8612 mm | 16 moves, 8.877 s | 8b21b4ce14ad | 4403171d0a73
+random 2683-3 (machine 206; stop at hit) | 0 hits, 4 close calls, 0 errors | closest 0.4862 mm | 5 moves, 3.181 s | a58f46675ce6 | 5f13c3867452
+closed 206 (machine 206; greedy) | 2 hits, 11 close calls, 0 errors | closest -1.5000 mm | 21 moves, 11.136 s | 0299351a50cd | 6b274fa4f5a8

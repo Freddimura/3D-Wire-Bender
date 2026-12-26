@@ -377,7 +377,9 @@
   }
   /* Round wire bent around the nozzle edge by a pin. Two physical parts of the springback:
    f1: the plastic bend zone opens elastically, Δκ/κ = Mp/(E·I·κ) with Mp = σ·d³/6, I = π·d⁴/64 (fraction of the angle);
-   f2: the free span from the bend zone to the pin is bent elastically while loaded (slope M·L/2EI) and straightens on release (degrees, per stroke). */
+   f2: the free span from the bend zone to the pin is bent elastically while loaded and straightens on release (degrees, per stroke).
+   The disc angle is worked out for a straight leg, so what counts is how far the span's end is off the straight: its
+   deflection M·L²/3EI over L, not the slope at its end (M·L/2EI). */
   function physics(mp, d, g) {
     const s = strength(mp, d),
       E = mp.E * 1000,
@@ -386,7 +388,7 @@
       x = Math.min(0.9, ((64 / (6 * Math.PI)) * s.sf * R) / (E * d));
     return {
       f1: x / (1 - x),
-      f2: ((32 / (6 * Math.PI)) * s.sf * L) / (E * d) / DEG,
+      f2: ((64 / (18 * Math.PI)) * s.sf * L) / (E * d) / DEG,
       s,
       L,
       R,
@@ -664,7 +666,8 @@
         sxx = pts.reduce((a, p, i) => a + W[i] * p[0] * p[0], 0),
         sxy = pts.reduce((a, p, i) => a + W[i] * p[0] * p[1], 0),
         den = n * sxx - sx * sx;
-      /* all bends near one angle: the slope can't be told apart, so keep the slope from the physics/preset and fit the offset */
+      /* all bends near one angle: the slope can't be told apart, so the offset takes it all (springback() asks the material
+         model for other angles) */
       const spread = Math.max(...pts.map((p) => p[0])) - Math.min(...pts.map((p) => p[0]));
       k = den > 1e-9 && spread >= 20 ? (n * sxy - sx * sy) / den : 0;
       c = (sy - k * sx) / n;
