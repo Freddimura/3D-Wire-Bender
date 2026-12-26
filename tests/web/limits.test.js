@@ -18,7 +18,8 @@ const listen = (page) =>
   });
 /** The messages since the last call, in order. */
 const said = (page) => page.evaluate(() => window.said.splice(0));
-/** Types a value into a field as a person does: input, then change. */
+/** Types a value into a field as a person does: input, then change. Done once the page has dealt with it: some fields are
+    read in a timer of 0 ms after the event. */
 const type = (page, selector, value) =>
   page.evaluate(
     ([at, text]) => {
@@ -27,6 +28,9 @@ const type = (page, selector, value) =>
       field.value = text;
       field.dispatchEvent(new Event('input', { bubbles: true }));
       field.dispatchEvent(new Event('change', { bubbles: true }));
+      return new Promise((done) => {
+        setTimeout(done, 0);
+      });
     },
     [selector, String(value)],
   );
