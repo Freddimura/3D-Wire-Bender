@@ -14,7 +14,7 @@
   const { discFor, legAngle, liftPose, liftToHead, headToLift } =
     root.WBSimKinematics || load('./sim-kinematics.js');
   const Model = root.WBSimModel || load('./sim-model.js');
-  const { mvBend, mvDisc, mvFeed, mvLift, mvMulti, mvRot, moveDur, moveRange } =
+  const { mvBend, mvDisc, mvFeed, mvLift, mvMulti, mvRot, moveDur, moveRange, runTime } =
     root.WBSimMoves || load('./sim-moves.js');
   const { forget, simMove, traceOf } = root.WBSimResult || load('./sim-result.js');
   const { buildModel, cleanModel, DEFAULT_MODEL, machineShapes, partName } = Model;
@@ -809,6 +809,7 @@
     traceOf,
     moveName,
     moveDur,
+    runTime,
     moveRange,
     mvFeed,
     mvLift,
@@ -1207,6 +1208,7 @@
     setBuiltinModel,
     summarize,
     moveDur,
+    runTime,
     moveRange,
     partName,
     ascii,

@@ -177,6 +177,22 @@
   function moveDur(m) {
     return (m.dur != null ? m.dur : (Math.abs(m.to - m.from) / m.F) * 60) + (m.dwell || 0) / 1000;
   }
+  /* the board's acceleration (its settings $120 to $123, machine-settings.js), in mm/s² and °/s² */
+  const ACCEL = Object.freeze({ X: 200, Y: 300, Z: 1000, A: 720 });
+  /**
+   * The seconds a move takes on the machine, with speeding up and slowing down: every move starts and ends at rest.
+   * A long one gets to its speed and loses the time to get there once; a short one is slowed down before that.
+   * @param {any} m
+   */
+  function runTime(m) {
+    const wait = (m.dwell || 0) / 1000,
+      steady = moveDur(m) - wait;
+    if (!(steady > 0)) return wait;
+    let ramp = 0;
+    for (const [axis, [from, to]] of Object.entries(moveRange(m)))
+      ramp = Math.max(ramp, Math.abs(to - from) / steady / ACCEL[axis]);
+    return wait + (ramp <= steady ? steady + ramp : 2 * Math.sqrt(steady * ramp));
+  }
   function mvRot(S, At, ctx) {
     const d = At - S.A,
       w = Math.abs(d) * DEG,
@@ -369,7 +385,19 @@
     return [m, r];
   }
 
-  const API = { mvFeed, mvMulti, mvRot, mvLift, mvDisc, mvBend, moveRange, moveDur, swingF };
+  const API = {
+    mvFeed,
+    mvMulti,
+    mvRot,
+    mvLift,
+    mvDisc,
+    mvBend,
+    moveRange,
+    moveDur,
+    runTime,
+    ACCEL,
+    swingF,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBSimMoves = API;
 })(typeof window !== 'undefined' ? window : globalThis);
