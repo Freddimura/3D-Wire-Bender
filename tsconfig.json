@@ -55,6 +55,7 @@
     "app/sim-nest.js",
     "app/sim-accuracy.js",
     "app/sim-distance.js",
+    "app/sim-beside.js",
     "app/sim-kinematics.js",
     "app/sim-notes.js",
     "app/sim-plan.js",

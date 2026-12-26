@@ -812,7 +812,7 @@
   function useState(S, T) {
     RUN.dieZone = S.arcEnd != null ? S.arcEnd + T.rn + T.bushOD / 2 + 2 : T.rn + 1;
     RUN.forkEnd = S.Y > 0.01 ? S.forkLen - 1e-6 : -Infinity;
-    RUN.bending = !!S.bend;
+    RUN.bending = !!S.bend && !S.bend.pins;
     loadWire(S.W, T);
   }
   /* RUN before the first shape (known: the closest of the parts that stand still, when an earlier moment found it) */

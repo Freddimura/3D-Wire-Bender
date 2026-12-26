@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { APP, examplePart, loadExamples, loadSim, randomParts } = require('./helpers');
+const { APP, examplePart, loadExamples, loadSim, randomParts, shortLegs } = require('./helpers');
 const { distanceTo, run } = require('./wire-machine');
 const { make } = require(path.join(APP, 'design-shapes.js'));
 
@@ -101,6 +101,39 @@ test('random parts come out as drawn, with the pins shifted, from either end and
   });
   for (const [what, count] of Object.entries(seen))
     assert.ok(count >= 3, `${what}: ${count} parts`);
+});
+
+/* While a bend is made, the pins come near the wire past a short leg. The disc turned as for a long leg there: the bend came
+   out up to 10° wrong, or a pin was driven into that wire. */
+test('bends beside a short leg come out as drawn, and what is refused for its pins would not', () => {
+  const seen = { made: 0, otherTravel: 0, refused: 0 };
+  for (const [settings, seed, count] of [
+    [{}, 6, 14],
+    [{ pinAng: 25 }, 39, 10],
+    [{ pinAng: 25 }, 21, 10],
+    [{ allowShift: false }, 51, 10],
+    [{ pinAng: 22, allowShift: false }, 51, 10],
+  ]) {
+    const profile = S.cleanProfile(settings);
+    for (const part of shortLegs(S, profile, seed, count)) {
+      const R = S.plan(part, profile, { optimize: false });
+      if (R.errors.length) continue;
+      const { machine, off } = made(part, profile, R),
+        right = !machine.trouble.length && off < PLAIN,
+        hits = R.moves.filter((m) => m.res.hit),
+        /* on their way up and down the pins can hit wire that they are clear of at the top */
+        forPins = hits.some((m) => /bend|release/.test(m.kind) && /Pin/.test(m.res.prim.n));
+      if (!hits.length) {
+        assert.ok(right, `${part.name}: ${off.toFixed(3)} mm off, ${machine.trouble}`);
+        seen.made++;
+        seen.otherTravel += R.bends.filter((b) => Math.abs(b.zcmd - b.zlong) > 0.05).length;
+      } else if (forPins) {
+        assert.ok(!right, `${part.name} is refused, and could be made`);
+        seen.refused++;
+      }
+    }
+  }
+  assert.ok(seen.made > 25 && seen.otherTravel > 9 && seen.refused > 5, JSON.stringify(seen));
 });
 
 test('the check notices a degree too much, a bend to the other side and a leg that is too long', () => {

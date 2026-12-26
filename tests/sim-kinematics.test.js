@@ -7,10 +7,8 @@ const assert = require('node:assert/strict');
 const { examplePart, loadExamples, loadSim, randomFrom, randomParts } = require('./helpers');
 const {
   bentW,
-  crossAt,
   discFor,
   feedW,
-  forkAngle,
   legAngle,
   legLead,
   pusherAlign,
@@ -42,33 +40,6 @@ function pinDistance(segments, z) {
     least = Math.min(least, Math.hypot(a[0] + ux * t - x, a[1] + uy * t - y));
   }
   return least;
-}
-/* the disc angle with both pins as far from the wire: 40 halvings of 30 degrees */
-function plainFork(W, A, T) {
-  const cross = crossAt(W, A, P.pinR);
-  if (!cross || Math.abs(cross.ang) >= 60) return 0;
-  const points = W.p.map(inHead(A)),
-    near = [];
-  for (let i = 0; i < points.length - 1; i++)
-    if (Math.abs(points[i][2]) < 3 && Math.abs(points[i + 1][2]) < 3)
-      near.push([points[i], points[i + 1]]);
-  if (near.length < 2) return cross.ang;
-  const gap = (z) => pinDistance(near, z) - T.hr - T.wr,
-    lean = (z) => gap(z + P.pinAng) - gap(z - P.pinAng);
-  let lo = cross.ang - 15,
-    hi = cross.ang + 15,
-    atLo = lean(lo);
-  if (atLo * lean(hi) > 0) return cross.ang;
-  for (let k = 0; k < 40; k++) {
-    const mid = (lo + hi) / 2,
-      now = lean(mid);
-    if (now * atLo <= 0) hi = mid;
-    else {
-      lo = mid;
-      atLo = now;
-    }
-  }
-  return (lo + hi) / 2;
 }
 /* the wire within the height of the pins, in the bend plane */
 function withinPins(W, A, T) {
@@ -181,16 +152,6 @@ function wires() {
   return out;
 }
 const WIRES = wires();
-
-test('the fork centred on the wire: the same angle as the plain search', () => {
-  let found = 0;
-  for (const { W, A, T } of WIRES) {
-    const z = forkAngle(W, A, T, P);
-    assert.equal(z, plainFork(W, A, T));
-    if (z !== 0) found++;
-  }
-  assert.ok(found > 300, `${found} of ${WIRES.length} wires lean to one side`);
-});
 
 test('the pin that pushes a curve on: the same angles as the plain search, from both sides', () => {
   let touching = 0;

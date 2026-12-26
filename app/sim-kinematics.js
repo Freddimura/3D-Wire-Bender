@@ -138,7 +138,7 @@
   /** @typedef {{which: Int32Array, sq: Float64Array, n: number}} Near the segments that can still be nearest */
   /** @returns {Near} */
   const nearList = () => ({ which: new Int32Array(256), sq: new Float64Array(256), n: 0 });
-  const NEAR = [nearList(), nearList()];
+  const NEAR = nearList();
   function flatStart() {
     FLAT.n = 0;
   }
@@ -215,69 +215,6 @@
     return b;
   }
   const NOISE = 1e-9; // mm: closer than this, nearDist can't tell which is larger
-  /* fork angle: the disc angle at which both pins are the same distance from the wire (the fork centred on it) */
-  /* how much farther the leading pin is from the wire than the other one with the fork at z: only its sign counts. The
-     next angles are within span degrees of z. */
-  function forkLean(z, span, T, P) {
-    const r = P.pinR,
-      a1 = (z + P.pinAng) * DEG,
-      a2 = (z - P.pinAng) * DEG,
-      x1 = r * Math.cos(a1),
-      y1 = r * Math.sin(a1),
-      x2 = r * Math.cos(a2),
-      y2 = r * Math.sin(a2),
-      reach = r * span * DEG,
-      lean = nearDist(NEAR[0], x1, y1, reach) - nearDist(NEAR[1], x2, y2, reach);
-    if (Math.abs(lean) > NOISE) return lean;
-    return exactDist(NEAR[0], x1, y1) - T.hr - T.wr - (exactDist(NEAR[1], x2, y2) - T.hr - T.wr);
-  }
-  /* wire segments in the bend plane (head frame), as flat 2D segments */
-  function forkWire(W, A) {
-    const ca = Math.cos(A * DEG),
-      sa = Math.sin(A * DEG),
-      { p } = W;
-    flatStart();
-    let ax = 0,
-      ay = 0,
-      az = Infinity;
-    for (let i = 0; i < p.length; i++) {
-      const q = p[i],
-        x = q[0],
-        y = q[1] * ca + q[2] * sa,
-        z = -q[1] * sa + q[2] * ca;
-      if (i && Math.abs(az) < 3 && Math.abs(z) < 3) flatAdd(ax, ay, x, y);
-      ax = x;
-      ay = y;
-      az = z;
-    }
-  }
-  function balanceFork(z0, T, P) {
-    if (FLAT.n < 2) return z0;
-    let lo = z0 - 15,
-      hi = z0 + 15;
-    nearAll(NEAR[0]);
-    nearAll(NEAR[1]);
-    /* the pins stay within 30 degrees of where the fork starts */
-    let flo = forkLean(lo, 30, T, P);
-    if (flo * forkLean(hi, 30, T, P) > 0) return z0;
-    for (let k = 0; k < 40; k++) {
-      const m = (lo + hi) / 2,
-        fm = forkLean(m, (hi - lo) / 2, T, P);
-      if (fm * flo <= 0) {
-        hi = m;
-      } else {
-        lo = m;
-        flo = fm;
-      }
-    }
-    return (lo + hi) / 2;
-  }
-  function forkAngle(W, A, T, P) {
-    const c = crossAt(W, A, P.pinR);
-    if (!c || Math.abs(c.ang) >= 60) return 0;
-    forkWire(W, A);
-    return balanceFork(c.ang, T, P);
-  }
   /* Step bends use the shifted pins: only the pushing pin is next to the wire (the other is 2 x pinAng behind),
    so any curve works. Find the pusher angle that leaves gap gs to the wire on the outside of the bend (side s),
    and the angle where it touches. Returns {zs (disc), lost (deg from zs to contact), zp (pusher), reach (false: no
@@ -323,17 +260,17 @@
       a = z * DEG,
       x = r * Math.cos(a),
       y = r * Math.sin(a),
-      gap = nearDist(NEAR[0], x, y, r * span * DEG) - T.hr - T.wr;
+      gap = nearDist(NEAR, x, y, r * span * DEG) - T.hr - T.wr;
     PUSH.gap = gap;
     if (Math.abs(gap - target) > NOISE) return gap < target;
-    return exactDist(NEAR[0], x, y) - T.hr - T.wr < target;
+    return exactDist(NEAR, x, y) - T.hr - T.wr < target;
   }
   /* from far0, turn toward the wire in 1° steps (at most FIND) to the first angle within target of it, then bisect that
      step: the first contact the pusher makes, even where the curve doubles back. The pin's gap can't close faster than
      the pin moves, so steps that can't reach the target yet are passed over. */
   const FIND = 70;
   function firstTouch(far0, s, target, T, P) {
-    nearAll(NEAR[0]);
+    nearAll(NEAR);
     if (closerThan(far0, target, FIND + 1, T, P)) return far0;
     const perDeg = P.pinR * DEG;
     let k = 0;
@@ -344,7 +281,7 @@
     }
     const near = far0 + s * k;
     let far = k > 1 ? far0 + s * (k - 1) : far0;
-    nearAll(NEAR[0]);
+    nearAll(NEAR);
     for (let j = 0; j < 40; j++) {
       const m = (near + far) / 2;
       if (!closerThan(m, target, 1, T, P)) far = m;
@@ -657,7 +594,6 @@
     crossAt,
     discFor,
     feedW,
-    forkAngle,
     forkOn,
     forkReach,
     headToLift,

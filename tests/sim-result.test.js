@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { APP, examplePart, loadSim, randomFrom, randomParts, smaller } = require('./helpers');
+const { anyBend, anyBendMoves, movesOf } = require('./any-bend');
 const { mvFeed } = require('../app/sim-moves.js');
 const { forget, simMove, simulate, traceOf } = require('../app/sim-result.js');
 
@@ -21,13 +22,14 @@ const PARTS = [
   ...randomParts(S, P, 56, 4).map((part) => smaller(part, 3)),
   ...randomParts(S, P, 11, 3).map((part) => smaller(part, 0.4)),
 ];
-/* every move of these parts' plans, with the settings of its plan */
+/* every move of these parts' plans, with the settings of its plan; and bends beside short legs, where the pins count */
 const MOVES = PARTS.flatMap((part, k) => {
   const quick = k % 2 === 1,
-    R = S.plan(part, P, { optimize: false, quick });
-  return R.moves.map((m) => ({ m, name: `${part.name}, ${m.kind}`, T: R.T, M: R.M, quick }));
-});
-const contextOf = ({ T, M, quick }, more = {}) => ({ P, T, M, quick, ...more });
+    R = S.plan(part, P, { optimize: false, quick }),
+    ctx = { P, T: R.T, M: R.M, quick };
+  return R.moves.map((m) => ({ m, name: `${part.name}, ${m.kind}`, ctx }));
+}).concat(anyBendMoves(S, 100));
+const contextOf = ({ ctx }, more = {}) => ({ ...ctx, ...more });
 
 /* the questions the planner and the page ask, and their answer from the simulated move (r) */
 function questionsFor(r, wr) {
@@ -61,10 +63,10 @@ test('whatever is asked about a move, in any order, the answer is the one of the
   const rnd = randomFrom(5),
     seen = { clear: 0, hit: 0 };
   for (const entry of MOVES) {
-    const { m, name, T } = entry;
+    const { m, name } = entry;
     for (const stop of [false, true]) {
       const ref = simulate(m, contextOf(entry), stop ? 'hit' : 'end'),
-        questions = questionsFor(ref, T.wr);
+        questions = questionsFor(ref, entry.ctx.T.wr);
       seen[ref.hit ? 'hit' : 'clear']++;
       for (let round = 0; round < 3; round++) {
         const r = simMove(m, contextOf(entry), stop),
@@ -82,11 +84,11 @@ test('whatever is asked about a move, in any order, the answer is the one of the
 test('a move that stops at its first hit and one that goes on share what is known, not their answers', () => {
   const rnd = randomFrom(9);
   MOVES.forEach((entry, k) => {
-    const { m, name, T } = entry,
+    const { m, name } = entry,
       ctx = contextOf(entry, { mkey: `shared ${k}` }),
       both = [false, true].map((stop) => ({
         r: simMove(m, ctx, stop),
-        questions: questionsFor(simulate(m, ctx, stop ? 'hit' : 'end'), T.wr),
+        questions: questionsFor(simulate(m, ctx, stop ? 'hit' : 'end'), ctx.T.wr),
       }));
     assert.equal(both[0].r.core, both[1].r.core, 'one and the same move');
     const all = both.flatMap(({ r, questions }) => questions.map((q) => [r, ...q]));
@@ -103,7 +105,10 @@ test('a recorded result answers what was asked while it was recorded', () => {
         r = simMove(entry.m, contextOf(entry, { rec }), stop),
         ref = simulate(entry.m, contextOf(entry), stop ? 'hit' : 'end'),
         /* a plan asks for a few things, and for the steps only when it keeps the move */
-        asked = shuffled(questionsFor(ref, entry.T.wr).slice(0, -4), rnd).slice(0, 1 + 3 * rnd());
+        asked = shuffled(questionsFor(ref, entry.ctx.T.wr).slice(0, -4), rnd).slice(
+          0,
+          1 + 3 * rnd(),
+        );
       for (const [, ask] of asked) ask(r);
       const replay = JSON.parse(JSON.stringify(traceOf(rec))),
         again = simMove(entry.m, contextOf(entry, { replay, ri: 0 }), stop);
@@ -115,7 +120,10 @@ test('a recorded result answers what was asked while it was recorded', () => {
 });
 
 test('the same move is checked once; one that differs in the last digit is another move', () => {
-  const { m, T, M } = MOVES.find((x) => x.m.kind === 'feed'),
+  const {
+      m,
+      ctx: { T, M },
+    } = MOVES.find((x) => x.m.kind === 'feed'),
     ctx = { P, T, M, mkey: 'feeds' },
     coreFor = (X, c = ctx) => simMove(mvFeed(m.start, X, c), c).core,
     X = m.end.X,
@@ -139,6 +147,19 @@ const fingerprint = (R) =>
       samples,
     ]),
   ]);
+
+test('a bend whose pins count, or whose release ends elsewhere, is another move', () => {
+  const one = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => anyBend(S, k)).find((b) => b?.got),
+    coresWith = (more) =>
+      movesOf({ ...one, got: { ...one.got, ...more } }).map(
+        ({ m, ctx }) => simMove(m, { ...ctx, mkey: 'bends' }).core,
+      ),
+    usual = coresWith({}),
+    isUsual = (core, k) => core === usual[k];
+  assert.ok(coresWith({}).every(isUsual));
+  assert.ok(!coresWith({ pins: !one.got.pins }).some(isUsual));
+  assert.ok(!coresWith({ back: one.got.back + 1 }).some(isUsual));
+});
 
 test('two plans worked on in turns are the same as one after the other', () => {
   /* the page plans in steps when there are no workers, so two plans can be under way at once */

@@ -900,7 +900,7 @@
     JOB.live = !!path;
     if (!path) return;
     setMove(path, ctx, Distance.prepare(ctx, m.vel), staticMask);
-    RUN.bending = !!path.bend || path.pushing;
+    RUN.bending = path.pushing;
     lay(0);
   }
   /* the wire from time t of the move on */

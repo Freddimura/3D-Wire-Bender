@@ -166,6 +166,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `sim-model.js` | `WBSimModel` | Planner part: the machine as the collision check sees it: boxes and cylinders of the built-in, imported or default machine, the five shapes that depend on the tooling, and what messages call a part (`partName`) | **yes** |
 | `sim-shapes.js` | `WBSimShapes` | Planner part: that machine as flat arrays of numbers, with a tree of boxes over the shapes of each group (fixed, disc, pins, die, lift, head) | **yes** |
 | `sim-distance.js` | `WBSimDistance` | Planner part: the distance from the wire to the machine at one moment and how far the move can go on. **The reference**: the quicker checks below must agree with it to the last bit | **yes** |
+| `sim-beside.js` | `WBSimBeside` | Planner part: a bend beside a short leg, where the pins come near the wire past it: where the fork starts and ends, the disc's travel, how the wire follows the pushing pin, and whether a pin may run into the wire | **yes** |
 | `sim-pose.js` | `WBSimPose` | Planner part: where the wire is, seen from each group of machine parts, at any moment of a move, and how much its way can curve | **yes** |
 | `sim-notice.js` | `WBSimNotice` | Planner part: when the whole-move check finds the wire too close at some moment, whether the step by step simulation is sure to notice it | **yes** |
 | `sim-clear.js` | `WBSimClear` | Planner part: the whole-move check: does the wire keep a distance from the machine during a whole move (`keeps`)? Answers yes, no, or "not sure" | **yes** |
@@ -220,6 +221,10 @@ random parts and on made-up machines with parts right beside the wire (`oddMachi
 mistakes the real machine never shows: `sim-clear`, `sim-track`, `sim-result`, `sim-insight`, `sim-verdict` and
 `sim.golden`. What is kept between plans (moves, distances, flat models) belongs to one machine: call `forget` when the
 machine changes.
+
+The pins that bend the wire touch it by design, so a bend and its release don't count them. Beside a short leg they do as
+soon as `sim-beside.js` says that one may run into the wire (`pins`). What the G-code really makes is checked by a machine
+of its own in the tests, `tests/wire-machine.js`: it knows nothing of the planner's geometry, keep it that way.
 
 ## Machine conventions (do not guess these)
 

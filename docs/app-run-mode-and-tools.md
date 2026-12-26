@@ -6,6 +6,15 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Bends beside a short leg come out as drawn (2026-12-26)
+
+- **A bend right beside a short leg could come out up to half a millimetre off, and nothing said so.** With about 25 to 32 mm from one bend to the next, the bend made before lies where the pins work. The pushing pin met that curve before the straight leg, so the wire followed it differently than the planner thought. `sim-beside.js` now works out where the pins really meet the wire: where the fork starts, how far the disc turns, how the leg follows, and where the fork lets go of it.
+- **Many parts with such legs were refused, and can be made.** The fork starts a little to one side when the bend made before is in its way in the middle.
+- **A pin that would run into the bend made before is found.** The pins touch the wire they bend, so the collision check does not count them during a bend. Beside a short leg it does, as soon as one may run into the wire.
+- With a measured correction the pins push the wire farther, and beside a short leg the collision check now lets it go that far too. Springback learned from a measured bend beside a short leg counts the extra travel of the disc.
+- In 4 mm stainless steel, the last bend of the U clip, the open hook, the stirrup, the handle, the shelf support and the long frame no longer turns the head round first: 0.6 to 0.8 s less.
+- Tests: `tests/wire-machine.js` is a second machine that knows nothing of the planner. It reads the G-code, bends a wire with two pins and lays it on the drawing (`tests/gcode-shape.test.js`). `tests/sim-beside.test.js` checks each bend against a slow, plain calculation of its own, and `sim-track`, `sim-clear`, `sim-result` and `sim-moves` have random bends beside short legs (`tests/any-bend.js`).
+
 ## Limits are told, and nothing is cut off or lost without a word (2026-12-25)
 
 - **The data of your own material could never be saved.** Program › Tooling stored them only once both the stiffness and the strength were there, and cleared the first while the second was typed. What the other fields show counts now.
@@ -1255,6 +1264,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - Closing the app during a jog or homing (2026-12-22) was tested on the simulator only. On the Rabbit board, check that the jog stops and that `$H` ends in alarm when the window closes.
 - Rabbit GRBL's answers (2026-12-23) come from its source at v1.6.2, not from a board: the welcome line "Rabbit GRBL v1.6.2 Build 20260322", `[VER:1.1h.20260322]`, `[OPT:MPH]` without buffer sizes, and Y, Z and A at +2 after `$H`. On the first connection, press the console's reset button and check that the console says "GRBL reset", and that the setup wizard says "Rabbit GRBL found". A board with another firmware version may print another welcome line; `WBGrblSender.isWelcome` then needs it.
 - Electron 45 (2026-12-21): the native serial port (`serialport` 12) and the feed monitor's port were tested on the simulators only. Before a release, connect the Rabbit board and the Pico on Windows and macOS with an installed build.
+- Bends beside a short leg (2026-12-26) are calculated, and tested on simulated machines only. Bend a part with about 28 mm from one bend to the next and measure both angles. Calibrate the springback first: a wire that springs back differently than expected lies elsewhere when the pins meet it again.
 - Plain-bend pin geometry (2026-12-20): the disc angle assumes the leg leaves the die tangentially and the pin touches the straight leg. Check on the machine with a few test bends (30°, 90°, 135°) before trusting springback learned before this change.
 - Rod changes (2026-12-25) were tested on the simulators only. On the machine, let one rod run out: the pause for the next rod must come while the front rolls still hold the old one, and the joint must lie just outside the nozzle when the app asks to cut the scrap off. Check the rod length in the feed card first.
 - The 2 s pause between the parts of a batch (2026-12-25) was tested on the simulators only. On the machine, press the hold button in that pause once: the next part must not start.

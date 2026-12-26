@@ -99,7 +99,7 @@
       a: rate.a,
       y: rate.y,
       z: rate.z,
-      bend: rate.bend,
+      bend: rate.bend * (path.swift || 1),
       ...tilting(path, ctx.P),
       rn: ctx.T.rn,
       Rc: ctx.T.Rc,

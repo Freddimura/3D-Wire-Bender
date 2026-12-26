@@ -9,6 +9,7 @@ const {
   loadSim,
   oddMachine,
   randomParts,
+  shortLegs,
   smaller,
 } = require('./helpers');
 const {
@@ -130,6 +131,11 @@ test('the same for random parts, also when their bends overlap', () => {
   sameForAll(randomParts(S, P, 19, 6).map((part) => smaller(part, 0.2)));
 });
 
+test('the same beside short legs, where the pins count while they bend the wire', () => {
+  const profile = S.cleanProfile({ allowShift: false });
+  sameForAll(shortLegs(S, profile, 67, 6), false, profile);
+});
+
 test('the same on made-up machines with parts right beside the wire', () => {
   for (const seed of [2, 9, 31, 206]) {
     const { P: profile, parts } = oddMachine(S, seed);
@@ -141,6 +147,6 @@ test('a slanted piece can be a little farther away than its box', () => {
   /* the nose is never that far from the wire, so this is the machine without it */
   const { shared } = S.buildModel(P, S.tooling(P, 2, 'Mild steel')),
     bare = S.cleanProfile({ model: shared.prims.filter((q) => !/nose/i.test(q.n)) }),
-    parts = randomParts(S, bare, 7, 9).map((part) => smaller(part, 0.12));
-  assert.ok(sameForAll([parts[2], parts[5], parts[6]], false, bare) >= 3);
+    tiny = (seed, i) => smaller(randomParts(S, bare, seed, 9)[i], 0.12);
+  assert.ok(sameForAll([tiny(7, 2), tiny(7, 6), tiny(13, 5)], false, bare) >= 3);
 });

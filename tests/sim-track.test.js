@@ -12,6 +12,7 @@ const {
   randomParts,
   smaller,
 } = require('./helpers');
+const { anyBendMoves } = require('./any-bend');
 const { buildModel } = require('../app/sim-model.js');
 const Moves = require('../app/sim-moves.js');
 const Track = require('../app/sim-track.js');
@@ -106,6 +107,16 @@ test('the same for a coil, whose wire has many short segments', () => {
 test('the same for parts whose bends overlap: the wire goes back into the nozzle', () => {
   const parts = randomParts(S, P, 36, 8).map((part) => smaller(part, 0.2));
   assert.ok(followPlans(parts) > 1500);
+});
+
+test('the same beside short legs, where the pins count while they bend the wire', () => {
+  let steps = 0;
+  for (const { name, m, ctx } of anyBendMoves(S, 300)) {
+    const f = follow(m, ctx);
+    steps += f.steps;
+    assert.deepEqual(f.wrong, [], name);
+  }
+  assert.ok(steps > 3000, `${steps} steps`);
 });
 
 test('the same on made-up machines with parts right beside the wire', () => {
