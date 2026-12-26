@@ -9,6 +9,8 @@ const {
   FEED,
   PAUSE,
   feedTarget,
+  probeLine,
+  lineStart,
   partLength,
   turnsHead,
   rodPosition,
@@ -40,6 +42,21 @@ test('feedTarget: only absolute feeds count', () => {
   /* G92.1 clears offsets: not a G92 line, and it has no X */
   assert.equal(feedTarget('G92.1'), null);
   assert.equal(feedTarget('G91.1G1X4'), 4, 'G91.1 (arc mode) is not relative motion');
+});
+
+test("probeLine: every axis of the line comes along, at the line's own speed", () => {
+  assert.equal(probeLine('G1X62.252Y0F1232'), 'G38.5X62.252Y0F1232');
+  assert.equal(probeLine('N20G1X80Z-12.5A-90F3000'), 'G38.5X80Z-12.5A-90F3000');
+  assert.equal(probeLine('G1X12.5F900'), 'G38.5X12.5F900');
+  assert.equal(probeLine('G1X.5'), 'G38.5X0.5F1500', 'a line without a speed');
+});
+
+test("lineStart: every axis goes its share, so the pause is on the line's own way", () => {
+  /* 2 mm of wire while the pins go from 8 mm down to 0: after a quarter of the wire a quarter of the way */
+  assert.equal(lineStart('G1X62Y0F1232', 0.5, [60, 8, 30, 0]), 'X0.5Y-2');
+  assert.equal(lineStart('G1X100Z-30A90', 25, [50, 0, 10, -10]), 'X25Z-20A50');
+  assert.equal(lineStart('G1X100F1500', 40, [50, 10, 30, 90]), 'X40', 'a plain feed as before');
+  assert.equal(lineStart('G1X52Y0', 9, [50, 8, 0, 0]), 'X2Y-8', 'never past the end of the line');
 });
 
 test('partLength: the furthest feed (the planner writes the extra feed after the part into it)', () => {

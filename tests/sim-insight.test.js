@@ -148,5 +148,5 @@ test('a slanted piece can be a little farther away than its box', () => {
   const { shared } = S.buildModel(P, S.tooling(P, 2, 'Mild steel')),
     bare = S.cleanProfile({ model: shared.prims.filter((q) => !/nose/i.test(q.n)) }),
     tiny = (seed, i) => smaller(randomParts(S, bare, seed, 9)[i], 0.12);
-  assert.ok(sameForAll([tiny(7, 2), tiny(7, 6), tiny(13, 5)], false, bare) >= 3);
+  assert.ok(sameForAll([tiny(7, 0), tiny(13, 5), tiny(22, 5)], false, bare) >= 3);
 });

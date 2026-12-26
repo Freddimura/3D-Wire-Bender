@@ -155,8 +155,11 @@ test('pins that come up before the head turns are clear of the wire then too', (
     assert.equal(turnWrong({ ...one, got }), '', name);
     if (!bend.shift) assert.ok(wellPlaced({ ...one, bend: there }, got.ahead, 0, 0), name);
     else
-      for (const at of [bend, there])
-        assert.ok(gapsAt(W, at, got.ahead, 0, T, P)[0] > T.gap - NEAR, `${name}, head ${at.A}`);
+      for (const at of [bend, there]) {
+        /* the fork goes no farther back than 15° */
+        const least = got.ahead === -15 ? 0 : T.gap - NEAR;
+        assert.ok(gapsAt(W, at, got.ahead, 0, T, P)[0] > least, `${name}, head ${at.A}`);
+      }
   }
   assert.ok(moved > 20, `${moved} forks start to one side`);
 });

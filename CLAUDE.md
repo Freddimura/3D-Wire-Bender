@@ -162,7 +162,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `bringup.js` | `WBBringupUI` | Control › *Bring-up checklist…*: watches the machine, draws the checklist, opens the first setup and machine tests | no |
 | `sim-nest.js` | `WBSimNest` | Planner part: nesting parts on feed rods (`rodSim`, `nestRods`), by the rule the run uses at a rod joint (`jointCheck` in `feed-core.js`; a test compares them) | **yes** |
 | `sim-accuracy.js` | `WBSimAccuracy` | Planner part: predicted accuracy of a part (`tolPredict`, Monte Carlo) | **yes** |
-| `sim-kinematics.js` | `WBSimKinematics` | Planner part: feeding, fork and pins around the wire, the wire bent round the die, the pose of the tilting pin lift arm (`liftPose`) | **yes** |
+| `sim-kinematics.js` | `WBSimKinematics` | Planner part: feeding, fork and pins around the wire, the wire bent round the die, the pose of the tilting pin lift arm (`liftPose`) and how far its pins move along the feed (`liftDrift`) | **yes** |
 | `sim-model.js` | `WBSimModel` | Planner part: the machine as the collision check sees it: boxes and cylinders of the built-in, imported or default machine, the five shapes that depend on the tooling, and what messages call a part (`partName`) | **yes** |
 | `sim-shapes.js` | `WBSimShapes` | Planner part: that machine as flat arrays of numbers, with a tree of boxes over the shapes of each group (fixed, disc, pins, die, lift, head) | **yes** |
 | `sim-distance.js` | `WBSimDistance` | Planner part: the distance from the wire to the machine at one moment and how far the move can go on. **The reference**: the quicker checks below must agree with it to the last bit | **yes** |
@@ -172,7 +172,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `sim-clear.js` | `WBSimClear` | Planner part: the whole-move check: does the wire keep a distance from the machine during a whole move (`keeps`)? Answers yes, no, or "not sure" | **yes** |
 | `sim-wire.js` | `WBSimWire` | Planner part: the wire at one step of a move, only the points that are asked for, with boxes round short runs of it | **yes** |
 | `sim-track.js` | `WBSimTrack` | Planner part: the step by step simulation of a move from the few shapes that can matter next; same numbers as `sim-distance.js` | **yes** |
-| `sim-moves.js` | `WBSimMoves` | Planner part: the move builders (feed, head turn, lift, disc, several at once, bend and release) with the state at any moment and the speeds | **yes** |
+| `sim-moves.js` | `WBSimMoves` | Planner part: the move builders (feed, head turn, lift with the wire fed along, disc, several at once, bend and release) with the state at any moment and the speeds | **yes** |
 | `sim-result.js` | `WBSimResult` | Planner part: what a move comes to (clear, closest approach, trace), worked out only as far as something asks for it, by the cheapest check that settles it, and kept (`forget` empties it) | **yes** |
 | `sim-insight.js` | `WBSimInsight` | Planner part: where each piece of a part comes closest to the machine while it is made (Design's hover tips and colours) | **yes** |
 | `sim-resume.js` | `WBSimResume` | Planner part: a part that was stopped goes on where it stopped: the place in the plan (`placeIn`), whether it can be finished (`canGoOn`), the way back when the machine was moved (`resumeWay`) | **yes** |

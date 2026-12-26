@@ -623,11 +623,11 @@
       return HOLD;
     }
     if (change) {
-      const d = change.split;
+      const at = G.mpos.map((v, i) => (i ? v - (G.wco[i] || 0) : wx));
       RT.pauseNext = true;
       RT.pauseT = 0;
-      st.x = wx + d;
-      return { lines: [`G91G1X${fx(d, 3)}F${FC.fixF * 4}`, 'G90'] };
+      st.x = wx + change.split;
+      return { lines: [`G91G1${core.lineStart(c.t, change.split, at)}F${FC.fixF * 4}`, 'G90'] };
     }
     /* v2.8: the feed that should meet the rod's tail goes as G38.5, so GRBL stops exactly at the tail */
     if (st.prb && st.prb.ln === c.ln) {
@@ -647,13 +647,12 @@
       probeWin: FC.probeWin,
     });
     if (want) {
-      const fm = /F(\d*\.?\d+)/.exec(c.t);
       st.prb = { ln: c.ln, f0: fed(), len, x0: wx, m0: G.mpos[0] || 0 };
       C.log(
         `Feed: the rod's tail is due; this feed goes as a probe move (G38.5) so the machine stops at the tail.`,
         'info',
       );
-      return { lines: [`G38.5X${fx(xt, 3)}F${fm ? fm[1] : 1500}`] };
+      return { lines: [core.probeLine(c.t)] };
     }
     if (loopOn()) st.pend = { len, x1: xt, f0: fed(), ln: c.ln, ackT: 0 };
     st.x = xt;

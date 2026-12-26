@@ -142,7 +142,8 @@ test('what is known of a wire holds for one machine only', () => {
     here = { P, T, M, quick: false },
     told = nothingTold();
   for (const m of list) {
-    if (m.kind !== 'lift' && m.kind !== 'disc') continue;
+    const [up, down] = S.moveRange(m).Y;
+    if (m.kind !== 'lift' && m.kind !== 'disc' && up <= down) continue;
     /* another machine, with a block where the wire is */
     const { p: wire } = m.start.W,
       [min, max] = [-5, 5].map((d) => wire[wire.length >> 1].map((v) => v + d)),

@@ -53,6 +53,38 @@
     return m ? +m[1] : null;
   }
 
+  /** Where a program line sends each axis it names. @param {string} text @returns {[string, number][]} */
+  const axisTargets = (text) =>
+    [...text.matchAll(/([XYZA])(-?\d*\.?\d+)/g)].map((m) => [m[1], +m[2]]);
+  /** @param {[string, number][]} words */
+  const wordsOf = (words) => words.map(([axis, v]) => axis + +v.toFixed(3)).join('');
+
+  /**
+   * A feed line as a probe move (G38.5) that stops exactly at the rod's tail. Every axis of the line comes along: the
+   * wire that is fed while the pins go down or the head turns would run into the machine if it were fed first.
+   * @param {string} text program line with a feed (see feedTarget)
+   */
+  function probeLine(text) {
+    const speed = /F(\d*\.?\d+)/.exec(text);
+    return `G38.5${wordsOf(axisTargets(text))}F${speed ? speed[1] : 1500}`;
+  }
+
+  /**
+   * The axis words of a relative move that makes the first `mm` of a feed line: every axis goes its share, so the
+   * machine stands on the line's own way when the program pauses there, and the line itself does the rest.
+   * @param {string} text program line with a feed (see feedTarget)
+   * @param {number} mm how much of its wire to feed
+   * @param {number[]} at where the axes stand now, in the program's numbers (X, Y, Z, A)
+   */
+  function lineStart(text, mm, at) {
+    const words = axisTargets(text).map(
+      ([axis, to]) => /** @type {[string, number]} */ ([axis, to - at['XYZA'.indexOf(axis)]]),
+    );
+    const feed = words.find(([axis]) => axis === 'X'),
+      share = feed && feed[1] > 0 ? Math.min(1, mm / feed[1]) : 0;
+    return wordsOf(words.map(([axis, way]) => [axis, way * share]));
+  }
+
   /**
    * The wire a whole part uses: the furthest feed target in the program.
    * @param {{t: string}[]} cmds program lines
@@ -264,6 +296,8 @@
     FEED,
     PAUSE,
     feedTarget,
+    probeLine,
+    lineStart,
     partLength,
     turnsHead,
     rodPosition,

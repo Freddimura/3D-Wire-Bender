@@ -175,7 +175,30 @@
     return `The leg made so far swings into the ${partName(shape.n)}. A shorter leg before bend ${bend.dn}, or a different bend order (other start end), usually clears it.`;
   }
 
-  const API = { fx, partNotes, explainChanges, searchNote, bendSpeedNote, hitAdvice };
+  /** @typedef {{dn: number, pt: number, step?: {k: number, N: number} | null}} BendRef a bend, or a step of a curve */
+  /** A bend of the drawing in messages. @param {BendRef} b */
+  const designBend = (b) => `Bend ${b.dn} (point ${b.pt})`;
+  /** The same with the one step of it when it is a curve made in steps. @param {BendRef} b */
+  const bendName = (b) => designBend(b) + (b.step ? `, step ${b.step.k} of ${b.step.N}` : '');
+  /**
+   * The pins find no wire to push on.
+   * @param {BendRef} b
+   * @param {{pinR: number}} P machine profile
+   */
+  const noReachMsg = (b, P) =>
+    `${bendName(b)}: the wire made so far doesn't reach the pins. Lengthen the straight before this curve, or make the curve larger: the pins are ${fx(P.pinR, 0)} mm from the bend axis.`;
+
+  const API = {
+    fx,
+    partNotes,
+    explainChanges,
+    searchNote,
+    bendSpeedNote,
+    hitAdvice,
+    designBend,
+    bendName,
+    noReachMsg,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBSimNotes = API;
 })(typeof window !== 'undefined' ? window : globalThis);

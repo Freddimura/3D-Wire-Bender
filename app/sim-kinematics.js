@@ -571,6 +571,17 @@
     return { c: Math.cos(b), s: Math.sin(b), px: P.liftPivotX || 0, pz: P.liftPivotZ || 0, dz: 0 };
   }
   /**
+   * How far the pins move on along the feed while the arm tilts them down from the top to lift Y, at the height of the
+   * wire (mm; 0 for a straight lift).
+   * @param {number} Y pin lift (mm)
+   * @param {{lift: number, liftPivotX?: number, liftPivotZ?: number, pinR: number, pinAng: number}} P machine profile
+   * @returns {number}
+   */
+  function liftDrift(Y, P) {
+    const { c, s, pz } = liftPose(Y, P);
+    return liftArm(P) * (1 / c - 1) - (pz * s) / c;
+  }
+  /**
    * A point of the arm (lift frame, pins up) in the head frame at pose L.
    * @param {number[]} p
    * @param {{c: number, s: number, px: number, pz: number, dz: number}} L liftPose
@@ -606,6 +617,7 @@
     legAngle,
     legLead,
     liftArm,
+    liftDrift,
     liftPose,
     liftToHead,
     pusherAlign,
