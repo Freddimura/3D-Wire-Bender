@@ -210,11 +210,31 @@
       'first-part check skipped: springback known',
       'Prüfung des ersten Teils übersprungen: Rückfederung bekannt',
     ],
+    /* the card of a part that was stopped (run-screen-core.js) */
     [
-      'The machine last reported X {} mm (wire fed).',
-      'Die Maschine meldete zuletzt X {1} mm (geförderter Draht).',
+      'Stopped in “{t}”, with {n} mm of wire fed, at Y {n} mm, Z {n}°, A {n}°.',
+      'Gestoppt bei „{1}“ nach {2} mm Drahtvorschub, bei Y {3} mm, Z {4}°, A {5}°.',
     ],
-    ['No position was reported during this run.', 'In diesem Lauf wurde keine Position gemeldet.'],
+    [
+      "The app doesn't know where exactly the part stopped: the machine was still moving, or it lost its position since (alarm, E-stop, lost connection). This part can't be finished. Cut it off at the nozzle, home and start again.",
+      'Die App weiß nicht genau, wo das Teil gestoppt wurde: Die Maschine bewegte sich noch, oder sie hat seitdem ihre Position verloren (Alarm, Not-Halt, Verbindung getrennt). Dieses Teil lässt sich nicht mehr fertig biegen. An der Düse abschneiden, Referenzfahrt machen und neu beginnen.',
+    ],
+    [
+      "It stopped in the middle of a bend, and the pins, the disc or the head were moved since. The pins can't take that bend up again, so this part can't be finished. Cut it off at the nozzle and start again.",
+      'Es wurde mitten in einer Biegung gestoppt, und seitdem wurden Stifte, Biegescheibe oder Kopf bewegt. Die Stifte können diese Biegung nicht wieder aufnehmen, daher lässt sich dieses Teil nicht mehr fertig biegen. An der Düse abschneiden und neu beginnen.',
+    ],
+    [
+      'The wire was fed {n} mm on since. Jog X back by {n} mm first.',
+      'Der Draht wurde seitdem {1} mm weiter vorgeschoben. Zuerst X im Tippbetrieb um {2} mm zurückfahren.',
+    ],
+    [
+      'The wire was pulled back by {n} mm since. Jog X on by {n} mm first.',
+      'Der Draht wurde seitdem {1} mm zurückgezogen. Zuerst X im Tippbetrieb um {2} mm vorfahren.',
+    ],
+    [
+      "It is in the middle of a bend: don't move the pins, the disc or the head now. The bend goes on from there.",
+      'Es steht mitten in einer Biegung: Stifte, Biegescheibe und Kopf jetzt nicht bewegen. Die Biegung geht von dort aus weiter.',
+    ],
     ['Check part {} before making the rest', 'Teil {1} prüfen, bevor der Rest gebogen wird'],
     ['Bend {} · {}°{}', 'Biegung {1} · {2}°{3}'],
     [
@@ -224,8 +244,8 @@
     ['The machine must be connected and idle', 'Die Maschine muss verbunden und bereit sein'],
     ['{} (from bend {})', '{1} (ab Biegung {2})'],
     [
-      'Resume program loaded: starts at bend {}',
-      'Programm zum Fortsetzen geladen: beginnt bei Biegung {1}',
+      'Resume program loaded: it goes on where the part stopped',
+      'Fortsetzungsprogramm geladen: Es macht da weiter, wo das Teil gestoppt wurde',
     ],
     ['Enter at least one angle.', 'Mindestens einen Winkel eingeben.'],
     ['Planned angles for the run log:{?}', 'Geplante Winkel für das Laufprotokoll:{1}'],
@@ -449,8 +469,8 @@
       'Die App weiß nicht, wo die Biegescheibe (Z) und der Kopf (A) zuletzt standen (erste Referenzfahrt, oder die letzte Bewegung wurde abgebrochen). Jede Achse im Tippbetrieb verfahren, bis ihr Schraubenkopf höchstens etwa {1}° von seinem Sensor entfernt ist (Karte Tippbetrieb), mit den Stiften unten. Die App sucht dann bis zu {2}° in jede Richtung.',
     ],
     [
-      'No resume program: the way from here to bend {} hits the {t}. Stop, take the part out and start a new one.',
-      'Kein Programm zum Fortsetzen: Der Weg von hier zu Biegung {1} kollidiert mit „{2}“. Stoppen, das Teil herausnehmen und ein neues beginnen.',
+      'No resume program: on the way back to where it stopped, the wire would hit the {t}. Jog the pins, the disc and the head back the way they came, or take the part out and start again.',
+      'Kein Fortsetzungsprogramm: Auf dem Weg zurück zur Stelle, an der es gestoppt wurde, würde der Draht mit „{1}“ kollidieren. Stifte, Biegescheibe und Kopf im Tippbetrieb so zurückfahren, wie sie gekommen sind, oder das Teil herausnehmen und neu beginnen.',
     ],
     ['Batch: part {} of {} starts in 2 s.', 'Serie: Teil {1} von {2} beginnt in 2 s.'],
     [

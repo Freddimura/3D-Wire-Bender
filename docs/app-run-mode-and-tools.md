@@ -6,6 +6,16 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## Resume goes on where the part stopped (2026-12-26)
+
+- **A bend that was stopped halfway was bent again.** After Stop, Control offered the bends of the part to start at, with the one it stopped in selected, and the resume program began that bend anew. The wire was bent there already, so the example parts came out 20 to 46 mm off. After a stop in the last feed it offered bend 1. There is no bend to choose any more: the resume program goes on with the very move the part stopped in.
+- **Too much wire was fed.** The wire that was out came from the last report before Stop, but the machine only stands still a moment later. The part came out up to 17 mm too long. The place is read when the machine stands still now, before the reset at the end of Stop, which ends the count of the wire.
+- The card says where the part stopped ("Stopped in “Bend 2, bending”, with 62.13 mm of wire fed, …"), or why it can't be finished. In the middle of a bend, the pins, the disc and the head have to stay where they are: once the pins let go of the wire, they can't take the bend up again. Wire that was moved has to go back, and the card says by how much. After an alarm, the E-stop or a lost connection nobody knows the place: there is no resume program, and one that was loaded before is refused at Start.
+- When the pins, the disc or the head were jogged after Stop, the program takes them back first, as before: each move is simulated against the part made so far, and a way that touches the machine is refused. Pins that were jogged through the wire while they were up have bent it: that way back is refused too.
+- The resume program can be made again when something moved after it was made (the wire counts too now), and when it was stopped itself. "Before starting" asks for the part made so far instead of a wire with its tip flush with the nozzle, and the program always waits before it goes on, also with the prompts switched off.
+- On the built-in simulator, a reset in a hold that is complete keeps the position and gives no alarm, as GRBL's documentation says.
+- Tests: `tests/sim-resume.test.js` stops parts anywhere, bends the two programs one after the other on the second machine of `tests/wire-machine.js` and lays the wire on the drawing. `tests/web/resume.test.js` does the same in the app: Stop, resume, Stop, jog, resume, and a wire bent by what the simulated board really did. `tests/run-screen-core.test.js`, `tests/preflight-core.test.js`, `tests/grblsim.test.js`.
+
 ## The collision check takes a corrected bend as far as the pins push it (2026-12-26)
 
 - **With a correction the wire swings farther than the check thought.** A correction makes the disc go on, because the real wire springs back more than expected. The pins then push the leg farther before it springs back, but the collision check held it where it would be without the correction. With 5° of correction the end of a 200 mm leg swings about 20 mm farther, so it could hit a part of the machine that the plan called clear. The 3D view shows the bend as far as it goes now, too.
@@ -1281,7 +1291,8 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - Quick jog clicks (2026-12-23) were tested on the simulator only. The app forgets the jogs it sent once every `$J` line is answered and a status report shows a state other than Jog, Hold or Door. On the Rabbit board, check that a status report never shows Idle between the `ok` of a jog and its move, and that several quick clicks on a homed disc end at the travel.
 - `serialport` 13 (2026-12-22) ran on a pseudo terminal only. Before a release, connect the Rabbit board and the Pico over USB on Windows and macOS with an installed build.
 - Deviation tolerances, prompt timing and WCO latency on the Rabbit board.
-- Springback and force estimates until calibrated; the resume program (after Stop only) assumes Y/Z/A kept their position. After a power loss the part is taken out (2026-12-21).
+- Springback and force estimates until calibrated.
+- Resume after Stop (2026-12-26) was tested on the simulators only. It counts on the board keeping its position when it is reset in a hold that is complete (`Hold:0`), without an alarm: GRBL 1.1 documents that, the Rabbit board has not shown it yet. If the board gives an alarm there, the app offers no resume program. On the machine, stop a part in a bend and in a feed, resume it both times and lay it on the drawing. After a power loss the part is taken out (2026-12-21).
 - Coils: whether the coil holds its Ø when the pins push far back along a small coil.
 - Coordinated moves and pins kept up between steps: GRBL acceleration on the slowest axis; the wire sliding between raised pins without catching.
 - Hardware what-ifs are a geometric approximation; the v2.1 head outline is rebuilt from the doc's numbers until a real STEP is published.

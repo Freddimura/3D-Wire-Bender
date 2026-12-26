@@ -159,6 +159,12 @@ test('the operator confirms the tooling, the wire and a clear area, and the lid 
     'Nothing loose in the bending area; hands clear',
   ]);
   assert.match(PF.hashText('G1 X10'), /^[0-9a-z]+$/);
+  /* a resume program has the half-made part in the machine: nothing is loaded, and its tip is far from the nozzle */
+  assert.deepEqual(PF.confirmations(plan, true), [
+    list[0],
+    'The part made so far is still in the machine, untouched',
+    list[2],
+  ]);
 });
 
 test('the bend zero must still be where the setup stored it', () => {
@@ -291,13 +297,20 @@ test('a plan with errors or collisions never starts, whatever starts it', () => 
 
 test('a resume program is refused once the machine moved from where it was made', () => {
   const cleanPlan = { errors: [], coll: 0 };
-  const at = { Y: 0, Z: 12.5, A: -30 };
-  assert.equal(PF.resumeMoved(at, [55, 0, 12.5, -30]), '', 'X (the wire) may move');
-  assert.equal(PF.resumeMoved(at, [0, 0.03, 12.52, -30.04]), '', 'within 0.05');
-  assert.equal(PF.resumeMoved(at, [0, 0, 40, -30]), 'Z 12.50° → 40.00');
-  assert.equal(PF.resumeMoved(at, [0, 10, 12.5, 0]), 'Y 0.00 mm → 10.00, A -30.00° → 0.00');
-  assert.equal(PF.resumeMoved(null, [0, 0, 0, 0]), '', 'not a resume program');
-  const moved = PF.resumeMoved(at, [0, 0, 40, -30]);
+  const at = { machineX: 55, Y: 0, Z: 12.5, A: -30 };
+  const moved = PF.resumeMoved(at, { ...at, Z: 40 });
+  assert.equal(moved, 'Z 12.50° → 40.00');
+  assert.equal(PF.resumeMoved(at, at), '');
+  assert.equal(
+    PF.resumeMoved(at, { machineX: 55.02, Y: 0.03, Z: 12.52, A: -30.04 }),
+    '',
+    'within 0.05',
+  );
+  assert.equal(PF.resumeMoved(at, { ...at, Y: 10, A: 0 }), 'Y 0.00 mm → 10.00, A -30.00° → 0.00');
+  /* the program tells the board how much wire is out: that is wrong once the wire was fed on */
+  assert.equal(PF.resumeMoved(at, { ...at, machineX: 56.2 }), 'X 55.00 mm → 56.20');
+  assert.equal(PF.resumeMoved(null, at), '', 'not a resume program');
+  assert.equal(PF.resumeMoved(at, { ...at, A: NaN }), 'A -30.00° → NaN', 'nobody knows where');
   assert.match(
     PF.programReason({ plan: cleanPlan, resumeMoved: moved }),
     /moved since the resume program was made \(Z 12\.50° → 40\.00\)/,
@@ -307,4 +320,19 @@ test('a resume program is refused once the machine moved from where it was made'
     /resume program/.test(i.text),
   );
   assert.equal(item && item.status, PF.STATUS.BAD);
+});
+
+test('a resume program is refused once the machine lost its position, also when it stands there again', () => {
+  const facts = { plan: { errors: [], coll: 0 }, resumeMoved: '', resumeLost: true },
+    items = PF.programItems(facts).filter((item) => item.status === PF.STATUS.BAD);
+  assert.deepEqual(
+    items.map((item) => item.text),
+    [
+      "The machine lost its position since the part stopped, so this part can't be finished. Cut it off at the nozzle and start again.",
+    ],
+  );
+  assert.match(PF.programReason(facts), /^the machine lost its position since the part stopped/);
+  /* that it moved as well makes no difference: making the program again doesn't help */
+  assert.equal(PF.programItems({ ...facts, resumeMoved: 'Z 0.00° → 5.00' }).length, 2);
+  assert.match(PF.programReason({ ...facts, resumeMoved: 'Z 0.00° → 5.00' }), /lost its position/);
 });

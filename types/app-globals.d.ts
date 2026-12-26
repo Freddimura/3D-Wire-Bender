@@ -53,6 +53,7 @@ interface Window {
   WBSimMoves: unknown;
   WBSimResult: unknown;
   WBSimInsight: unknown;
+  WBSimResume: unknown;
   WBSimScore: unknown;
   WBStep: unknown;
   WBStepOut: unknown;

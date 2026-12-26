@@ -275,19 +275,24 @@ class Machine {
       }
       return;
     }
-    this.letGo(line);
-    const head = { A: at.A, side },
-      stroke = { head, beside: besidePins(this.wire, head, T), most: 0, angle: 0, line };
+    /* the disc goes on the same way: the same bend, as when a program was stopped in it */
+    const stroke = loaded || this.takeUp(side, line);
     let deepest = 0;
-    this.watchPins(stroke, at.Z, 0);
     for (const disc of discs) {
       stroke.angle = this.push(stroke, disc, stroke.angle);
       this.watchPins(stroke, disc, stroke.angle);
-      deepest = Math.max(deepest, intoNose(bend(this.wire, stroke.angle, head, T), T));
+      deepest = Math.max(deepest, intoNose(bend(this.wire, stroke.angle, stroke.head, T), T));
     }
     if (deepest > ROUNDED)
       this.trouble.push(`line ${line}: the wire runs ${deepest.toFixed(2)} mm into the nozzle`);
-    if (stroke.angle > 0) this.loaded = { ...stroke, most: stroke.angle };
+    if (stroke.angle > 0) this.loaded = { ...stroke, most: Math.max(stroke.most, stroke.angle) };
+  }
+  /* the pins are beside the wire, and neither stands in it: a bend begins */
+  takeUp(side, line) {
+    const head = { A: this.at.A, side },
+      stroke = { head, beside: besidePins(this.wire, head, this.T), most: 0, angle: 0, line };
+    this.watchPins(stroke, this.at.Z, 0);
+    return stroke;
   }
   sprung = ({ most }) => Math.max(0, (most - this.T.c) / (1 + this.T.k));
   /* the pins leave the wire: what they bent stays, less the springback */

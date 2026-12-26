@@ -69,6 +69,7 @@
     "app/sim-moves.js",
     "app/sim-result.js",
     "app/sim-insight.js",
+    "app/sim-resume.js",
     "app/sim-score.js",
     "tools/build-machine.js",
     "app/importers.js",

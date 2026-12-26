@@ -270,7 +270,6 @@
     'Measure this part': 'Dieses Teil messen',
     'Save measurements': 'Messwerte speichern',
     'Load the resume program': 'Fortsetzungsprogramm laden',
-    'Start at': 'Beginnen bei',
     'Run again': 'Nochmal',
     'Looks right — send': 'Passt — senden',
     'Closest moment': 'Engste Stelle',

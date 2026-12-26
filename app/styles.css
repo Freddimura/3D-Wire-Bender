@@ -4378,6 +4378,15 @@ textarea.ti {
   display: grid;
   gap: 6px;
 }
+#rResumeC .hint {
+  margin: 0;
+}
+#rResumeC .hint:empty {
+  display: none;
+}
+#rResNote.bad {
+  color: var(--err);
+}
 .rmeas {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -42,8 +42,8 @@
    * @property {boolean} [feedMonitor] the feed monitor (Pico) is connected
    * @property {boolean} [calibration] the program is a test the app wrote itself (springback wizard, rod test)
    * @property {string[]} [travel] what in the program leaves the travel or can't be checked (travelProblems)
-   * @property {string} [resumeMoved] a resume program whose way to the bend was planned from another position
-   *   (resumeMoved)
+   * @property {string} [resumeMoved] what moved since the resume program was made (resumeMoved)
+   * @property {boolean} [resumeLost] a resume program, but the machine lost its position since the part stopped
    */
 
   /* a work offset within this of the stored bend zero matches (mm on Y, degrees on Z and A) */
@@ -410,32 +410,31 @@
     return out;
   }
 
-  /* how far the machine may stand from where a resume program was planned (mm on Y, degrees on Z and A) */
+  /* how far the machine may stand from where a resume program was made (mm on X and Y, degrees on Z and A) */
   const RESUME_TOL = 0.05;
 
   /**
-   * A resume program plans its way to the bend (pins down, head, disc, pins up) from where the machine stood when
-   * it was made. When Y, Z or A has moved since (a jog), that way was decided for another position: the axes that
-   * moved, as text ('' = none, or not a resume program).
-   * @param {{Y: number, Z: number, A: number} | null | undefined} plannedAt work position when it was made
-   * @param {ArrayLike<number> | null | undefined} now work position now [X, Y, Z, A]
+   * A resume program is made for where the machine stood: from there it goes on, or back to where the part stopped (a
+   * way that was simulated). What moved since (a jog), as text ('' = nothing, or not a resume program). X is the feed in
+   * machine coordinates: the program tells the board how much wire is out.
+   * @typedef {{machineX: number, Y: number, Z: number, A: number}} Stand
+   * @param {Stand | null | undefined} madeAt where the machine stood
+   * @param {Stand} now
    * @returns {string}
    */
-  function resumeMoved(plannedAt, now) {
-    if (!plannedAt || !now) return '';
-    const unit = { Y: ' mm', Z: '°', A: '°' };
-    /** @type {string[]} */
-    const moved = [];
-    ['Y', 'Z', 'A'].forEach((axis, k) => {
-      const was = Number(plannedAt[/** @type {'Y'|'Z'|'A'} */ (axis)]),
-        is = Number(now[k + 1]);
-      if (!isFinite(was) || !isFinite(is)) return;
-      if (Math.abs(is - was) > RESUME_TOL)
-        moved.push(
-          `${axis} ${was.toFixed(2)}${unit[/** @type {'Y'|'Z'|'A'} */ (axis)]} → ${is.toFixed(2)}`,
-        );
-    });
-    return moved.join(', ');
+  function resumeMoved(madeAt, now) {
+    if (!madeAt) return '';
+    /** @type {[string, number, number, string][]} */
+    const axes = [
+      ['X', madeAt.machineX, now.machineX, ' mm'],
+      ['Y', madeAt.Y, now.Y, ' mm'],
+      ['Z', madeAt.Z, now.Z, '°'],
+      ['A', madeAt.A, now.A, '°'],
+    ];
+    return axes
+      .filter(([, was, is]) => !(Math.abs(is - was) <= RESUME_TOL))
+      .map(([axis, was, is, unit]) => `${axis} ${was.toFixed(2)}${unit} → ${is.toFixed(2)}`)
+      .join(', ');
   }
 
   /**
@@ -466,10 +465,15 @@
           }
         : { status: STATUS.OK, text: 'Every Y, Z and A target is inside the travel' },
     );
-    if (facts.resumeMoved)
+    if (facts.resumeLost)
       items.push({
         status: STATUS.BAD,
-        text: `The machine moved since the resume program was made (${facts.resumeMoved}), so its way to the bend was planned from another position. Make the resume program again.`,
+        text: "The machine lost its position since the part stopped, so this part can't be finished. Cut it off at the nozzle and start again.",
+      });
+    else if (facts.resumeMoved)
+      items.push({
+        status: STATUS.BAD,
+        text: `The machine moved since the resume program was made (${facts.resumeMoved}). Make the resume program again.`,
       });
     return items;
   }
@@ -477,7 +481,7 @@
   /**
    * Why a program may not start ('' = fine), whatever starts it (the dialog, a batch, the queue): the same
    * program rules as the "Before starting" list.
-   * @param {{plan: any, calibration?: boolean, travel?: string[], resumeMoved?: string}} facts
+   * @param {{plan: any, calibration?: boolean, travel?: string[], resumeMoved?: string, resumeLost?: boolean}} facts
    * @returns {string}
    */
   function programReason(facts) {
@@ -485,6 +489,8 @@
       return 'this program was not simulated. Send it from Program';
     if ((facts.travel || []).length)
       return `the program leaves the travel (${/** @type {string[]} */ (facts.travel)[0]})`;
+    if (facts.resumeLost)
+      return "the machine lost its position since the part stopped, so it can't be finished. Cut it off and start again";
     if (facts.resumeMoved)
       return `the machine moved since the resume program was made (${facts.resumeMoved}). Make it again`;
     const plan = facts.plan;
@@ -523,21 +529,24 @@
   const isBlocked = (items) => items.some((x) => x.status === STATUS.BAD);
 
   /**
-   * What the operator confirms by ticking: the tooling, the wire, a clear bending area, and the lid when
-   * the profile asks for it.
+   * What the operator confirms by ticking: the tooling, the wire (for a resume program the part made so far), a
+   * clear bending area, and the lid when the profile asks for it.
    * @param {any} plan
+   * @param {boolean} [resume] the program finishes a part that was stopped
    * @returns {string[]}
    */
-  function confirmations(plan) {
+  function confirmations(plan, resume) {
     const P = plan ? plan.P : {},
       T = plan ? plan.T : null;
     const list = [
       T
         ? `Pin set ${T.set || '?'} and the ${T.bore}×${T.bushOD} mm nozzle bushing are fitted`
         : 'The tooling for this program is fitted',
-      plan
-        ? `Ø${plan.part.wireD} mm ${plan.part.material || ''} wire is loaded, tip flush with the nozzle`
-        : 'The wire is loaded',
+      resume
+        ? 'The part made so far is still in the machine, untouched'
+        : plan
+          ? `Ø${plan.part.wireD} mm ${plan.part.material || ''} wire is loaded, tip flush with the nozzle`
+          : 'The wire is loaded',
       'Nothing loose in the bending area; hands clear',
     ];
     if (P.lidMode === 2) list.push('The lid is closed');

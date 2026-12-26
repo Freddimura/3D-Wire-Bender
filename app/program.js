@@ -4786,16 +4786,6 @@
     /* how many plans can run at once (workers), and how many short questions (verdict) */
     par: () => planningWorkers.parallelism,
     questions: () => planningWorkers.questions,
-    /* resume at design bend dn; x = where the machine last reported X (if known). Returns the text and the first move index. */
-    /* the program that finishes a stopped part from design bend dn; at = where Y, Z and A stand now (work
-       coordinates). check.hit = the way from there to the bend touches the machine (sim.js resumeMoves) */
-    resume(dn, x, at) {
-      if (!R) return null;
-      const r2 = { ...R },
-        text = S.gcode(r2, { from: dn, x, at });
-      const k0 = r2.lineOf.findIndex((l) => l >= 0);
-      return { text, k0: Math.max(0, k0), lineOf: r2.lineOf, check: r2.resume };
-    },
     lineMoves() {
       if (!R || !R.lineOf) return [];
       const m = [];

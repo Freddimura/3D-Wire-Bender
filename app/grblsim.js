@@ -179,9 +179,11 @@
     }
     reset() {
       const homing = !!this.home,
+        /* a hold that is complete ("Hold:0") stands still: the reset then keeps the position, without an alarm */
+        stopped = this.st === 'Hold' && this.sub === '0',
         moving =
           !homing &&
-          (this.st === 'Run' || this.st === 'Jog' || this.st === 'Hold') &&
+          (this.st === 'Run' || this.st === 'Jog' || (this.st === 'Hold' && !stopped)) &&
           this.plan.length;
       this.plan = [];
       this.lines = [];

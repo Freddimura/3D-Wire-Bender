@@ -437,7 +437,7 @@ test('the rarer sentences, written as their templates in the code write them', (
     'All 4 bends made',
     'of 4',
     'Line 3 of 14',
-    'Bend 2 (where it stopped)',
+    'Bend 2',
     'R 30.0 curve, 180.0° in 24 steps',
   ];
   for (const line of lines) de(line);

@@ -1,13 +1,14 @@
 /* Wire Bender: what Control's run screen shows (no DOM; also runs in Node for the tests). From the
    machine and job facts it works out the state pill, the bend counter and progress bar, the time line,
-   the bend ticks and the list of bends, the "Now" line, the bends a stopped run can resume from and the
-   status-bar text. control.js gathers the facts, writes the results to the page and keeps every
+   the bend ticks and the list of bends, the "Now" line, the card of a part that was stopped (where, and whether it
+   can be finished) and the status-bar text. control.js gathers the facts, writes the results to the page and keeps every
    machine action (Start, Hold, Stop, Resume, step mode) where it was. */
 (function (root) {
   'use strict';
-  /* grbl-sender.js has the job states and the duration format */
+  /* grbl-sender.js has the job states and the duration format, sim.js the plan of a stopped part */
   const load = typeof require !== 'undefined' ? require : null;
   const sender = () => root.WBGrblSender || load('./grbl-sender.js');
+  const sim = () => root.WBSim || load('./sim.js');
 
   /* the state pill: key, words, colour level */
   const STATE = {
@@ -261,21 +262,109 @@
   }
 
   /**
-   * The bends a stopped run can resume from, the one where it stopped selected.
-   * @param {number} bends
-   * @param {number} stoppedAt
-   * @returns {{value: number, label: string, selected: boolean}[]}
+   * Does the machine stand still in this state? Only then its report is the place it stopped at: idle, or a hold or an
+   * open lid once the motion has ended ("Hold:0", "Door:0", "Door:1").
+   * @param {string} state
+   * @param {string} [sub] the number behind the state
    */
-  function resumeOptions(bends, stoppedAt) {
-    return Array.from({ length: bends }, (_, i) => {
-      const dn = i + 1;
-      return {
-        value: dn,
-        label: `Bend ${dn}${dn === stoppedAt ? ' (where it stopped)' : ''}`,
-        selected: dn === stoppedAt,
-      };
-    });
+  const standsStill = (state, sub) =>
+    state === 'Idle' ||
+    (state === 'Hold' && sub === '0') ||
+    (state === 'Door' && (sub === '0' || sub === '1'));
+
+  /**
+   * Has a program come to the plan's moves? Before them the machine goes to its start, or a resume program back to
+   * where the part stopped, and waits at the prompt: that is no place in the plan.
+   * @param {{acked: number, cmds: {ln: number}[]}} job
+   * @param {number} [planLine] the line the plan's moves begin at (R.planLine)
+   */
+  function onPlan(job, planLine) {
+    const next = job.cmds[job.acked];
+    return !(next && planLine != null && next.ln < planLine);
   }
+
+  /**
+   * @typedef {object} Stand where the machine stands
+   * @property {number} X the wire fed for this part (mm), as long as the program's G92 holds: Stop ends it
+   * @property {number} Y the pins (mm)
+   * @property {number} Z the disc (degrees)
+   * @property {number} A the head (degrees)
+   * @property {number} machineX the feed in machine coordinates (mm)
+   * @property {string} state
+   * @property {string} [sub]
+   */
+  /** @typedef {{X: number, Y: number, Z: number, A: number, k: number, t: number, machineX: number}} Stop */
+
+  /**
+   * Where a part was stopped: its exact place in the plan, null when nobody knows it.
+   * @param {any} plan
+   * @param {Stand} now
+   * @param {number} seenIn the move the machine was last seen in
+   * @returns {Stop | null}
+   */
+  function stoppedAt(plan, now, seenIn) {
+    const place = standsStill(now.state, now.sub) ? sim().placeIn(plan, now, seenIn) : null;
+    return place && { ...place, machineX: now.machineX };
+  }
+
+  /* within this the wire was not moved (mm), as sim-resume.js counts the pins, the disc and the head */
+  const WIRE_SAME = 0.05;
+
+  /**
+   * The card of a stopped part: where it stopped, and why it can't be finished ('' = it can).
+   * @param {any} plan
+   * @param {object} part
+   * @param {Stop | null} [part.stop] null: nobody knows where it stopped; undefined: no part was stopped
+   * @param {Stand} part.now
+   * @param {boolean} [part.loaded] its resume program is loaded, and nothing was moved since
+   * @returns {{where: string, why: string, note: string} | null} null: no card. Without wire out nothing was made: the
+   *   part simply starts again
+   */
+  function resumeCard(plan, { stop, now, loaded }) {
+    if (loaded || stop === undefined || (stop && !(stop.X > WIRE_SAME))) return null;
+    if (!stop)
+      return {
+        where: '',
+        why: "The app doesn't know where exactly the part stopped: the machine was still moving, or it lost its position since (alarm, E-stop, lost connection). This part can't be finished. Cut it off at the nozzle, home and start again.",
+        note: '',
+      };
+    const { X, Y, Z, A, k, machineX } = stop,
+      move = sim().moveName(plan.moves[k], plan),
+      where = `Stopped in “${move}”, with ${X.toFixed(2)} mm of wire fed, at Y ${Y.toFixed(2)} mm, Z ${Z.toFixed(2)}°, A ${A.toFixed(2)}°.`,
+      why = cantFinish(plan, stop, now, now.machineX - machineX);
+    return {
+      where,
+      why,
+      note:
+        !why && sim().midBend(plan, stop)
+          ? "It is in the middle of a bend: don't move the pins, the disc or the head now. The bend goes on from there."
+          : '',
+    };
+  }
+
+  /**
+   * @param {any} plan
+   * @param {Stop} stop
+   * @param {Stand} now
+   * @param {number} wire how far the wire was moved since (mm, + is on)
+   * @returns {string} '' = the part can be finished
+   */
+  function cantFinish(plan, stop, now, wire) {
+    if (!sim().canGoOn(plan, stop, now))
+      return "It stopped in the middle of a bend, and the pins, the disc or the head were moved since. The pins can't take that bend up again, so this part can't be finished. Cut it off at the nozzle and start again.";
+    if (Math.abs(wire) <= WIRE_SAME) return '';
+    const by = Math.abs(wire).toFixed(2);
+    return wire > 0
+      ? `The wire was fed ${by} mm on since. Jog X back by ${by} mm first.`
+      : `The wire was pulled back by ${by} mm since. Jog X on by ${by} mm first.`;
+  }
+
+  /**
+   * The message when the way back to where a part stopped touches the machine: there is no resume program then.
+   * @param {{prim: string | null}} way resumeWay in sim-resume.js
+   */
+  const wayHits = ({ prim }) =>
+    `No resume program: on the way back to where it stopped, the wire would hit the ${prim || 'machine'}. Jog the pins, the disc and the head back the way they came, or take the part out and start again.`;
 
   /**
    * The status bar's text and level for Control.
@@ -302,7 +391,11 @@
     bendTicks,
     bendRows,
     clearanceOf,
-    resumeOptions,
+    standsStill,
+    onPlan,
+    stoppedAt,
+    resumeCard,
+    wayHits,
     statusLine,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

@@ -1099,19 +1099,13 @@
               ></div
             >
             <div class="rcard" id="rResumeC" hidden
-              ><div class="rk">Resume</div><p id="rResHint" class="hint"></p>
-              <label class="f">Start at<select id="rResDn" class="ti"></select></label>
-              <label class="chk"
-                ><input type="checkbox" id="rResKept" checked /> The machine kept its position
-                (stopped with Stop; no alarm, no power loss)</label
-              >
-              <button class="btn pri" id="rResGo" style="margin-top: 6px"
-                >Load the resume program</button
-              >
+              ><div class="rk">Resume</div><p id="rResAt" class="hint"></p
+              ><p id="rResNote" class="hint"></p>
+              <button class="btn pri" id="rResGo">Load the resume program</button>
               <p class="hint"
-                >The part stays in the machine. The resume program sets X to where the wire is,
-                lowers the pins, turns the head and the disc to the start of that bend (checked
-                against the part made so far), raises the pins and carries on.</p
+                >The part stays in the machine. The resume program goes on with the very move it
+                stopped in. If the pins, the disc or the head were moved since, they go back there
+                first (checked against the part made so far).</p
               ></div
             >
             <div class="rcard" id="rMeasC" hidden
@@ -2138,6 +2132,7 @@
     <script defer src="sim-moves.js"></script>
     <script defer src="sim-result.js"></script>
     <script defer src="sim-insight.js"></script>
+    <script defer src="sim-resume.js"></script>
     <script defer src="sim-part.js"></script>
     <script defer src="sim-notes.js"></script>
     <script defer src="sim-score.js"></script>
