@@ -21,7 +21,7 @@
   "ok": true,
   "rev": false,
   "rho": 180,
-  "time": 5.2442,
+  "time": 6.6837,
   "warn": 0
 }
 --- G-code ---

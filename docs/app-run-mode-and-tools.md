@@ -6,6 +6,12 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The run time counts speeding up and slowing down (2026-12-26)
+
+- **A run takes 22 to 34 % longer than the app said.** Program's _Run time_, Design's machine check and the time in Control counted every move at full speed from start to end. The board has to speed up and slow down in every move. They count that now, with the accelerations the first setup gives the board ($120 to $123: 200 and 300 mm/s², 1000 and 720 °/s²). The L bracket in 2 mm steel takes 3.8 s, not 2.9 s. Answering prompts, cutting the wire and the stops of the feed monitor are still not in it.
+- The plan search uses the same time when it weighs plans against each other. One of the 48 example plans is a different one for it (the wire guide in 2 mm steel starts from its other end, with 2.27 mm of clearance instead of 2.30 mm).
+- Tests: `tests/run-time.test.js` adds up the time from the G-code of every example, line by line, and holds it against the plan's.
+
 ## The springback of a first part is estimated right (2026-12-26)
 
 - **A first part was bent too far.** Without measured bends, Program takes the springback from the material data. The free piece of wire between the nozzle and the pin is bent like a leaf spring while the pin pushes, and straightens when it lets go. The estimate took the angle at the end of that piece. What counts for the disc is how far its end is off the straight line, two thirds of that. A 90° bend in 2 mm mild steel was planned with 2.8° of springback instead of 2.1°, in 2 mm stainless with 5.8° instead of 4.4°, in 1 mm music wire with 27° instead of 20°.
@@ -1309,6 +1315,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - Springback and force estimates until calibrated.
 - Resume after Stop (2026-12-26) was tested on the simulators only. It counts on the board keeping its position when it is reset in a hold that is complete (`Hold:0`), without an alarm: GRBL 1.1 documents that, the Rabbit board has not shown it yet. If the board gives an alarm there, the app offers no resume program. On the machine, stop a part in a bend and in a feed, resume it both times and lay it on the drawing. After a power loss the part is taken out (2026-12-21).
 - Pins down with the feed (2026-12-26): the wire follows the pins by the lift geometry of the CAD (pivot at x −185, z −45). On the machine, bend an L in thick wire, watch the pin while it goes down beside the leg, and measure the angle before and after.
+- The run time (2026-12-26) counts with the accelerations of the first setup. Hold a stopwatch against it once those are tuned.
 - Coils: whether the coil holds its Ø when the pins push far back along a small coil.
 - Coordinated moves and pins kept up between steps: GRBL acceleration on the slowest axis; the wire sliding between raised pins without catching.
 - Hardware what-ifs are a geometric approximation; the v2.1 head outline is rebuilt from the doc's numbers until a real STEP is published.
