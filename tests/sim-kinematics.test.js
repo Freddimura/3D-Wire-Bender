@@ -178,23 +178,25 @@ test('the leg angle for a disc angle: the same as the plain search', () => {
 });
 
 test('the leg never turns faster than legLead says', () => {
-  /* the check of a whole move counts on it: what the leg can reach in the time that is left */
-  for (const profile of [P, { ...P, pinR: 40 }])
+  /* the collision check counts on it: how far the wire can go in the time that is left */
+  for (const profile of [P, { ...P, pinR: 40 }, { ...P, rnAuto: false, rn: 6 }])
     for (const wireD of [0.5, 2, 5]) {
-      const T = S.tooling(profile, wireD, 'Mild steel'),
-        most = legLead(T, profile),
-        first = discFor(0, T, profile);
-      let fastest = 0;
-      for (let z = first; z < 170; z += 0.25)
-        fastest = Math.max(
-          fastest,
-          (legAngle(z + 0.25, T, profile) - legAngle(z, T, profile)) / 0.25,
-        );
-      assert.ok(fastest > 1 && fastest <= most, `${fastest} times as fast, not over ${most}`);
-      assert.ok(most < 2 * fastest, 'and it is not far off');
+      const T = S.tooling(profile, wireD, 'Mild steel');
+      let z = discFor(0, T, profile),
+        fastest = 0;
+      for (let al = 0.25; al < 160; al += 0.25) {
+        const next = discFor(al, T, profile);
+        if (!(next > z)) break; // the pin loses the leg
+        fastest = Math.max(fastest, 0.25 / (next - z));
+        z = next;
+        const most = legLead(al, T, profile);
+        assert.ok(fastest <= most + 1e-6, `${fastest} times as fast up to ${al}°, not ${most}`);
+        if (most < 2) assert.ok(most < 1.1 * fastest, `${most} is far over ${fastest}`);
+      }
+      assert.ok(fastest > 1);
     }
-  /* pins so near the die that there is no such limit */
-  assert.equal(legLead({ hr: 7, wr: 1, rn: 1.5, Rc: 2.5 }, { pinR: 12 }), Infinity);
+  /* pins so near the die that they lose the leg */
+  assert.equal(legLead(150, { hr: 7, wr: 1, rn: 1.5, Rc: 2.5 }, { pinR: 12 }), Infinity);
 });
 
 test('a long wire gives back the very same points after it was packed away', () => {

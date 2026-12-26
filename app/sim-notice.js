@@ -230,7 +230,7 @@
       },
       start = far(0),
       end = far(arc);
-    SPEED.rule = w * Math.max(2 * Rc + rn, Math.min(start, end) - arc) + base;
+    SPEED.rule = w * path.swift * Math.max(2 * Rc + rn, Math.min(start, end) - arc) + base;
     SPEED.real = w * lead * Math.max(start, end) + base;
   }
   /* how far the pair may move after a look at clearance c > 0 (sim-distance.js allowFor) */

@@ -6,12 +6,18 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The collision check takes a corrected bend as far as the pins push it (2026-12-26)
+
+- **With a correction the wire swings farther than the check thought.** A correction makes the disc go on, because the real wire springs back more than expected. The pins then push the leg farther before it springs back, but the collision check held it where it would be without the correction. With 5° of correction the end of a 200 mm leg swings about 20 mm farther, so it could hit a part of the machine that the plan called clear. The 3D view shows the bend as far as it goes now, too.
+- Past about 30° the leg turns faster than the disc (up to a third faster with the standard nozzle, more with a larger nose radius). The simulation counts with that speed now, so the wire can't go farther between two looks than it allows for. No collision was missed because of it in 40,000 random bends, and planning takes the same time.
+- Tests: `tests/sim.fixes.test.js`, `tests/sim-moves.test.js`, `tests/sim-kinematics.test.js`.
+
 ## Bends beside a short leg come out as drawn (2026-12-26)
 
 - **A bend right beside a short leg could come out up to half a millimetre off, and nothing said so.** With about 25 to 32 mm from one bend to the next, the bend made before lies where the pins work. The pushing pin met that curve before the straight leg, so the wire followed it differently than the planner thought. `sim-beside.js` now works out where the pins really meet the wire: where the fork starts, how far the disc turns, how the leg follows, and where the fork lets go of it.
 - **Many parts with such legs were refused, and can be made.** The fork starts a little to one side when the bend made before is in its way in the middle.
 - **A pin that would run into the bend made before is found.** The pins touch the wire they bend, so the collision check does not count them during a bend. Beside a short leg it does, as soon as one may run into the wire.
-- With a measured correction the pins push the wire farther, and beside a short leg the collision check now lets it go that far too. Springback learned from a measured bend beside a short leg counts the extra travel of the disc.
+- Springback learned from a measured bend beside a short leg counts the extra travel of the disc.
 - In 4 mm stainless steel, the last bend of the U clip, the open hook, the stirrup, the handle, the shelf support and the long frame no longer turns the head round first: 0.6 to 0.8 s less.
 - Tests: `tests/wire-machine.js` is a second machine that knows nothing of the planner. It reads the G-code, bends a wire with two pins and lays it on the drawing (`tests/gcode-shape.test.js`). `tests/sim-beside.test.js` checks each bend against a slow, plain calculation of its own, and `sim-track`, `sim-clear`, `sim-result` and `sim-moves` have random bends beside short legs (`tests/any-bend.js`).
 
