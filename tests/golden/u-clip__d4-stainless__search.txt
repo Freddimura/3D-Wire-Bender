@@ -21,13 +21,13 @@
   "ok": true,
   "rev": false,
   "rho": -90,
-  "time": 5.223,
+  "time": 5.2039,
   "warn": 0
 }
 --- G-code ---
 ; U clip  (Wire Bender)
 ; Wire D4 mm Stainless steel | tooling set T4 (pin head D11, $100 64.14) | nozzle bore 4.1 mm, exit R 2 | bend R 4 (centreline)
-; Springback 1.36 % + 2.09 deg (physics) | lost motion 1.2 deg | developed length 141.6 mm
+; Springback 1.36 % + 1.39 deg (physics) | lost motion 1.2 deg | developed length 141.6 mm
 ; Simulated: no collisions, closest 1.38 mm (pin -Y); shape within 0.01 mm of the design
 ; Before running: home ($H) and check G54: Z0 = pins straddle the wire, A0 = bend plane horizontal.
 ; X counts the wire fed from the tip at the nozzle exit (G92 X0 below).
@@ -37,15 +37,15 @@ G1 Y0 F1200
 G1 Z0 F7200
 G1 A0 F7200
 M0 (Fit tooling set T4 pins, rolls, guides and the 4.1 x 8 nozzle bushing. Load D4 mm Stainless steel wire with the tip flush with the nozzle. Then press Resume.)
-; --- Bend 1 of 2 (point 1): +90 deg (disc 89.06 deg: springback 3.32, pin contact after 1.2), plane A 0 deg
+; --- Bend 1 of 2 (point 1): +90 deg (disc 88.49 deg: springback 2.62, pin contact after 1.2), plane A 0 deg
 G1 X50.283 Y10 F4078   ; feed + pins up
-G1 Z89.061 F7200        ; bend
+G1 Z88.488 F7200        ; bend
 G1 Z85.156 F7200        ; release
-; --- Bend 2 of 2 (point 2): +90 deg (disc 89.06 deg: springback 3.32, pin contact after 1.2), plane A 0 deg
+; --- Bend 2 of 2 (point 2): +90 deg (disc 88.49 deg: springback 2.62, pin contact after 1.2), plane A 0 deg
 G1 X52.632 Y0 F1233    ; pins down + feed
 G1 X93.566 Z0 F7989    ; feed + disc to the wire
 G1 Y10 F1200            ; pins up
-G1 Z89.061 F7200        ; bend
+G1 Z88.488 F7200        ; bend
 G1 Z85.156 F7200        ; release
 G1 X95.916 Y0 F1233    ; pins down + feed
 ; --- Tail: feed out, then cut at the nozzle

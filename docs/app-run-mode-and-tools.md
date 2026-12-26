@@ -6,6 +6,13 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The springback of a first part is estimated right (2026-12-26)
+
+- **A first part was bent too far.** Without measured bends, Program takes the springback from the material data. The free piece of wire between the nozzle and the pin is bent like a leaf spring while the pin pushes, and straightens when it lets go. The estimate took the angle at the end of that piece. What counts for the disc is how far its end is off the straight line, two thirds of that. A 90° bend in 2 mm mild steel was planned with 2.8° of springback instead of 2.1°, in 2 mm stainless with 5.8° instead of 4.4°, in 1 mm music wire with 27° instead of 20°.
+- Springback that was calibrated or learned from measured bends does not change. With one or two measured bends the estimate still helps, and now pulls to the right value.
+- It stays an estimate: friction and the real strength of the wire are not in it. Calibrate before you bend parts that matter.
+- Test: `tests/springback-physics.test.js` works out the bent wire piece by piece (elastic and plastic, round the edge, pushed by the pin, let go) for five wires and three angles. The estimate is within 12 % of it; it was 36 to 41 % over.
+
 ## The wire moves along while the pins go down (2026-12-26)
 
 - **Pins that went down opened the bend again.** The v5 lift tilts the arm, so the pins move up to 2.4 mm along the feed on their way from up to down. After a bend the wire stood still meanwhile, and the pushing pin went 0.5 to 1.1 mm into the leg it had just bent. That was so in every example plan. The check did not see it, because it left the pins out while they were in the fork round the wire.
