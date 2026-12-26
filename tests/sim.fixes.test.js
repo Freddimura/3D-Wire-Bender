@@ -175,3 +175,36 @@ test('every shape of an imported machine is checked, also the last one of a very
   assert.ok(hit.coll > 0, 'the guard in front of the nozzle is hit');
   assert.equal(S.summarize(hit).hit.prim, 'guard');
 });
+
+/* A correction from a measured bend makes the disc go on: the real wire springs back more than expected, so the pins push
+   it farther. The collision check held it where it would be without the correction. */
+test('with a correction the collision check lets the wire go as far as the pins push it', () => {
+  const P = S.cleanProfile({}),
+    { Rc } = S.tooling(P, 2, 'Mild steel'),
+    corner = [[0, 0], [200, 0], [200, 200]], // prettier-ignore
+    planned = (r, corr) => {
+      const pts = corner.map(([x, y]) => ({ x, y, z: 0, r }));
+      return S.plan({ name: 'L', material: 'Mild steel', wireD: 2, pts, corr }, P, {
+        optimize: false,
+      });
+    };
+  /* a wall behind the bend, with a hole for the head: only a leg bent to 97° gets there */
+  P.model = S.cleanModel(
+    [[120, 300, -300, 300], [-300, -120, -300, 300], [-120, 120, 120, 300], [-120, 120, -300, -120]] // prettier-ignore
+      .map(([y0, y1, z0, z1], i) => ({
+        n: `Wall ${i}`,
+        g: 'fixed',
+        t: 'box',
+        min: [-30, y0, z0],
+        max: [-20, y1, z1],
+      })),
+  );
+  assert.equal(planned(Rc, {}).coll, 0);
+  assert.ok(planned(Rc, { 1: 5 }).coll > 0);
+  /* a curve made in steps shares the correction out */
+  const { bends, moves } = planned(60, { 1: 10 }),
+    ends = moves.filter((m) => m.kind === 'bend').map((m) => m.end.bend.al);
+  assert.ok(bends.length > 5 && ends.length === bends.length);
+  for (const [k, { theta, sb, corr }] of bends.entries())
+    assert.ok(ends[k] > theta + sb + 0.9 * corr, `${ends[k]}, ${theta} + ${sb} + ${corr}`);
+});

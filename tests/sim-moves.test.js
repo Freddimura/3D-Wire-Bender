@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { anyBendMoves } = require('./any-bend');
 const { farPoints, loadSim, oddMachine, randomFrom } = require('./helpers');
-const { lamMax, liftPose, liftToHead } = require('../app/sim-kinematics.js');
+const { discFor, lamMax, liftPose, liftToHead } = require('../app/sim-kinematics.js');
 const { buildModel } = require('../app/sim-model.js');
 const Moves = require('../app/sim-moves.js');
 const { toGroup } = require('../app/sim-distance.js');
@@ -96,13 +96,24 @@ function wireAt({ W: { p, lam } }, l) {
 }
 test('no point of the wire moves faster than the collision check takes it, in any kind of move', () => {
   const ctx = machineOf(P),
-    start = stateWith([[60, 0, 0], [90, 40, 10]], ctx, { Y: P.lift, Z: -20 }), // prettier-ignore
+    start = stateWith([[60, 0, 0], [90, 40, 10], [90, 400, 10]], ctx, { Y: P.lift, Z: -20 }), // prettier-ignore
     step = { theta: 40, sb: 2, s: 1, zcmd: 20, lost: 8, hold: 20 },
+    /* with a correction the disc goes on for `more` degrees */
+    plain = ([theta, more]) => {
+      const zcmd = more + discFor(theta + 2, ctx.T, P);
+      return { theta, sb: 2, s: 1, zcmd, lost: 8 };
+    },
     moves = [
       Moves.mvFeed(start, 30, ctx),
       Moves.mvRot(start, 80, ctx),
       Moves.mvMulti(start, { X: 5, Y: 0, Z: 0, A: -70 }, ctx),
       ...Moves.mvBend(start, step, ctx),
+      ...[
+        [20, 5],
+        [90, 5],
+        [140, 5],
+        [60, 30],
+      ].flatMap((turn) => Moves.mvBend(start, plain(turn), ctx)),
       ...anyBendMoves(S, 200).map(({ m }) => m),
     ],
     LOOKS = 40;
@@ -115,7 +126,8 @@ test('no point of the wire moves faster than the collision check takes it, in an
           lengths = states.map(({ W }) => lamMax(W) - u),
           [from, to] = states.map((state, j) => wireAt(state, lengths[j])),
           way = Math.hypot(...to.map((v, j) => v - from[j])),
-          most = m.vel.w(Math.max(...lengths)) / LOOKS;
+          out = Math.max(Math.hypot(...from), Math.hypot(...to)),
+          most = m.vel.w(Math.max(...lengths), out) / LOOKS;
         assert.ok(way <= most + ROUNDING, `${m.kind}: ${way} mm at ${k / LOOKS}, not ${most}`);
       }
   }

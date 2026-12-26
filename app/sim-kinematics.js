@@ -433,17 +433,22 @@
     return -1;
   }
   /**
-   * How much faster than the disc the leg can turn in a plain bend, at most. With d = phi - al the leg's rate is
-   * pinR cos(d) / (pinR cos(d) + rn cos(al) - Rc sin(al)), and sin(d) is limited by the gap being 0.
+   * How much faster than the disc the leg turns on its way to al (deg) in a plain bend, at most. With d = phi - al the
+   * leg's rate is pinR cos(d) / (pinR cos(d) + across), and the gap of 0 says how large pinR sin(d) is. The rate grows up
+   * to where `across` is least; past that it is taken as if `across` stayed so.
+   * @param {number} al leg angle (deg)
    * @param {{hr: number, wr: number, rn: number, Rc: number}} T tooling
    * @param {{pinR: number}} P machine profile
-   * @returns {number} Infinity when there is no such limit
+   * @returns {number} Infinity when the pin loses the leg before
    */
-  function legLead(T, P) {
-    const e = Math.hypot(T.rn, T.Rc),
-      sd = (e + T.Rc + T.hr + T.wr) / P.pinR,
-      q = sd < 1 ? P.pinR * Math.sqrt(1 - sd * sd) : 0;
-    return q > e ? 1 / (1 - e / q) : Infinity;
+  function legLead(al, T, P) {
+    const a = al * DEG,
+      least = -Math.hypot(T.rn, T.Rc),
+      across =
+        a < Math.PI - Math.atan2(T.Rc, T.rn) ? T.rn * Math.cos(a) - T.Rc * Math.sin(a) : least,
+      aside = T.rn * Math.sin(a) + T.Rc * Math.cos(a) - T.Rc - T.hr - T.wr,
+      ahead = Math.sqrt(Math.max(0, P.pinR * P.pinR - aside * aside));
+    return ahead + across > 0 ? ahead / (ahead + across) : Infinity;
   }
   /**
    * The disc travel (deg) that bends the leg to al (deg, springback included): the inverse of legAngle.
