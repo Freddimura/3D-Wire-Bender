@@ -52,6 +52,7 @@ async function started(page, url) {
         last = record.way.at(-1);
       if (!last || at.some((v, i) => v !== last[i])) record.way.push(at);
       const { stopAt } = record;
+      if (stopAt && at[stopAt.axis] > stopAt.slowFrom) sim.ov[0] = 20;
       if (stopAt && at[stopAt.axis] > stopAt.value && window.WBControl._G.st === 'Run') {
         record.stopAt = null;
         machine.stopJob();
@@ -75,14 +76,14 @@ async function pass(page, prompt) {
   await page.locator('#rPText').filter({ hasText: prompt }).waitFor({ timeout: 60_000 });
   await page.locator('#rResume').click();
 }
-/* the machine goes slowly until then, so that a busy page doesn't miss the move */
-const stopAt = (page, axis, value) =>
+/* the machine goes slowly on the last bit before (slowFrom; without it from now on), so that a busy page doesn't miss
+   the move */
+const stopAt = (page, axis, value, slowFrom = -Infinity) =>
   page.evaluate(
     (at) => {
       window.record.stopAt = at;
-      window.WBControl._sim.ov[0] = 20;
     },
-    { axis: AXES.indexOf(axis), value },
+    { axis: AXES.indexOf(axis), value, slowFrom },
   );
 async function stopped(page) {
   await page.waitForFunction(() => window.WBControl._G.job.state === 'stopped', null, {
@@ -201,8 +202,9 @@ test(
     const { page, errors, url, close } = await open();
     try {
       await started(page, url);
-      /* in the last feed, before the tail is out */
-      await stopAt(page, 'X', await page.evaluate(() => window.WBProgram.plan().U - 6));
+      /* in the last feed, before the tail is out; at full speed up to the last bend */
+      const whole = await page.evaluate(() => window.WBProgram.plan().U);
+      await stopAt(page, 'X', whole - 6, whole - 25);
       await stopped(page);
       assert.match((await card(page)).where, /^Stopped in “Tail feed/);
 
