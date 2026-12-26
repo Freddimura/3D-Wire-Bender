@@ -78,8 +78,10 @@ test('lift moves: no part of the arm moves farther than the bound the collision 
     pts: ex.p.map(([x, y, z]) => ({ x, y, z, r: P.defR })),
   };
   const R = S.plan(part, P, { optimize: false });
-  const lifts = R.moves.filter((m) => m.kind === 'lift');
-  assert.ok(lifts.length > 0, 'the plan lifts the pins');
+  const lifts = R.moves.filter(
+    ({ start, end }) => start.Y !== end.Y && start.Z === end.Z && start.A === end.A,
+  );
+  assert.ok(lifts.length > 3, 'the pins go up and down');
   const prims = R.M.prims.filter((q) => q.g === 'lift' || q.g === 'disc');
   assert.ok(prims.length > 0);
   for (const m of lifts) {
@@ -135,7 +137,7 @@ test('lift moves: the fast wire-to-arm transform in the collision check matches 
     },
     ctx = { P: P2, T: R.T, M };
   let checked = 0;
-  for (const m of R.moves.filter((x) => x.kind === 'lift')) {
+  for (const m of R.moves.filter((x) => x.start.Y !== x.end.Y)) {
     const st = m.at(0.5),
       { p: pts, lam } = st.W;
     for (let i = 0; i < pts.length - 1; i++) {

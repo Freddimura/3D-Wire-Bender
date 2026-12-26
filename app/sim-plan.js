@@ -10,7 +10,7 @@
   const { add, DEG, len, sub, TOUCHING, wrap180 } = root.WBSimVector || load('./sim-vector.js');
   const { bendSides, headAngle, turnWithinTravel, withinTravel } =
     root.WBSimTravel || load('./sim-travel.js');
-  const { axisEnd, crossAt, discFor, forkReach, pusherAlign, pusherCross, pusherHold } =
+  const { axisEnd, crossAt, discFor, forkReach, liftDrift, pusherAlign, pusherCross, pusherHold } =
     root.WBSimKinematics || load('./sim-kinematics.js');
   const { besideLeg } = root.WBSimBeside || load('./sim-beside.js');
   const { partName } = root.WBSimModel || load('./sim-model.js');
@@ -26,8 +26,16 @@
     shapeSeeds,
     tangentLength,
   } = root.WBSimPart || load('./sim-part.js');
-  const { bendSpeedNote, explainChanges, fx, partNotes, searchNote } =
-    root.WBSimNotes || load('./sim-notes.js');
+  const {
+    bendName,
+    bendSpeedNote,
+    designBend,
+    explainChanges,
+    fx,
+    noReachMsg,
+    partNotes,
+    searchNote,
+  } = root.WBSimNotes || load('./sim-notes.js');
   const {
     beats,
     bendMin,
@@ -39,7 +47,7 @@
     isClean,
     ...Score
   } = root.WBSimScore || load('./sim-score.js');
-  const { later, leastOf, noteTried, roomier, scoresBelow, settle } = Score;
+  const { better, later, leastOf, noteTried, roomier, scoresBelow, settle } = Score;
 
   /* what the planner uses from sim.js, set once by connect() before the first plan */
   let tooling,
@@ -823,7 +831,8 @@
     pk[1] = hashStr(h + '|' + JSON.stringify(Pts.step[1] || 0));
     for (let j = 1; j < nb; j++) {
       const st = Pts.step[j],
-        pt = Pts.idx[j];
+        pt = Pts.idx[j],
+        next = G.e[j + 1] - G.e[j];
       pk[j + 1] = hashStr(
         pk[j] +
           '|' +
@@ -835,7 +844,7 @@
           '|' +
           JSON.stringify(Pts.step[j + 1] || 0) +
           '|' +
-          (st ? (G.e[j + 1] - G.e[j]).toFixed(6) : '') +
+          (st ? next : Math.min(next, liftDrift(0, job.P))).toFixed(6) +
           '|' +
           forcedAt(j),
       );
@@ -882,12 +891,12 @@
       i = step.i;
     const b = bendFacts(job, geo, i);
     const pre = feedToBend(job, run, b.X);
-    const keep = keepPins(job, geo, i, b.step);
+    const keep = keepPins(job, geo, run, i);
     if (!leftOut(run, b)) reachErrors(job, geo, run, b);
     const cands = candidates(job, geo, run, b, step.rho),
       firstStep = !(b.step && b.step.k > 1 && run.prevBend),
       spares = firstStep ? forceChoice(job, b, cands) : [];
-    const bc = { job, run, b, cands, spares, stayLow: keep.low, yLow: run.yLow, at: step.at };
+    const bc = { job, run, b, cands, spares, keep, at: step.at };
     let pick = yield* choose(bc, run.S, keep.up);
     /* pins kept up didn't work out: lower them after the feed and do this step the plain way */
     if (pick && pick.hit && (run.S.Y > 1e-9 || keep.up))
@@ -958,6 +967,8 @@
     const moves = [...before, ...last.carry, ...own.seq.map((m, k) => [m, own.rs[k]])];
     return { moves, noReach: c.noReach, zmax: discTravel([...before, ...own.seq.map((m) => [m])]) };
   }
+  /* how far the wire is fed for bend i, or for the cut after the last one */
+  const feedTo = ({ P, T }, { G, nb }, i) => (i > nb ? G.U + (+P.cutAllow || 0) : G.e[i] - T.rn);
   /* the bend record before its moves are chosen: angle, springback, disc command, feed position */
   function bendFacts(job, geo, i) {
     const { T, corr } = job,
@@ -966,8 +977,7 @@
       pt = Pts.idx[i],
       cr = (+corr[pt] || 0) / (st ? st.N : 1);
     const th = G.th[i] / DEG,
-      sbv = (th * T.sb.k) / 100 + T.sb.c,
-      Xi = G.e[i] - T.rn;
+      sbv = (th * T.sb.k) / 100 + T.sb.c;
     const zc = Math.max(0.1, discFor(th + sbv, T, job.P) + cr);
     const bend = {
       i,
@@ -980,7 +990,7 @@
       sb: sbv,
       zcmd: zc,
       zlong: zc /* stays: the disc's travel with a long leg, which springback learns from */,
-      X: Xi,
+      X: feedTo(job, geo, i),
       shift: false,
       s: 1,
       A: 0,
@@ -990,9 +1000,6 @@
     if (th > 179) bend.errors.push(`${bendName(bend)} folds the wire back on itself.`);
     return bend;
   }
-  /* a bend of the drawing in messages, and the one step of it when it is a curve made in steps */
-  const designBend = (b) => `Bend ${b.dn} (point ${b.pt})`;
-  const bendName = (b) => designBend(b) + (b.step ? `, step ${b.step.k} of ${b.step.N}` : '');
   /* the pins may still be up from the previous step of the same curve: feed between them if that clears, else lower them
    first. Returns the moves before the bend ([move, result] pairs). */
   function feedToBend(job, run, Xi) {
@@ -1004,7 +1011,7 @@
       fm = mvFeed(run.S, Xi, ctx, true);
       fr = simMove(fm, ctx, true);
       if (fr.hit) {
-        const ld = mvLift(run.S, run.yLow, ctx);
+        const ld = mvLift(run.S, run.yLow, ctx, Xi);
         pre.push([ld, simMove(ld, ctx)]);
         run.S = { ...ld.end, forkLen: 0 };
         fm = null;
@@ -1018,17 +1025,23 @@
     run.S = fm.end;
     return pre;
   }
-  /* keep the pins up after this step when the next one carries on the same curve (no lift down and up between steps) */
-  function keepPins(job, geo, i, st) {
+  /* The pins after this step: they stay up when the next one carries on the same curve (no lift down and up between
+   steps). Otherwise how far they go down, and where the wire is fed next. */
+  function keepPins(job, geo, run, i) {
     const { T, P } = job,
       { G, Pts, nb } = geo;
-    const nxS = Pts.step[i + 1],
+    const st = Pts.step[i],
+      nxS = Pts.step[i + 1],
       same =
         !!st &&
         i < nb &&
         !!nxS &&
         (nxS.k > 1 || (st.k === st.N && nxS.k === 1 && G.e[i + 1] - G.e[i] < T.pinX));
-    return { low: same, up: P.stepKeepUp !== false && same };
+    return {
+      up: P.stepKeepUp !== false && same,
+      down: same ? run.yLow : 0,
+      next: feedTo(job, geo, i + 1),
+    };
   }
   /* reach: the pushing pin must find wire to push on (straight for a normal bend; the arc made so far for later steps).
    The first step of a curve that follows straight on from another step-bent curve (coils, S-curves) pushes on the curve
@@ -1056,15 +1069,12 @@
         b.errors.push(
           `${nm}: only ${fx(Math.max(0, ae - T.rn), 1)} mm of straight wire sticks out of the nozzle; the pin needs ${fx(need - T.rn, 1)} mm to push on. Lengthen the straight before this bend.`,
         );
-    } else if (pusherCross(S.W, S.A, T, P) == null) b.errors.push(noReachMsg(nm, P));
+    } else if (pusherCross(S.W, S.A, T, P) == null) b.errors.push(noReachMsg(b, P));
     const lim = P.allowShift ? T.shift : T.direct;
     if (zc > lim + 1e-6)
       b.errors.push(
         `${nm}: ${fx(th, 1)}° needs ${fx(zc, 1)}° at the disc (springback and lost motion included), more than the ${fx(lim, 1)}° the pins can reach.`,
       );
-  }
-  function noReachMsg(nm, P) {
-    return `${nm}: the wire made so far doesn't reach the pins. Lengthen the straight before this curve, or make the curve larger: the pins are ${fx(P.pinR, 0)} mm from the bend axis.`;
   }
   /* a later step of a curve whose first step has no head angle: the whole curve is left out */
   const leftOut = ({ prevBend }, b) =>
@@ -1142,7 +1152,7 @@
   /* the moves of one candidate from state St: turn the head and set the disc, pins up (or pins up first, then turn),
    bend and release, pins down unless up stays true */
   function buildBend(bc, c, St, up) {
-    const { job, b, stayLow, yLow } = bc,
+    const { job, b, keep } = bc,
       { T, P, ctx } = job,
       { step: st, theta: th, sb: sbv, corr: cr } = b;
     const seq = [];
@@ -1209,7 +1219,7 @@
     if (P.dwell > 0) bm.dwell = P.dwell;
     addMove(bm);
     addMove(rm);
-    if (!up) addMove(mvLift(St, stayLow ? yLow : 0, ctx));
+    if (!up) addMove(mvLift(St, keep.down, ctx, keep.next));
     return { seq, end: St, zc: zcB, lost: lostB, noReach };
   }
   /* the best candidate, or one of the spare ones when all others hit the machine and the pin shift may help */
@@ -1217,15 +1227,23 @@
     const { job, run, cands, spares } = bc,
       hits = [],
       pick = yield* bestOf(bc, cands, { pick: null, hits }, St, up);
-    if (!pick || !pick.hit || !spares.length || !hits.some((c) => onlyDisc(c, job.ctx)))
+    if (!pick || !pick.into || !spares.length || !hits.some((c) => onlyDisc(c.into, job.ctx)))
       return pick;
     run.out.split = true;
     return job.spare ? yield* bestOf(bc, spares, { pick, hits }, St, up) : pick;
   }
   /* Is nothing but the bend disc, with its pins, in the way of the move that hits? With the pin shift the wire goes the
    same way, so it meets every other part of the machine again. */
-  const ALL_BUT_DISC = 14; // sim-clear.js: the groups lift, head and fixed
-  const onlyDisc = ({ seq, hitAt }, ctx) => keeps(seq[hitAt], ctx, 0, ALL_BUT_DISC) >= 0;
+  const DISC = 1,
+    ALL_BUT_DISC = 14; // sim-clear.js: the groups lift, head and fixed
+  const onlyDisc = (move, ctx) => keeps(move, ctx, 0, ALL_BUT_DISC) >= 0;
+  /* The feed over the pins once they are down, if a pin is in the way there: the arm tilts, so the farther the disc is
+   turned the less they go down, and thick wire touches them. */
+  function feedOnto(S, { P, ctx }) {
+    const feed = mvFeed({ ...S, forkLen: 0, bend: null }, S.X + 2 * P.pinR, ctx),
+      clear = keeps(feed, ctx, 0, DISC);
+    return clear > 0 || !onlyDisc(feed, ctx) || !simMove(feed, ctx, true).hit ? null : feed;
+  }
   /* try the candidates in order (at most 24) and keep the best: no hit, then a later first hit, then more clearance;
    stop at the first that clears by the margin. pick is the best so far; those that hit go into hits. */
   function* bestOf(bc, cands, { pick, hits }, St, up) {
@@ -1233,35 +1251,28 @@
       { P, ctx } = job;
     for (let ci = 0; ci < cands.length && ci < 24; ci++) {
       const cand = tryCandidate(ctx, bc, cands[ci], ci < cands.length - 1, St, up);
-      if (cand.hit) hits.push(cand);
+      if (cand.into) hits.push(cand);
       if (job.opt.verdict && pick && cand.hit && pick.hit && cand.hitAt === pick.hitAt)
         (pick.rivals = pick.rivals || []).push(cand);
       else if (better(cand, pick, P.margin)) pick = cand;
-      if (!cand.hit && cand.rs.every((r) => r.clears(P.margin))) break;
+      if (!cand.into && cand.rs.every((r) => r.clears(P.margin))) break;
       if (ci % 2 === 1) yield { progress: bc.at };
     }
     return pick;
   }
-  /* one candidate's moves, simulated until the first hit (stop: only up to where it is) */
+  /* one candidate's moves, simulated until the first hit (stop: only up to where it is). into: the move that hits,
+   also the feed after them */
   function tryCandidate(ctx, bc, c, stop, St, up) {
     const { seq, end, zc: zcB, lost: lostB, noReach } = buildBend(bc, c, St, up),
       rs = [];
-    let hitAt = -1;
-    for (let k = 0; k < seq.length; k++) {
-      const r = simMove(seq[k], ctx, stop);
-      rs.push(r);
-      if (r.hit) {
-        hitAt = k;
-        break;
-      }
+    for (const m of seq) {
+      rs.push(simMove(m, ctx, stop));
+      if (rs.at(-1).hit) break;
     }
-    return { c, seq, rs, end, zc: zcB, lost: lostB, noReach, hit: hitAt >= 0, hitAt };
-  }
-  function better(cand, pick, margin) {
-    if (!pick || cand.hit !== pick.hit) return !pick || !cand.hit;
-    if (cand.hit)
-      return cand.hitAt > pick.hitAt || (cand.hitAt === pick.hitAt && roomier(cand, pick));
-    return leastOf(pick.rs, margin) < margin && roomier(cand, pick);
+    const hit = rs.at(-1).hit,
+      into = hit ? seq[rs.length - 1] : up ? null : feedOnto(end, bc.job),
+      hitAt = hit ? rs.length - 1 : Infinity;
+    return { c, seq, rs, end, zc: zcB, lost: lostB, noReach, hit, hitAt, into };
   }
   /* the pins down first (if up), then the plain way; kept when it hits no earlier */
   function* pinsDownRetry(bc, run, pre, pick) {
@@ -1379,7 +1390,7 @@
     if (zmax > zLimit(P))
       b.errors.push(`${bendName(b)}: the disc would go to ${fx(zmax, 1)}°, past its travel.`);
     /* the head turned for this step (a coil's roll) and took the curve made so far out of the pins' reach */
-    const nr = noReachMsg(bendName(b), P);
+    const nr = noReachMsg(b, P);
     if (pick.noReach && !b.errors.includes(nr)) b.errors.push(nr);
     recordBend(run, b);
   }
@@ -1397,13 +1408,13 @@
   /* tail: pins down, then feed the last leg out to the cut (with the disc back to 0 at the same time when that clears) */
   function planTail(job, geo, run) {
     const { P, ctx } = job,
-      nb = geo.nb;
+      nb = geo.nb,
+      Xt = feedTo(job, geo, nb + 1);
     if (run.S.Y > 1e-9) {
-      const ld = mvLift(run.S, 0, ctx);
+      const ld = mvLift(run.S, 0, ctx, Xt);
       pushMove(run, ld, simMove(ld, ctx), nb + 1);
       run.S = { ...ld.end, forkLen: 0 };
     }
-    const Xt = geo.G.U + (+P.cutAllow || 0);
     if (Math.abs(run.S.Z) > 0.01 && P.combine !== false) {
       const mm = mvMulti(run.S, { X: Xt, Z: 0 }, ctx);
       mm.tail = true;

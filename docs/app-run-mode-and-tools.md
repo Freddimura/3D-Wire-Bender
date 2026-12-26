@@ -6,6 +6,14 @@ Change log of the app in `app/` (rounds, newest first). Files: `index.html`, `co
 
 Note: the browser tests named below (`t129.py` … `t139.py`, `*node.js`, `runall.py`, `mockclaude.js`) were run in the development workspace and are not in this repo yet.
 
+## The wire moves along while the pins go down (2026-12-26)
+
+- **Pins that went down opened the bend again.** The v5 lift tilts the arm, so the pins move up to 2.4 mm along the feed on their way from up to down. After a bend the wire stood still meanwhile, and the pushing pin went 0.5 to 1.1 mm into the leg it had just bent. That was so in every example plan. The check did not see it, because it left the pins out while they were in the fork round the wire.
+- After a bend the wire is fed along with the pins now, by just as much as they move: one line, such as `G1 X62.252 Y0 F1232 ; pins down + feed`. The pin stays 0.3 to 0.5 mm beside the leg. The feed after it is that much shorter, so the part stays as it is and takes no longer. When the next bend needs the wire closer than that, the pins go down as far as the feed goes and stay there, or stay up.
+- The pins are checked on their way down now, and in the feed after a bend. The closest approach is larger in all 48 example plans: 2.30 mm instead of 1.86 mm for the L bracket in 2 mm steel, 1.60 mm instead of 0.91 mm in 4 mm stainless. Two of the 100 random parts work that were refused before. Planning takes about 7 % longer.
+- **Feed monitor: a line that feeds while something else moves stays on its way.** When the rod's tail was due, the line went as a probe move with its wire alone, and the pins or the head followed after it. The same happened to the piece of a feed before a rod change. All axes of the line come along now, so the machine does the way the plan was checked for, also with the pause for the rod in the middle of it.
+- Tests: `tests/pins-down.test.js` bends planned parts on the second machine of `tests/wire-machine.js`, which tilts the lift arm too and reports a pin that goes into the wire. `tests/feed-core.test.js` and `tests/web/rods.test.js` (the rod's tail and the rod change in the middle of such a line).
+
 ## Resume goes on where the part stopped (2026-12-26)
 
 - **A bend that was stopped halfway was bent again.** After Stop, Control offered the bends of the part to start at, with the one it stopped in selected, and the resume program began that bend anew. The wire was bent there already, so the example parts came out 20 to 46 mm off. After a stop in the last feed it offered bend 1. There is no bend to choose any more: the resume program goes on with the very move the part stopped in.
@@ -1293,6 +1301,7 @@ Measured on the Linux test machine with software rendering (no GPU), medians of 
 - Deviation tolerances, prompt timing and WCO latency on the Rabbit board.
 - Springback and force estimates until calibrated.
 - Resume after Stop (2026-12-26) was tested on the simulators only. It counts on the board keeping its position when it is reset in a hold that is complete (`Hold:0`), without an alarm: GRBL 1.1 documents that, the Rabbit board has not shown it yet. If the board gives an alarm there, the app offers no resume program. On the machine, stop a part in a bend and in a feed, resume it both times and lay it on the drawing. After a power loss the part is taken out (2026-12-21).
+- Pins down with the feed (2026-12-26): the wire follows the pins by the lift geometry of the CAD (pivot at x −185, z −45). On the machine, bend an L in thick wire, watch the pin while it goes down beside the leg, and measure the angle before and after.
 - Coils: whether the coil holds its Ø when the pins push far back along a small coil.
 - Coordinated moves and pins kept up between steps: GRBL acceleration on the slowest axis; the wire sliding between raised pins without catching.
 - Hardware what-ifs are a geometric approximation; the v2.1 head outline is rebuilt from the doc's numbers until a real STEP is published.

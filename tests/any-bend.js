@@ -6,7 +6,7 @@ const { randomFrom } = require('./helpers');
 const { besideLeg } = require('../app/sim-beside.js');
 const { bentW, discFor, feedW, forkReach } = require('../app/sim-kinematics.js');
 const { buildModel } = require('../app/sim-model.js');
-const { mvBend } = require('../app/sim-moves.js');
+const { mvBend, mvLift } = require('../app/sim-moves.js');
 
 const DEG = Math.PI / 180;
 /* the pins and the nozzle's edge that go with bend 0, 1, 2 … and so on */
@@ -68,10 +68,17 @@ function movesOf({ name, W, bend, T, P, got: beside }) {
     ctx,
   }));
 }
+/* the pins go down after the release; the wire is fed along with them as far as they need, or less, or not at all */
+function pinsDown({ name, m: { end }, ctx }, most) {
+  return { name: `${name}, pins down`, m: mvLift(end, 0, ctx, end.X + most), ctx };
+}
 /* The moves of the first so many that are different from a bend with a long leg: one on the built-in machine, the next on
    the bare one, where nothing but the pins comes close. */
 const anyBendMoves = (S, count) =>
   Array.from({ length: count }, (_, number) => anyBend(S, number))
     .filter((one) => one?.got)
-    .flatMap((one, k) => movesOf(k % 2 ? { ...one, P: { ...one.P, model: BARE } } : one));
+    .flatMap((one, k) => {
+      const [bend, release] = movesOf(k % 2 ? { ...one, P: { ...one.P, model: BARE } } : one);
+      return [bend, release, pinsDown(release, [9, 1, 9, 0][k % 4])];
+    });
 module.exports = { BARE, anyBend, anyBendMoves, movesOf };

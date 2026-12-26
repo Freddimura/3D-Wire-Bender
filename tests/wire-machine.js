@@ -147,6 +147,21 @@ function follow(goesOn, from, way, to) {
   return next;
 }
 
+/* ---------------- the arm that lifts the pins ---------------- */
+/* It tilts about a pivot behind the nozzle and below the wire: on their way down the pins also go on along the feed. This
+   is the wire as the arm sees it with the pins at lift Y, where they stand upright. */
+function fromArm(wire, Y, A, { lift, pivotX, pivotZ, arm }) {
+  const tilt = arm ? (lift - Y) / arm : 0,
+    [c, s] = [Math.cos(tilt), Math.sin(tilt)],
+    head = { A, side: 1 };
+  return wire.map(({ p, u }) => {
+    const [x, h, v] = toHead(p, head);
+    if (!arm) return { p: fromHead([x, h, v + lift - Y], head), u };
+    const [dx, dv] = [x - pivotX, v - pivotZ];
+    return { p: fromHead([pivotX + dx * c - dv * s, h, pivotZ + dx * s + dv * c], head), u };
+  });
+}
+
 /* ---------------- the nose of the nozzle ---------------- */
 /* a round bar along the feed that ends bushOut before the exit, with this chamfer on its edge (mm) */
 const CHAMFER = 0.5;
@@ -182,19 +197,24 @@ function intoNose(wire, { noseR, bushOut, wr }) {
 
 /* ---------------- the machine ---------------- */
 /* its sizes (mm, deg) and the springback of the wire (k: share of the bend, c: deg) */
-const sizes = ({ rn, Rc, hr, wr, sb }, { pinR, pinAng, discTop, pinTop, noseR, bushOut }) => ({
+const sizes = ({ rn, Rc, hr, wr, sb }, P) => ({
   rn,
   Rc,
   hr,
   wr,
   k: sb.k / 100,
   c: sb.c,
-  pinR,
-  pinAng,
-  discTop,
-  pinTop,
-  noseR,
-  bushOut,
+  pinR: P.pinR,
+  pinAng: P.pinAng,
+  discTop: P.discTop,
+  pinTop: P.pinTop,
+  noseR: P.noseR,
+  bushOut: P.bushOut,
+  lift: P.lift,
+  pivotX: P.liftPivotX,
+  pivotZ: P.liftPivotZ,
+  /* from the pivot to the pins; 0: they go straight up and down */
+  arm: P.liftPivotX ? P.pinR * Math.cos(P.pinAng * DEG) - P.liftPivotX : 0,
 });
 class Machine {
   /** @param {ReturnType<typeof sizes>} T */
@@ -215,6 +235,7 @@ class Machine {
     if (pinsUp && to.Z !== at.Z && !others) this.turnDisc(to.Z, line);
     else {
       this.letGo(line);
+      if (to.Y !== at.Y) this.watchLift(to, line);
       if (to.X < at.X) this.trouble.push(`line ${line}: the wire is pulled back`);
       if (to.X !== at.X) this.wire = feed(this.wire, to.X - at.X, this.T);
     }
@@ -235,6 +256,20 @@ class Machine {
       if (Y > UP && [Z - T.pinAng, Z + T.pinAng].some((pin) => inNose(pin, T)))
         return this.trouble.push(`line ${line}: a pin runs into the nozzle`);
     }
+  }
+  /* the pins go up or down, while the other axes may move too: neither pin may stand in the wire on the way */
+  watchLift(to, line) {
+    const { at, wire, T } = this,
+      parts = Math.ceil(Math.abs(to.Y - at.Y) * 2);
+    let into = 0;
+    for (let k = 0; k <= parts; k++) {
+      const [X, Y, Z, A] = ['X', 'Y', 'Z', 'A'].map((q) => at[q] + ((to[q] - at[q]) * k) / parts),
+        head = { A, side: 1 },
+        beside = besidePins(fromArm(feed(wire, X - at.X, T), Y, A, T), head, T);
+      into = Math.max(into, -Math.min(...this.gaps({ beside, head }, Z, 0)));
+    }
+    if (into > TOUCH)
+      this.trouble.push(`line ${line}: a pin goes ${into.toFixed(2)} mm into the wire`);
   }
   /* the gap of each pin to the wire bent by this angle, with the disc at Z */
   gaps = ({ beside, head }, Z, angle) =>

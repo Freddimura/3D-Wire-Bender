@@ -107,12 +107,8 @@
       way.k = release + 1;
     }
     /* the pins were going down, or would next: they stay down (a plan never ends with that: the tail feed follows) */
-    const next = R.moves[way.k];
-    if (next.kind === 'lift' && next.to < next.from) {
-      state = next.end;
-      way.k++;
-    }
-    way.cur = { X, Y: state.Y, Z: state.Z, A: state.A };
+    const [from, to] = moveRange(R.moves[way.k]).Y;
+    way.cur = { X, Y: to < from ? to : state.Y, Z: state.Z, A: state.A };
     const reach = (/** @type {number} */ lift) => lift > R.P.lift - R.P.pinTop - R.T.wr;
     wayBack(R, way, { ...state, ...now, bend: null, forkLen: 0 }, reach(Y) && reach(now.Y));
     return way;

@@ -38,6 +38,20 @@
     );
   /** Is the first candidate's closest approach (rs: its move results) larger than the second's? */
   const roomier = (a, b) => leastOf(a.rs, Infinity) > leastOf(b.rs, Infinity);
+  /**
+   * Is a candidate for a bend better than the pick so far? No hit first (into: the move that hits), then a later first
+   * hit (hitAt), then more clearance when the pick has less than the margin.
+   * @param {any} cand
+   * @param {any} pick null: none so far
+   * @param {number} margin (mm)
+   * @returns {boolean}
+   */
+  function better(cand, pick, margin) {
+    if (!pick || !cand.into !== !pick.into) return !pick || !cand.into;
+    if (cand.into)
+      return cand.hitAt > pick.hitAt || (cand.hitAt === pick.hitAt && roomier(cand, pick));
+    return leastOf(pick.rs, margin) < margin && roomier(cand, pick);
+  }
 
   /* clearance beyond this is as good as any: 3× the margin, at least 1 mm */
   const enough = (P) => Math.max(1, P.margin * 3);
@@ -150,6 +164,7 @@
   const API = {
     beats,
     bendMin,
+    better,
     closest,
     countTrouble,
     cutsCritical,

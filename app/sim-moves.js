@@ -6,7 +6,7 @@
   'use strict';
   const load = typeof require !== 'undefined' ? require : null;
   const { clamp, DEG } = root.WBSimVector || load('./sim-vector.js');
-  const { bentW, discFor, feedW, forkOn, forkReach, lamMax, legAngle, legLead } =
+  const { bentW, discFor, feedW, forkOn, forkReach, lamMax, legAngle, legLead, liftDrift } =
     root.WBSimKinematics || load('./sim-kinematics.js');
   const { legAlong } = root.WBSimBeside || load('./sim-beside.js');
 
@@ -100,8 +100,9 @@
       },
     );
   }
-  /* one coordinated G1 over several axes: GRBL moves them together, so it takes as long as the slowest */
-  function mvMulti(S, tg, ctx) {
+  /* one coordinated G1 over several axes: GRBL moves them together, so it takes as long as the slowest. fork: how far
+     along the wire the pins are beside it on purpose */
+  function mvMulti(S, tg, ctx, fork = 0) {
     const P = ctx.P,
       d = {};
     for (const a of ['X', 'Y', 'Z', 'A']) d[a] = (tg[a] != null ? tg[a] : S[a]) - S[a];
@@ -139,7 +140,7 @@
         Z: S.Z + d.Z * t,
         W: feedW(W0, d.X * t, rn),
         arcEnd: ae == null ? null : ae + d.X * t,
-        forkLen: 0,
+        forkLen: fork,
         bend: null,
       }),
       Math.abs(d.X) + wA * ctx.M.Rhead + wZ * ctx.M.Rdisc + aY * ctx.M.Klift,
@@ -157,10 +158,10 @@
           pr.g === 'disc' ? wZ * primR(pr, 'z') + aY * pr.lk : pr.g === 'lift' ? aY * pr.lk : 0,
         path: pathOf(
           S,
-          { dX: d.X, dY: d.Y, dZ: d.Z, dA: d.A, fork: 0, pushing: false },
+          { dX: d.X, dY: d.Y, dZ: d.Z, dA: d.A, fork, pushing: false },
           { x: Math.abs(d.X), a: wA, z: wZ, y: aY },
         ),
-        made: [KIND.multi, d.X, d.Y, d.Z, d.A],
+        made: [KIND.multi, d.X, d.Y, d.Z, d.A, fork],
       },
     );
   }
@@ -201,9 +202,20 @@
       },
     );
   }
-  function mvLift(S, Yt, ctx) {
+  /* How far the pins move on along the feed per mm that they go down, until their tops are below the wire: the arm tilts
+     them down. */
+  function driftOf({ P, T }) {
+    const below = Math.max(0, P.lift - P.pinTop - T.wr);
+    return liftDrift(below, P) / (P.lift - below);
+  }
+  /* The pins go up, or down beside the wire they bent. On their way down they move on along the feed, farther than the
+     room they have beside a leg that is bent far: they would push it open again. So the wire is fed along with them (no
+     farther than `most`), and each pin stays where it is beside the wire, whatever the wire's shape. */
+  function mvLift(S, Yt, ctx, most = S.X) {
     const d = Yt - S.Y,
-      ad = Math.abs(d);
+      ad = Math.abs(d),
+      along = Math.min(ad * driftOf(ctx), most - S.X);
+    if (along > 0.001) return mvMulti(S, { X: S.X + along, Y: Yt }, ctx, S.forkLen + along);
     return mk(
       'lift',
       S,

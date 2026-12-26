@@ -251,7 +251,8 @@ test('pins that were turned while they were up bent the wire: the way back shows
 
 test('pins that would only go down again are not raised first', () => {
   const { R } = example('Cable hook'),
-    k = R.moves.findIndex((m, i) => m.kind === 'release' && R.moves[i + 1].kind === 'lift');
+    down = (m) => m.end.Y < m.start.Y,
+    k = R.moves.findIndex((m, i) => m.kind === 'release' && down(R.moves[i + 1]));
   /* the pins go down after the release: stopped before, in and after that move, then lowered by hand */
   for (const [move, share] of [
     [k, 1],
