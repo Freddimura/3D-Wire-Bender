@@ -4,6 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { examplePart, loadExamples, loadSim, oddMachine, randomParts } = require('./helpers');
+const { anyBendMoves } = require('./any-bend');
 const Clear = require('../app/sim-clear.js');
 const { buildModel } = require('../app/sim-model.js');
 const { mvBend, mvFeed, mvLift, mvRot } = require('../app/sim-moves.js');
@@ -81,6 +82,16 @@ test('the same for random parts and wires', () => {
     const told = askAll(randomParts(S, P, quick ? 21 : 8, 12), quick);
     assert.ok(told.keeps > 300 && told.noticed > 200, JSON.stringify(told));
   }
+});
+
+test('the same beside short legs, where a pin can hit the wire that it bends', () => {
+  const told = nothingTold();
+  for (const { name, m, ctx } of anyBendMoves(S, 300)) {
+    const move = { part: { name }, m, ctx, full: simulate(m, ctx, 'end') };
+    for (const mm of distancesFor(ctx)) ask(move, mm, told);
+  }
+  assert.ok(told.keeps > 60 && told.noticed > 400, JSON.stringify(told));
+  assert.ok(told.open < 0.05 * told.noticed, JSON.stringify(told));
 });
 
 test('the same on made-up machines with parts right beside the wire, whatever was asked before', () => {

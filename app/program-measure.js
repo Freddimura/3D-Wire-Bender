@@ -26,7 +26,8 @@
   const ROD_MIN_SPRINGBACK = 0.05;
 
   /**
-   * @typedef {{pt: number, dn: number, theta: number, step?: unknown, first: {zcmd: number}}} BendGroup
+   * @typedef {{pt: number, dn: number, theta: number, step?: unknown,
+   *   first: {zcmd: number, zlong: number}}} BendGroup
    * @typedef {{m: number, d: number, t: number}} LogEntry one measurement: angle, error, time
    * @typedef {{sb: {k: number, c: number}, lost: number, minEnd: number, Rc: number}} Tooling
    */
@@ -82,7 +83,8 @@
 
   /**
    * The measured bends the springback calibration learns from: [disc command, bend angle] for each normal
-   * (not step-bent) bend measured.
+   * (not step-bent) bend measured. The disc command is the one of such a bend with a long leg: beside a short leg the
+   * disc starts and stops somewhere else for the same bend.
    * @param {BendGroup[]} groups
    * @param {Record<string, unknown>} byNumber bend angles by bend number
    * @returns {[number, number][]}
@@ -93,7 +95,7 @@
     for (const g of groups) {
       const v = +(/** @type {number} */ (byNumber[g.dn]));
       if (!(v > 0) || g.step) continue;
-      out.push([+g.first.zcmd.toFixed(3), +v.toFixed(2)]);
+      out.push([+g.first.zlong.toFixed(3), +v.toFixed(2)]);
     }
     return out;
   }

@@ -62,62 +62,89 @@ function bend(wire, angle, head, { rn, Rc }) {
 }
 
 /* ---------------- the pins ---------------- */
-/* the wire's segments within the height of the pins, in the bend plane: [x, h, x, h, length up to its end] */
-function besidePins(wire, head, { discTop, pinTop, wr }) {
+/* The wire's pieces beside the pins, seen from the head: from a to b, with their middle and half their length; u: length
+   of the wire up to its end; over: it runs above or below the pins */
+function besidePins(wire, head, { discTop, pinTop, pinR, hr, wr, rn, Rc }) {
   const q = wire.map(({ p }) => toHead(p, head)),
-    lo = discTop - wr,
-    hi = pinTop + wr,
-    out = [];
+    /* toHead turns the head over for a bend to the other side, so there the disc is above */
+    [lo, hi] = [head.side * discTop, head.side * pinTop].sort((m, n) => m - n),
+    /* what is farther out than this stays out of reach however far the wire is bent */
+    reach = pinR + hr + wr + 2 * Math.hypot(rn, Rc),
+    pieces = [];
   for (let i = 1; i < q.length; i++) {
-    const a = q[i - 1],
-      b = q[i],
-      rise = b[2] - a[2],
-      at = (z) => Math.min(1, Math.max(0, (z - a[2]) / rise)),
-      flat = Math.abs(rise) < 1e-12,
-      [from, to] = flat ? [0, 1] : [at(lo), at(hi)].sort((m, n) => m - n);
-    if (flat ? a[2] < lo || a[2] > hi : from === to) continue;
-    const [ax, ah] = add(a, add(b, a, -1), from),
-      [bx, bh] = add(a, add(b, a, -1), to);
-    out.push([ax, ah, bx, bh, wire[i].u]);
+    const way = add(q[i], q[i - 1], -1),
+      cuts = [lo, hi].map((v) => (v - q[i - 1][2]) / way[2]).filter((t) => t > 0 && t < 1),
+      ends = [0, ...cuts.sort((m, n) => m - n), 1].map((t) => add(q[i - 1], way, t));
+    for (let k = 1; k < ends.length; k++) {
+      const [a, b] = [ends[k - 1], ends[k]],
+        v = (a[2] + b[2]) / 2;
+      if (Math.min(a[2], b[2]) > hi + wr || Math.max(a[2], b[2]) < lo - wr) continue;
+      if (Math.hypot(a[0], a[1]) < reach + length(way))
+        pieces.push({
+          a,
+          b,
+          u: wire[i].u,
+          over: v < lo || v > hi,
+          middle: add(a, add(b, a, -1), 0.5),
+          half: length(add(b, a, -1)) / 2,
+        });
+    }
   }
-  return out;
+  return { pieces, lo, hi };
 }
-/* How far a pin stands clear behind the wire (the side it is pushed from) once that is bent by `angle`; negative: the pin
-   is in the wire or in front of it. Seen from the wire as it was: the pin turned back about the centre of the bend. */
-function behind(segments, disc, angle, { side }, T) {
+/* from a pin at (x, h) to the middle of a piece of wire (negative: that is inside the pin) */
+function toPiece({ a, b, over }, x, h, { lo, hi }, hr) {
+  const way = add(b, a, -1),
+    beside = (t) => Math.hypot(a[0] + way[0] * t - x, a[1] + way[1] * t - h) - hr;
+  if (!over) {
+    const t = ((x - a[0]) * way[0] + (h - a[1]) * way[1]) / (way[0] ** 2 + way[1] ** 2 || 1);
+    return beside(Math.min(1, Math.max(0, t)));
+  }
+  /* A pin has a flat end, so a wire above it is as far away as that or its edge. Along a straight piece this goes down and
+     then up again: the least of it is found by looking at two places at a time. */
+  const at = (t) => {
+    const v = a[2] + way[2] * t;
+    return Math.hypot(Math.max(0, beside(t)), Math.max(0, v - hi, lo - v));
+  };
+  let [from, to] = [0, 1];
+  for (let k = 0; k < 40; k++) {
+    const [m, n] = [from + (to - from) * 0.45, from + (to - from) * 0.55];
+    if (at(m) < at(n)) to = n;
+    else from = m;
+  }
+  return at((from + to) / 2);
+}
+/* How near a pin is to the wire once that is bent by `angle`; negative: how deep it stands in it. Seen from the wire as it
+   was: the pin turned back about the centre of the bend. */
+function gapTo(wire, disc, angle, { side }, T) {
   const al = angle * DEG,
     dx = T.pinR * Math.cos(disc * DEG) + T.rn,
     dh = side * T.pinR * Math.sin(disc * DEG) - T.Rc,
     x = -T.rn + T.Rc * al + dx * Math.cos(al) + dh * Math.sin(al),
     h = T.Rc - dx * Math.sin(al) + dh * Math.cos(al);
-  let least = Infinity,
-    front = false;
-  for (const [ax, ah, bx, bh, u] of segments) {
-    if (u < T.Rc * al) continue;
-    const ux = bx - ax,
-      uh = bh - ah,
-      t = Math.min(1, Math.max(0, ((x - ax) * ux + (h - ah) * uh) / (ux * ux + uh * uh || 1))),
-      d = Math.hypot(ax + ux * t - x, ah + uh * t - h);
-    if (d < least) {
-      least = d;
-      front = ux * (h - ah) - uh * (x - ax) > 0;
-    }
+  let least = Infinity;
+  for (const straight of wire.pieces) {
+    const { u, middle, half } = straight;
+    if (u < T.Rc * al || Math.hypot(middle[0] - x, middle[1] - h) - half - T.hr >= least) continue;
+    least = Math.min(least, toPiece(straight, x, h, wire, T.hr));
   }
-  const touch = T.hr + T.wr;
-  return front ? -least - touch : least - touch;
+  return least - T.wr;
 }
-/* the least angle from `from` up at which the wire is clear of this pin behind it */
-function pushedTo(segments, disc, from, head, T) {
-  if (behind(segments, disc, from, head, T) >= 0) return from;
-  let lo = from,
-    hi = from + 0.5;
-  while (behind(segments, disc, hi, head, T) < 0 && hi < 200) [lo, hi] = [hi, hi + 0.5];
-  for (let k = 0; k < 40; k++) {
-    const mid = (lo + hi) / 2;
-    if (behind(segments, disc, mid, head, T) < 0) lo = mid;
-    else hi = mid;
+/* The wire follows the pins. From the angle `from` it is bent on (way 1) or springs back (way -1) as long as a pin stands
+   in it and that makes room, or up to `to` as long as no pin is in the way: the first angle at which this ends. */
+const LITTLE = 0.01, // deg
+  FAR = 0.25;
+function follow(goesOn, from, way, to) {
+  if (!goesOn(from)) return from;
+  let [last, next] = [from, from + way * FAR];
+  while ((to - next) * way > 0 && goesOn(next)) [last, next] = [next, next + way * FAR];
+  if ((to - next) * way <= 0 && goesOn(to)) return to;
+  for (let k = 0; k < 20; k++) {
+    const mid = (last + next) / 2;
+    if (goesOn(mid)) last = mid;
+    else next = mid;
   }
-  return hi;
+  return next;
 }
 
 /* ---------------- the nose of the nozzle ---------------- */
@@ -209,52 +236,59 @@ class Machine {
         return this.trouble.push(`line ${line}: a pin runs into the nozzle`);
     }
   }
-  /* one pin pushes the wire from behind and the other one is in front of it: neither may stand in the wire. While a
-     curve is fed past a pin the wire may press on it a little (TOUCH): it gives way */
-  watchPins(segments, disc, angle, head, line) {
-    const { T, trouble } = this,
-      touch = T.hr + T.wr;
-    for (const pin of [-T.pinAng, T.pinAng]) {
-      const clear = behind(segments, disc + pin, angle, head, T),
-        into = clear > -touch ? -clear : 2 * touch + clear;
-      if (into > TOUCH)
-        trouble.push(`line ${line}: a pin stands ${into.toFixed(2)} mm in the wire`);
-    }
+  /* the gap of each pin to the wire bent by this angle, with the disc at Z */
+  gaps = ({ beside, head }, Z, angle) =>
+    [-this.T.pinAng, this.T.pinAng].map((pin) => gapTo(beside, Z + pin, angle, head, this.T));
+  /* neither pin may stand in the wire. While a curve is fed past a pin the wire may press on it a little (TOUCH): it
+     gives way */
+  watchPins(stroke, Z, angle) {
+    const into = -Math.min(...this.gaps(stroke, Z, angle));
+    if (into > TOUCH)
+      this.trouble.push(`line ${stroke.line}: a pin stands ${into.toFixed(2)} mm in the wire`);
+  }
+  /* bends the wire on until no pin that pushes it stands in it */
+  push(stroke, Z, from) {
+    const pushed = (angle) => {
+      const more = this.gaps(stroke, Z, angle + LITTLE);
+      return this.gaps(stroke, Z, angle).some((gap, i) => gap < 0 && more[i] > gap);
+    };
+    return follow(pushed, from, 1, 200);
+  }
+  /* lets the wire spring back until a pin is in the way */
+  release(stroke, Z, from) {
+    const free = (angle) => {
+      const less = this.gaps(stroke, Z, angle - LITTLE);
+      return !this.gaps(stroke, Z, angle).some((gap, i) => gap <= 0 && less[i] < gap);
+    };
+    return follow(free, from, -1, this.sprung(stroke));
   }
   /* the pins are up: turning the disc bends the wire, or lets it spring back */
   turnDisc(Z, line) {
-    const { loaded, T } = this,
-      side = Math.sign(Z - this.at.Z);
+    const { loaded, T, at } = this,
+      side = Math.sign(Z - at.Z),
+      turns = Math.ceil(Math.abs(Z - at.Z)),
+      discs = Array.from({ length: turns }, (_, k) => at.Z + ((Z - at.Z) * (k + 1)) / turns);
     if (loaded && side === -loaded.head.side) {
-      loaded.angle = Math.max(
-        this.sprung(loaded),
-        ...loaded.pins.map((pin) => pushedTo(loaded.segments, Z + pin, 0, loaded.head, T)),
-      );
-      this.watchPins(loaded.segments, Z, loaded.angle, loaded.head, line);
+      for (const disc of discs) {
+        loaded.angle = this.release(loaded, disc, loaded.angle);
+        this.watchPins(loaded, disc, loaded.angle);
+      }
       return;
     }
     this.letGo(line);
-    const head = { A: this.at.A, side },
-      segments = besidePins(this.wire, head, T),
-      pins = [-T.pinAng, T.pinAng].filter(
-        (pin) => behind(segments, this.at.Z + pin, 0, head, T) > -TOUCH,
-      ),
-      turns = Math.ceil(Math.abs(Z - this.at.Z) / 2);
-    let angle = 0;
+    const head = { A: at.A, side },
+      stroke = { head, beside: besidePins(this.wire, head, T), most: 0, angle: 0, line };
     let deepest = 0;
-    this.watchPins(segments, this.at.Z, 0, head, line);
-    for (let k = 1; k <= turns; k++) {
-      const disc = this.at.Z + ((Z - this.at.Z) * k) / turns;
-      for (const pin of pins) angle = pushedTo(segments, disc + pin, angle, head, T);
-      this.watchPins(segments, disc, angle, head, line);
-      deepest = Math.max(deepest, intoNose(bend(this.wire, angle, head, T), T));
+    this.watchPins(stroke, at.Z, 0);
+    for (const disc of discs) {
+      stroke.angle = this.push(stroke, disc, stroke.angle);
+      this.watchPins(stroke, disc, stroke.angle);
+      deepest = Math.max(deepest, intoNose(bend(this.wire, stroke.angle, head, T), T));
     }
     if (deepest > ROUNDED)
       this.trouble.push(`line ${line}: the wire runs ${deepest.toFixed(2)} mm into the nozzle`);
-    if (angle > 0) this.loaded = { head, segments, pins, most: angle, angle, line };
+    if (stroke.angle > 0) this.loaded = { ...stroke, most: stroke.angle };
   }
-  clear = ({ segments, head }, pin, angle) =>
-    behind(segments, this.at.Z + pin, angle, head, this.T);
   sprung = ({ most }) => Math.max(0, (most - this.T.c) / (1 + this.T.k));
   /* the pins leave the wire: what they bent stays, less the springback */
   letGo() {
@@ -262,8 +296,8 @@ class Machine {
     this.loaded = null;
     const angle = loaded ? this.sprung(loaded) : 0;
     if (!angle) return;
-    const { head, line, pins } = loaded,
-      held = Math.max(...pins.map((pin) => -this.clear(loaded, pin, angle)));
+    const { head, line } = loaded,
+      held = -Math.min(...this.gaps(loaded, this.at.Z, angle));
     if (held > TOUCH)
       this.trouble.push(`line ${line}: a pin still holds the wire back by ${held.toFixed(2)} mm`);
     this.wire = bend(this.wire, angle, head, this.T);

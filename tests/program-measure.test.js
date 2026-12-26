@@ -1,18 +1,18 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadSim } = require('./helpers');
+const { loadSim, shortLegs } = require('./helpers');
 const { run } = require('./wire-machine');
 const M = require('../app/program-measure.js');
 
 const S = loadSim();
 
-const group = (pt, theta, step = false, zcmd = 95.12345) => ({
+const group = (pt, theta, step = false, zlong = 95.12345) => ({
   pt,
   dn: pt,
   theta,
   step,
-  first: { zcmd },
+  first: { zcmd: 90, zlong },
 });
 
 test('a measurement: inside angles are turned round, and far-off values are typos', () => {
@@ -46,6 +46,27 @@ test('a table row: difference, correction, runs and the spread of the last three
 test('learning uses measured normal bends only, with the disc command they were bent with', () => {
   const groups = [group(1, 90), group(2, 45, true), group(3, 30), group(4, 60)];
   assert.deepEqual(M.learnedPairs(groups, { 1: '88.456', 2: 44, 3: 0 }), [[95.123, 88.46]]);
+});
+
+/* Beside a short leg the disc starts and turns differently (sim-beside.js), and the wire springs back as it always does. */
+test('a bend beside a short leg teaches the same springback as any other', () => {
+  const P = S.cleanProfile({ pinAng: 25 });
+  let others = 0;
+  for (const part of shortLegs(S, P, 1, 20)) {
+    const R = S.plan(part, P, { optimize: false }),
+      { k, c } = R.T.sb;
+    if (S.summarize(R).coll || R.bends.some(({ errors }) => errors.length)) continue;
+    const { strokes } = run(S.gcode(R), R.T, P),
+      measured = Object.fromEntries(R.bends.map(({ dn }, i) => [dn, strokes[i].angle])),
+      groups = R.bends.map((first) => ({ ...first, first }));
+    for (const [i, [disc, angle]] of M.learnedPairs(groups, measured).entries()) {
+      const learned = S.legAngle(disc, R.T, P) - angle,
+        { dn, zcmd, zlong } = R.bends[i];
+      assert.ok(Math.abs(learned - (angle * k) / 100 - c) < 0.02, `${part.name}, bend ${dn}`);
+      if (Math.abs(zcmd - zlong) > 0.5) others++;
+    }
+  }
+  assert.ok(others > 5, `${others} bends with another travel of the disc`);
 });
 
 test('corrections move all the way the first time, 60 % after that, less the learned springback', () => {

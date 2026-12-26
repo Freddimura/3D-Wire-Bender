@@ -38,6 +38,7 @@ interface Window {
   WBSimNest: unknown;
   WBSimAccuracy: unknown;
   WBSimDistance: unknown;
+  WBSimBeside: unknown;
   WBSimKinematics: unknown;
   WBSimPart: unknown;
   WBSimNotes: unknown;

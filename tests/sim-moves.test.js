@@ -3,8 +3,9 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { anyBendMoves } = require('./any-bend');
 const { farPoints, loadSim, oddMachine, randomFrom } = require('./helpers');
-const { liftPose, liftToHead } = require('../app/sim-kinematics.js');
+const { lamMax, liftPose, liftToHead } = require('../app/sim-kinematics.js');
 const { buildModel } = require('../app/sim-model.js');
 const Moves = require('../app/sim-moves.js');
 const { toGroup } = require('../app/sim-distance.js');
@@ -82,6 +83,40 @@ test('no part of the machine moves faster than the collision check takes it, in 
           assert.ok(way <= most * (t1 - t0) + ROUNDING, `${where} moves ${way} mm`);
           assert.ok(way <= m.V * (t1 - t0) + ROUNDING, `${where} moves more than anything can`);
         }
+      }
+  }
+});
+
+/* the wire at this length from the nozzle */
+function wireAt({ W: { p, lam } }, l) {
+  let i = 1;
+  while (i < p.length - 1 && lam[i] < l) i++;
+  const t = (l - lam[i - 1]) / (lam[i] - lam[i - 1]);
+  return p[i - 1].map((v, k) => v + (p[i][k] - v) * t);
+}
+test('no point of the wire moves faster than the collision check takes it, in any kind of move', () => {
+  const ctx = machineOf(P),
+    start = stateWith([[60, 0, 0], [90, 40, 10]], ctx, { Y: P.lift, Z: -20 }), // prettier-ignore
+    step = { theta: 40, sb: 2, s: 1, zcmd: 20, lost: 8, hold: 20 },
+    moves = [
+      Moves.mvFeed(start, 30, ctx),
+      Moves.mvRot(start, 80, ctx),
+      Moves.mvMulti(start, { X: 5, Y: 0, Z: 0, A: -70 }, ctx),
+      ...Moves.mvBend(start, step, ctx),
+      ...anyBendMoves(S, 200).map(({ m }) => m),
+    ],
+    LOOKS = 40;
+  for (const m of moves) {
+    const long = lamMax(m.start.W),
+      arc = (m.start.arcEnd || 0) + 12; // the arc is drawn in chords, others at every moment
+    for (let u = 0; u < long - arc; u += (long - arc) / 9)
+      for (let k = 0; k < LOOKS; k++) {
+        const states = [k, k + 1].map((at) => m.at(at / LOOKS)),
+          lengths = states.map(({ W }) => lamMax(W) - u),
+          [from, to] = states.map((state, j) => wireAt(state, lengths[j])),
+          way = Math.hypot(...to.map((v, j) => v - from[j])),
+          most = m.vel.w(Math.max(...lengths)) / LOOKS;
+        assert.ok(way <= most + ROUNDING, `${m.kind}: ${way} mm at ${k / LOOKS}, not ${most}`);
       }
   }
 });

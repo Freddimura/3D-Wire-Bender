@@ -38,6 +38,16 @@ function randomFrom(seed) {
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
+/* the way the next leg goes: this one ([x, y, z]) turned by a about z, then by b about y */
+function turnWay([u, v, w], a, b) {
+  const ahead = u * Math.cos(a) - v * Math.sin(a);
+  return [
+    ahead * Math.cos(b) - w * Math.sin(b),
+    u * Math.sin(a) + v * Math.cos(a),
+    ahead * Math.sin(b) + w * Math.cos(b),
+  ];
+}
+
 /* Parts with random legs, bends and wires, the same ones for the same seed: flat and in space, some with large radii,
    many of them hit the machine. */
 function randomParts(S, P, seed, count) {
@@ -63,13 +73,42 @@ function randomParts(S, P, seed, count) {
       y += v * leg;
       z += w * leg;
       const a = (rnd() * 2 - 1) * 2.4,
-        b = flat ? 0 : (rnd() * 2 - 1) * 1.6,
-        ahead = u * Math.cos(a) - v * Math.sin(a);
-      v = u * Math.sin(a) + v * Math.cos(a);
-      u = ahead * Math.cos(b) - w * Math.sin(b);
-      w = ahead * Math.sin(b) + w * Math.cos(b);
+        b = flat ? 0 : (rnd() * 2 - 1) * 1.6;
+      [u, v, w] = turnWay([u, v, w], a, b);
     }
     return { name: `random ${seed}-${k}`, material, wireD, pts };
+  });
+}
+
+/* Parts whose legs between the bends are hardly longer than the pins reach out, some a little too short: while a bend is
+   made, the pins come near the wire past the bend before it. The same ones for the same seed. */
+function shortLegs(S, P, seed, count) {
+  const rnd = randomFrom(17 * seed + 3),
+    pick = (list) => list[Math.floor(rnd() * list.length)],
+    round = (v) => +v.toFixed(3);
+  return Array.from({ length: count }, (_, k) => {
+    const wireD = pick([0.5, 1, 1.5, 2, 3, 4, 5]),
+      material = pick(['Mild steel', 'Stainless steel', 'Copper']),
+      { Rc: r } = S.tooling(P, wireD, material),
+      corners = 4 + Math.floor(4 * rnd()),
+      flat = rnd() < 0.35,
+      most = pick([1.2, 1.7, 2.2]),
+      angle = () => (rnd() * 2 - 1) * most,
+      pts = [];
+    let x = 0,
+      y = 0,
+      z = 0,
+      [u, v, w] = [1, 0, 0]; // the way the next leg goes
+    for (let i = 0; i < corners; i++) {
+      const isEnd = i === 0 || i === corners - 2,
+        leg = isEnd ? 30 + 60 * rnd() : P.pinR + 20 * rnd() * rnd() - (rnd() < 0.2 ? 8 * rnd() : 0);
+      pts.push({ x: round(x), y: round(y), z: round(z), r });
+      x += u * leg;
+      y += v * leg;
+      z += w * leg;
+      [u, v, w] = turnWay([u, v, w], angle(), flat ? 0 : angle());
+    }
+    return { name: `short legs ${seed}-${k}`, material, wireD, pts };
   });
 }
 
@@ -207,6 +246,7 @@ module.exports = {
   oddMachine,
   randomFrom,
   randomParts,
+  shortLegs,
   slug,
   smaller,
   roundDeep,

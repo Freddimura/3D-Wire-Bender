@@ -8,6 +8,7 @@
   const { clamp, DEG } = root.WBSimVector || load('./sim-vector.js');
   const { bentW, discFor, feedW, forkOn, forkReach, lamMax, legAngle, legLead } =
     root.WBSimKinematics || load('./sim-kinematics.js');
+  const { legAlong } = root.WBSimBeside || load('./sim-beside.js');
 
   /* Bend speed from the leg that swings: the formed wire beyond the bend behaves like a cantilever of its length L. When
    the disc stops, the tip keeps moving and rings at the leg's first natural frequency wn = 1.875² · (d/4)·sqrt(E/ρ) / L²;
@@ -55,8 +56,8 @@
     m.end = at(1);
     return m;
   }
-  /* The way from state S by these distances (mm, degrees), for the checks that look at the whole move. rate: movement
-     during the move, feed and pins in mm, the rest in radians. */
+  /* The way from state S by these distances (mm, degrees), for the checks that look at the whole move. pushing: the wire
+     between the pins touches them on purpose. rate: movement during the move, feed and pins in mm, the rest in radians. */
   const pathOf = (S, d, rate) => ({
     W: S.W,
     A: S.A,
@@ -64,7 +65,7 @@
     Z: S.Z,
     arc: S.arcEnd,
     fork: S.forkLen,
-    pushing: !!S.bend,
+    pushing: !!S.bend && !S.bend.pins,
     dX: 0,
     dY: 0,
     dZ: 0,
@@ -238,20 +239,25 @@
     );
   }
   /* How the wire follows the pushing pin while the disc turns z degrees from the start of a bend. A plain bend: by the
-     exact geometry. A step pushes on the curve made so far: from the first touch (lost) to where the pin holds the wire
-     as far round as the step needs (hold), evenly in between. leg: the angle for z; contact: the disc travel to the first
-     touch; lead: how much faster than the disc the leg turns, at most. */
-  function follow({ lost, hold }, amax, T, P) {
-    if (hold == null)
-      return {
-        leg: (z) => legAngle(z, T, P),
-        contact: discFor(0, T, P),
-        lead: legLead(T, P),
-      };
-    const rate = amax / (hold - lost);
-    return { leg: (z) => (z - lost) * rate, contact: lost, lead: rate };
+     exact geometry, or with a short leg along the path from sim-beside.js. A step pushes on the curve made so far: from
+     the first touch (lost) to where the pin holds the wire as far round as the step needs (hold), evenly in between.
+     leg: the angle for z; contact: the disc travel to the first touch; lead: how much faster than the disc the leg turns,
+     at most. */
+  function follow({ lost, hold, beside }, theta, T, P) {
+    if (hold != null) {
+      const rate = theta / (hold - lost);
+      return { leg: (z) => (z - lost) * rate, contact: lost, lead: rate };
+    }
+    const { ahead = 0, path = null } = beside || {};
+    if (path) return { leg: (z) => legAlong(path, z + ahead), contact: lost, lead: path.lead };
+    return {
+      leg: (z) => legAngle(z + ahead, T, P),
+      contact: discFor(0, T, P) - ahead,
+      lead: legLead(T, P),
+    };
   }
-  /* bend: disc from zs to zs+s*zc; the wire follows the pushing pin after the lost motion. hold: null for a plain bend */
+  /* bend: disc from zs to zs+s*zc; the wire follows the pushing pin after the lost motion. hold: null for a plain bend;
+     beside: what is different with a short leg (sim-beside.js) */
   function mvBend(S, bd, ctx) {
     const { T, M } = ctx,
       B = S.W,
@@ -260,10 +266,16 @@
       zs = S.Z,
       s = bd.s,
       zc = bd.zcmd,
-      amax = bd.theta + bd.sb,
       step = bd.hold != null,
-      { leg, contact, lead } = follow(bd, amax, T, ctx.P),
-      swift = step ? Math.max(1, lead) : 1;
+      beside = bd.beside || null,
+      pins = !!beside && beside.pins,
+      { leg, contact, lead } = follow(bd, bd.theta + bd.sb, T, ctx.P),
+      /* beside a short leg the wire goes as far as the pins push it, a correction of the bend included */
+      amax = Math.max(bd.theta + bd.sb, beside ? leg(zc) : 0),
+      swift = step || (beside && beside.path) ? Math.max(1, lead) : 1;
+    /* release to the middle of the free window, the fork centred on the sprung-back leg: both pins clear it. After a step
+       the pusher goes back to at least the gap it started with. */
+    const zr = step ? bd.theta / swift : beside ? beside.back : forkOn(bd.theta, T, ctx.P);
     const V = zc * DEG * (M.Rdisc + 2 * T.Rc + lm);
     const at = (t) => {
       const z = zc * t,
@@ -274,7 +286,7 @@
         W: bentW(B, al * DEG, s, S.A, T),
         arcEnd: T.Rc * al * DEG,
         forkLen: fl,
-        bend: { B, s, al },
+        bend: { B, s, al, pins },
       };
     };
     /* beyond the arc the leg turns rigidly about the bend centre, so a point moves no faster than w × (its distance from
@@ -283,7 +295,7 @@
       const w = Math.abs(dz) * DEG;
       return {
         path: {
-          ...pathOf(S, { fork: fl, pushing: true }, { z: w, bend: w }),
+          ...pathOf(S, { fork: fl, pushing: !pins }, { z: w, bend: w }),
           bend: true,
           s,
           zs,
@@ -294,8 +306,9 @@
           leg,
           contact,
           lead,
+          swift,
         },
-        made: [kind, s, zc, bd.theta, bd.sb, bd.lost, step ? bd.hold : 0],
+        made: [kind, s, zc, bd.theta, bd.sb, bd.lost, step ? bd.hold : 0, zr, pins ? 1 : 0],
         from: S,
         usesR: true,
         w: (l, r) => w * swift * (2 * T.Rc + T.rn + (r != null ? Math.min(l, r) : l)),
@@ -313,9 +326,6 @@
       V,
       vb(KIND.bend, 0, zc, -Infinity),
     );
-    /* release to the middle of the free window, the fork centred on the sprung-back leg: both pins clear it. After a step
-       the pusher goes back to at least the gap it started with. */
-    const zr = step ? bd.theta / swift : forkOn(bd.theta, T, ctx.P);
     const at2 = (t) => {
       const z = zc + (zr - zc) * t,
         al = clamp(Math.max(bd.theta, leg(z)), 0, amax);
@@ -325,7 +335,7 @@
         W: bentW(B, al * DEG, s, S.A, T),
         arcEnd: T.Rc * al * DEG,
         forkLen: fl,
-        bend: { B, s, al },
+        bend: { B, s, al, pins },
       };
     };
     const r = mk(

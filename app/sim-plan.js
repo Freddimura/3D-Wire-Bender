@@ -10,8 +10,9 @@
   const { add, DEG, len, sub, TOUCHING, wrap180 } = root.WBSimVector || load('./sim-vector.js');
   const { bendSides, headAngle, turnWithinTravel, withinTravel } =
     root.WBSimTravel || load('./sim-travel.js');
-  const { axisEnd, crossAt, discFor, forkAngle, forkReach, pusherAlign, pusherCross, pusherHold } =
+  const { axisEnd, crossAt, discFor, forkReach, pusherAlign, pusherCross, pusherHold } =
     root.WBSimKinematics || load('./sim-kinematics.js');
+  const { besideLeg } = root.WBSimBeside || load('./sim-beside.js');
   const { partName } = root.WBSimModel || load('./sim-model.js');
   const { keeps } = root.WBSimClear || load('./sim-clear.js');
   const {
@@ -978,11 +979,11 @@
       theta: th,
       sb: sbv,
       zcmd: zc,
+      zlong: zc /* stays: the disc's travel with a long leg, which springback learns from */,
       X: Xi,
       shift: false,
       s: 1,
       A: 0,
-      psi: 0,
       errors: [],
       min: Infinity,
     };
@@ -1153,7 +1154,9 @@
     let lostB = T.lost,
       hold = null,
       zcB = b.zcmd,
+      beside = null,
       noReach = false;
+    /* the disc angle the pins come up at, with the head at A */
     const toFork = (A) => {
       if (st) {
         const al = pusherAlign(St.W, A, c.s, gs, T, P);
@@ -1163,10 +1166,20 @@
           ? pusherHold(St.W, th + sbv, { A, s: c.s, zp: al.zp, lost: al.lost }, T, P)
           : al.lost + th + sbv;
         zcB = Math.max(0.1, hold + cr);
-        return { psi: al.zp + c.s * P.pinAng, zs: al.zs };
+        return al.zs;
       }
-      const psi = forkAngle(St.W, A, T, P);
-      return { psi, zs: psi + (c.shift ? -c.s * 2 * P.pinAng : 0) };
+      const { s, shift } = c;
+      beside = besideLeg(
+        St.W,
+        { A: c.A, rise: A, s, shift, theta: th, full: th + sbv, corr: cr },
+        T,
+        P,
+      );
+      if (beside) {
+        zcB = beside.zcmd;
+        lostB = beside.lost;
+      }
+      return (beside ? s * beside.ahead : 0) + (shift ? -s * 2 * P.pinAng : 0);
     };
     const dm = (z) => {
       const m = mvDisc(St, z, ctx);
@@ -1174,27 +1187,30 @@
       m.fork = !c.shift;
       return m;
     };
-    let f;
     if (c.order === 'down') {
       addMove(mvRot(St, c.A, ctx));
-      f = toFork(c.A);
+      const zs = toFork(c.A);
       if (St.Y > 1e-9) St = { ...St, forkLen: forkReach(St.W, c.A, T, P) };
-      if (Math.abs(f.zs - St.Z) > 0.01) addMove(dm(f.zs));
+      if (Math.abs(zs - St.Z) > 0.01) addMove(dm(zs));
       St = { ...St, forkLen: forkReach(St.W, St.A, T, P) };
       addMove(mvLift(St, P.lift, ctx));
     } else {
-      f = toFork(St.A);
-      if (Math.abs(f.zs - St.Z) > 0.01) addMove(dm(f.zs));
+      const zs = toFork(St.A);
+      if (Math.abs(zs - St.Z) > 0.01) addMove(dm(zs));
       St = { ...St, forkLen: forkReach(St.W, St.A, T, P) };
       addMove(mvLift(St, P.lift, ctx));
       addMove(mvRot(St, c.A, ctx));
     }
-    const [bm, rm] = mvBend(St, { s: c.s, zcmd: zcB, theta: th, sb: sbv, lost: lostB, hold }, ctx);
+    const [bm, rm] = mvBend(
+      St,
+      { s: c.s, zcmd: zcB, theta: th, sb: sbv, lost: lostB, hold, beside },
+      ctx,
+    );
     if (P.dwell > 0) bm.dwell = P.dwell;
     addMove(bm);
     addMove(rm);
     if (!up) addMove(mvLift(St, stayLow ? yLow : 0, ctx));
-    return { seq, end: St, psi: f.psi, zc: zcB, lost: lostB, noReach };
+    return { seq, end: St, zc: zcB, lost: lostB, noReach };
   }
   /* the best candidate, or one of the spare ones when all others hit the machine and the pin shift may help */
   function* choose(bc, St, up) {
@@ -1228,7 +1244,7 @@
   }
   /* one candidate's moves, simulated until the first hit (stop: only up to where it is) */
   function tryCandidate(ctx, bc, c, stop, St, up) {
-    const { seq, end, psi, zc: zcB, lost: lostB, noReach } = buildBend(bc, c, St, up),
+    const { seq, end, zc: zcB, lost: lostB, noReach } = buildBend(bc, c, St, up),
       rs = [];
     let hitAt = -1;
     for (let k = 0; k < seq.length; k++) {
@@ -1239,7 +1255,7 @@
         break;
       }
     }
-    return { c, seq, rs, end, psi, zc: zcB, lost: lostB, noReach, hit: hitAt >= 0, hitAt };
+    return { c, seq, rs, end, zc: zcB, lost: lostB, noReach, hit: hitAt >= 0, hitAt };
   }
   function better(cand, pick, margin) {
     if (!pick || cand.hit !== pick.hit) return !pick || !cand.hit;
@@ -1352,7 +1368,6 @@
       A: pick.c.A,
       shift: pick.c.shift || !!b.step,
       order: pick.c.order,
-      psi: pick.psi,
       zcmd: pick.zc,
       lost: pick.lost,
     });

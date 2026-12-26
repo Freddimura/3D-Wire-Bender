@@ -55,6 +55,7 @@ test('workspace scripts load after their dependencies', () => {
       'sim-model.js',
       'sim-shapes.js',
       'sim-distance.js',
+      'sim-beside.js',
       'sim-pose.js',
       'sim-notice.js',
       'sim-clear.js',

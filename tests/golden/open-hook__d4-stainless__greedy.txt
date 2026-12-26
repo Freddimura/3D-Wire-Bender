@@ -10,7 +10,7 @@
       "dn": 2,
       "i": 2,
       "pt": 2,
-      "s": -1
+      "s": 1
     }
   ],
   "coll": 0,
@@ -21,7 +21,7 @@
   "ok": true,
   "rev": false,
   "rho": -90,
-  "time": 6.6133,
+  "time": 5.823,
   "warn": 4
 }
 --- G-code ---
@@ -41,12 +41,12 @@ M0 (Fit tooling set T4 pins, rolls, guides and the 4.1 x 8 nozzle bushing. Load 
 G1 X90.283 Y10 F4024   ; feed + pins up
 G1 Z89.061 F7200        ; bend
 G1 Z85.156 F7200        ; release
-; --- Bend 2 of 2 (point 2): -90 deg (disc 89.06 deg: springback 3.32, pin contact after 1.2), plane A -180 deg
+; --- Bend 2 of 2 (point 2): +90 deg (disc 89.06 deg: springback 3.32, pin contact after 1.2), plane A 0 deg
 G1 Y0 F1200             ; pins down
-G1 X123.566 Z0 A-180 F8076 ; feed + head rotation + disc to the wire
+G1 X123.566 Z0 F7730   ; feed + disc to the wire
 G1 Y10 F1200            ; pins up
-G1 Z-89.061 F7200       ; bend
-G1 Z-85.156 F7200       ; release
+G1 Z89.061 F7200        ; bend
+G1 Z85.156 F7200        ; release
 G1 Y0 F1200             ; pins down
 ; --- Tail: feed out, then cut at the nozzle
 G1 X146.566 Z0 F7458   ; tail feed + disc back to 0
