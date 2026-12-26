@@ -202,12 +202,8 @@
     ],
     ['Resume anyway', 'Trotzdem fortsetzen'],
     [
-      'The machine kept its position (stopped with Stop; no alarm, no power loss)',
-      'Die Maschine hat ihre Position behalten (mit Stopp angehalten; kein Alarm, kein Stromausfall)',
-    ],
-    [
-      'The part stays in the machine. The resume program sets X to where the wire is, lowers the pins, turns the head and the disc to the start of that bend (checked against the part made so far), raises the pins and carries on.',
-      'Das Teil bleibt in der Maschine. Das Fortsetzungsprogramm setzt X auf die Stelle, an der der Draht steht, senkt die Stifte, dreht Kopf und Biegescheibe an den Anfang dieser Biegung (gegen das bisher gefertigte Teil geprüft), hebt die Stifte und macht weiter.',
+      'The part stays in the machine. The resume program goes on with the very move it stopped in. If the pins, the disc or the head were moved since, they go back there first (checked against the part made so far).',
+      'Das Teil bleibt in der Maschine. Das Fortsetzungsprogramm macht genau in der Bewegung weiter, in der gestoppt wurde. Wurden Stifte, Biegescheibe oder Kopf seitdem bewegt, fahren sie zuerst dorthin zurück (gegen das bisher gefertigte Teil geprüft).',
     ],
     [
       'Measure each bend (a protractor or the photo measurement in Program). Correct sends the differences into this part’s bends and makes the next one; it is checked again until you say it looks right.',

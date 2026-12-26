@@ -21,6 +21,7 @@
   const { stepPlan } = root.WBSimPart || load('./sim-part.js');
   const { fx, hitAdvice } = root.WBSimNotes || load('./sim-notes.js');
   const { closestPlaces } = root.WBSimInsight || load('./sim-insight.js');
+  const { canGoOn, midBend, placeIn, resumeWay } = root.WBSimResume || load('./sim-resume.js');
   const { connect: connectPlanner, planGen, clearPrefix } = root.WBSimPlan || load('./sim-plan.js');
 
   /* ---------------- tooling ---------------- */
@@ -863,40 +864,6 @@
       .replace(/[“”]/g, '"')
       .replace(/[‘’]/g, "'")
       .replace(/[^\x20-\x7e]/g, '?');
-  /* Resume at design bend `from` (a part stopped mid-way, still in the machine, Y/Z/A still homed): the moves
-   from where the machine stands now (`at`, work Y/Z/A; home when not given) to the start of that bend, in the
-   order the planner itself uses around a part: pins down, head, disc, then the pins up at the bend's start.
-   Each move is simulated against the part made so far; hit = any of them touches the machine. */
-  function resumeMoves(R, from, at) {
-    let k0 = R.moves.findIndex((m) => {
-      const b = R.bends.find((x) => x.i === m.bend);
-      return b ? b.dn >= from : m.tail;
-    });
-    if (k0 < 0) k0 = R.moves.length;
-    const st = R.moves[k0] ? R.moves[k0].start : R.final || R.moves[R.moves.length - 1].end,
-      pos = (k) => (at && isFinite(at[k]) ? +at[k] : 0),
-      ctx = { P: R.P, T: R.T, M: buildModel(R.P, R.T) },
-      out = { k0, st, moves: [], hit: false, min: Infinity, prim: null };
-    let S = { ...st, Y: pos('Y'), Z: pos('Z'), A: pos('A') };
-    const go = (build, ax, to, F) => {
-      if (Math.abs(to - S[ax]) < 1e-3) return;
-      const m = build(S, to, ctx),
-        r = simMove(m, ctx, false),
-        prim = r.prim ? partName(r.prim.n) : null;
-      out.moves.push({ ax, to, F, min: r.min, hit: r.hit, prim });
-      if (r.min < out.min) {
-        out.min = r.min;
-        out.prim = prim;
-      }
-      if (r.hit) out.hit = true;
-      S = m.end;
-    };
-    if (Math.abs(st.A - S.A) >= 1e-3 || Math.abs(st.Z - S.Z) >= 1e-3) go(mvLift, 'Y', 0, R.P.liftF);
-    go(mvRot, 'A', st.A, R.P.rotF);
-    go(mvDisc, 'Z', st.Z, R.P.discF);
-    go(mvLift, 'Y', st.Y, R.P.liftF);
-    return out;
-  }
   /* the header lines that mark G-code from a plan the simulation found problems in ([] for a clean plan) */
   function unsafeLines(R) {
     const errors = (R.errors || []).map((e) => (e && e.msg) || String(e)),
@@ -1012,6 +979,32 @@
       return index;
     });
   }
+  /** The number of the bend a move belongs to (0: the end of the part, after the last bend). */
+  function bendOfMove(R, k) {
+    const bend = R.bends.find((b) => b.i === R.moves[k].bend);
+    return bend ? bend.dn : 0;
+  }
+  /* a stopped part goes on (sim-resume.js): where the wire is, and the way back to where the machine stood */
+  function resumeHead(R, L, { k, cur, moves, hit, min, prim }) {
+    const closest = isFinite(min) ? `${fx(min)} mm${prim ? ` (${prim})` : ''}` : '-';
+    L.push(
+      `; RESUME in the move "${moveName(R.moves[k], R)}", with ${fx(cur.X, 3)} mm of wire fed when it stopped`,
+    );
+    L.push(
+      moves.length
+        ? `; Way back to it (${moves.map(({ ax }) => ax).join(', ')}): ${hit ? 'COLLIDES' : 'clears'}, closest ${closest}`
+        : '; The machine still stands there',
+    );
+    L.push('G21 G90 G94');
+    L.push(`G92 X${f3(cur.X)}`);
+    for (const { ax, to, F } of moves) L.push(`G1 ${ax}${f3(to)} F${F}`);
+  }
+  /**
+   * The program of a plan. Notes on the plan what belongs to this text: the prompts, the line of each move (lineOf) and the
+   * line its moves begin at (planLine).
+   * @param {any} R
+   * @param {{date?: string, way?: any}} [opt] way: a stopped part goes on (resumeWay in sim-resume.js)
+   */
   function gcode(R, opt = {}) {
     const P = R.P,
       T = R.T,
@@ -1042,29 +1035,14 @@
       '; Before running: home ($H) and check G54: Z0 = pins straddle the wire, A0 = bend plane horizontal.',
     );
     L.push('; X counts the wire fed from the tip at the nozzle exit (G92 X0 below).');
-    /* resume: start at the first move of design bend opt.from, with X set to where the wire really is; the way
-       there from opt.at (pins down, head, disc, pins up) is simulated in resumeMoves */
-    let k0 = 0;
-    const resume = opt.from >= 1;
-    if (resume) {
-      const rm = resumeMoves(R, opt.from, opt.at),
-        st = rm.st,
-        x = isFinite(opt.x) ? opt.x : st.X;
-      k0 = rm.k0;
-      R.resume = { hit: rm.hit, min: rm.min, prim: rm.prim };
-      L.push(
-        `; RESUME at bend ${opt.from}: the wire is assumed ${isFinite(opt.x) ? 'where the machine last reported it' : opt.from > 1 ? 'not moved since bend ' + (opt.from - 1) + ' finished' : 'at the nozzle tip'} (X ${fx(x, 3)})`,
+    const { way } = opt;
+    if (way) {
+      const bend = bendOfMove(R, way.k);
+      resumeHead(R, L, way);
+      /* also with prompts switched off: the operator looks at the part, and Control knows that the way back is over */
+      prompt(
+        `Resuming ${bend ? `at bend ${bend}` : 'after the last bend'}. The part made so far must still be in the machine, untouched, and Y, Z and A must still be homed (never home with a part in the machine). Then press Resume.`,
       );
-      L.push(
-        `; Way to bend ${opt.from} (pins down, head, disc, pins up): ${rm.hit ? 'COLLIDES' : 'clears'}, closest ${isFinite(rm.min) ? fx(rm.min) + ' mm' : '-'}${rm.prim ? ' (' + rm.prim + ')' : ''}`,
-      );
-      L.push('G21 G90 G94');
-      L.push(`G92 X${f3(x)}`);
-      for (const m of rm.moves) L.push(`G1 ${m.ax}${f3(m.to)} F${m.F}`);
-      if (P.prompts)
-        prompt(
-          `Resuming at bend ${opt.from}. The part made so far must still be in the machine, untouched, and Y, Z and A must still be homed (never home with a part in the machine). Then press Resume.`,
-        );
     } else {
       L.push('G21 G90 G94');
       L.push('G92 X0');
@@ -1077,7 +1055,8 @@
         );
     }
     if (P.lidMode === 2) prompt('Close the lid of the machine. Then press Resume.');
-    moveLines(R, L, { k0, cur: resume && R.moves[k0] ? { ...R.moves[k0].start } : HOME });
+    R.planLine = L.length;
+    moveLines(R, L, way ? { k0: way.k, cur: way.cur } : {});
     /* wire cutter on an output (M8 = coolant flood pin, M7 = mist, M3 = spindle enable on the Rabbit board): on, wait, off */
     if (P.cutMode === 1) {
       const on = Math.round(P.cutOn),
@@ -1091,6 +1070,33 @@
     L.push('G92.1');
     L.push('M30');
     return L.map(ascii).join('\n') + '\n';
+  }
+  /**
+   * The program that finishes a stopped part, from the very move it stopped in.
+   * @param {any} R the plan
+   * @param {any} stop where it stopped (placeIn in sim-resume.js)
+   * @param {any} now where the pins, the disc and the head stand now
+   * @returns {{text: string, way: any, notes: {resume: number, k0: number, lineOf: number[], planLine: number}} | null}
+   *   the way back, and what Control notes with the program: the bend and the move it goes on with, and the lines of the
+   *   moves (gcode). null: the part can't be finished (canGoOn)
+   */
+  function resumeProgram(R, stop, now) {
+    const way = resumeWay(R, stop, now);
+    if (!way) return null;
+    const written = { ...R },
+      text = gcode(written, { way }),
+      { lineOf, planLine } = written;
+    return {
+      text,
+      way,
+      notes: {
+        /* never 0, also for a straight wire: that would read as a program that starts a new part */
+        resume: bendOfMove(R, way.k) || Math.max(1, R.nDesign),
+        k0: way.k,
+        lineOf,
+        planLine,
+      },
+    };
   }
 
   /* a plain summary of a plan (no functions), for workers and searches: counts, first contact and where along the wire */
@@ -1229,7 +1235,11 @@
     plan,
     gcode,
     moveLines,
-    resumeMoves,
+    placeIn,
+    midBend,
+    canGoOn,
+    resumeWay,
+    resumeProgram,
     clearance,
     hitAdvice,
     fx,

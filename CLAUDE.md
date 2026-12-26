@@ -150,7 +150,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `preflight-core.js` | `WBPreflight` | Control's pre-flight check: the items the "Before starting" dialog shows (machine, plan, soft limits, `$100`, lid), which block Start, what the operator confirms | **yes** |
 | `run-log-core.js` | `WBRunLog` | Control's run log: the entry of each run, the active-run record, the table's result text, the CSV, the batch production line | **yes** |
 | `queue-core.js` | `WBQueue` | Control's job queue: the wire each item needs and where it changes, totals, the run button's words, rods and scrap, the nested order | **yes** |
-| `run-screen-core.js` | `WBRunScreen` | What Control's run screen shows: the state pill, bend counter and progress, time left, bend ticks and list, the bends to resume from, the status line | **yes** |
+| `run-screen-core.js` | `WBRunScreen` | What Control's run screen shows: the state pill, bend counter and progress, time left, bend ticks and list, the card of a stopped part, the status line | **yes** |
 | `machine-settings.js` | `WBMachineSettings` | The GRBL `$` settings this machine expects (protected, every value pinned by a test), the match rule, what the first setup writes, the `$3` direction mask, the direction-test jogs; used by Control's setup wizard and `setup.js` | **yes** |
 | `control.js` | `WBControl`, `WBHome`, `WBRun` | **Control** workspace: connection, homing, run screen, queue, run log (streams through `grbl-sender.js`); `WBControl.machine` is the API for `feed.js`, `mtest.js`, `setup.js` | no |
 | `feed-core.js` | `WBFeedCore` | Feed monitor decisions: feed-length check (slip, jam, top-up), rod joint and rod change, probe move at the tail, interlock reason (protected) | **yes** |
@@ -175,6 +175,7 @@ global must be added to `APP_GLOBALS` in `eslint.config.js`.
 | `sim-moves.js` | `WBSimMoves` | Planner part: the move builders (feed, head turn, lift, disc, several at once, bend and release) with the state at any moment and the speeds | **yes** |
 | `sim-result.js` | `WBSimResult` | Planner part: what a move comes to (clear, closest approach, trace), worked out only as far as something asks for it, by the cheapest check that settles it, and kept (`forget` empties it) | **yes** |
 | `sim-insight.js` | `WBSimInsight` | Planner part: where each piece of a part comes closest to the machine while it is made (Design's hover tips and colours) | **yes** |
+| `sim-resume.js` | `WBSimResume` | Planner part: a part that was stopped goes on where it stopped: the place in the plan (`placeIn`), whether it can be finished (`canGoOn`), the way back when the machine was moved (`resumeWay`) | **yes** |
 | `sim-part.js` | `WBSimPart` | Planner part: bend list from the bend points, stepped curves, CAM geometry, shape recognition | **yes** |
 | `sim-notes.js` | `WBSimNotes` | Planner part: what `planGen` says in words: the part's notes and warnings, what the whole-part search changed, the bend speed note, what helps against a collision (`hitAdvice`), the number format `fx` | **yes** |
 | `sim-score.js` | `WBSimScore` | Planner part: how good a plan is and which of two is better, asking for as few exact distances as settle it | **yes** |

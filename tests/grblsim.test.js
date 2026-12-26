@@ -248,6 +248,34 @@ test('soft reset (Ctrl-X) during motion raises ALARM:3', () => {
   assert.equal(b.state(), 'Alarm');
 });
 
+/* GRBL 1.1: "Hold:1 Hold in-progress. Reset will throw an alarm." Once it is complete ("Hold:0") the position is known,
+   and the board needs no homing: that is how Stop ends a part, so that it can be finished */
+test('soft reset in a hold that is complete keeps the position, without an alarm', () => {
+  const b = board();
+  b.send('G92 X-7\nG1 X50 F600\n').run(1000).take();
+  b.send('!');
+  assert.match(b.status(), /^<Hold:1\|/);
+  b.run(20);
+  assert.match(b.status(), /^<Hold:0\|/);
+  const at = b.mpos();
+  assert.ok(at[0] > 5 && at[0] < 15, String(at));
+  b.send('\x18');
+  assert.deepEqual(
+    b.take().filter((line) => /ALARM|unlock/.test(line)),
+    [],
+  );
+  assert.match(b.status(), /^<Idle\|.*WCO:0\.000,/, 'idle, and the G92 is gone');
+  assert.deepEqual(b.mpos(), at);
+  /* the rest of the program is gone too, and the board takes the next line */
+  b.run(500);
+  assert.deepEqual(b.mpos(), at);
+  assert.deepEqual(b.send('G1 X20 F600\n').take(), ['ok']);
+  /* a reset before the hold is complete still loses the position */
+  b.run(100).send('!');
+  b.send('\x18');
+  assert.ok(b.take().includes('ALARM:3'));
+});
+
 test('G92 X0 sets the wire zero without moving (the trim-cut zero for X)', () => {
   const b = board();
   b.send('G1 X12 F6000\n').run(500).take();

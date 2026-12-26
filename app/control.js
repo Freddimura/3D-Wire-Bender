@@ -1551,24 +1551,19 @@
          any other program the app itself writes */
       calibration: !!(j && j.meta && (j.meta.calibration || j.meta.appWritten)),
       travel: j ? Preflight.travelProblems(j.cmds, travel()) : [],
-      /* a resume program's way to the bend was planned from where the machine stood (rResGo) */
-      resumeMoved:
-        j && j.meta && j.meta.resumeAt ? Preflight.resumeMoved(j.meta.resumeAt, wpos()) : '',
+      resumeMoved: resumeMoved(),
+      resumeLost: !!(j && j.meta && j.meta.resumeAt && !j.stop),
     };
   }
   /* the pre-flight list (preflight-core.js decides); the one fix offered writes $100 */
   function pfItems() {
-    const program = programFacts();
     const items = Preflight.checkItems({
+      ...programFacts(),
       connected: !!G.connected,
       state: G.st,
       interlock: interlock(),
       homed: !!G.homed,
       settings: G.settings || {},
-      plan: program.plan,
-      calibration: program.calibration,
-      travel: program.travel,
-      resumeMoved: program.resumeMoved,
       feedCalibration: feedCalibration(),
       workZero: Preflight.cleanWorkZero(LS.get('wirecam.g54')),
       wco: G.wcoSeen ? G.wco : null,
@@ -1608,7 +1603,7 @@
       ov.setAttribute('aria-labelledby', 'pfT');
       document.body.appendChild(ov);
     }
-    const conf = Preflight.confirmations(planOK() ? WBProgram.plan() : null);
+    const conf = Preflight.confirmations(planOK() ? WBProgram.plan() : null, !!j.meta.resume);
     const draw = () => {
       const it = pfItems(),
         blocked = it.some((x) => x.st === Preflight.STATUS.BAD);
@@ -1903,6 +1898,15 @@
     WBProgram.gcode() === (meta.sig || text)
       ? WBProgram.plan()
       : null;
+  /* where the machine stands: X is the wire fed for this part (G92, which Stop ends), machineX the feed itself */
+  const standsAt = () => {
+    const [X, Y, Z, A] = wpos();
+    return { X, Y, Z, A, machineX: G.mpos[0], state: G.st, sub: G.sub };
+  };
+  /* what was moved since the loaded resume program was made ('' = nothing, or another program) */
+  const resumeMoved = () => Preflight.resumeMoved((G.job?.meta || {}).resumeAt, standsAt());
+  /* the running program has come to the plan's moves (run-screen-core.js) */
+  const onPlan = (j) => planOK() && RunScreen.onPlan(j, (j.meta.resume ? j.meta : j.plan).planLine);
   /* tell Program when a part starts or stops running (it holds its plan meanwhile) */
   let jobWasBusy = false;
   function jobBusyChanged() {
@@ -1995,14 +1999,15 @@
   function runStatus() {
     const j = G.job;
     if (!j) return;
+    /* the place where a part stopped is only worth something while the machine knows its position: the wire has no home */
+    if (j.stop && Preflight.notHomedReason(G.settings || {}, !!G.homed)) j.stop = null;
     if (
-      planOK() &&
       (j.state === JOB.RUN || j.state === JOB.PAUSED) &&
       !j.check &&
-      G.mpos.length >= 4
+      G.mpos.length >= 4 &&
+      onPlan(j)
     ) {
-      const w = wpos(),
-        pos = { X: w[0], Y: w[1], Z: w[2], A: w[3] },
+      const pos = standsAt(),
         r = WBProgram.locate(pos, j.k || 0);
       if (r && r.ok) {
         j.k = r.k;
@@ -2091,6 +2096,14 @@
       )
       .join('');
   }
+  /* true when the text is new. Compared with what was set, not with the text on screen: the German interface
+     rewrites that text, and a mismatch on every render kept pulling the focus back to Resume */
+  function setText(el, text) {
+    if (el.dataset.src === text) return false;
+    el.dataset.src = text;
+    el.textContent = text;
+    return true;
+  }
   function runNow() {
     if (!RS.open) return;
     const j = G.job,
@@ -2131,28 +2144,14 @@
         .join('');
     } else if (!R) $('#rTicks').innerHTML = '';
     /* prompt, deviation, current move */
-    const door = G.connected && G.st === 'Door',
-      pr = $('#rPrompt');
-    pr.hidden = pl < 0 && !door;
-    if (door) {
-      const t = 'The lid is open. The machine is holding. Close the lid, then press Resume.';
-      /* compared with what was set, not with the text on screen: the German interface rewrites that
-         text, and a mismatch on every render kept pulling the focus back to Resume */
-      if ($('#rPText').dataset.src !== t) {
-        $('#rPText').dataset.src = t;
-        $('#rPText').textContent = t;
-        $('#rResume').focus();
-      }
-    } else if (pl >= 0) {
-      const t = promptText(pl);
-      /* compared with what was set, not with the text on screen: the German interface rewrites that
-         text, and a mismatch on every render kept pulling the focus back to Resume */
-      if ($('#rPText').dataset.src !== t) {
-        $('#rPText').dataset.src = t;
-        $('#rPText').textContent = t;
-        $('#rResume').focus();
-      }
-    }
+    const prompt =
+      G.connected && G.st === 'Door'
+        ? 'The lid is open. The machine is holding. Close the lid, then press Resume.'
+        : pl >= 0
+          ? promptText(pl)
+          : null;
+    $('#rPrompt').hidden = prompt == null;
+    if (prompt != null && setText($('#rPText'), prompt)) $('#rResume').focus();
     const dv = $('#rDev');
     dv.hidden = !(j && j.dev);
     if (j && j.dev)
@@ -2204,26 +2203,15 @@
       (B.n > 1 ? prodLine(B, U) : U ? `${fx0(U)} mm of wire per part` : '') +
       (B.fpSkip ? ' · <span class="fpskip">first-part check skipped: springback known</span>' : '');
     $('#rFp').checked = RS.fpOn;
-    /* resume after a stop */
-    const rc = $('#rResumeC'),
-      canRes = !!(j && j.state === JOB.STOPPED && j.meta && j.meta.plan && planOK());
-    rc.hidden = !canRes;
-    if (canRes && !rc.dataset.k) {
-      rc.dataset.k = '1';
-      const R = WBProgram.plan(),
-        b = WBProgram.bendOf(Math.min(j.k || 0, R.moves.length - 1)),
-        cur = b && b.dn ? b.dn : 1;
-      $('#rResDn').innerHTML = RunScreen.resumeOptions(R.nDesign, cur)
-        .map(
-          (o) => `<option value="${o.value}"${o.selected ? ' selected' : ''}>${o.label}</option>`,
-        )
-        .join('');
-      $('#rResHint').textContent =
-        j.lastX != null
-          ? `The machine last reported X ${j.lastX.toFixed(2)} mm (wire fed).`
-          : 'No position was reported during this run.';
+    /* a part that was stopped: where, and whether it can be finished */
+    const stopped = resumeCard();
+    $('#rResumeC').hidden = !stopped;
+    if (stopped) {
+      setText($('#rResAt'), stopped.where);
+      setText($('#rResNote'), stopped.why || stopped.note);
+      $('#rResNote').className = stopped.why ? 'hint bad' : 'hint';
+      $('#rResGo').disabled = !!stopped.why;
     }
-    if (!canRes) delete rc.dataset.k;
     /* measure a finished part */
     const mc = $('#rMeasC'),
       canMeas = !!(j && j.state === JOB.DONE && !j.check && R);
@@ -2403,33 +2391,30 @@
     RS.batch.rod = Math.max(0, +e.target.value || 0);
     runRender();
   };
-  $('#rResGo').onclick = () => {
+  /* the card of a stopped part, null without one (run-screen-core.js decides) */
+  function resumeCard() {
     const j = G.job;
-    if (!j || !planOK()) return;
+    if (!j || jobBusy(j.state) || (j.state === JOB.DONE && !j.check) || !planOK()) return null;
+    const loaded = j.state === JOB.READY && !!j.stop && !resumeMoved();
+    return RunScreen.resumeCard(WBProgram.plan(), { stop: j.stop, now: standsAt(), loaded });
+  }
+  $('#rResGo').onclick = () => {
+    const card = resumeCard(),
+      { stop, name, meta } = G.job || {};
+    if (!card || card.why) return;
     if (!G.connected || G.st !== 'Idle') return toast('The machine must be connected and idle');
-    const dn = +$('#rResDn').value,
-      kept = $('#rResKept').checked,
-      w = wpos(),
-      at = { Y: w[1], Z: w[2], A: w[3] },
-      r = WBProgram.resume(dn, kept && j.lastX != null ? j.lastX : undefined, at);
-    if (!r) return;
-    if (r.check && r.check.hit) {
-      toast(
-        `No resume program: the way from here to bend ${dn} hits the ${r.check.prim || 'machine'}. Stop, take the part out and start a new one.`,
-      );
-      return;
-    }
-    loadProgram(`${j.name.replace(/ \(from bend \d+\)$/, '')} (from bend ${dn})`, r.text, {
-      ...j.meta,
-      k0: r.k0,
-      lineOf: r.lineOf,
-      resume: dn,
-      resumeAt: at,
+    const { text, way, notes } = WBSim.resumeProgram(WBProgram.plan(), stop, standsAt());
+    if (way.hit) return toast(RunScreen.wayHits(way));
+    loadProgram(`${name.replace(/ \(from bend \d+\)$/, '')} (from bend ${notes.resume})`, text, {
+      ...meta,
+      ...notes,
+      resumeAt: standsAt(),
       /* finishes the queue's item only when this was its last part */
-      queued: RS.batch.i >= RS.batch.n ? j.meta.queued : undefined,
+      queued: RS.batch.i >= RS.batch.n ? meta.queued : undefined,
     });
+    G.job.stop = stop;
     RS.batch.n = 1;
-    toast(`Resume program loaded: starts at bend ${dn}`);
+    toast('Resume program loaded: it goes on where the part stopped');
     runRender();
   };
   $('#rMeasSave').onclick = () => {
@@ -2544,9 +2529,19 @@
     saveLog();
     renderLog();
   }
+  /* where a part was stopped, for the resume program (null = nobody knows). Before the plan's moves nothing was made,
+     and a resume program that was stopped on its way back keeps the place it was made for */
+  function noteStop(j) {
+    if (onPlan(j)) j.stop = RunScreen.stoppedAt(WBProgram.plan(), standsAt(), j.k || 0);
+    else if (!j.meta.resume) j.stop = undefined;
+    if (!j.stop) return;
+    Object.assign(j, { k: j.stop.k, lt: j.stop.t, lastX: j.stop.X });
+    if (RS.mounted) WBProgram.live(j.k, j.lt);
+  }
   function runEnded(state) {
     const j = G.job;
     if (!j) return;
+    if (state !== JOB.DONE) noteStop(j);
     if (
       state === JOB.DONE &&
       !j.errors &&

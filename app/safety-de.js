@@ -54,6 +54,8 @@
       'Dieses Programm wurde nicht simuliert: Kein Plan im Programm passt dazu, seine Bewegungen wurden also nicht auf Kollisionen geprüft. Das Teil im Entwurf öffnen, im Programm simulieren lassen und von dort senden.',
     'Every Y, Z and A target is inside the travel':
       'Jedes Ziel auf Y, Z und A liegt im Verfahrbereich',
+    "The machine lost its position since the part stopped, so this part can't be finished. Cut it off at the nozzle and start again.":
+      'Die Maschine hat seit dem Stopp ihre Position verloren, daher lässt sich dieses Teil nicht mehr fertig biegen. An der Düse abschneiden und neu beginnen.',
     'The lid is open (door input)': 'Der Deckel ist offen (Türeingang)',
     'Lid closed (door input)': 'Deckel geschlossen (Türeingang)',
     'Before starting': 'Vor dem Start',
@@ -62,6 +64,8 @@
     /* what the operator ticks */
     'The tooling for this program is fitted': 'Das Werkzeug für dieses Programm ist eingesetzt',
     'The wire is loaded': 'Der Draht ist geladen',
+    'The part made so far is still in the machine, untouched':
+      'Das bisher gefertigte Teil ist noch in der Maschine, unberührt',
     'Nothing loose in the bending area; hands clear': 'Nichts Loses im Biegebereich; Hände weg',
     'The lid is closed': 'Der Deckel ist geschlossen',
     /* prompts (M0) and the run screen */
@@ -101,6 +105,8 @@
       'die Maschine hat keine Referenzfahrt (seit dem Verbinden, einem Treiberalarm oder dem Not-Halt). Zuerst Referenzfahrt ($H)',
     'this program was not simulated. Send it from Program':
       'dieses Programm wurde nicht simuliert. Aus dem Programm senden',
+    "the machine lost its position since the part stopped, so it can't be finished. Cut it off and start again":
+      'die Maschine hat seit dem Stopp des Teils ihre Position verloren, daher lässt es sich nicht mehr fertig biegen. Abschneiden und neu beginnen',
     'the plan has errors or collisions. Fix it in Program first':
       'der Plan hat Fehler oder Kollisionen. Zuerst im Programm beheben',
   };
@@ -318,9 +324,9 @@
         `Das Programm verlässt den Verfahrbereich der Stifte, der Biegescheibe oder des Kopfs: ${travelProblems(what)}.`,
     ],
     [
-      /^The machine moved since the resume program was made \((.+)\), so its way to the bend was planned from another position\. Make the resume program again\.$/,
+      /^The machine moved since the resume program was made \((.+)\)\. Make the resume program again\.$/,
       (_, moved) =>
-        `Die Maschine wurde bewegt, seit das Fortsetzungsprogramm erstellt wurde (${moved}); sein Weg zur Biegung wurde von einer anderen Position aus geplant. Das Fortsetzungsprogramm neu erstellen.`,
+        `Die Maschine wurde bewegt, seit das Fortsetzungsprogramm erstellt wurde (${moved}). Das Fortsetzungsprogramm neu erstellen.`,
     ],
     /* what the operator ticks */
     [
@@ -343,9 +349,9 @@
         `Werkzeugsatz ${m[1]} und die Düsenbuchse ${m[2]} x ${m[3]} einsetzen. ${wire(m[4], m[5])} laden, Spitze bündig mit der Düse. Dann Fortsetzen drücken.`,
     ],
     [
-      /^Resuming at bend (\d+)\. The part made so far must still be in the machine, untouched, and Y, Z and A must still be homed \(?never home with a part in the machine\)?\. Then press Resume\.$/,
+      /^Resuming (?:at bend (\d+)|after the last bend)\. The part made so far must still be in the machine, untouched, and Y, Z and A must still be homed \(?never home with a part in the machine\)?\. Then press Resume\.$/,
       (_, n) =>
-        `Fortsetzen bei Biegung ${n}. Das bisher gefertigte Teil muss unberührt in der Maschine sein, und Y, Z und A müssen noch referenziert sein (nie mit einem Teil in der Maschine referenzieren). Dann Fortsetzen drücken.`,
+        `Fortsetzen ${n ? `bei Biegung ${n}` : 'nach der letzten Biegung'}. Das bisher gefertigte Teil muss unberührt in der Maschine sein, und Y, Z und A müssen noch referenziert sein (nie mit einem Teil in der Maschine referenzieren). Dann Fortsetzen drücken.`,
     ],
     [
       /^Piece (\d+) of (\d+): disc (\S+) deg\. Cut it off at the nozzle, write (\d+) on it, then press Resume\.$/,

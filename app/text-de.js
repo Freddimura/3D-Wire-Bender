@@ -1180,10 +1180,7 @@
       (_, elapsed, left) => `${elapsed} · noch etwa ${left}`,
     ],
     [new RegExp(`^Bend (\\d+) · (${N})°$`), (_, n, a) => `Biegung ${n} · ${a}°`],
-    [
-      /^Bend (\d+)( \(where it stopped\))?$/,
-      (_, n, stopped) => `Biegung ${n}${stopped ? ' (wo es angehalten hat)' : ''}`,
-    ],
+    [/^Bend (\d+)$/, (_, n) => `Biegung ${n}`],
     [
       new RegExp(`^R (${N}) curve, (${N})° in (\\d+) steps$`),
       (_, r, a, n) => `Kurve R ${r}, ${a}° in ${n} Schritten`,

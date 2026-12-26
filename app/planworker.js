@@ -18,6 +18,7 @@ importScripts(
   'sim-moves.js',
   'sim-result.js',
   'sim-insight.js',
+  'sim-resume.js',
   'sim-part.js',
   'sim-notes.js',
   'sim-score.js',

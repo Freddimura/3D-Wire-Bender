@@ -59,6 +59,8 @@ test('every "Before starting" item and every box the operator ticks has its Germ
     { ...base, plan: { ...R, errors: [{ msg: 'x' }, { msg: 'y' }], coll: 2 } },
     { ...base, plan: { ...R, coll: 0, warn: 1 } },
     { ...base, settings: { ...base.settings, 100: '66' } },
+    { ...base, resumeMoved: 'X 55.00 mm → 56.20, Z 12.50° → 40.00' },
+    { ...base, resumeLost: true },
   ];
   const seen = new Set();
   for (const facts of variants)
@@ -72,7 +74,7 @@ test('every "Before starting" item and every box the operator ticks has its Germ
     const lidPlan = plan('L bracket', S.cleanProfile(P));
     for (const text of PF.confirmations(lidPlan)) de(text);
   }
-  for (const text of PF.confirmations(null)) de(text);
+  for (const text of [...PF.confirmations(null), ...PF.confirmations(R, true)]) de(text);
   assert.equal(
     de('Ø2 mm Mild steel wire is loaded, tip flush with the nozzle'),
     'Ø2 mm Baustahl-Draht ist geladen, Spitze bündig mit der Düse',
@@ -91,6 +93,8 @@ test('every reason a start, a resume or a move is refused has its German', () =>
     PF.programReason({ plan: null }),
     PF.programReason({ plan: {}, travel: ['line 3: Z167 is outside Z -155 to 155°'] }),
     PF.programReason({ plan: { errors: [{ msg: 'x' }] } }),
+    PF.programReason({ plan: {}, resumeMoved: 'Z 12.50° → 40.00' }),
+    PF.programReason({ plan: {}, resumeLost: true }),
   ];
   for (const why of reasons) {
     assert.ok(why);
@@ -241,7 +245,14 @@ test('the prompts of a program (M0) have their German, as the run screen shows t
       );
   const P = S.cleanProfile({ lidMode: 2 });
   const R = plan('Stirrup', P);
-  const prompts = [...shown(S.gcode(R)), ...shown(S.gcode(R, { from: 2 }))];
+  const prompts = shown(S.gcode(R));
+  /* a part that was stopped, in a bend and at the very end */
+  for (const move of [R.moves.find((m) => m.kind === 'bend'), R.moves.at(-1)]) {
+    const place = move.at(1);
+    prompts.push(...shown(S.resumeProgram(R, S.placeIn(R, place), place).text));
+  }
+  assert.ok(prompts.some((text) => /^Resuming at bend 1\./.test(text)));
+  assert.ok(prompts.some((text) => /^Resuming after the last bend\./.test(text)));
   const cut = S.cleanProfile({ cutPause: true });
   prompts.push(...shown(S.gcode(plan('L bracket', cut))));
   assert.ok(prompts.length >= 5, prompts.join(' | '));
