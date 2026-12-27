@@ -34,11 +34,14 @@ function atomicWriteSync(filePath, content) {
   }
 }
 
+let tmpSeq = 0;
+
 /* The same write without holding up the main process, which also carries the serial bytes to the board: an fsync
    on a slow disk takes tens of milliseconds. Its temporary file has its own name, so a flushSync() on quit can
    write the file while this one is still under way. stillWanted() is asked right before the rename. */
 async function atomicWrite(filePath, content, stillWanted) {
-  const tmp = `${filePath}.${process.pid}.async.tmp`;
+  await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+  const tmp = `${filePath}.${process.pid}.${++tmpSeq}.async.tmp`;
   const file = await fs.promises.open(tmp, 'w');
   try {
     await file.writeFile(content, 'utf8');
@@ -50,8 +53,15 @@ async function atomicWrite(filePath, content, stillWanted) {
   } finally {
     await file.close();
   }
+  const dropTmp = () => {
+    try {
+      fs.unlinkSync(tmp);
+    } catch (_) {
+      /* temporary file already removed or inaccessible */
+    }
+  };
   if (!stillWanted()) {
-    await fs.promises.unlink(tmp);
+    dropTmp();
     return false;
   }
   try {
@@ -60,10 +70,12 @@ async function atomicWrite(filePath, content, stillWanted) {
   } catch (err) {
     // Windows fallback when destination is briefly locked by AV/indexer
     fs.copyFileSync(tmp, filePath);
-    fs.unlinkSync(tmp);
+    dropTmp();
   }
   return true;
 }
+
+const WIN_RESERVED = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
 
 function safeId(id) {
   const raw = String(id || '');
@@ -71,9 +83,8 @@ function safeId(id) {
   if (!cleaned || cleaned === '.' || cleaned === '..') {
     throw new Error('Invalid part ID');
   }
-  /* an ID that had to change gets a short hash of the original, so two IDs that clean to the same name
-     ("a b" and "a_b", or two long ones sharing 80 characters) keep two files */
-  if (cleaned !== raw)
+  /* an ID that had to change, or matches a Windows reserved device name, gets a short hash */
+  if (cleaned !== raw || WIN_RESERVED.test(cleaned))
     cleaned =
       cleaned.slice(0, 71) + '-' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 8);
   return cleaned;
@@ -103,8 +114,9 @@ class DiskStore {
     this._onSaveFailed = opts.onSaveFailed || (() => {});
     this._saveFailedTold = false;
 
-    /* the parts whose write is under way, by file name: the newest record of each */
+    /* the parts whose write or delete is under way, by file name */
     this._partWrites = new Map();
+    this._partDeletes = new Set();
     /* the part writes and deletes one after another */
     this._partQueue = Promise.resolve();
 
@@ -114,6 +126,7 @@ class DiskStore {
     this._winState = null;
     this._winDirty = false;
     this._winTimer = null;
+    this._winWrite = null;
   }
 
   _loadJson(filePath, fallback, opts = {}) {
@@ -151,7 +164,7 @@ class DiskStore {
   }
 
   deleteKV(key) {
-    if (typeof key !== 'string' || !(key in this.kv)) return;
+    if (typeof key !== 'string' || !Object.prototype.hasOwnProperty.call(this.kv, key)) return;
     delete this.kv[key];
     this._scheduleFlush();
   }
@@ -179,11 +192,11 @@ class DiskStore {
     const version = this._kvVersion;
     this._kvFailed = false;
     try {
-      /* flushSync() saved these settings meanwhile (the app quits): the older copy must not replace them */
+      /* flushSync() saved these settings meanwhile (or a newer change arrived): stale copy must not write */
       const wrote = await atomicWrite(
         this.kvFile,
         JSON.stringify(this.kv, null, 2) + '\n',
-        () => this._kvDirty,
+        () => this._kvDirty && version === this._kvVersion,
       );
       if (wrote && version === this._kvVersion) this._kvDirty = false;
       this._saveFailedTold = false;
@@ -209,6 +222,14 @@ class DiskStore {
         console.error('[store] Failed to write settings.json:', err);
       }
     }
+    for (const sid of this._partDeletes) {
+      try {
+        fs.rmSync(this._partFile(sid), { force: true });
+        this._partDeletes.delete(sid);
+      } catch (err) {
+        console.error(`[store] Failed to delete part ${sid}:`, err);
+      }
+    }
     for (const [sid, doc] of this._partWrites) {
       try {
         atomicWriteSync(this._partFile(sid), JSON.stringify(doc, null, 2) + '\n');
@@ -222,26 +243,30 @@ class DiskStore {
 
   /* ---------- parts library (one JSON file per part in data/parts/) ---------- */
   listParts() {
-    const out = [];
+    const byId = new Map();
     let entries;
     try {
       entries = fs.readdirSync(this.partsDir, { withFileTypes: true });
     } catch (_) {
-      return out;
+      entries = [];
     }
     for (const ent of entries) {
       if (!ent.isFile() || !ent.name.endsWith('.json')) continue;
+      const sid = ent.name.slice(0, -5);
+      if (this._partDeletes.has(sid)) continue;
       const full = path.join(this.partsDir, ent.name);
       try {
         const rec = JSON.parse(fs.readFileSync(full, 'utf8'));
-        if (rec && typeof rec === 'object') {
-          if (!rec.id) rec.id = ent.name.slice(0, -5);
-          out.push(rec);
+        if (rec && typeof rec === 'object' && !Array.isArray(rec)) {
+          if (!rec.id) rec.id = sid;
+          byId.set(sid, rec);
         }
       } catch (err) {
         console.warn(`[store] Skipping unreadable part file ${ent.name}:`, err.message);
       }
     }
+    for (const [sid, doc] of this._partWrites) byId.set(sid, { ...doc });
+    const out = [...byId.values()];
     out.sort((a, b) => (Number(b.updated) || 0) - (Number(a.updated) || 0));
     return out;
   }
@@ -265,6 +290,7 @@ class DiskStore {
   async savePart(id, record) {
     const sid = safeId(id);
     const doc = { ...record, id: sid };
+    this._partDeletes.delete(sid);
     this._partWrites.set(sid, doc);
     await this._queuePart(async () => {
       try {
@@ -282,7 +308,14 @@ class DiskStore {
   async deletePart(id) {
     const sid = safeId(id);
     this._partWrites.delete(sid);
-    await this._queuePart(() => fs.promises.rm(this._partFile(sid), { force: true }));
+    this._partDeletes.add(sid);
+    await this._queuePart(async () => {
+      try {
+        if (this._partDeletes.has(sid)) await fs.promises.rm(this._partFile(sid), { force: true });
+      } finally {
+        this._partDeletes.delete(sid);
+      }
+    });
     return true;
   }
 
@@ -300,13 +333,17 @@ class DiskStore {
       this.flushWindowStateSync();
       return;
     }
-    if (this._winTimer) {
-      clearTimeout(this._winTimer);
-      this._winTimer = null;
-    }
+    this._armWindowFlush();
+  }
+
+  _armWindowFlush() {
+    if (this._winTimer || this._winWrite) return;
     this._winTimer = setTimeout(() => {
       this._winTimer = null;
-      this._flushWindowState();
+      this._winWrite = this._flushWindowState().finally(() => {
+        this._winWrite = null;
+        if (this._winDirty) this._armWindowFlush();
+      });
     }, this._winDelayMs);
   }
 

@@ -18,6 +18,10 @@
   /* the parts library's decisions: search, sort, records, versions, import (design-library.js) */
   const Library = window.WBDesignLibrary;
   const { fmt, clamp, num, rnd, DEG, EPS } = DCore;
+  const fmtTime = (s) => {
+    const n = Math.max(0, Math.round(s || 0));
+    return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+  };
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   /* toasts can carry one action, so a problem message always offers the way out */
   function toast(t, o) {
@@ -441,6 +445,12 @@
       (part.cons || []).forEach((c) => {
         if (c.e) c.e = c.e.replace(re, nm);
       });
+      ((part.family && part.family.rows) || []).forEach((r) => {
+        if (r && r.v && Object.prototype.hasOwnProperty.call(r.v, old)) {
+          r.v[nm] = r.v[old];
+          delete r.v[old];
+        }
+      });
       q.n = nm;
       commit(`Rename parameter ${old} to ${nm}`);
       renderCons();
@@ -757,9 +767,11 @@
     requestAnimationFrame(() =>
       setTimeout(() => {
         try {
-          const pm = new THREE.PMREMGenerator(renderer);
+          const pm = new THREE.PMREMGenerator(renderer),
+            env = new THREE.RoomEnvironment();
           envSize(pm);
-          scene.environment = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+          scene.environment = pm.fromScene(env, 0.04).texture;
+          env.dispose();
           pm.dispose();
           wakeFrames();
         } catch (e) {
@@ -2259,7 +2271,6 @@
   );
   orbit.addEventListener('change', () => wakeFrames());
   tc.addEventListener('change', () => wakeFrames());
-  new ResizeObserver(() => wakeFrames()).observe(vp);
   function loop(now) {
     requestAnimationFrame(loop);
     if (
@@ -3987,7 +3998,7 @@
       el.className = 'dmach ' + (r.warn ? 'warn' : 'ok');
       el.textContent = r.warn
         ? `Machine: clears, ${r.warn} close call${r.warn > 1 ? 's' : ''}`
-        : `Machine: clears · ${Math.floor(r.time / 60)}:${String(Math.round(r.time % 60)).padStart(2, '0')}`;
+        : `Machine: clears · ${fmtTime(r.time)}`;
       {
         let mc = null;
         if (r.ins)
@@ -4861,7 +4872,7 @@
           const ok = !r.coll && !r.errors.length;
           el.className = 'exst ' + (ok ? 'ok' : 'err');
           el.textContent = ok
-            ? `✓ clears · ${Math.floor(r.time / 60)}:${String(Math.round(r.time % 60)).padStart(2, '0')}`
+            ? `✓ clears · ${fmtTime(r.time)}`
             : r.errors.length
               ? '✕ can’t be bent with this wire'
               : `✕ ${Explain.problemText(r)}`;
@@ -4896,9 +4907,11 @@
     if (BE) drawHandle();
     renderTabStatus();
     if (!live) hudIdle();
-    clearTimeout(draftT);
-    draftT = setTimeout(() => LS.set('wirecam.draft', part), 400);
-    if (!live) window.dispatchEvent(new Event('wb:part'));
+    if (!dropping) {
+      clearTimeout(draftT);
+      draftT = setTimeout(() => LS.set('wirecam.draft', part), 400);
+      if (!live) window.dispatchEvent(new Event('wb:part'));
+    }
   }
 
   /* ---------- shape tools ---------- */
@@ -5211,11 +5224,13 @@
   const b64e = (s) => btoa(unescape(encodeURIComponent(s))),
     b64d = (s) => decodeURIComponent(escape(atob(s)));
   function shareCode() {
+    const keepK = !!(part.cons && part.cons.length);
+    if (keepK) ensureIds();
     const p = {
       n: part.name,
       m: part.material,
       d: part.wireD,
-      p: part.pts.map((q) => [q.x, q.y, q.z, q.r]),
+      p: part.pts.map((q) => (keepK ? [q.x, q.y, q.z, q.r, q.k] : [q.x, q.y, q.z, q.r])),
       ...(part.params ? { a: part.params } : {}),
       ...(part.cons ? { c: part.cons } : {}),
       ...(part.closed ? { z: 1 } : {}),
@@ -5253,7 +5268,7 @@
       name: o.n,
       material: o.m,
       wireD: o.d,
-      pts: o.p.map(([x, y, z, r]) => ({ x, y, z, r })),
+      pts: o.p.map(([x, y, z, r, k]) => (k != null ? { x, y, z, r, k } : { x, y, z, r })),
       params: o.a,
       cons: o.c,
       closed: o.z,
@@ -5802,7 +5817,7 @@
     const fam = part.family || { rows: [] };
     const head = `<tr><th>Name</th>${ps.map((q) => `<th class="mono">${esc(q.n)}</th>`).join('')}<th></th></tr>`;
     const row = (r, i) =>
-      `<tr><td><input class="ti" data-fn="${i}" value="${esc(r.name)}" aria-label="Row name"></td>${ps.map((q) => `<td><input class="ti mono" type="number" step="any" data-fr="${i}" data-fk="${esc(q.n)}" value="${r.v[q.n] != null ? fmt(r.v[q.n], 4) : ''}" aria-label="${esc(q.n)} in ${esc(r.name)}"></td>`).join('')}<td style="white-space:nowrap"><button class="btn sm" data-fa="${i}">Apply</button> <button class="btn sm danger" data-fd="${i}" aria-label="Delete row" data-tip="Delete row"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></td></tr>`;
+      `<tr><td><input class="ti" data-fn="${i}" data-nodecimal value="${esc(r.name)}" aria-label="Row name"></td>${ps.map((q) => `<td><input class="ti mono" type="number" step="any" data-fr="${i}" data-fk="${esc(q.n)}" value="${r.v[q.n] != null ? fmt(r.v[q.n], 4) : ''}" aria-label="${esc(q.n)} in ${esc(r.name)}"></td>`).join('')}<td style="white-space:nowrap"><button class="btn sm" data-fa="${i}">Apply</button> <button class="btn sm danger" data-fd="${i}" aria-label="Delete row" data-tip="Delete row"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></td></tr>`;
     openModal(
       'Family table',
       `<p class="hint" style="margin:0 0 8px">Each row is one size of this part. Apply shows it here; Save every row adds them all to the library as separate parts. Empty cells keep the current value.</p>
@@ -6688,7 +6703,7 @@
       g = coilGeom(o);
     if (!r.coll && !r.errors.length) {
       el.className = 'shchk ' + (r.warn ? 'warn' : 'ok');
-      el.innerHTML = `<span class="ok"><b>Clears the machine</b>${r.warn ? ` · ${r.warn} tight spot${r.warn > 1 ? 's' : ''} (under ${fmt(r.margin, 1)} mm)` : ''}</span><span class="mute">Closest ${fmt(r.minC, 1)} mm${r.minPrim ? ' to the ' + esc(r.minPrim) : ''} · run time ${Math.floor(r.time / 60)}:${String(Math.round(r.time % 60)).padStart(2, '0')}</span>`;
+      el.innerHTML = `<span class="ok"><b>Clears the machine</b>${r.warn ? ` · ${r.warn} tight spot${r.warn > 1 ? 's' : ''} (under ${fmt(r.margin, 1)} mm)` : ''}</span><span class="mute">Closest ${fmt(r.minC, 1)} mm${r.minPrim ? ' to the ' + esc(r.minPrim) : ''} · run time ${fmtTime(r.time)}</span>`;
       return;
     }
     el.className = 'shchk err';
@@ -6931,7 +6946,10 @@
     cmdPlace('right');
     fxDiag();
   }
+  let fxT = null;
   function fxStop() {
+    clearTimeout(fxT);
+    fxT = null;
     if (FX) {
       FX.tok++;
       if (FX.job && FX.job.cancel) FX.job.cancel();
@@ -7556,7 +7574,7 @@
       ? `<span class="err">${esc(r.errors[0])}</span>`
       : r.coll
         ? `<span class="warn">Gets to bend ${(r.hit && r.hit.dn) || '?'}, then hits the ${esc(r.hit ? r.hit.prim : 'machine')}</span>`
-        : `<span class="ok">Collision-free</span> <span class="mute">· closest ${fmt(r.minC, 1)} mm · ${Math.floor(r.time / 60)}:${String(Math.round(r.time % 60)).padStart(2, '0')}${r.rev ? ' · from the last point' : ''}</span>`;
+        : `<span class="ok">Collision-free</span> <span class="mute">· closest ${fmt(r.minC, 1)} mm · ${fmtTime(r.time)}${r.rev ? ' · from the last point' : ''}</span>`;
   }
   function fxTolHTML() {
     const tl = tolOf(),
@@ -7713,7 +7731,6 @@
     fxDiag();
   }
   /* typing your own value: preview at once, simulate after a pause */
-  let fxT = null;
   async function fxOwn(k, val) {
     const c = FX && FX.cands[k];
     if (!c || c.chs.length !== 1 || !isFinite(val)) return;
@@ -7933,9 +7950,9 @@
     delArm = null;
   const newId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   async function diskSavePart(id, rec) {
-    const doc = { id, ...rec };
-    if (partsHost()) await partsHost().save(id, rec);
-    const idx = lib.findIndex((x) => x.id === id);
+    const saved = partsHost() ? await partsHost().save(id, rec) : null;
+    const doc = saved && saved.id ? saved : { id, ...rec };
+    const idx = lib.findIndex((x) => x.id === doc.id || x.id === id);
     if (idx >= 0) lib[idx] = doc;
     else lib.unshift(doc);
     return doc;
@@ -8118,7 +8135,7 @@
       '2D drawing',
       `<div class="drwprev" translate="no">${r.svg}</div>
     <div class="grid2" style="margin-top:10px"><label class="f">Length tolerance ± (mm)<input class="ti" id="drTL" type="number" step="0.05" value="${drwOpt.tolL}"></label><label class="f">Angle tolerance ± (°)<input class="ti" id="drTA" type="number" step="0.1" value="${drwOpt.tolA}"></label>
-    <label class="f">Drawn by<input class="ti" id="drBy" value="${esc(drwOpt.by)}" maxlength="40"></label><label class="f">Note on the sheet<input class="ti" id="drNo" value="${esc(drwOpt.notes)}" maxlength="160"></label></div>
+    <label class="f">Drawn by<input class="ti" id="drBy" data-nodecimal value="${esc(drwOpt.by)}" maxlength="40"></label><label class="f">Note on the sheet<input class="ti" id="drNo" data-nodecimal value="${esc(drwOpt.notes)}" maxlength="160"></label></div>
     <p class="hint">A4 landscape, first-angle projection (ISO E). Scale ${r.scale[0]}:${r.scale[1]} for the three views; the isometric view is not to scale. Coordinates are the bend points (where the straights would meet).</p>
     <div class="row"><button class="btn pri" id="drPdf">Download PDF</button><button class="btn" id="drSvg">Download SVG</button></div>`,
     );
@@ -8187,7 +8204,7 @@
       ? list
           .map((d) => {
             const vs = d.versions || [];
-            return `<li class="${d.id === part.id ? 'cur' : ''}"><span class="th">${thumb(d.pts)}</span><div class="t"><b>${esc(d.name || 'Untitled')}</b><span>${fmt(num(d.length), 1)} mm · ${num(d.bends)} bend${num(d.bends) === 1 ? '' : 's'}${d.wireD ? ' · Ø' + fmt(num(d.wireD)) : ''} ${esc(d.material || '')}</span><span class="tgs">${d.folder ? `<i class="fd">${esc(d.folder)}</i>` : ''}${(d.tags || []).map((t) => `<i>${esc(t)}</i>`).join('')}<small>${esc(new Date(num(d.updated)).toLocaleDateString())}</small></span></div>
+            return `<li class="${d.id === part.id ? 'cur' : ''}"><span class="th">${thumb(d.pts)}</span><div class="t"><b translate="no">${esc(d.name || 'Untitled')}</b><span>${fmt(num(d.length), 1)} mm · ${num(d.bends)} bend${num(d.bends) === 1 ? '' : 's'}${d.wireD ? ' · Ø' + fmt(num(d.wireD)) : ''} ${esc(d.material || '')}</span><span class="tgs">${d.folder ? `<i class="fd" translate="no">${esc(d.folder)}</i>` : ''}${(d.tags || []).map((t) => `<i translate="no">${esc(t)}</i>`).join('')}<small>${esc(new Date(num(d.updated)).toLocaleDateString())}</small></span></div>
     <div class="la"><button class="btn sm pri" data-load="${esc(d.id)}">Open</button><button class="btn sm" data-ver="${esc(d.id)}"${vs.length ? '' : ' disabled'} aria-expanded="${libOpen === d.id}">Versions${vs.length ? ' (' + vs.length + ')' : ''}</button><button class="btn sm" data-dup="${esc(d.id)}">Copy</button><button class="btn sm danger" data-del="${esc(d.id)}">${delArm === d.id ? 'Confirm' : 'Delete'}</button></div>
     ${libOpen === d.id ? `<ol class="vers">${vs.map((v, j) => `<li><span>${esc(new Date(num(v.t)).toLocaleString())} · ${(v.pts || []).length} point${(v.pts || []).length === 1 ? '' : 's'}${v.name && v.name !== d.name ? ' · ' + esc(v.name) : ''}</span><button class="btn sm" data-restore="${esc(d.id)}" data-vj="${j}">Restore</button></li>`).join('')}</ol>` : ''}</li>`;
           })
@@ -8239,7 +8256,8 @@
     const prev = copy ? null : libList().find((x) => x.id === part.id);
     rec.versions = Library.versionsAfterSave(prev, part.pts);
     try {
-      await diskSavePart(part.id, rec);
+      const saved = await diskSavePart(part.id, rec);
+      if (saved && saved.id && saved.id !== part.id) part.id = saved.id;
       savedSig = sig();
       LS.set('wirecam.savedSig', savedSig);
       lastSig = JSON.stringify(part);
@@ -8472,8 +8490,9 @@
       text = L.join('\n') + '\n';
     } else if (kind === 'stl') {
       name = base + '.stl';
-      const g = tubeGeo(centreline(), null, part.wireD / 2, 24),
-        P = g.getAttribute('position'),
+      const g = tubeGeo(centreline(), null, part.wireD / 2, 24);
+      if (!g) return { name, text: null };
+      const P = g.getAttribute('position'),
         I = g.index.array,
         o = [`solid ${base}`],
         v = (k) => V3(P.getX(k), P.getY(k), P.getZ(k)),
@@ -8521,8 +8540,9 @@
           await window.WBSaveFile(base + '.step', r.text);
           return;
         }
-        const { name, text } = exportText(b.dataset.exp);
-        await window.WBSaveFile(name, text);
+        const out = exportText(b.dataset.exp);
+        if (!out || out.text == null) return toast('Could not export STL: the wire has no length.');
+        await window.WBSaveFile(out.name, out.text);
       }),
   );
   /* STEP import: find the wire, show what was found, then import */
@@ -8620,9 +8640,9 @@
       }
       return;
     }
+    if (f.size > 40e6) return toast('That file is over 40 MB');
     const ext = (f.name.match(/\.(\w+)$/) || ['', ''])[1].toLowerCase();
     if (['dxf', 'svg', 'lra'].includes(ext)) {
-      if (f.size > 40e6) return toast('That file is over 40 MB');
       try {
         const t = await f.text();
         stepDialog(
@@ -9071,12 +9091,18 @@
   })();
   /* the part was replaced or edited while a dialog was open on it: the dialog closes. Its Cancel puts back the wire
      it started from (a new part or new points), so it runs on a copy and the part as it is now stays */
+  let dropping = false;
   function cmdDrop() {
     if (!cmdS) return;
     const now = part;
     part = { ...now };
-    cmdClose(false);
-    part = now;
+    dropping = true;
+    try {
+      cmdClose(false);
+    } finally {
+      dropping = false;
+      part = now;
+    }
   }
   function cmdClose(apply) {
     const s = cmdS;
@@ -9094,7 +9120,7 @@
   $('#cmd').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
       e.preventDefault();
-      e.target.dispatchEvent(new Event('change'));
+      e.target.dispatchEvent(new Event('change', { bubbles: true }));
       cmdClose(true);
     } else if (e.key === 'Escape') {
       e.preventDefault();
@@ -9616,47 +9642,23 @@
     renderBendBar();
     const t = $('#ftree');
     if (!t || !C) return;
-    const n = C.n,
-      { T } = stepTool(),
-      Rc = T ? T.Rc : M.defR,
-      P = part.pts;
+    const n = C.n;
     const node = (key, icn, label, count, kids, extra = '') =>
       `<li class="tn${brOpen.has(key) ? ' open' : ''}"><div class="trw" data-tg="${key}"><span class="car">${kids ? '▸' : ''}</span>${ic(icn)}<span class="tlab">${label}</span>${count != null ? `<span class="tc">${count}</span>` : ''}${extra}</div>${kids && brOpen.has(key) ? `<ul>${kids}</ul>` : ''}</li>`;
-    const bends = [];
-    for (let i = 1; i < n - 1; i++) {
-      const v = C.V[i];
-      if (!(v.theta > EPS)) continue;
-      const step = P[i].r > Rc + 0.01,
-        si = step ? stepInfo(i, P[i].r) : null,
-        lk = consAt('ang', i);
-      bends.push(
-        `<li><div class="trw leaf${i === sel ? ' sel' : ''}" data-ti="${i}" data-tb="1" title="Double-click: bend radius">${ic(step ? 'step' : 'bend')}<span class="tlab">Bend ${bendDn(i)} <small>${fmt(v.theta / DEG, 1)}° · R ${fmt(P[i].r, 1)}</small></span>${step ? `<span class="badge st">${si && si.N > 1 ? si.N + ' steps' : 'step'}</span>` : ''}${lk ? ic('lock') : ''}</div></li>`,
-      );
-    }
-    const strs = [];
-    for (let s = 0; s < n - 1; s++) {
-      const lk = consAt('len', s),
-        ax = (part.cons || []).find(
-          (c) =>
-            c.t === 'ax' &&
-            ((c.a === P[s].k && c.b === P[s + 1].k) || (c.b === P[s].k && c.a === P[s + 1].k)),
-        );
-      strs.push(
-        `<li><div class="trw leaf${s + 1 === sel ? ' sel' : ''}" data-ti="${s + 1}">${ic('len')}<span class="tlab">${s === 0 ? 'Lead-in' : s === n - 2 ? 'Tail' : 'Straight ' + s + '–' + (s + 1)} <small>${fmt(C.S[s].len, 1)} mm${C.S[s].straight >= 0 ? ' · ' + fmt(C.S[s].straight, 1) + ' free' : ''}</small></span>${lk ? ic('lock') : ''}${ax ? `<span class="badge">${ax.ax.toUpperCase()}</span>` : ''}</div></li>`,
-      );
-    }
+    let nBends = 0;
+    for (let i = 1; i < n - 1; i++) if (C.V[i].theta > EPS) nBends++;
     const pars = (part.params || [])
       .map(
         (q) =>
-          `<li><div class="trw leaf" data-tpar="1">${ic('par')}<span class="tlab">${esc(q.n)} <small>= ${fmt(q.v, 3)}</small></span></div></li>`,
+          `<li><div class="trw leaf" data-tpar="1">${ic('par')}<span class="tlab"><span translate="no">${esc(q.n)}</span> <small>= ${fmt(q.v, 3)}</small></span></div></li>`,
       )
       .join('');
     const locks = (part.cons || []).length,
       ms = measL.length;
-    t.innerHTML = `<ul class="root"><li class="tn open"><div class="trw rootr">${ic('lib')}<span class="tlab"><b>${esc(part.name)}</b></span></div><ul>
+    t.innerHTML = `<ul class="root"><li class="tn open"><div class="trw rootr">${ic('lib')}<span class="tlab"><b translate="no">${esc(part.name)}</b></span></div><ul>
     <li><div class="trw leaf" data-tdoc="1">${ic('edit')}<span class="tlab">Wire <small>Ø${fmt(part.wireD)} · ${esc(part.material || 'no material')}</small></span></div></li>
     <li><div class="trw leaf">${ic('org')}<span class="tlab">Origin <small>grid and axes</small></span><button class="eye${G.grid.visible ? ' on' : ''}" data-teye="grid" aria-label="Show grid">${ic('eye')}</button></div></li>
-    <li><div class="trw leaf" data-tbar="1">${ic('bend')}<span class="tlab">Bends and straights <small>in the bar under the view</small></span><span class="tc">${bends.length}</span></div></li>
+    <li><div class="trw leaf" data-tbar="1">${ic('bend')}<span class="tlab">Bends and straights <small>in the bar under the view</small></span><span class="tc">${nBends}</span></div></li>
     ${node('params', 'par', 'Parameters', (part.params || []).length, pars + '<li><div class="trw leaf" data-tpar="add">' + ic('seg') + '<span class="tlab"><small>Add parameter</small></span></div></li>')}
     <li><div class="trw leaf" data-tpar="1">${ic('lock')}<span class="tlab">Locks</span><span class="tc">${locks}</span></div></li>
     <li><div class="trw leaf">${ic('meas')}<span class="tlab">Measurements</span><span class="tc">${ms}</span>${ms ? `<button class="eye" data-tclr="1" aria-label="Clear measurements">${ic('del')}</button>` : ''}</div></li>

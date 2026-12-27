@@ -274,9 +274,12 @@
     glr.toneMapping = THREE.ACESFilmicToneMapping;
     if (THREE.RoomEnvironment) {
       try {
-        const pm = new THREE.PMREMGenerator(glr);
+        const pm = new THREE.PMREMGenerator(glr),
+          env = new THREE.RoomEnvironment();
         envSize(pm);
-        scene.environment = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+        scene.environment = pm.fromScene(env, 0.04).texture;
+        env.dispose();
+        pm.dispose();
       } catch (e) {
         /* no environment map: the machine is drawn with the plain lights */
       }
@@ -502,6 +505,16 @@
       partGeo.set(p, pg);
     }
     return pg;
+  }
+  function disposePartGeos(cache) {
+    if (!cache || !Array.isArray(cache.parts)) return;
+    for (const p of cache.parts) {
+      const pg = partGeo.get(p);
+      if (!pg) continue;
+      if (pg.geo) pg.geo.dispose();
+      if (pg.edges) pg.edges.dispose();
+      partGeo.delete(p);
+    }
   }
   /* Build CAD BufferGeometry & EdgesGeometry in short idle slices before the user clicks Program. */
   function prebuildPartGeos(parts) {
@@ -1263,8 +1276,9 @@
     poseLift(s0.Y, R.P);
     gDisc.rotation.z = s0.Z * DEG;
     const g = tube(s0.W.p, Math.max(R.T.wr, 0.35)),
-      oldG = wireMesh.geometry;
-    wireMesh.geometry = g || new THREE.BufferGeometry();
+      oldG = wireMesh.geometry,
+      oldVis = wireMesh.visible;
+    if (g) wireMesh.geometry = g;
     wireMesh.visible = !!g;
     const c = S.clearance(s0, { P: R.P, T: R.T, M: R.M }),
       lvl = c.c < 0 ? 'err' : c.c < R.P.margin ? 'warn' : 'ok',
@@ -1316,6 +1330,7 @@
     renderer.setViewport(0, 0, cw / pr, ch / pr);
     if (g) g.dispose();
     wireMesh.geometry = oldG;
+    wireMesh.visible = oldVis;
     wireMat.color.copy(oldC);
     wireMat.emissive.copy(oldE);
     [mark.visible, curMark.visible, gCue.visible, gTrail.visible] = vis;
@@ -1764,7 +1779,8 @@
     camera.updateProjectionMatrix();
     dirty = true;
   }
-  new ResizeObserver(resize).observe(vp);
+  const vpRO = new ResizeObserver(resize);
+  vpRO.observe(vp);
   function bounds() {
     const b = new THREE.Box3(new THREE.Vector3(-120, -130, -260), new THREE.Vector3(90, 130, 70));
     if (R && R.final) {
@@ -2017,10 +2033,16 @@
 
   /* ---------- planning ---------- */
   const SETTLED = 150; // ms without another change, then the part is planned again
+  function cancelRun() {
+    clearTimeout(runT);
+    if (running && running.job) running.job.cancel();
+    running = null;
+    planIdle();
+  }
   function invalidate() {
     syncDesign();
+    cancelRun();
     stale = true;
-    clearTimeout(runT);
     if (visible()) runT = setTimeout(run, SETTLED);
   }
   function chip(cls, text) {
@@ -2053,8 +2075,10 @@
       return;
     }
     const part = curPart();
-    if (JSON.stringify(part) !== lastSig && WB.fixCancel) WB.fixCancel();
-    lastSig = JSON.stringify(part);
+    const partSig = JSON.stringify(part),
+      mySetup = setupNo;
+    if (partSig !== lastSig && WB.fixCancel) WB.fixCancel();
+    lastSig = partSig;
     stale = false;
     if (running && running.job) running.job.cancel();
     running = null;
@@ -2105,7 +2129,7 @@
       me.job = job;
       job.then(
         (sum) => {
-          if (running !== me || !sum) return;
+          if (running !== me || lastSig !== partSig || setupNo !== mySetup || !sum) return;
           let res = null;
           if (sum.trace)
             try {
@@ -2116,19 +2140,20 @@
             } catch (e) {
               console.warn('replay', e);
             }
-          if (running !== me) return;
+          if (running !== me || lastSig !== partSig || setupNo !== mySetup) return;
           if (res) {
             running = null;
             finish(res);
-          } else runLocal(part, opt);
+          } else runLocal(part, opt, partSig, mySetup);
         },
         (err) => {
-          if (running === me) runLocal(part, opt);
+          if (running === me && lastSig === partSig && setupNo === mySetup)
+            runLocal(part, opt, partSig, mySetup);
         },
       );
       return;
     }
-    runLocal(part, opt);
+    runLocal(part, opt, partSig, mySetup);
   }
   /* critical lengths (marked in Design) as leg indices, for the planner's start-end choice */
   function critLegsOf(part) {
@@ -2151,12 +2176,12 @@
     if (sum.why) for (const b of res.bends) if (sum.why[b.i]) b.why = sum.why[b.i];
     return res;
   }
-  function runLocal(part, opt) {
+  function runLocal(part, opt, partSig, mySetup) {
     const g = S.planGen(part, P, opt),
       me = { g };
     running = me;
     const step = () => {
-      if (running !== me) return;
+      if (running !== me || lastSig !== partSig || setupNo !== mySetup) return;
       const t0 = performance.now();
       let r;
       try {
@@ -2240,7 +2265,7 @@
     R = res;
     setTimeout(autoFix, 0);
     try {
-      hwRecord(curPart(), R);
+      hwRecord(res.part || curPart(), R);
     } catch (e) {
       console.warn(e);
     }
@@ -3601,7 +3626,6 @@
         P[k] = e.checked;
         saveP();
         invalidate();
-        run();
       };
   });
   $('#pLid').onchange = (e) => {
@@ -4140,7 +4164,7 @@
     if (!st) return;
     $('#mRemove').hidden = !P.machine;
     $('#mBoxes').classList.toggle('on', showBoxes);
-    if (mImport && mImport.busy) {
+    if (mImport && (mImport.busy || mImport.err)) {
       st.innerHTML = `<b>${esc(mImport.name)}</b><br>${esc(mImport.msg)}`;
       return;
     }
@@ -4183,6 +4207,12 @@
     mImport.parts[+i].group = e.target.value;
     renderPartsReview();
   });
+  function stopMachWorker() {
+    if (mWorker) {
+      mWorker.terminate();
+      mWorker = null;
+    }
+  }
   $('#mFile').onchange = async (e) => {
     const f = e.target.files[0];
     e.target.value = '';
@@ -4199,7 +4229,7 @@
       return toast('The file could not be read');
     }
     try {
-      if (mWorker) mWorker.terminate();
+      stopMachWorker();
       mWorker = new Worker('machworker.js');
     } catch (err) {
       mImport = null;
@@ -4207,9 +4237,11 @@
       return toast('This browser blocked the STEP reader');
     }
     mWorker.onerror = (ev) => {
+      stopMachWorker();
       mImport = {
         name: f.name,
-        busy: true,
+        busy: false,
+        err: true,
         msg: 'The STEP reader could not start here: ' + (ev.message || 'blocked by the browser'),
       };
       renderMachineTab();
@@ -4220,6 +4252,9 @@
         mImport.msg = d.msg;
         renderMachineTab();
       } else if (d.type === 'error') {
+        stopMachWorker();
+        mImport.busy = false;
+        mImport.err = true;
         mImport.msg = d.msg;
         renderMachineTab();
       } else if (d.type === 'done') {
@@ -4235,8 +4270,7 @@
         $('#mStat').innerHTML =
           `<b>${esc(f.name)}</b>: ${d.parts.length} parts, ${d.tris.toLocaleString()} triangles. Check the groups below, then press “Use this machine”.`;
         renderPartsReview();
-        mWorker.terminate();
-        mWorker = null;
+        stopMachWorker();
       }
     };
     mWorker.postMessage({ buffer: buf }, [buf]);
@@ -4259,6 +4293,7 @@
     toast('Machine from CAD in use');
   };
   $('#mCancel').onclick = () => {
+    stopMachWorker();
     mImport = null;
     $('#mReview').hidden = true;
     renderMachineTab();
@@ -4266,6 +4301,7 @@
   $('#mRemove').onclick = async () => {
     P.model = null;
     P.machine = null;
+    disposePartGeos(machMesh);
     machMesh = null;
     try {
       await IDB.del('machine');
@@ -4299,6 +4335,7 @@
     if (!model.length) throw new Error('no parts left to use');
     P.model = S.cleanModel(model);
     P.machine = WM.machineRecord(parts, m, P.model.length, Date.now());
+    disposePartGeos(machMesh);
     machMesh = WM.meshCache(parts, lift);
     LS.set(
       'wirecam.machgroups',
@@ -4862,7 +4899,9 @@
     },
     mount(el) {
       if (mountEl === el) return;
+      if (mountEl) vpRO.unobserve(mountEl);
       mountEl = el;
+      vpRO.observe(el);
       el.appendChild(canvas);
       el.appendChild(blabs);
       live = live || { k: 0, lt: 0 };
@@ -4873,6 +4912,7 @@
     },
     unmount() {
       if (!mountEl) return;
+      vpRO.unobserve(mountEl);
       mountEl = null;
       host.appendChild(canvas);
       vp.insertBefore(blabs, host.nextSibling);
@@ -4986,13 +5026,11 @@
     over = { fwd: {}, rev: {} };
     rhoOpt = null;
     search = null;
+    cancelRun();
     stale = true;
     status('Not simulated', '');
     renderTool();
-    if (visible()) {
-      clearTimeout(runT);
-      runT = setTimeout(run, SETTLED);
-    }
+    if (visible()) runT = setTimeout(run, SETTLED);
   });
   function onWS(w) {
     if (w === 'program') {

@@ -59,12 +59,20 @@ class SerialManager {
   constructor(opts = {}) {
     this.onProblem = opts.onProblem || (() => {});
     this.ports = new Map();
+    this.opening = new Set();
     this.nextId = 1;
   }
 
-  /** @returns {boolean} a port is open: the machine or the feed monitor is connected */
+  /** @returns {boolean} a port is open or opening: the machine or the feed monitor is connected */
   hasOpenPort() {
-    return this.ports.size > 0;
+    return this.ports.size > 0 || this.opening.size > 0;
+  }
+
+  async isAllowedPath(portPath) {
+    if (!portPath || portPath.includes('\0') || portPath.includes('..')) return false;
+    if (/^(\/dev\/(tty|cu\.|pts\/)|COM\d+|\\\\\.\\COM\d+)/i.test(portPath)) return true;
+    const listed = await this.list().catch(() => []);
+    return listed.some((p) => p.p === portPath);
   }
 
   async list() {
@@ -96,6 +104,7 @@ class SerialManager {
     const rts = Boolean(opts && opts.rts);
 
     if (!portPath) throw new Error('Select a serial port first.');
+    if (!(await this.isAllowedPath(portPath))) throw new Error('Invalid serial port path.');
 
     const id = this.nextId++;
     const port = new SerialPort({
@@ -110,19 +119,37 @@ class SerialManager {
       hupcl: false,
       autoOpen: false,
     });
+    const earlyError = (err) => {
+      console.warn(`[serial] open error on ${portPath}:`, err && err.message);
+    };
+    port.on('error', earlyError);
+    this.opening.add(id);
 
-    await new Promise((resolve, reject) => {
-      port.open((err) => {
-        if (err) return reject(err);
-        // Set DTR/RTS explicitly: ESP32 needs DTR=false/RTS=false (no reset), Pico USB CDC needs DTR=true
-        port.set({ dtr, rts }, (setErr) => {
-          /* some adapters can't set the lines and work all the same, so the port stays open. The Pico sends
-             nothing without DTR: the note in the diagnostics report then says why */
-          if (setErr) this.onProblem(`${portPath}: DTR/RTS not set (${setErr.message})`);
-          resolve(undefined);
+    try {
+      await new Promise((resolve, reject) => {
+        port.open((err) => {
+          if (err) return reject(err);
+          // Set DTR/RTS explicitly: ESP32 needs DTR=false/RTS=false (no reset), Pico USB CDC needs DTR=true
+          port.set({ dtr, rts }, (setErr) => {
+            /* some adapters can't set the lines and work all the same, so the port stays open. The Pico sends
+               nothing without DTR: the note in the diagnostics report then says why */
+            if (setErr) this.onProblem(`${portPath}: DTR/RTS not set (${setErr.message})`);
+            resolve(undefined);
+          });
         });
       });
-    });
+    } catch (err) {
+      this.opening.delete(id);
+      port.removeListener('error', earlyError);
+      if (port.isOpen) port.close(() => {});
+      throw err;
+    }
+    this.opening.delete(id);
+    if (webContents.isDestroyed()) {
+      port.removeListener('error', earlyError);
+      if (port.isOpen) port.close(() => {});
+      throw new Error('Window closed while opening serial port.');
+    }
 
     const entry = { port, webContents, closed: false };
     this.ports.set(id, entry);
@@ -133,6 +160,14 @@ class SerialManager {
       this.ports.delete(id);
       if (!webContents.isDestroyed()) {
         webContents.send('serial:close', id, reason || '');
+      }
+    };
+
+    const closeQuietly = () => {
+      try {
+        if (port.isOpen) port.close(() => {});
+      } catch (_) {
+        /* the failure is reported above; a port that will not close is gone already */
       }
     };
 
@@ -149,20 +184,13 @@ class SerialManager {
     // byte looks like a machine that ignores it. Report it like any other port failure.
     entry.fail = (err) => {
       notifyClose(`Write failed: ${err && err.message ? err.message : 'serial port error'}`);
-      try {
-        if (port.isOpen) port.close();
-      } catch (_) {
-        /* the failure is reported above; a port that will not close is gone already */
-      }
+      closeQuietly();
     };
 
+    port.removeListener('error', earlyError);
     port.on('error', (err) => {
       notifyClose(err && err.message ? err.message : 'Serial port error');
-      try {
-        if (port.isOpen) port.close();
-      } catch (_) {
-        /* the failure is reported above; a port that will not close is gone already */
-      }
+      closeQuietly();
     });
 
     port.on('close', () => {
@@ -175,7 +203,19 @@ class SerialManager {
   write(id, data) {
     const entry = this.ports.get(id);
     if (!entry || entry.closed || !entry.port.isOpen) return false;
-    const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
+    if (!(
+      Buffer.isBuffer(data) ||
+      data instanceof Uint8Array ||
+      ArrayBuffer.isView(data) ||
+      Array.isArray(data) ||
+      typeof data === 'string'
+    ))
+      return false;
+    const buf = Buffer.isBuffer(data)
+      ? data
+      : ArrayBuffer.isView(data)
+        ? Buffer.from(data.buffer, data.byteOffset, data.byteLength)
+        : Buffer.from(data);
     entry.port.write(buf, (err) => {
       if (err) {
         console.warn(`[serial] write error on #${id}:`, err.message);

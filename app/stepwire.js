@@ -69,9 +69,18 @@
     }
     return { E, complex };
   }
+  const RX_REF = /#(\d+)/y;
+  const RX_ENUM = /\.[A-Z0-9_]+\./iy;
+  const RX_NUM = /[-+0-9.Ee]+/y;
+  const RX_WORD = /[A-Z0-9_]+/iy;
+  const execAt = (rx, s, i) => {
+    rx.lastIndex = i;
+    return rx.exec(s);
+  };
   function parseArgs(s) {
     let i = 0;
-    const val = () => {
+    const val = (depth = 0) => {
+      if (depth > 64) throw new Error('STEP nesting is too deep.');
       while (/\s/.test(s[i])) i++;
       const c = s[i];
       if (c === '(') {
@@ -84,7 +93,7 @@
             i++;
             return out;
           }
-          out.push(val());
+          out.push(val(depth + 1));
           while (/\s/.test(s[i])) i++;
           if (s[i] === ',') i++;
         }
@@ -107,12 +116,14 @@
         return o;
       }
       if (c === '#') {
-        const m = /^#(\d+)/.exec(s.slice(i));
-        i += m[0].length;
-        return { ref: +m[1] };
+        const m = execAt(RX_REF, s, i);
+        if (m) {
+          i += m[0].length;
+          return { ref: +m[1] };
+        }
       }
       if (c === '.') {
-        const m = /^\.[A-Z0-9_]+\./i.exec(s.slice(i));
+        const m = execAt(RX_ENUM, s, i);
         if (m) {
           i += m[0].length;
           return m[0];
@@ -122,17 +133,17 @@
         i++;
         return null;
       }
-      const m = /^[-+0-9.Ee]+/.exec(s.slice(i));
+      const m = execAt(RX_NUM, s, i);
       if (m && m[0] !== '') {
         i += m[0].length;
         return parseFloat(m[0]);
       }
-      const t = /^[A-Z0-9_]+/i.exec(s.slice(i));
+      const t = execAt(RX_WORD, s, i);
       if (t) {
         i += t[0].length;
         while (/\s/.test(s[i])) i++;
         if (s[i] === '(') {
-          const a = val();
+          const a = val(depth + 1);
           return { type: t[0].toUpperCase(), args: a };
         }
         return t[0];
@@ -326,50 +337,41 @@
         return add(o, add(mul(x, r * Math.cos(a)), mul(y, r * Math.sin(a))));
       };
       const polyPts = (id) => (A(id)[1] || []).map((q) => pt(q.ref)).filter(Boolean);
-      const curve = (cid, p0, p1, sense) => {
-        const ct = T(cid);
-        if (ct === 'TRIMMED_CURVE') {
-          const ta = A(cid);
-          basisUsed.add(cid);
-          const trim = (l) => {
-            for (const q of l || []) {
-              if (q && q.ref && T(q.ref) === 'CARTESIAN_POINT') return { p: pt(q.ref) };
-            }
-            for (const q of l || []) {
-              if (q && q.type === 'PARAMETER_VALUE') return { t: q.args[0] };
-              if (typeof q === 'number') return { t: q };
-            }
-            return null;
-          };
-          const t1 = trim(ta[2]),
-            t2 = trim(ta[3]);
-          const b = ta[1].ref;
-          let s2 = ta[4] !== '.F.';
-          if (!sense) s2 = !s2;
-          const bt = T(b);
-          const P = (tr, fb) =>
-            tr
-              ? tr.p ||
-                (bt === 'CIRCLE'
-                  ? circPt(b, tr.t)
-                  : bt === 'LINE'
-                    ? (() => {
-                        const la = A(b),
-                          o = pt(la[1].ref),
-                          vv = A(la[2].ref),
-                          d = dir(vv[1].ref);
-                        return add(o, mul(d, tr.t * (vv[2] || 1) * sc));
-                      })()
-                    : null)
-              : fb;
-          const a0 = P(t1, p0),
-            a1 = P(t2, p1);
-          if (!a0 || !a1) {
-            skipped.trim = (skipped.trim || 0) + 1;
-            return;
-          }
-          return curve(b, s2 ? a0 : a1, s2 ? a1 : a0, true);
+      const trimEnd = (l) => {
+        for (const q of l || [])
+          if (q && q.ref && T(q.ref) === 'CARTESIAN_POINT') return { p: pt(q.ref) };
+        for (const q of l || []) {
+          if (q && q.type === 'PARAMETER_VALUE') return { t: q.args[0] };
+          if (typeof q === 'number') return { t: q };
         }
+        return null;
+      };
+      const evalTrim = (b, bt, tr, fb) => {
+        if (!tr) return fb;
+        if (tr.p) return tr.p;
+        if (bt === 'CIRCLE') return circPt(b, tr.t);
+        if (bt !== 'LINE') return null;
+        const la = A(b),
+          vv = A(la[2].ref);
+        return add(pt(la[1].ref), mul(dir(vv[1].ref), tr.t * (vv[2] || 1) * sc));
+      };
+      const trimmedCurve = (cid, p0, p1, sense, seen) => {
+        const ta = A(cid);
+        if (!ta || !ta[1] || !ta[1].ref) return void (skipped.trim = (skipped.trim || 0) + 1);
+        basisUsed.add(cid);
+        const b = ta[1].ref,
+          bt = T(b),
+          s2 = sense ? ta[4] !== '.F.' : ta[4] === '.F.';
+        const a0 = evalTrim(b, bt, trimEnd(ta[2]), p0),
+          a1 = evalTrim(b, bt, trimEnd(ta[3]), p1);
+        if (!a0 || !a1) return void (skipped.trim = (skipped.trim || 0) + 1);
+        return curve(b, s2 ? a0 : a1, s2 ? a1 : a0, true, seen);
+      };
+      const curve = (cid, p0, p1, sense, seen = new Set()) => {
+        if (seen.has(cid) || seen.size > 64) return;
+        seen.add(cid);
+        const ct = T(cid);
+        if (ct === 'TRIMMED_CURVE') return trimmedCurve(cid, p0, p1, sense, seen);
         if (ct === 'LINE') return pushLine(p0, p1);
         if (ct === 'CIRCLE') {
           if (p0 && p1) return pushArc(cid, p0, p1, sense);
@@ -581,6 +583,23 @@
     return wires.sort((a, b) => b.length - a.length);
   }
 
+  function dominantRadius(cyls) {
+    const byR = new Map();
+    for (const c of cyls) {
+      const k = Math.round(c.r * 200) / 200;
+      byR.set(k, (byR.get(k) || 0) + (c.t1 - c.t0));
+    }
+    return byR.size ? [...byR.entries()].sort((a, b) => b[1] - a[1])[0][0] : null;
+  }
+  function emptyStraights(stats, r = 0) {
+    return {
+      r,
+      pts: /** @type {any[]} */ ([]),
+      count: 0,
+      notes: /** @type {string[]} */ ([]),
+      reason: `No round straight sections found (${describe(stats)}). A wire part is a solid swept circle: straight cylinders joined by bends.`,
+    };
+  }
   /**
    * The wire from its straight sections alone, for bends whose faces do not say enough (free-form faces, sharp corners):
    * two straights meet at a bend when their lines cross and both tangent lengths match.
@@ -588,14 +607,10 @@
    * @returns {{r: number, pts: any[], count: number, notes: string[], reason?: string}}
    */
   function wireByStraights({ stats, cyls, tors, caps }) {
-    /* dominant wire radius by total straight length */
-    const byR = new Map();
-    for (const c of cyls) {
-      const k = Math.round(c.r * 200) / 200;
-      byR.set(k, (byR.get(k) || 0) + (c.t1 - c.t0));
-    }
-    const r = [...byR.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const r = dominantRadius(cyls);
+    if (r == null) return emptyStraights(stats);
     const segs = straights(cyls, r);
+    if (!segs.length) return emptyStraights(stats, r);
     const cand = [];
     for (let i = 0; i < segs.length; i++)
       for (let j = i + 1; j < segs.length; j++)
@@ -660,6 +675,7 @@
     const clen = (ch) => ch.reduce((a, c) => a + c.s.L, 0);
     chains.sort((a, b) => clen(b) - clen(a));
     const ch = chains[0];
+    if (!ch || !ch.length) return emptyStraights(stats, r);
     /* bend points */
     const pts = [{ p: ch[0].s.e[ch[0].inEnd], r: 0 }];
     for (const c of ch) {
@@ -765,13 +781,22 @@
       return no(
         `No round straight sections found (${describe(stats)}). A wire part is a solid swept circle: straight cylinders joined by bends.`,
       );
-    const wire = wires.length
-      ? {
-          r: wires[0].r,
-          count: wires.length,
-          ...importers().toPts(wires[0], { defR: 0, gap: Math.max(2, 3 * wires[0].r) }),
-        }
-      : wireByStraights(G);
+    let wire;
+    if (wires.length) {
+      wire = {
+        r: wires[0].r,
+        count: wires.length,
+        ...importers().toPts(wires[0], { defR: 0, gap: Math.max(2, 3 * wires[0].r) }),
+      };
+    } else {
+      try {
+        wire = wireByStraights(G);
+      } catch (e) {
+        if (e instanceof TypeError)
+          return no('The STEP file is damaged: some of its data is missing or cut off.');
+        throw e;
+      }
+    }
     if (wire.reason) return no(wire.reason);
     const { r, pts, notes } = wire,
       size = importers().stats(pts);

@@ -72,7 +72,13 @@
       optimize: false,
       dir: 'fwd',
     });
-    return { disc, problem: problemOf(plan), plan, wire: plan.moves[plan.moves.length - 1].end.X };
+    const last = plan.moves[plan.moves.length - 1];
+    return {
+      disc,
+      problem: problemOf(plan) || (!last ? 'The test piece could not be planned.' : ''),
+      plan,
+      wire: last ? last.end.X : 0,
+    };
   }
 
   /**

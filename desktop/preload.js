@@ -12,17 +12,28 @@ const appInfo = ipcRenderer.sendSync('app:infoSync') || {
 
 const dataListeners = new Map();
 const closeListeners = new Map();
+const earlyEvents = new Map();
+let opening = 0;
+
+function queueEarly(id, ev) {
+  let list = earlyEvents.get(id);
+  if (!list) earlyEvents.set(id, (list = []));
+  list.push(ev);
+}
 
 ipcRenderer.on('serial:data', (_ev, id, bytes) => {
   const cb = dataListeners.get(id);
   if (cb) cb(bytes);
+  else if (opening > 0) queueEarly(id, { t: 'data', bytes });
 });
 
 ipcRenderer.on('serial:close', (_ev, id, reason) => {
   const cb = closeListeners.get(id);
-  dataListeners.delete(id);
-  closeListeners.delete(id);
-  if (cb) cb(reason);
+  if (cb) {
+    dataListeners.delete(id);
+    closeListeners.delete(id);
+    cb(reason);
+  } else if (opening > 0) queueEarly(id, { t: 'close', reason });
 });
 
 // File menu commands from the native menu (desktop/main.js), handled by the page (design.js)
@@ -90,9 +101,29 @@ contextBridge.exposeInMainWorld('WBHost', {
       return ipcRenderer.invoke('serial:list');
     },
     async open(opts, onData, onClose) {
-      const res = await ipcRenderer.invoke('serial:open', opts);
+      opening++;
+      let res;
+      try {
+        res = await ipcRenderer.invoke('serial:open', opts);
+      } finally {
+        opening--;
+      }
       if (onData) dataListeners.set(res.id, onData);
       if (onClose) closeListeners.set(res.id, onClose);
+      const pending = earlyEvents.get(res.id);
+      earlyEvents.delete(res.id);
+      if (opening === 0) earlyEvents.clear();
+      if (pending) {
+        for (const ev of pending) {
+          if (ev.t === 'data' && dataListeners.has(res.id)) dataListeners.get(res.id)(ev.bytes);
+          else if (ev.t === 'close') {
+            const cb = closeListeners.get(res.id);
+            dataListeners.delete(res.id);
+            closeListeners.delete(res.id);
+            if (cb) cb(ev.reason);
+          }
+        }
+      }
       return res.id;
     },
     write(id, bytes) {
@@ -101,6 +132,7 @@ contextBridge.exposeInMainWorld('WBHost', {
     async close(id) {
       dataListeners.delete(id);
       closeListeners.delete(id);
+      earlyEvents.delete(id);
       return ipcRenderer.invoke('serial:close', id);
     },
   },

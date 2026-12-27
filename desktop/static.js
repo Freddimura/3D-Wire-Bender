@@ -41,8 +41,13 @@ async function readAppFile(urlPathname) {
   if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return plain(403, 'Forbidden');
 
   try {
-    const data = await fs.promises.readFile(filePath);
-    const ext = path.extname(filePath).toLowerCase();
+    const realRoot = await fs.promises.realpath(APP_DIR);
+    const realFile = await fs.promises.realpath(filePath);
+    const realRel = path.relative(realRoot, realFile);
+    if (!realRel || realRel.startsWith('..') || path.isAbsolute(realRel))
+      return plain(403, 'Forbidden');
+    const data = await fs.promises.readFile(realFile);
+    const ext = path.extname(realFile).toLowerCase();
     return { status: 200, type: MIME_TYPES[ext] || 'application/octet-stream', data };
   } catch (err) {
     return plain(404, 'Not Found');

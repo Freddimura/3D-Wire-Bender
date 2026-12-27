@@ -12,8 +12,25 @@
   const origRemove = Storage.prototype.removeItem;
   const origClear = Storage.prototype.clear;
 
+  // Persist every wirecam.* localStorage write straight to disk
+  const shouldPersist = (key) =>
+    typeof key === 'string' &&
+    key.startsWith('wirecam.') &&
+    key !== 'wirecam.selftest' &&
+    key !== 'wirecam.lib';
+
   // Hydrate localStorage synchronously from disk settings.json before any app scripts run
   const diskKV = host.kv.all();
+  try {
+    const stale = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && shouldPersist(k) && !Object.prototype.hasOwnProperty.call(diskKV, k)) stale.push(k);
+    }
+    for (const k of stale) origRemove.call(window.localStorage, k);
+  } catch (_) {
+    /* localStorage blocked: skip stale key cleanup */
+  }
   for (const [k, v] of Object.entries(diskKV)) {
     try {
       origSet.call(window.localStorage, k, v);
@@ -22,22 +39,23 @@
     }
   }
 
-  // Persist every wirecam.* localStorage write straight to disk
-  const shouldPersist = (key) =>
-    typeof key === 'string' &&
-    key.startsWith('wirecam.') &&
-    key !== 'wirecam.selftest' &&
-    key !== 'wirecam.lib';
-
   Storage.prototype.setItem = function setItem(key, value) {
-    origSet.call(this, key, value);
+    try {
+      origSet.call(this, key, value);
+    } catch (_) {
+      /* localStorage full or blocked: still persist wirecam.* keys to disk */
+    }
     if (this === window.localStorage && shouldPersist(key)) {
       host.kv.set(key, String(value));
     }
   };
 
   Storage.prototype.removeItem = function removeItem(key) {
-    origRemove.call(this, key);
+    try {
+      origRemove.call(this, key);
+    } catch (_) {
+      /* localStorage blocked: still delete wirecam.* keys from disk */
+    }
     if (this === window.localStorage && shouldPersist(key)) {
       host.kv.del(key);
     }
@@ -49,17 +67,29 @@
         if (shouldPersist(k)) host.kv.del(k);
       }
     }
-    origClear.call(this);
+    try {
+      origClear.call(this);
+    } catch (_) {
+      /* localStorage blocked */
+    }
   };
 
+  const pendingSaveErrors = [];
+  const showSaveFailed = (reason) => {
+    window.WBMsg(
+      `The settings could not be saved to disk (${reason}). Check the free space and the rights of the data folder; changes are lost when the app closes.`,
+      { pop: 1 },
+    );
+  };
   if (host.kv.onSaveFailed)
     host.kv.onSaveFailed((reason) => {
-      if (window.WBMsg)
-        window.WBMsg(
-          `The settings could not be saved to disk (${reason}). Check the free space and the rights of the data folder; changes are lost when the app closes.`,
-          { pop: 1 },
-        );
+      if (window.WBMsg) showSaveFailed(reason);
+      else pendingSaveErrors.push(reason);
     });
+  window.addEventListener('DOMContentLoaded', () => {
+    if (!window.WBMsg) return;
+    while (pendingSaveErrors.length) showSaveFailed(pendingSaveErrors.shift());
+  });
 
   // Unified native Save dialog helper used across Design, Program, and Control
   window.WBSaveFile = async (filename, data, opts = {}) => {

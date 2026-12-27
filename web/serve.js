@@ -41,18 +41,26 @@ function createServer() {
       // always ask again, so the tab picks up a newer app/ after an update
       'cache-control': 'no-cache',
       'x-content-type-options': 'nosniff',
+      'x-frame-options': 'DENY',
+      'referrer-policy': 'no-referrer',
+      'content-security-policy': "frame-ancestors 'none'",
     });
     res.end(req.method === 'HEAD' ? undefined : file.data);
   });
 }
 
 function parseArgs(argv, env) {
-  const opt = { host: 'localhost', port: Number(env.PORT) || DEFAULT_PORT };
+  const hasEnvPort = env.PORT != null && String(env.PORT).trim() !== '';
+  const opt = { host: 'localhost', port: hasEnvPort ? Number(env.PORT) : DEFAULT_PORT };
   for (let i = 0; i < argv.length; i++) {
     const [key, inline] = argv[i].split('=');
     const value = () => (inline !== undefined ? inline : argv[++i]);
-    if (key === '--port') opt.port = Number(value());
-    else if (key === '--host') opt.host = String(value() || '');
+    if (key === '--port') {
+      const raw = value();
+      if (raw == null || String(raw).trim() === '')
+        throw new Error('The port must be a number from 0 to 65535.');
+      opt.port = Number(raw);
+    } else if (key === '--host') opt.host = String(value() || '');
     else throw new Error(`Unknown option ${argv[i]}. Use --port <number> or --host <name>.`);
   }
   if (!Number.isInteger(opt.port) || opt.port < 0 || opt.port > 65535)
