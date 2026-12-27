@@ -419,21 +419,22 @@ function createWindow() {
   });
   // Single async crash handler: finish closing serial ports before showing the reload dialog
   wc.on('render-process-gone', async (_ev, details) => {
+    const reason = (details && details.reason) || 'unknown';
+    if (reason !== 'clean-exit')
+      crashlog.appendCrash(store.dataDir, {
+        kind: 'page',
+        reason,
+        exitCode: details && details.exitCode,
+        version: app.getVersion(),
+      });
     await serial.closeForWebContents(wc, { hold: true }).catch(() => {
       /* port is already gone or closing */
     });
-    const reason = (details && details.reason) || 'unknown';
     if (reason === 'clean-exit') return;
-    crashlog.appendCrash(store.dataDir, {
-      kind: 'page',
-      reason,
-      exitCode: details && details.exitCode,
-      version: app.getVersion(),
-    });
     const win = mainWindow;
     if (!win || win.isDestroyed()) return;
     const text = shellText(language()).stopped;
-    const { response } = await dialog.showMessageBox(win, {
+    const choice = dialog.showMessageBoxSync(win, {
       type: 'error',
       buttons: [text.reload, text.close],
       defaultId: 0,
@@ -443,7 +444,7 @@ function createWindow() {
       detail: text.detail,
     });
     if (win.isDestroyed()) return;
-    if (response === 0) win.webContents.reload();
+    if (choice === 0) win.webContents.reload();
     else win.close();
   });
   mainWindow.on('unresponsive', () => {

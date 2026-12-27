@@ -2143,7 +2143,7 @@
           if (running !== me || lastSig !== partSig || setupNo !== mySetup) return;
           if (res) {
             running = null;
-            finish(res);
+            finish(res, part);
           } else runLocal(part, opt, partSig, mySetup);
         },
         (err) => {
@@ -2214,7 +2214,7 @@
         return;
       }
       running = null;
-      finish(r.value);
+      finish(r.value, part);
     };
     setTimeout(step, 20);
   }
@@ -2254,7 +2254,7 @@
   }
   /* the program of the plan; none when the planner left the part out (too large, no two points) */
   const programText = () => (R.moves.length ? S.gcode(R) : '');
-  function finish(res) {
+  function finish(res, part) {
     planIdle();
     /* a plan started before the part did: the running part keeps its plan, this change is planned when it ends */
     if (R && partRunning()) {
@@ -2265,7 +2265,7 @@
     R = res;
     setTimeout(autoFix, 0);
     try {
-      hwRecord(res.part || curPart(), R);
+      hwRecord(part || curPart(), R);
     } catch (e) {
       console.warn(e);
     }

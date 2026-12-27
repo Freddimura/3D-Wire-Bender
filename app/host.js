@@ -19,23 +19,27 @@
     key !== 'wirecam.selftest' &&
     key !== 'wirecam.lib';
 
-  // Hydrate localStorage synchronously from disk settings.json before any app scripts run
-  const diskKV = host.kv.all();
-  try {
-    const stale = [];
-    for (let i = 0; i < window.localStorage.length; i++) {
-      const k = window.localStorage.key(i);
-      if (k && shouldPersist(k) && !Object.prototype.hasOwnProperty.call(diskKV, k)) stale.push(k);
-    }
-    for (const k of stale) origRemove.call(window.localStorage, k);
-  } catch (_) {
-    /* localStorage blocked: skip stale key cleanup */
-  }
-  for (const [k, v] of Object.entries(diskKV)) {
+  // Hydrate localStorage synchronously from disk settings.json before any app scripts run.
+  // In the browser version (webhost.js), localStorage itself is the store and kv.all() returns {}.
+  if (host.isDesktop) {
+    const diskKV = host.kv.all();
     try {
-      origSet.call(window.localStorage, k, v);
+      const stale = [];
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i);
+        if (k && shouldPersist(k) && !Object.prototype.hasOwnProperty.call(diskKV, k))
+          stale.push(k);
+      }
+      for (const k of stale) origRemove.call(window.localStorage, k);
     } catch (_) {
-      /* localStorage full or blocked: the value stays on disk and is tried again at the next start */
+      /* localStorage blocked: skip stale key cleanup */
+    }
+    for (const [k, v] of Object.entries(diskKV)) {
+      try {
+        origSet.call(window.localStorage, k, v);
+      } catch (_) {
+        /* localStorage full or blocked: the value stays on disk and is tried again at the next start */
+      }
     }
   }
 
@@ -62,7 +66,7 @@
   };
 
   Storage.prototype.clear = function clear() {
-    if (this === window.localStorage) {
+    if (this === window.localStorage && host.isDesktop) {
       for (const k of Object.keys(host.kv.all())) {
         if (shouldPersist(k)) host.kv.del(k);
       }
