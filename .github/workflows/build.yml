@@ -32,10 +32,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
           cache: 'npm'
@@ -176,7 +176,7 @@ jobs:
           kill "$pid"
 
       - name: Upload installer artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: wire-bender-${{ matrix.os }}
           path: |
@@ -213,6 +213,12 @@ jobs:
           for name in $(sed -n 's/^ *-\? *url: *//p' release/latest.yml release/latest-mac.yml); do
             test -f "release/$name" || { echo "::error::$name is missing"; exit 1; }
           done
+          win_ver=$(sed -n 's/^version: *//p' release/latest.yml)
+          mac_ver=$(sed -n 's/^version: *//p' release/latest-mac.yml)
+          if [ -z "$win_ver" ] || [ "$win_ver" != "$mac_ver" ]; then
+            echo "::error::Version mismatch: latest.yml ($win_ver) vs latest-mac.yml ($mac_ver)"
+            exit 1
+          fi
 
       # The files are uploaded to a draft that is then published, so an app never finds half a release. A version
       # such as v0.3.0-beta.1 is marked as a test version, which installed apps skip. Without a tag of its own (a run

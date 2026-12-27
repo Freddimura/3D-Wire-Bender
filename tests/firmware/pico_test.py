@@ -317,6 +317,50 @@ class Watchdog(unittest.TestCase):
     def test_service_mode_has_none_so_an_update_is_not_cut_off(self):
         self.assertEqual(self.run_main(hold_pressed=True), [])
 
+    def test_continuous_serial_input_yields_after_16_reads_per_pass(self):
+        reads = [0]
+
+        class FloodPoll:
+            def register(self, *_a):
+                pass
+
+            def poll(self, _ms):
+                return [(sys.stdin, 1)]
+
+        class FloodStdin:
+            def read(self, _n):
+                reads[0] += 1
+                return " "
+
+        FakePin.levels = {}
+        FakeWDT.started = []
+        CLOCK[0] = 0
+
+        def sleep_ms(ms):
+            CLOCK[0] += ms
+            if CLOCK[0] >= 5:
+                raise PowerOff
+
+        stand_ins = [
+            mock.patch.object(FW.select, "poll", lambda: FloodPoll(), create=True),
+            mock.patch.object(FW.select, "POLLIN", 1, create=True),
+            mock.patch.object(time, "sleep_ms", sleep_ms),
+            mock.patch.object(sys, "stdin", FloodStdin()),
+            mock.patch.object(sys, "stdout", io.StringIO()),
+        ]
+        for s in stand_ins:
+            s.start()
+        try:
+            FW.main()
+        except PowerOff:
+            pass
+        finally:
+            for s in reversed(stand_ins):
+                s.stop()
+        (wdt,) = FakeWDT.started
+        self.assertEqual(wdt.feeds, 5)
+        self.assertEqual(reads[0], 5 * 16)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

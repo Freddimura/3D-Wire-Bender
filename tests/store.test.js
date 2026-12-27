@@ -356,3 +356,38 @@ test('DiskStore tolerates corrupt settings.json and corrupt or non-JSON part fil
   fs.writeFileSync(path.join(dataDir, 'settings.json'), '["a"]', 'utf8');
   assert.deepEqual(new DiskStore(dir).getAllKV(), {});
 });
+
+test('concurrent window state saves and pending part deletes stay consistent', async (t) => {
+  const dir = makeTempDir(t);
+  const store = new DiskStore(dir, { windowSaveDelayMs: 0 });
+  for (let i = 0; i < 10; i++) store.saveWindowState({ x: i, y: i, width: 1000 + i, height: 700 });
+  const until = Date.now() + 10_000;
+  while ((store._winDirty || store._winWrite) && Date.now() < until) await wait(5);
+  assert.equal(store.getWindowState().width, 1009);
+  assert.equal(
+    fs.readdirSync(store.dataDir).filter((f) => f.endsWith('.tmp')).length,
+    0,
+    'no leftover temp files',
+  );
+
+  // Reserved Windows names are hashed so they never collide with device files
+  const con = await store.savePart('CON', { name: 'ConPart' });
+  assert.notEqual(con.id.toUpperCase(), 'CON');
+  const nul = await store.savePart('NUL', { name: 'NulPart' });
+  assert.notEqual(nul.id.toUpperCase(), 'NUL');
+
+  // Pending delete is flushed by flushSync and hidden immediately in listParts
+  const delPromise = store.deletePart(con.id);
+  assert.ok(!store.listParts().some((p) => p.id === con.id));
+  store.flushSync();
+  await delPromise;
+  assert.ok(!new DiskStore(dir).listParts().some((p) => p.id === con.id));
+
+  // JSON array part file is skipped cleanly
+  fs.writeFileSync(path.join(store.partsDir, 'array-part.json'), '[1,2,3]', 'utf8');
+  assert.ok(!store.listParts().some((p) => p.id === 'array-part'));
+
+  // deleteKV ignores prototype properties
+  assert.doesNotThrow(() => store.deleteKV('toString'));
+  assert.equal(typeof store.getAllKV().toString, 'function');
+});

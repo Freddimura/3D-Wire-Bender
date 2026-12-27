@@ -262,3 +262,20 @@ test('the app looks where the release workflow publishes', () => {
     assert.doesNotMatch(name, /\s/);
   assert.ok(dependencies['electron-updater'], 'part of the packaged app, not a development tool');
 });
+
+test('updater guards ready ticks and re-checks machine connection after async prepare()', async () => {
+  const ready = await setUpReady();
+  const checksBefore = ready.calls.checks;
+  await ready.updater.tick();
+  assert.equal(ready.calls.checks, checksBefore, 'tick() does not re-check when already ready');
+
+  // Connecting the machine while prepare() runs aborts install instead of quitting
+  const race = await setUpReady();
+  const origPrepare = race.updater.source.prepare;
+  race.updater.source.prepare = async () => {
+    race.world.connected = true;
+    return origPrepare();
+  };
+  assert.equal(await race.updater.install(), 'connected');
+  assert.equal(race.calls.quits, 0);
+});

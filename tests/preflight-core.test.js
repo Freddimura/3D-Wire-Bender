@@ -336,3 +336,11 @@ test('a resume program is refused once the machine lost its position, also when 
   assert.equal(PF.programItems({ ...facts, resumeMoved: 'Z 0.00° → 5.00' }).length, 2);
   assert.match(PF.programReason({ ...facts, resumeMoved: 'Z 0.00° → 5.00' }), /lost its position/);
 });
+
+test('travelLimits treats null and empty string profile fields as unset, not zero', () => {
+  assert.deepEqual(PF.travelLimits({ zMin: null, zMax: '', rotLimit: null, lift: '' }), {
+    Y: [0, 10],
+    Z: [-155, 155],
+    A: [-180, 180],
+  });
+});

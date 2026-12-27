@@ -369,3 +369,16 @@ test('a setup backup brings back every part of a large library', () => {
   assert.equal(read.length, 1500);
   assert.deepEqual(skipped, []);
 });
+
+test('stripUnsafeKeys drops unsafe keys and stops returning raw subtrees past depth 32', () => {
+  let inner = JSON.parse('{"__proto__":{"polluted":true},"ok":1}');
+  for (let i = 0; i < 36; i++) inner = { next: inner };
+  const validated = validateSetupBackup({
+    app: 'Wire Bender setup',
+    v: 2,
+    program: inner,
+  });
+  let cur = validated.program;
+  while (cur && cur.next) cur = cur.next;
+  assert.equal(cur, undefined, 'subtree past depth 32 is dropped instead of returned raw');
+});

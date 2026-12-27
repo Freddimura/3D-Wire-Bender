@@ -238,3 +238,21 @@ test('names with quotes and non-ASCII letters stay valid STEP strings', () => {
   // eslint-disable-next-line no-control-regex -- the range is the test: tab, line feed and printable ASCII
   assert.ok(!/[^\x09\x0a\x20-\x7e]/.test(out.text), 'plain ASCII only');
 });
+
+test('fitted radius shrunk below half the wire diameter is rejected cleanly', () => {
+  const out = X.toStep(
+    asPart(
+      'shrunk',
+      [
+        [0, 0, 0],
+        [10, 0, 0],
+        [10, 2.0, 0],
+        [0, 2.0, 0],
+      ],
+      1.0005,
+      2,
+    ),
+  );
+  assert.equal(out.ok, false);
+  assert.match(out.reason, /more than half the wire diameter/);
+});

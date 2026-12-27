@@ -109,6 +109,8 @@
       'die Maschine hat seit dem Stopp des Teils ihre Position verloren, daher lässt es sich nicht mehr fertig biegen. Abschneiden und neu beginnen',
     'the plan has errors or collisions. Fix it in Program first':
       'der Plan hat Fehler oder Kollisionen. Zuerst im Programm beheben',
+    'path check paused the part. Confirm on the run screen or Stop':
+      'die Bahnprüfung hat das Teil pausiert. Auf dem Laufbildschirm bestätigen oder Stopp',
   };
   /* the axes as a driver alarm names them (feed-core.js AXIS_NAMES) */
   /** @type {Record<string, string>} */
@@ -183,6 +185,11 @@
       /^GRBL refused line (\d+) \((.*)\) and skipped it\. Confirm on the run screen that the part may go on without it, or Stop$/,
       (_, n, line) =>
         `GRBL hat Zeile ${n} (${line}) abgelehnt und übersprungen. Auf dem Laufbildschirm bestätigen, dass das Teil ohne sie weitergehen darf, oder Stopp`,
+    ],
+    [
+      /^path check flagged (.+) \((.+)\)\. Confirm on the run screen or Stop$/,
+      (_, move, bad) =>
+        `die Bahnprüfung hat ${move} gemeldet (${bad}). Auf dem Laufbildschirm bestätigen oder Stopp`,
     ],
   ];
   /**

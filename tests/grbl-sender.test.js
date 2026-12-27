@@ -781,3 +781,60 @@ test('Stop with nothing running does nothing and says nothing', async () => {
   assert.equal(r.written.length, 0);
   assert.equal(r.logs.filter((l) => l.kind === 'err').length, 0);
 });
+
+test('off-plan deviation hold blocks CYCLE_START for object, string and boolean job.dev', async () => {
+  const r = await connected();
+  const j = start(r, moves(10));
+  r.step(200);
+  r.sender.pauseJob();
+  r.step(100);
+  for (const dev of [{ move: 'G1 Z90', bad: ['Z off by 10'] }, 'Z off by 10', true]) {
+    j.dev = dev;
+    r.clearWritten();
+    assert.equal(r.sender.realtime(RT.CYCLE_START), false);
+    assert.equal(r.rt(RT.CYCLE_START), false);
+  }
+  j.dev = null;
+});
+
+test('movesAxis detects motion combined with G92.1 or comments', () => {
+  assert.equal(movesAxis('G92.1 G0 X10'), true);
+  assert.equal(movesAxis('G1 X50 (after G92)'), true);
+  assert.equal(movesAxis('(move) G28'), true);
+  assert.equal(movesAxis('G92.1'), false);
+});
+
+test('feed monitor gate receives EOF sentinel after the last command and WCO applies before WPos', async () => {
+  const seen = [];
+  const r = await connected({
+    feed: {
+      gate: (_job, cmd) => {
+        seen.push(cmd);
+        return null;
+      },
+    },
+  });
+  const j = start(r, moves(2));
+  r.until(() => j.state === JOB.DONE);
+  assert.ok(
+    seen.some((c) => c && c.end === true && c.ln === -1),
+    'EOF gate call received',
+  );
+  // WPos appearing before WCO on the same status line uses the new WCO
+  r.sender.onLine('<Idle|WPos:10.000,2.000,3.000,4.000|WCO:5.000,1.000,0.500,-1.000>');
+  assert.deepEqual(r.sender.G.mpos, [15, 3, 3.5, 3]);
+});
+
+test('disconnect clears pending reset/stop timers cleanly', async () => {
+  const r = await connected();
+  const j = start(r, moves(20));
+  r.step(200);
+  r.sender.stopJob();
+  r.sender.onReset();
+  r.sender.G.connected = false;
+  r.sender.clearTimers();
+  r.clearWritten();
+  r.step(5000);
+  assert.equal(r.written.length, 0);
+  assert.equal(j.state, JOB.STOPPED);
+});

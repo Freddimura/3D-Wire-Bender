@@ -239,3 +239,15 @@ test('an ESP32 board: the checklist asks about a restart on connect and where ho
   assert.equal(check('board', 'noReset').auto, undefined);
   assert.equal(check('setup', 'homeZero').auto, undefined);
 });
+
+test('Rabbit GRBL [OPT:MPH] without RX buffer size passes the automatic buffer check', () => {
+  const rec = B.fresh(T0);
+  assert.ok(
+    B.autoPasses(rec, { connected: true, opt: 'MPH', rabbit: true }).includes('buffer'),
+    'passes when rabbit is true and opt is present',
+  );
+  assert.ok(
+    !B.autoPasses(rec, { connected: true, opt: 'MPH', rabbit: false }).includes('buffer'),
+    'still fails for unknown firmware without RX buffer size',
+  );
+});

@@ -12,6 +12,8 @@
   /** @type {Array<[string, string]>} */
   const ROWS = [
     /* the top bar */
+    ['Diagnostics could not be saved.', 'Diagnose konnte nicht gespeichert werden.'],
+    ['Could not start the update.', 'Die Aktualisierung konnte nicht gestartet werden.'],
     ['Undo (Ctrl+Z)', 'Rückgängig (Strg+Z)'],
     ['Redo (Ctrl+Shift+Z)', 'Wiederholen (Strg+Umschalt+Z)'],
     [

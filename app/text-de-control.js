@@ -12,6 +12,11 @@
   /** @type {Array<[string, string]>} */
   const ROWS = [
     /* control.js */
+    ['Stop the running program before zeroing.', 'Das laufende Programm vor dem Nullen stoppen.'],
+    [
+      'The calibration feed did not finish (connection lost or alarm). Nothing was changed.',
+      'Der Kalibriervorschub wurde nicht beendet (Verbindung verloren oder Alarm). Nichts wurde geändert.',
+    ],
     ['Parser state', 'Parser-Zustand'],
     ['Macro', 'Makro'],
     [
