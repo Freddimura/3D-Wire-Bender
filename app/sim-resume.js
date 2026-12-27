@@ -106,9 +106,16 @@
       state = R.moves[release].end;
       way.k = release + 1;
     }
-    /* the pins were going down, or would next: they stay down (a plan never ends with that: the tail feed follows) */
-    const [from, to] = moveRange(R.moves[way.k]).Y;
-    way.cur = { X, Y: to < from ? to : state.Y, Z: state.Z, A: state.A };
+    /* the pins were going down, or would next: they stay down (unless that drop needs X drift compensation) */
+    const next = R.moves[way.k];
+    const [from, to] = next ? moveRange(next).Y : [state.Y, state.Y];
+    const drifts = !!(next && moveRange(next).X[1] > moveRange(next).X[0] + 1e-3);
+    way.cur = {
+      X,
+      Y: to < from && (!drifts || now.Y <= to + SAME) ? to : state.Y,
+      Z: state.Z,
+      A: state.A,
+    };
     const reach = (/** @type {number} */ lift) => lift > R.P.lift - R.P.pinTop - R.T.wr;
     wayBack(R, way, { ...state, ...now, bend: null, forkLen: 0 }, reach(Y) && reach(now.Y));
     return way;

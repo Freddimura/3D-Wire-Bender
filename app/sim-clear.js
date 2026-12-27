@@ -943,7 +943,7 @@
   function bendKeeps(path) {
     let t = 0,
       r = KEEPS;
-    if (path.contact > path.z0) {
+    if (path.dz > 0 && path.contact > path.z0) {
       t = Math.min(1, (path.contact - path.z0) / path.dz);
       if (t > 0) {
         MOVE.disc = path.s * path.dz * DEG;
@@ -956,12 +956,12 @@
     WORK.groups = WORK.all;
     WORK.rests = legAt(1 - 1e-9) === legAt(1);
     MOVE.bent = true;
-    if (!bendable(path)) return OPEN;
+    if (!bendable(path, t)) return OPEN;
     const r2 = during(t, 1);
     return r2 < 0 ? r2 : r && r2;
   }
   /* only wire that lies straight along the feed axis goes round the die */
-  function bendable(path) {
+  function bendable(path, t) {
     const { wire, Rc, rn } = MOVE,
       { xyz, lam, n } = wire,
       arc = Rc * path.amax * DEG,
@@ -969,7 +969,7 @@
         Math.abs(xyz[3 * i + 1]) < 1e-7 &&
         Math.abs(xyz[3 * i + 2]) < 1e-7 &&
         Math.abs(xyz[3 * i] + rn - lam[i]) < 1e-6;
-    if (!(legAt((1 + ASK.to) / 2) >= 1e-9)) return false;
+    if (!(legAt((1 + t) / 2) >= 1e-9)) return false;
     for (let i = 0; i < n && lam[i] <= arc + 1e-6; i++) if (!onAxis(i)) return false;
     return lam[n - 1] > arc + 1e-6;
   }

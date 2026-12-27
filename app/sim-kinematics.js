@@ -385,9 +385,10 @@
    * @returns {number}
    */
   function legAngle(z, T, P, phi0 = -P.pinAng) {
+    if (!Number.isFinite(z) || !Number.isFinite(phi0)) return 0;
     const phi = phi0 + z;
     if (pushGap(0, phi, T, P) <= 0) return 0;
-    const start = Math.floor(z - 30),
+    const start = Math.min(179, Math.floor(z - 30)),
       quick = legCell(start, phi, T, P);
     if (quick >= 0) return quick;
     /* the first zero from 0 up (the gap is a sinusoid in al): 1° steps from a little below the answer (the leg is

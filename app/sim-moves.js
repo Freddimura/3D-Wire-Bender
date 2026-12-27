@@ -281,7 +281,8 @@
       contact = lost,
       rate = 0;
     if (hold != null) {
-      rate = theta / (hold - lost);
+      const span = hold - lost;
+      rate = span > 1e-9 ? theta / span : 0;
       leg = (z) => (z - lost) * rate;
     } else if (path) {
       rate = path.lead;

@@ -692,11 +692,15 @@
         SKIP[i] === ON_AXIS
           ? pinSpeedOnAxis(vel, F.shapes[s], base)
           : RUN.vw + pairV(base, RUN.rq, lb - wr);
-      if (v > 0 && near < CAP) {
-        exact(q, i, F, s);
-        d = RUN.d;
-        const gap = Math.max(d - wr + 0.1, 0);
-        time = Math.max(Math.min(0.25 * gap, gap), Math.min(0.25, wr * 0.5)) / v;
+      if (v > 0) {
+        if (near < CAP) {
+          exact(q, i, F, s);
+          d = RUN.d;
+          const gap = Math.max(d - wr + 0.1, 0);
+          time = Math.max(Math.min(0.25 * gap, gap), Math.min(0.25, wr * 0.5)) / v;
+        } else {
+          time = Math.max(0.25 * near, Math.min(0.25, wr * 0.5)) / v;
+        }
       }
     }
     if (near <= 0) {

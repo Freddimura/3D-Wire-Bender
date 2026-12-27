@@ -121,8 +121,14 @@
   }
   function flatten(W, fed, rn) {
     const { p, lam } = W,
-      last = p.length - 1,
-      w = recycled(p.length + 2 + Math.ceil(lam[last] / CUT));
+      last = p.length - 1;
+    let total = fed ? Math.abs(rn) : 0;
+    for (let k = 1; k <= last; k++) {
+      const a = p[k - 1],
+        b = p[k];
+      total += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    }
+    const w = recycled(p.length + 2 + Math.ceil(total / CUT));
     w.n = 0;
     w.folds = false;
     let i = 0;
@@ -529,10 +535,11 @@
     CURVE_DISC[c] = 0;
     if (bent) {
       const far = wide + rn + Rc * MOVE.path.amax * DEG,
-        r = Math.sqrt(far * far + q * q);
+        r = Math.sqrt(far * far + q * q),
+        bentR = r + Math.hypot(rn, Rc);
       CURVE.fill(r + Rc, o, o + 4);
       CURVE_MIX[c] = r;
-      CURVE_DISC[c] = toDisc;
+      CURVE_DISC[c] = bentR + lean * (toPivot + bentR);
       return;
     }
     const a = Math.abs(MOVE.turn),
