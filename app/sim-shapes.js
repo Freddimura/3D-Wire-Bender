@@ -338,6 +338,7 @@
   function fillNode(T, v, F, lift) {
     emptyBox(T.box, 6 * v);
     T.ra[v] = T.rz[v] = T.lk[v] = 0;
+    T.pin[v] = 0;
     T.die[v] = 1;
     for (let i = T.from[v]; i < T.to[v]; i++) {
       growBox(T.box, 6 * v, F.sBox, 6 * T.order[i]);
@@ -427,11 +428,14 @@
       ...T0,
       box: T0.box.slice(),
       any: T0.any.slice(),
+      pin: T0.pin.slice(),
+      die: T0.die.slice(),
       ra: T0.ra.slice(),
       rz: T0.rz.slice(),
       lk: T0.lk.slice(),
       round: T0.round.slice(),
       pillar: T0.pillar.slice(),
+      free: Infinity,
     };
     for (let k = T.tool.length - 1; k >= 0; k--) {
       const v = T.tool[k],
@@ -444,8 +448,11 @@
       emptyBox(T.box, 6 * v);
       for (const c of [v + 1, r]) growBox(T.box, 6 * v, T.box, 6 * c);
       for (const a of [T.ra, T.rz, T.lk]) a[v] = Math.max(a[v + 1], a[r]);
+      T.pin[v] = T.pin[v + 1] | T.pin[r];
+      T.die[v] = T.die[v + 1] & T.die[r];
     }
     anyAngle(T);
+    for (let s = F.sEnd[HEAD]; s < F.ns; s++) T.free = Math.min(T.free, fromDie(F.sBox, 6 * s));
     return T;
   }
 

@@ -112,6 +112,10 @@
     R(tbX, tbY, tbW, tbH, 0.5);
     /* the notes stand at the bottom left, beside the title block */
     const notes = inLines(d.notes || '', NOTE.size, tbX - MG - 6);
+    const maxNoteH = 63;
+    const noteStep =
+      notes.length && NOTE.step * notes.length > maxNoteH ? maxNoteH / notes.length : NOTE.step;
+    const noteSize = Math.max(1.2, (NOTE.size * noteStep) / NOTE.step);
     /* views: projections of the centreline (mm) */
     const path = d.path,
       pts = d.points;
@@ -156,7 +160,7 @@
        view there is room for its dimension and the notes. */
     const cell = {
       front: { x: MG + 14, y: MG + 12, w: 96, h: 74 },
-      top: { x: MG + 14, y: MG + 98, w: 96, h: 83 - NOTE.step * notes.length },
+      top: { x: MG + 14, y: MG + 98, w: 96, h: Math.max(20, 83 - noteStep * notes.length) },
       side: { x: MG + 122, y: MG + 12, w: 82, h: 74 },
       iso: { x: MG + 212, y: MG + 12, w: 62, h: 62 },
     };
@@ -404,7 +408,7 @@
     P.push({ t: 'circ', x: sx + 13.5, y: sy + 3, r: 2.6, lw: 0.25 });
     P.push({ t: 'circ', x: sx + 13.5, y: sy + 3, r: 1.2, lw: 0.25 });
     notes.forEach((line, i) =>
-      T(MG + 3, H - MG - 3 - NOTE.step * (notes.length - 1 - i), OWN + line, NOTE.size, 'l'),
+      T(MG + 3, H - MG - 3 - noteStep * (notes.length - 1 - i), OWN + line, noteSize, 'l'),
     );
     return finish(P, sc, d);
   }

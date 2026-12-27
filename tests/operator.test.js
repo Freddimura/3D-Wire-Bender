@@ -384,3 +384,12 @@ test('a machine test moves Y, Z or A only on a homed machine', () => {
   /* the feed has no end and no home */
   assert.equal(move('X', 50, false), '');
 });
+
+test('Space, Escape and Hold stop homing even while the board still reports Idle between jogs', () => {
+  assert.equal(
+    O.holdAction({ connected: true, state: 'Idle', homing: true }),
+    O.HOLD_ACTIONS.FEED_HOLD,
+  );
+  assert.deepEqual(O.keyAction(key(' '), ctl('Idle', { homing: true })), { action: K.HOLD });
+  assert.deepEqual(O.keyAction(key('Escape'), ctl('Idle', { homing: true })), { action: K.STOP });
+});

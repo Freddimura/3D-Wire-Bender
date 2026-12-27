@@ -8,7 +8,8 @@
   const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
   const MACH_GROUP_VALUES = new Set(['head', 'lift', 'fixed', 'ignore', 'disc']);
   function stripUnsafeKeys(v, depth = 0) {
-    if (depth > 32 || v == null || typeof v !== 'object') return v;
+    if (depth > 32) return undefined;
+    if (v == null || typeof v !== 'object') return v;
     if (Array.isArray(v)) return v.map((item) => stripUnsafeKeys(item, depth + 1));
     const out = {};
     for (const [k, val] of Object.entries(v)) {

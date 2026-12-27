@@ -11,6 +11,7 @@
   /** @type {Array<[string, string]>} */
   const ROWS = [
     /* program.js */
+    ['The test piece could not be planned.', 'Das Probestück konnte nicht geplant werden.'],
     [
       'The simulator could not load. Reload the page.',
       'Der Simulator konnte nicht geladen werden. Laden Sie die Seite neu.',

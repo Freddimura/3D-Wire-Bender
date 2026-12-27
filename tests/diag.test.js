@@ -131,3 +131,34 @@ test('crash log appends, reads back and stays small', (t) => {
   assert.equal(last.length, 5);
   assert.equal(last[4].i, 399);
 });
+
+test('crashlog handles circular entries, single-line truncation and max=0; readSettings skips draft/queue and throwing storage', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wire-bender-crash2-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const circ = {};
+  circ.self = circ;
+  assert.equal(crashlog.appendCrash(dir, circ), false);
+  fs.mkdirSync(path.dirname(crashlog.logFile(dir)), { recursive: true });
+  fs.writeFileSync(crashlog.logFile(dir), 'x'.repeat(crashlog.MAX_BYTES), 'utf8');
+  assert.ok(crashlog.appendCrash(dir, { kind: 'ok' }));
+  assert.equal(crashlog.readCrashes(dir, 0).length, 0);
+  assert.deepEqual(crashlog.readCrashes(dir, 5), [crashlog.readCrashes(dir, 1)[0]]);
+
+  const filtered = D.readSettings(
+    storage({
+      'wirecam.app': '{"lang":"en"}',
+      'wirecam.draft': '{"secret":true}',
+      'wirecam.queue': '[]',
+    }),
+  );
+  assert.deepEqual(Object.keys(filtered), ['wirecam.app']);
+
+  const broken = {
+    get length() {
+      throw new Error('blocked');
+    },
+    key: () => null,
+    getItem: () => null,
+  };
+  assert.deepEqual(D.readSettings(broken), {});
+});

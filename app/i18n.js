@@ -594,9 +594,21 @@
       busy = true;
       try {
         for (const m of ms) {
-          if (m.type === 'characterData') fixText(m.target);
-          else if (m.type === 'attributes') fixEl(m.target);
-          else m.addedNodes.forEach(walk);
+          if (m.type === 'characterData') {
+            const p = m.target.parentElement;
+            if (p && p.dataset.en && p.childNodes.length === 1) delete p.dataset.en;
+            fixText(m.target);
+          } else if (m.type === 'attributes') fixEl(m.target);
+          else {
+            if (
+              m.target.nodeType === 1 &&
+              m.target.dataset &&
+              m.target.dataset.en &&
+              (m.addedNodes.length || m.removedNodes.length)
+            )
+              delete m.target.dataset.en;
+            m.addedNodes.forEach(walk);
+          }
         }
       } finally {
         busy = false;

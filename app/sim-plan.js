@@ -120,7 +120,8 @@
    directions already planned, and for shiftIfHit: whether a bend that hits had spare candidates (mayShift) and whether
    such a bend uses them (spare). */
   function planJob(part, P, opt) {
-    const wireD = +part.wireD || 2,
+    const rawD = +part.wireD,
+      wireD = Number.isFinite(rawD) && rawD > 0 ? rawD : 2,
       T = tooling(P, wireD, part.material || ''),
       M = buildModel(P, T),
       ctx = { P, T, M };
@@ -147,6 +148,7 @@
               opt.overrides || {},
               !!opt.stopAtHit,
               !!opt.quick,
+              !!opt.verdict,
               opt.force || null,
             ]),
           )
@@ -977,7 +979,8 @@
       { G, Pts, dn, ndb } = geo;
     const st = Pts.step[i],
       pt = Pts.idx[i],
-      cr = (+corr[pt] || 0) / (st ? st.N : 1);
+      rawCr = Number(corr[pt]),
+      cr = (Number.isFinite(rawCr) ? Math.max(-60, Math.min(60, rawCr)) : 0) / (st ? st.N : 1);
     const th = G.th[i] / DEG,
       sbv = (th * T.sb.k) / 100 + T.sb.c;
     const zc = Math.max(0.1, discFor(th + sbv, T, job.P) + cr);

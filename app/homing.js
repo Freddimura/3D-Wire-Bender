@@ -40,9 +40,14 @@
   function legs(k, v, near = NEAR) {
     const a = AXES[k];
     if (v != null && isFinite(v)) {
-      const dir = v >= 0 ? -1 : 1; // the home point is just on the + side of the target
+      const cv = a.travel ? Math.max(-a.travel, Math.min(a.travel, v)) : v;
+      const dir = cv >= 0 ? -1 : 1; // the home point is just on the + side of the target
       return [
-        { dir, max: Math.abs(v) + a.margin, far: a.far ? Math.max(0, Math.abs(v) - a.margin) : 0 },
+        {
+          dir,
+          max: Math.abs(cv) + a.margin,
+          far: a.far ? Math.max(0, Math.abs(cv) - a.margin) : 0,
+        },
       ];
     }
     const r = near + a.margin;
@@ -57,15 +62,43 @@
     throw new HomeError(why);
   }
 
+  function cleanLast(rawLast) {
+    const pick = (k) => {
+      const v = rawLast && rawLast[k];
+      return v != null && isFinite(v) && Math.abs(v) <= AXES[k].travel + 1 ? v : null;
+    };
+    return { Z: pick('Z'), A: pick('A') };
+  }
+  async function findAxis(k, lastVal, near, io, seek) {
+    if (on(await io.pins(), k)) return;
+    const a = AXES[k],
+      ls = legs(k, lastVal, near);
+    io.say && io.say(`Homing: looking for the ${k} target…`);
+    let found = false;
+    for (const l of ls) if ((found = await seek(k, l.dir, l.max, l.far))) break;
+    if (!found)
+      stop(
+        lastVal != null
+          ? `${k} target not found within ${fx(ls[0].max)}${a.unit} of the saved position (${fx(lastVal)}${a.unit}). Check the sensor and its gap (0.3–0.5 mm), then home again with the axis brought near its screw by eye.`
+          : `${k} target not found within ±${fx(near + a.margin)}${a.unit}. Check the sensor and its gap (0.3–0.5 mm), and that the axis really was near its screw.`,
+      );
+  }
+
   async function run(io, opt = {}) {
-    const last = opt.last || {},
+    const last = cleanLast(opt.last),
       near = opt.near || NEAR,
-      moved = { Y: 0, Z: 0, A: 0 };
+      moved = { Y: 0, Z: 0, A: 0 },
+      checkCancelled = () => {
+        if (io.cancelled && io.cancelled()) stop('Homing stopped.');
+      };
     const jog = async (k, d) => {
+      checkCancelled();
       const w = io.blocked && io.blocked();
       if (w) stop('Homing stopped: ' + w);
-      if (!(await io.jog(k, +d.toFixed(3), AXES[k].F)))
+      if (!(await io.jog(k, +d.toFixed(3), AXES[k].F))) {
+        checkCancelled();
         stop(`The ${k} jog was refused or did not finish`);
+      }
       moved[k] += d;
     };
     /* step in dir until the sensor of k reads active; false if max is used up. The first far of it goes in long steps */
@@ -83,6 +116,7 @@
     const clear = async (k) => {
       const a = AXES[k];
       for (let go = 0; on(await io.pins(), k); go += a.step) {
+        checkCancelled();
         if (go >= a.clear)
           stop(
             `${k} sensor stays on after ${fx(go)} ${a.unit}: check that nothing but the screw head is in front of it`,
@@ -93,8 +127,12 @@
     };
 
     let pn = await io.pins();
-    const unknown = ['Z', 'A'].filter((k) => !on(pn, k) && !(last[k] != null && isFinite(last[k])));
-    if (unknown.length && !(await io.ask(unknown))) return { ok: false, cancelled: true, moved };
+    const unknown = ['Z', 'A'].filter((k) => !on(pn, k) && last[k] == null);
+    if (unknown.length) {
+      if (!(await io.ask(unknown))) return { ok: false, cancelled: true, moved };
+      checkCancelled();
+      pn = await io.pins();
+    }
 
     io.say && io.say('Homing: lowering the pins onto the Y target…');
     if (!on(pn, 'Y') && !(await seek('Y', -1, AXES.Y.search)))
@@ -103,25 +141,19 @@
       );
 
     for (const k of ['Z', 'A']) {
-      if (on(await io.pins(), k)) continue;
-      const a = AXES[k],
-        ls = legs(k, last[k], near);
-      io.say && io.say(`Homing: looking for the ${k} target…`);
-      let found = false;
-      for (const l of ls) if ((found = await seek(k, l.dir, l.max, l.far))) break;
-      if (!found)
-        stop(
-          last[k] != null
-            ? `${k} target not found within ${fx(ls[0].max)}${a.unit} of the saved position (${fx(last[k])}${a.unit}). Check the sensor and its gap (0.3–0.5 mm), then home again with the axis brought near its screw by eye.`
-            : `${k} target not found within ±${fx(near + a.margin)}${a.unit}. Check the sensor and its gap (0.3–0.5 mm), and that the axis really was near its screw.`,
-        );
+      checkCancelled();
+      await findAxis(k, last[k], near, io, seek);
     }
 
     io.say && io.say('Homing: backing off the targets…');
     for (const k of ['Z', 'A', 'Y']) await clear(k);
 
+    checkCancelled();
     io.say && io.say('Homing: Y, then Z, then A…');
-    if (!(await io.home())) stop('Homing did not finish (see the console)');
+    if (!(await io.home())) {
+      checkCancelled();
+      stop('Homing did not finish (see the console)');
+    }
     return { ok: true, moved };
   }
 

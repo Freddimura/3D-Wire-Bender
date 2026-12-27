@@ -94,7 +94,12 @@
         `<polyline class="${w.cls || 'mwire'}" points="${w.pts.map((p) => X(p[ax[0]]) + ',' + Y(p[ax[1]])).join(' ')}"/>`,
       );
     out.push(`<circle class="mnoz" cx="${X(0)}" cy="${Y(0)}" r="1.6"/>`);
-    return `<svg class="msil" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${label}">${out.join('')}</svg>`;
+    const escAttr = (s) =>
+      String(s == null ? '' : s).replace(
+        /[&<>"']/g,
+        (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+      );
+    return `<svg class="msil" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${escAttr(label)}">${out.join('')}</svg>`;
   }
 
   /**

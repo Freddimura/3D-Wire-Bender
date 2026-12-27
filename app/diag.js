@@ -66,18 +66,29 @@
     return out.slice(-max);
   }
 
+  const SKIP_KEYS = new Set([KEY, 'wirecam.draft', 'wirecam.queue']);
+
   /* every wirecam.* setting, parsed where it is JSON; a very large value is cut and marked */
   function readSettings(storage) {
     const out = {};
     if (!storage) return out;
     const keys = [];
-    for (let i = 0; i < storage.length; i++) {
-      const k = storage.key(i);
-      if (k && k.startsWith('wirecam.') && k !== KEY) keys.push(k);
+    try {
+      for (let i = 0; i < storage.length; i++) {
+        const k = storage.key(i);
+        if (k && k.startsWith('wirecam.') && !SKIP_KEYS.has(k)) keys.push(k);
+      }
+    } catch (e) {
+      return out;
     }
     keys.sort();
     for (const k of keys) {
-      const raw = storage.getItem(k);
+      let raw;
+      try {
+        raw = storage.getItem(k);
+      } catch (e) {
+        continue;
+      }
       if (raw == null) continue;
       if (raw.length > MAX_VALUE) {
         out[k] = { truncated: true, bytes: raw.length, start: raw.slice(0, 2000) };
@@ -208,6 +219,12 @@
     } catch (e) {
       /* no crash log from the desktop shell: the report goes out without it */
     }
+    let storage = null;
+    try {
+      storage = root.localStorage;
+    } catch (e) {
+      /* storage blocked */
+    }
     return buildReport({
       version: host.version || '',
       platform: host.platform || '',
@@ -224,17 +241,25 @@
       errors: load(),
       crashes,
       sources,
-      storage: root.localStorage,
+      storage,
     });
   };
   api.save = async () => {
-    const rep = await api.report();
-    const res = await root.WBSaveFile(reportName(), JSON.stringify(rep, null, 1), { quiet: true });
-    if (res && !res.canceled && root.WBMsg)
-      root.WBMsg(
-        `Diagnostics saved: ${rep.errors.length} error${rep.errors.length === 1 ? '' : 's'}, ${rep.crashes.length} crash${rep.crashes.length === 1 ? '' : 'es'}. Send the file with a note of what you were doing.`,
-      );
-    return res;
+    try {
+      const rep = await api.report();
+      const res = await root.WBSaveFile(reportName(), JSON.stringify(rep, null, 1), {
+        quiet: true,
+      });
+      if (res && !res.canceled && root.WBMsg)
+        root.WBMsg(
+          `Diagnostics saved: ${rep.errors.length} error${rep.errors.length === 1 ? '' : 's'}, ${rep.crashes.length} crash${rep.crashes.length === 1 ? '' : 'es'}. Send the file with a note of what you were doing.`,
+        );
+      return res;
+    } catch (e) {
+      console.warn('Diagnostics save failed:', e);
+      if (root.WBMsg) root.WBMsg('Diagnostics could not be saved.', { pop: true });
+      return { canceled: true };
+    }
   };
   root.WBDiag = api;
 })(typeof window !== 'undefined' ? window : globalThis);

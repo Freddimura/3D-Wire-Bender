@@ -128,3 +128,9 @@ test('a part nearly as long as a rod fits only on the first one', () => {
   const tight = { key: 'tight', U: 996.3, threeD: false, qty: 3 };
   assert.equal(nestRods([tight], { ...rods, rodLen: 1000.5 }).rods.length, 3);
 });
+
+test('empty orders report zero rods, scrap, used wire and utilization', () => {
+  const rods = { rodLen: 1000, loose: LOOSE, tail3D: false };
+  assert.deepEqual(rodSim([], rods), { rods: 0, scrap: 0, used: 0 });
+  assert.equal(nestRods([], rods).use, 0);
+});

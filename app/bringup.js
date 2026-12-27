@@ -103,7 +103,7 @@
     const tool = def.tool
       ? `<button class="btn pri" data-bu-tool="${def.tool}"${dis}>${TOOL_LABEL[def.tool]}</button>`
       : '';
-    const slow = step.id === 'slow' ? slowControls() : '';
+    const slow = step.id === 'slow' ? slowControls(step.locked) : '';
     return `<details class="bustep" data-bu-step="${step.id}"${isCurrent || step.state === 'failed' ? ' open' : ''}><summary><span class="pill ${pill[0]}">${pill[1]}</span> <b>${esc(def.title)}</b></summary>
       ${step.locked ? '<p class="hint">Finish or skip the steps above first.</p>' : ''}
       <p class="hint">${esc(def.intro)}</p>${slow}
@@ -112,8 +112,9 @@
       <label class="f">Note for the report<input class="ti" data-bu-note="${step.id}" value="${esc(rec.notes[step.id] || '')}"${dis}></label>
       <div class="row">${tool}<button class="btn" data-bu-skipstep="${step.id}"${dis}>Skip this step</button><button class="btn" data-bu-redo="${step.id}"${dis}>Do this step again</button></div></details>`;
   }
-  function slowControls() {
-    return `<div class="mtrow"><label class="f">Speed for the first moves (%)<input class="ti" id="buPct" type="number" min="${B.SLOW_MIN_PCT}" max="${B.SLOW_MAX_PCT}" step="5" value="${rec.pct}"></label><button class="btn pri" id="buSlow">Apply slow mode</button><button class="btn" id="buFull">Back to full speed</button><span class="hint" id="buOv"></span></div>`;
+  function slowControls(locked) {
+    const dis = locked ? ' disabled' : '';
+    return `<div class="mtrow"><label class="f">Speed for the first moves (%)<input class="ti" id="buPct" type="number" min="${B.SLOW_MIN_PCT}" max="${B.SLOW_MAX_PCT}" step="5" value="${rec.pct}"${dis}></label><button class="btn pri" id="buSlow"${dis}>Apply slow mode</button><button class="btn" id="buFull"${dis}>Back to full speed</button><span class="hint" id="buOv"></span></div>`;
   }
   function overrideText(snap) {
     if (!snap.connected) return 'Not connected.';

@@ -13,6 +13,11 @@
   const ROWS = [
     /* design.js */
     [
+      'Could not export STL: the wire has no length.',
+      'STL konnte nicht exportiert werden: Der Draht hat keine Länge.',
+    ],
+    ['STEP nesting is too deep.', 'Die STEP-Verschachtelung ist zu tief.'],
+    [
       'The 3D engine could not load. Check your connection and reload the page.',
       'Die 3D-Darstellung konnte nicht geladen werden. Die Verbindung prüfen und die Seite neu laden.',
     ],

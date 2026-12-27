@@ -203,6 +203,8 @@
     zDerate: [0.01, 1],
     zGearNom: [0.1, 10000],
     zGearMax: [0.1, 10000],
+    cutOn: [0, 99],
+    cutOff: [0, 99],
   });
   /* the same for the data of a material (cleanMaterial) */
   const MATERIAL_RANGE = Object.freeze({
@@ -301,15 +303,17 @@
       } else if (isFinite(+o[k]) && o[k] !== '' && o[k] !== null) p[k] = +o[k];
     }
     for (const k in RANGE) if (!within(p[k], RANGE[k])) p[k] = PDEF[k];
+    const validSb = (v) =>
+      v && isFinite(+v.k) && isFinite(+v.c) && +v.k > -95 && +v.k < 500 && Math.abs(+v.c) < 180;
     if (o.sb && typeof o.sb === 'object')
       for (const m in o.sb) {
         const v = o.sb[m];
-        if (v && isFinite(+v.k) && isFinite(+v.c)) p.sb[m] = { k: +v.k, c: +v.c };
+        if (validSb(v)) p.sb[m] = { k: +v.k, c: +v.c };
       }
     if (o.cal && typeof o.cal === 'object')
       for (const key in o.cal) {
         const v = o.cal[key];
-        if (v && isFinite(+v.k) && isFinite(+v.c))
+        if (validSb(v))
           p.cal[key] = {
             k: +v.k,
             c: +v.c,
@@ -529,7 +533,7 @@
       [135, 181],
     ].map((r) => ({ r, n: 0, e: 0 }));
     pts.forEach((q, i) => {
-      const pred = (legAngle(q[0], T, P) - cc) / (1 + k),
+      const pred = (legAngle(q[0], T, P) - cc) / Math.max(0.05, 1 + k),
         e = q[1] - pred;
       sw += w[i];
       se += w[i] * e * e;
@@ -715,7 +719,9 @@
   function noseAngle({ bushOut, noseR }, rn, Rc) {
     const back = bushOut - rn,
       out = noseR - Rc,
-      touch = Math.asin(clamp(rn / Math.hypot(back, out), -1, 1));
+      hyp = Math.hypot(back, out);
+    if (hyp <= 1e-9) return 90;
+    const touch = Math.asin(clamp(rn / hyp, -1, 1));
     return clamp(180 - (Math.atan2(out, back) - touch) / DEG, 0, 180);
   }
   /* Geometry that depends on the wire gauge (no springback). */
@@ -781,7 +787,7 @@
         sb,
         mp,
         force: force(P, mp, wireD, g),
-        maxDesign: Math.max(0, (maxLeg - sb.c) / (1 + sb.k / 100)),
+        maxDesign: Math.max(0, (maxLeg - sb.c) / Math.max(0.05, 1 + sb.k / 100)),
       });
     T.crack = mp && g.rn < mp.minIR * wireD - 1e-9 ? { rn: g.rn, need: mp.minIR * wireD } : null;
     /* bar wave speed sqrt(E/ρ) in m/s, for the leg-whip speed limit */
@@ -886,6 +892,7 @@
   }
   /* a position for the G-code: three decimals, no trailing zeros */
   function f3(v) {
+    if (!Number.isFinite(+v)) return '0';
     const t = (+v).toFixed(3).replace(/\.?0+$/, '');
     return t === '' || t === '-0' ? '0' : t;
   }
@@ -915,7 +922,14 @@
     if (!ax.length) return null;
     /* GRBL feeds the vector over all axes in mixed units: F = vector length / time of the slowest axis */
     const Lv = Math.hypot(...ax.map(([a, v]) => v - cur[a])),
-      Fv = Math.max(1, Math.round((Lv / Math.max(1e-6, m.dur)) * 60)),
+      full = Math.hypot(
+        m.to - m.from,
+        m.also.Y ? m.also.Y[1] - m.also.Y[0] : 0,
+        m.also.Z[1] - m.also.Z[0],
+        m.also.A[1] - m.also.A[0],
+      ),
+      dur = full > 1e-6 ? m.dur * Math.min(1, Lv / full) : m.dur,
+      Fv = Math.max(1, Math.round((Lv / Math.max(1e-6, dur)) * 60)),
       words = ax.map(([a, v]) => a + f3(v)).join(' ');
     ax.forEach(([a, v]) => (cur[a] = v));
     return `G1 ${words} F${Fv}${' '.repeat(Math.max(1, 14 - words.length))}; ${moveName(m, R)

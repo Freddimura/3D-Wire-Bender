@@ -9,6 +9,7 @@ const {
   nativeTheme,
   protocol,
   screen,
+  session,
   shell,
 } = require('electron');
 const fs = require('node:fs');
@@ -22,6 +23,8 @@ const { Updater } = require('./updater');
 const updateSources = require('./update-source');
 
 const ICON_PATH = path.resolve(__dirname, '..', 'build', 'icon.png');
+const ALLOWED_ENCODINGS = new Set(['utf8', 'utf-8', 'ascii', 'latin1', 'base64', 'hex']);
+let quittingAfterClose = false;
 
 // Must be called before app 'ready'
 protocol.registerSchemesAsPrivileged([
@@ -58,24 +61,20 @@ function language() {
   return languageOf(store ? store.getAllKV()['wirecam.app'] : null);
 }
 
-// Single instance lock so two instances don't fight over the same USB serial port
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) {
-  app.quit();
-} else {
-  app.on('second-instance', () => {
-    if (mainWindow) {
-      if (!mainWindow.isVisible()) mainWindow.show();
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-    }
-  });
-}
-
 function registerAppProtocol() {
   protocol.handle('app', async (req) => {
-    const file = await readAppFile(new URL(req.url).pathname);
-    return new Response(file.data, { status: file.status, headers: { 'content-type': file.type } });
+    const parsed = new URL(req.url);
+    if (parsed.hostname !== 'wire-bender') {
+      return new Response('Not Found', {
+        status: 404,
+        headers: { 'content-type': 'text/plain', 'x-content-type-options': 'nosniff' },
+      });
+    }
+    const file = await readAppFile(parsed.pathname);
+    return new Response(file.data, {
+      status: file.status,
+      headers: { 'content-type': file.type, 'x-content-type-options': 'nosniff' },
+    });
   });
 }
 
@@ -98,7 +97,9 @@ function filtersForFile(filename) {
     txt: ['txt'],
     step: ['step', 'stp'],
   };
-  const own = extensions[ext] ? [{ name: names[ext], extensions: extensions[ext] }] : [];
+  const own = Object.prototype.hasOwnProperty.call(extensions, ext)
+    ? [{ name: names[ext], extensions: extensions[ext] }]
+    : [];
   return own.concat([{ name: names.all, extensions: ['*'] }]);
 }
 
@@ -141,7 +142,7 @@ function registerIPC() {
 
   ipcMain.handle('dialog:saveFile', async (ev, opts) => {
     const win = BrowserWindow.fromWebContents(ev.sender) || mainWindow;
-    const filename = String((opts && opts.filename) || 'export.txt');
+    const filename = path.basename(String((opts && opts.filename) || 'export.txt')) || 'export.txt';
     const defaultDir = lastSaveDir || app.getPath('documents');
     const result = await dialog.showSaveDialog(win, {
       defaultPath: path.join(defaultDir, filename),
@@ -152,7 +153,10 @@ function registerIPC() {
     }
     lastSaveDir = path.dirname(result.filePath);
     const data = opts && opts.data != null ? opts.data : '';
-    const encoding = (opts && opts.encoding) || 'utf8';
+    const rawEnc = opts && typeof opts.encoding === 'string' ? opts.encoding.toLowerCase() : '';
+    const encoding = /** @type {BufferEncoding} */ (
+      ALLOWED_ENCODINGS.has(rawEnc) ? rawEnc : 'utf8'
+    );
     await fs.promises.writeFile(result.filePath, data, encoding);
     return { canceled: false, filePath: result.filePath, basename: path.basename(result.filePath) };
   });
@@ -376,6 +380,7 @@ function createWindow() {
   mainWindow.on('unmaximize', saveBoundsDebounced);
   mainWindow.on('close', flushBounds);
 
+  const wc = mainWindow.webContents;
   // Prevent dropped files or external URLs from navigating away from the app or dropping serial
   const guardNavigation = (ev, url) => {
     if (!isAllowedAppNavigation(url)) {
@@ -383,7 +388,7 @@ function createWindow() {
     }
   };
   // The page refuses to unload while a program runs on the bender (control.js); ask before quitting
-  mainWindow.webContents.on('will-prevent-unload', (ev) => {
+  wc.on('will-prevent-unload', (ev) => {
     const text = shellText(language()).running;
     const choice = dialog.showMessageBoxSync(mainWindow, {
       type: 'warning',
@@ -397,29 +402,35 @@ function createWindow() {
     if (choice === 1) ev.preventDefault();
     else updater.stayOpen();
   });
-  mainWindow.webContents.on('will-navigate', guardNavigation);
-  mainWindow.webContents.on('will-redirect', guardNavigation);
+  wc.on('will-navigate', guardNavigation);
+  wc.on('will-redirect', guardNavigation);
 
-  // Release any open serial ports if the renderer reloads or closes
-  mainWindow.webContents.on('did-start-navigation', (_ev, _url, isInPlace) => {
-    // The ports go before the old page's pagehide can send its own feed hold, so hold here.
-    // GRBL ignores '!' when it is idle and the Pico ignores the byte.
-    if (!isInPlace) serial.closeForWebContents(mainWindow.webContents, { hold: true });
+  // Release any open serial ports if the renderer reloads or closes (including macOS window close)
+  wc.on('did-start-navigation', (_ev, _url, isInPlace) => {
+    if (!isInPlace)
+      serial.closeForWebContents(wc, { hold: true }).catch(() => {
+        /* port is already gone or closing */
+      });
   });
-  mainWindow.webContents.on('render-process-gone', () => {
-    // The page crashed: nothing watches the machine any more, so hold it before dropping the ports
-    serial.closeForWebContents(mainWindow.webContents, { hold: true });
-  });
-  // Crash catcher: note the crash for File › Save diagnostics…, then offer to reload the blank window
-  mainWindow.webContents.on('render-process-gone', (_ev, details) => {
-    const reason = (details && details.reason) || 'unknown';
-    if (reason === 'clean-exit') return;
-    crashlog.appendCrash(store.dataDir, {
-      kind: 'page',
-      reason,
-      exitCode: details && details.exitCode,
-      version: app.getVersion(),
+  wc.on('destroyed', () => {
+    serial.closeForWebContents(wc).catch(() => {
+      /* port is already gone or closing */
     });
+  });
+  // Single async crash handler: finish closing serial ports before showing the reload dialog
+  wc.on('render-process-gone', async (_ev, details) => {
+    const reason = (details && details.reason) || 'unknown';
+    if (reason !== 'clean-exit')
+      crashlog.appendCrash(store.dataDir, {
+        kind: 'page',
+        reason,
+        exitCode: details && details.exitCode,
+        version: app.getVersion(),
+      });
+    await serial.closeForWebContents(wc, { hold: true }).catch(() => {
+      /* port is already gone or closing */
+    });
+    if (reason === 'clean-exit') return;
     const win = mainWindow;
     if (!win || win.isDestroyed()) return;
     const text = shellText(language()).stopped;
@@ -441,8 +452,14 @@ function createWindow() {
   });
 
   // Open external links in the OS browser instead of spawning Electron windows
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+  wc.setWindowOpenHandler(({ url }) => {
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:')
+        shell.openExternal(parsed.toString());
+    } catch (_) {
+      /* invalid external URL: ignored */
+    }
     return { action: 'deny' };
   });
 
@@ -453,24 +470,41 @@ function createWindow() {
   mainWindow.loadURL('app://wire-bender/index.html');
 }
 
-app.whenReady().then(() => {
-  store = new DiskStore(app.getPath('userData'), {
-    onSaveFailed: (reason) => {
-      if (mainWindow && !mainWindow.isDestroyed())
-        mainWindow.webContents.send('store:saveFailed', reason);
-    },
+// Single instance lock so two instances don't fight over the same USB serial port
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (!mainWindow.isVisible()) mainWindow.show();
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
   });
-  updater = createUpdater();
-  registerAppProtocol();
-  registerIPC();
-  buildMenu();
-  createWindow();
-  updater.start();
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  app.whenReady().then(() => {
+    store = new DiskStore(app.getPath('userData'), {
+      onSaveFailed: (reason) => {
+        if (mainWindow && !mainWindow.isDestroyed())
+          mainWindow.webContents.send('store:saveFailed', reason);
+      },
+    });
+    session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => {
+      cb(perm === 'notifications' || perm === 'clipboard-sanitized-write');
+    });
+    updater = createUpdater();
+    registerAppProtocol();
+    registerIPC();
+    buildMenu();
+    createWindow();
+    updater.start();
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
   });
-});
+}
 
 // A helper process (GPU, utility, network) that dies is noted for the diagnostics report
 app.on('child-process-gone', (_ev, details) => {
@@ -497,11 +531,22 @@ app.on('before-quit', () => {
 });
 
 // After the windows have closed (a window with a running program can cancel the quit), not before
-app.on('will-quit', () => {
+app.on('will-quit', (e) => {
   // The page saves its last settings while it closes, after before-quit
   if (store) store.flushSync();
+  if (!quittingAfterClose && serial.hasOpenPort()) {
+    e.preventDefault();
+    quittingAfterClose = true;
+    serial
+      .closeAll()
+      .catch(() => {
+        /* the app is gone in a moment, and the system closes its ports */
+      })
+      .finally(() => {
+        if (updater) updater.closed();
+        app.quit();
+      });
+    return;
+  }
   if (updater) updater.closed();
-  serial.closeAll().catch(() => {
-    /* the app is gone in a moment, and the system closes its ports */
-  });
 });

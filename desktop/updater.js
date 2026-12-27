@@ -48,6 +48,7 @@ class Updater {
     this.now = now;
     this.lookedAt = -Infinity;
     this.isInstalling = false;
+    this.preparing = false;
     /** @type {AbortController | null} */
     this.downloading = null;
     /** @type {UpdateState} */
@@ -70,6 +71,7 @@ class Updater {
   /** Look again when it is time to, or when a version was waiting for the machine to be disconnected. */
   async tick() {
     const { phase, byHand } = this.state;
+    if (phase === 'ready' || phase === 'checking' || phase === 'downloading') return;
     if (phase === 'waiting' && (byHand || this.isEnabled())) {
       if (!this.isConnected()) await this.look(byHand);
       return;
@@ -134,13 +136,18 @@ class Updater {
    */
   async install() {
     if (this.state.phase !== 'ready') return 'not-ready';
+    if (this.preparing || this.isInstalling) return 'closing';
     if (this.isConnected()) return 'connected';
+    this.preparing = true;
     try {
       await this.source.prepare();
     } catch (err) {
       console.warn('[update]', err && err.message ? err.message : err);
       return 'failed';
+    } finally {
+      this.preparing = false;
     }
+    if (this.isConnected()) return 'connected';
     this.isInstalling = true;
     this.quit();
     return 'closing';

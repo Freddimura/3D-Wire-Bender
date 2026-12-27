@@ -26,7 +26,9 @@ const RELEASES = 'https://github.com/Freddimura/3D-Wire-Bender/releases/download
  * @returns {ReleaseFile}
  */
 function diskImage(files, arch) {
-  const found = (files || []).find((file) => file.url.endsWith(`-${arch}.dmg`));
+  const found = (files || []).find(
+    (file) => file && typeof file.url === 'string' && file.url.endsWith(`-${arch}.dmg`),
+  );
   if (!found) throw new Error(`The release has no disk image for ${arch}`);
   /* it becomes a file name on this computer: a plain name only, never a path */
   if (!/^[\w-][\w.-]*$/.test(found.url)) throw new Error(`Unexpected file name: ${found.url}`);
@@ -55,9 +57,12 @@ async function sha512(file) {
 async function downloadFile({ url, file, dir, fetch, onPercent, signal }) {
   await mkdir(dir, { recursive: true });
   const target = path.join(dir, file.url);
-  for (const name of await readdir(dir))
+  let cached = false;
+  for (const name of await readdir(dir)) {
     if (name !== file.url) await rm(path.join(dir, name), { recursive: true, force: true });
-    else if ((await sha512(target)) === file.sha512) return target;
+    else if ((await sha512(target)) === file.sha512) cached = true;
+  }
+  if (cached) return target;
 
   const answer = await fetch(url, { signal });
   if (!answer.ok || !answer.body) throw new Error(`Download failed: HTTP ${answer.status}`);
@@ -69,12 +74,16 @@ async function downloadFile({ url, file, dir, fetch, onPercent, signal }) {
     received += chunk.length;
     if (total) onPercent(Math.min(100, (received / total) * 100));
   });
-  await pipeline(body, createWriteStream(part), { signal });
-  if ((await sha512(part)) !== file.sha512) {
+  try {
+    await pipeline(body, createWriteStream(part), { signal });
+    if ((await sha512(part)) !== file.sha512) {
+      throw new Error('The downloaded file does not match its checksum');
+    }
+    await rename(part, target);
+  } catch (err) {
     await rm(part, { force: true });
-    throw new Error('The downloaded file does not match its checksum');
+    throw err;
   }
-  await rename(part, target);
   return target;
 }
 
@@ -131,22 +140,30 @@ function macSource({ dir, arch, fetch, openPath }) {
   const autoUpdater = loadAutoUpdater();
   /** @type {(import('electron-updater').UpdateInfo & { tag?: string }) | null} */
   let info = null;
+  /** @type {ReleaseFile | null} */
+  let chosen = null;
   let image = '';
   return {
     how: 'open',
     async check() {
       const found = await autoUpdater.checkForUpdates();
       info = found && found.isUpdateAvailable ? found.updateInfo : null;
+      chosen = null;
       /* the disk image this version was installed from is not needed any more */
       if (!info) await rm(dir, { recursive: true, force: true });
       return info ? info.version : null;
     },
     async download(onPercent, signal) {
       const file = diskImage(info.files, arch);
-      const url = `${RELEASES}/${info.tag || `v${info.version}`}/${file.url}`;
+      const tag = encodeURIComponent(info.tag || `v${info.version}`);
+      const url = `${RELEASES}/${tag}/${encodeURIComponent(file.url)}`;
       image = await downloadFile({ url, file, dir, fetch, onPercent, signal });
+      chosen = file;
     },
     async prepare() {
+      if (!image || !chosen || (await sha512(image)) !== chosen.sha512) {
+        throw new Error('The downloaded disk image failed verification');
+      }
       const problem = await openPath(image);
       if (problem) throw new Error(problem);
     },

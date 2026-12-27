@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="light" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self' app: data: blob:; script-src 'self' app: 'wasm-unsafe-eval'; style-src 'self' app: 'unsafe-inline'; worker-src 'self' app: blob:; connect-src 'self' app: data: blob:; img-src 'self' app: data: blob:; font-src 'self' app: data:;"
+      content="default-src 'self' app:; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self' app: 'wasm-unsafe-eval'; style-src 'self' app: 'unsafe-inline'; worker-src 'self' app: blob:; connect-src 'self' app: data: blob:; img-src 'self' app: data: blob:; font-src 'self' app: data:;"
     />
     <title>Wire Bender</title>
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
@@ -745,6 +745,7 @@
             <label class="f" id="wMatOther" hidden
               >Material name<input
                 id="wMat"
+                data-nodecimal
                 autocomplete="off"
                 spellcheck="false"
                 placeholder="e.g. Inconel 625"
@@ -958,6 +959,7 @@
                   >Folder<input
                     class="ti"
                     id="piFolder"
+                    data-nodecimal
                     list="folderList"
                     maxlength="40"
                     placeholder="e.g. Customer A" /></label
@@ -983,6 +985,7 @@
                 ><input
                   class="ti"
                   id="libQ"
+                  data-nodecimal
                   placeholder="Search name, material, tag, note"
                   aria-label="Search the library"
                 /><select class="ti" id="libFolder" aria-label="Folder"></select
@@ -1343,6 +1346,7 @@
               <form id="cmdForm" class="row" style="margin-top: 8px; flex-wrap: nowrap"
                 ><input
                   id="cmdIn"
+                  data-nodecimal
                   class="ti mono"
                   placeholder="Command, e.g. $$ or G0 X10"
                   autocomplete="off"
@@ -2038,6 +2042,7 @@
             ><input
               class="ti"
               id="setQ"
+              data-nodecimal
               type="search"
               placeholder="Find a setting…"
               aria-label="Find a setting" /></span

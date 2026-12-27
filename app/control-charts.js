@@ -62,16 +62,18 @@ window.WBControlCharts = function ({ $, esc, getRunLog }) {
     const stopped = sk.reduce((sum, k) => sum + stops[k], 0);
     const meas = P.filter((e) => e.meas && e.exp).slice(-24),
       dev = meas.map((e) => {
-        const d = Object.keys(e.meas).map((k) => e.meas[k] - (e.exp[k] || e.meas[k]));
+        const d = Object.keys(e.meas).map(
+          (k) => e.meas[k] - (e.exp[k] != null ? e.exp[k] : e.meas[k]),
+        );
         return [
           new Date(e.t0).toLocaleDateString(),
           d.length ? d.reduce((a, b) => a + b, 0) / d.length : 0,
         ];
       });
-    const fs = (v) =>
-      v >= 60
-        ? Math.floor(v / 60) + ':' + String(Math.round(v % 60)).padStart(2, '0')
-        : v.toFixed(0) + ' s';
+    const fs = (v) => {
+      const s = Math.round(v);
+      return s >= 60 ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : s + ' s';
+    };
     box.innerHTML = `<label class="f" style="max-width:320px">Part<select class="ti" id="logPart">${parts.map((p) => `<option value="${esc(p)}"${p === sel ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
   <div class="lcharts"><figure><figcaption>Time per finished part <small>${done.length} run${done.length === 1 ? '' : 's'}</small></figcaption>${times.length ? svgBars(times, tl, { fmt: fs, title: 'Time per part' }) : '<p class="hint">No finished runs yet.</p>'}</figure>
   <figure><figcaption>Where runs stopped <small>${stopped} stop${stopped === 1 ? '' : 's'}</small></figcaption>${

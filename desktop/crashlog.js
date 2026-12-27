@@ -16,8 +16,8 @@ function logFile(dataDir) {
 
 function appendCrash(dataDir, entry, now = new Date()) {
   const file = logFile(dataDir);
-  const line = JSON.stringify({ at: now.toISOString(), ...entry }) + '\n';
   try {
+    const line = JSON.stringify({ at: now.toISOString(), ...entry }) + '\n';
     fs.mkdirSync(path.dirname(file), { recursive: true });
     let size = 0;
     try {
@@ -25,10 +25,11 @@ function appendCrash(dataDir, entry, now = new Date()) {
     } catch (_) {
       /* no log yet: start at 0 */
     }
-    if (size + line.length > MAX_BYTES) {
+    if (size + Buffer.byteLength(line, 'utf8') > MAX_BYTES) {
       const old = fs.readFileSync(file, 'utf8');
       const keep = old.slice(Math.floor(old.length / 2));
-      fs.writeFileSync(file, keep.slice(keep.indexOf('\n') + 1));
+      const nl = keep.indexOf('\n');
+      fs.writeFileSync(file, nl >= 0 ? keep.slice(nl + 1) : '');
     }
     fs.appendFileSync(file, line);
     return true;
@@ -39,6 +40,7 @@ function appendCrash(dataDir, entry, now = new Date()) {
 }
 
 function readCrashes(dataDir, max = 50) {
+  if (!(max > 0)) return [];
   let text;
   try {
     text = fs.readFileSync(logFile(dataDir), 'utf8');

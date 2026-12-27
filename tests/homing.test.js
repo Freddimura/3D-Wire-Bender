@@ -247,3 +247,62 @@ test('the position counts as moving in every state but Idle, and again after the
   rest.moved(1500);
   assert.equal(rest.moving('Idle', 2000), true);
 });
+
+test('cancelled homing stops before issuing the next search jog', async () => {
+  const r = rig();
+  let stopped = false;
+  r.io.cancelled = () => stopped;
+  const origJog = r.io.jog;
+  r.io.jog = async (k, d, F) => {
+    const ok = await origJog(k, d, F);
+    stopped = true;
+    return ok;
+  };
+  r.place(8, 100, 0);
+  await assert.rejects(H.run(r.io, { last: { Z: 100, A: 0 } }), /Homing stopped/);
+  assert.equal(r.log.jogs, 1);
+  assert.notEqual(r.g.st, 'Home');
+});
+
+test('pins are re-read after the by-eye prompt before searching Y', async () => {
+  const r = rig();
+  r.place(8, 20, -25);
+  let reads = 0;
+  const origPins = r.io.pins;
+  r.io.pins = async () => {
+    reads++;
+    return origPins();
+  };
+  r.io.ask = async (axes) => {
+    r.log.asked = axes;
+    r.g.pos[1] = -3; // operator lowered Y onto its sensor while dialog was open
+    return true;
+  };
+  const yJogs = [];
+  const origJog = r.io.jog;
+  r.io.jog = (k, d, F) => {
+    if (k === 'Y') yJogs.push(d);
+    return origJog(k, d, F);
+  };
+  const res = await H.run(r.io, { last: { Z: null, A: null } });
+  assert.equal(res.ok, true);
+  assert.ok(reads >= 2, 'pins re-read after ask()');
+  assert.ok(
+    yJogs.every((d) => d > 0),
+    `Y must not search down after sensor turned on, saw ${yJogs}`,
+  );
+});
+
+test('saved positions beyond axis travel are rejected and treated as unknown', async () => {
+  assert.equal(H.legs('Z', 999)[0].max, H.AXES.Z.travel + H.AXES.Z.margin);
+  assert.equal(H.legs('A', -999)[0].max, H.AXES.A.travel + H.AXES.A.margin);
+  const r = rig();
+  r.place(8, 20, -25);
+  r.io.ask = async (axes) => {
+    r.log.asked = axes;
+    return false;
+  };
+  const res = await H.run(r.io, { last: { Z: 999, A: -999 } });
+  assert.equal(res.cancelled, true);
+  assert.deepEqual(r.log.asked, ['Z', 'A']);
+});

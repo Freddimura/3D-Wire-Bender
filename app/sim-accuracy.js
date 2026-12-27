@@ -86,8 +86,21 @@
       const before = dir[i - 1],
         across = cross(before, dir[i]);
       if (len(across) < 1e-9) {
-        th.push(0);
-        ph.push(0);
+        if (dot(before, dir[i]) < -1 + 1e-9) {
+          const axis = perp(before);
+          if (!start) {
+            start = axis;
+            u = axis;
+            v = cross(before, u);
+          }
+          th.push(Math.PI);
+          ph.push(Math.atan2(dot(axis, v), dot(axis, u)));
+          u = rotAx(u, axis, Math.PI);
+          v = rotAx(v, axis, Math.PI);
+        } else {
+          th.push(0);
+          ph.push(0);
+        }
         continue;
       }
       const axis = norm(across),
@@ -285,7 +298,9 @@
    *   corner and how much each error source contributes. null for a part without a leg.
    */
   function tolPredict(part, o = {}) {
-    const points = (part.pts || []).map((q) => [+q.x, +q.y, +q.z]),
+    const points = (part.pts || [])
+        .map((q) => [+q.x, +q.y, +q.z])
+        .filter((q) => Number.isFinite(q[0]) && Number.isFinite(q[1]) && Number.isFinite(q[2])),
       m = points.length - 1;
     if (m < 1) return null;
     const shape = shapeOf(points),
@@ -327,9 +342,9 @@
   }
   /* the machine's errors, with typical values for those that are not given (angles in rad) */
   function errorsOf(o) {
-    const given = (value, usual) => (value != null ? +value : usual);
+    const given = (value, usual) => (value != null && Number.isFinite(+value) ? +value : usual);
     return {
-      sa: (+o.sa || 0.8) * DEG,
+      sa: given(o.sa, 0.8) * DEG,
       sr: given(o.sr, 0.3) * DEG,
       sf0: given(o.sf0, 0.1),
       sfp: given(o.sfp, 0.2) / 100,

@@ -11,6 +11,17 @@
   /** @type {Array<[string, string]>} */
   const ROWS = [
     /* setup.js */
+    ['Feed test distance must be positive.', 'Die Vorschub-Teststrecke muss positiv sein.'],
+    [
+      'Reference position may only contain Y, Z and A numbers (e.g. Y5 Z0 A0).',
+      'Die Referenzposition darf nur Zahlen für Y, Z und A enthalten (z. B. Y5 Z0 A0).',
+    ],
+    [
+      'Y still reads active after flipping $5: check the sensor wiring or restart the board.',
+      'Y liest nach dem Umdrehen von $5 immer noch aktiv: die Sensorverdrahtung prüfen oder die Platine neu starten.',
+    ],
+    ['refused or not kept', 'abgelehnt oder nicht übernommen'],
+    ['Stop the running program first.', 'Zuerst das laufende Programm stoppen.'],
     [
       'The feed rolls push wire out of the nozzle (toward you).',
       'Die Vorschubrollen schieben Draht aus der Düse (auf Sie zu).',

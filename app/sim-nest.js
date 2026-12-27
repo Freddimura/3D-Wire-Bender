@@ -58,6 +58,7 @@
    * @returns {{rods: number, scrap: number, used: number}} scrap: everything of these rods that is not in a part (mm)
    */
   function rodSim(parts, options = {}) {
+    if (!parts.length) return { rods: 0, scrap: 0, used: 0 };
     const rules = rodRules(options);
     let pos = 0,
       rods = 1,
@@ -178,7 +179,13 @@
       rods.push({ parts, used: end - start, scrap: R - end });
     }
     const total = rods.reduce((sum, rod) => sum + rod.used, 0);
-    return { rods, R, loose, use: total / (rods.length * R), scrap: rods.length * R - total };
+    return {
+      rods,
+      R,
+      loose,
+      use: rods.length ? total / (rods.length * R) : 0,
+      scrap: rods.length * R - total,
+    };
   }
 
   const API = { nestRods, rodSim };

@@ -393,8 +393,9 @@
     if (!made || !ctx.mkey) return new Core(m, own);
     const b = S.bend,
       wire = wireNo(S.W),
-      bentFrom = b ? wireNo(b.B) : 0,
-      { room } = BITS;
+      bentFrom = b ? wireNo(b.B) : 0;
+    roomFor(16 + made.length);
+    const { room } = BITS;
     let n = 0;
     room[n++] = settingsNo(ctx.mkey);
     for (const v of made) room[n++] = v;
@@ -407,6 +408,7 @@
     room[n++] = S.forkLen;
     room[n++] = b ? b.s : 0;
     room[n++] = b ? b.al : 0;
+    room[n++] = b && b.pins ? 1 : 0;
     room[n++] = bentFrom;
     room[n++] = wire;
     const hash = hashOf(n);

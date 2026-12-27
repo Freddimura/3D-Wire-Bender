@@ -166,7 +166,11 @@
   }
 
   function dismiss() {
-    localStorage.setItem(preference, 'dismissed');
+    try {
+      localStorage.setItem(preference, 'dismissed');
+    } catch (e) {
+      /* storage blocked: still close the dialog */
+    }
     observer.disconnect();
     preview(returnWorkspace);
     dialog.close();
@@ -223,7 +227,13 @@
     // At this point all workspace scripts have initialized. A missing control
     // uses the centered card, so onboarding is still available.
     requestAnimationFrame(() => {
-      if (!localStorage.getItem(preference) && !dialog.open) start();
+      let seen = false;
+      try {
+        seen = !!localStorage.getItem(preference);
+      } catch (e) {
+        /* storage blocked */
+      }
+      if (!seen && !dialog.open) start();
     });
   });
 })();

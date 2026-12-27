@@ -106,3 +106,33 @@ test('the batch line: made, time each, rate, wire, parts per rod and feed top-up
   assert.ok(line.endsWith('feed top-ups 2 · stops 1'));
   assert.equal(RL.productionLine({ times: [], n: 3, used: 0 }, 0, 0, null), '<b>0 of 3</b> made');
 });
+
+test('productionLine computes wire length accurately at 100 m and above without NaN', () => {
+  const line = RL.productionLine({ times: [10], n: 1000, used: 0 }, 1200, 0, null);
+  assert.ok(line.includes('1200 m of wire'), line);
+  assert.doesNotMatch(line, /NaN/);
+});
+
+test('cleanRunLog sanitizes stored display fields and whenText formats timestamps', () => {
+  const [entry, entry2] = RL.cleanRunLog([
+    {
+      id: 1,
+      wireD: '<img src=x>',
+      batch: '1/2' + 'x'.repeat(30),
+      resume: '2<script>',
+      atBend: '3',
+      meas: { 1: 90, bad: 'x' },
+      exp: { 1: 88, 2: 'NaN' },
+      bends: 4,
+    },
+    { id: 2, batch: 42 },
+  ]);
+  assert.equal(entry.wireD, null);
+  assert.equal(entry.batch.length, 20);
+  assert.equal(entry2.batch, '');
+  assert.equal(entry.resume, null);
+  assert.equal(entry.atBend, 3);
+  assert.deepEqual(entry.meas, { 1: 90 });
+  assert.deepEqual(entry.exp, { 1: 88 });
+  assert.equal(typeof RL.whenText(Date.UTC(2026, 5, 1, 10, 30)), 'string');
+});

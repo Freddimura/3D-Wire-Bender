@@ -17,7 +17,17 @@
       dbOpen = new Promise((resolve, reject) => {
         const rq = window.indexedDB.open(DB_NAME, 1);
         rq.onupgradeneeded = () => rq.result.createObjectStore(STORE, { keyPath: 'id' });
-        rq.onsuccess = () => resolve(rq.result);
+        rq.onsuccess = () => {
+          const conn = rq.result;
+          conn.onclose = () => {
+            dbOpen = null;
+          };
+          conn.onversionchange = () => {
+            conn.close();
+            dbOpen = null;
+          };
+          resolve(conn);
+        };
         rq.onerror = () => reject(rq.error);
         rq.onblocked = () => reject(new Error('The parts library is open in another tab.'));
       });
@@ -106,7 +116,7 @@
         document.body.appendChild(a);
         a.click();
         a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
         return { canceled: false, filePath: filename, basename: filename };
       },
     },

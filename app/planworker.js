@@ -135,6 +135,7 @@ function finish(job, answer) {
 }
 onmessage = (ev) => {
   const m = ev.data;
+  if (!m || typeof m !== 'object') return;
   if (m.t === 'model') {
     WBSim.setBuiltinModel(m.model);
     warmUpSoon();
@@ -142,6 +143,8 @@ onmessage = (ev) => {
     const job = jobs.get(m.id);
     if (job) finish(job, { t: 'cancelled' });
   } else if (m.t === 'plan') {
+    const prev = jobs.get(m.id);
+    if (prev) finish(prev, { t: 'cancelled' });
     jobs.set(m.id, { id: m.id, part: m.part, P: m.P, opt: m.opt || {}, plan: null, told: 0 });
     if (!working) work();
   }

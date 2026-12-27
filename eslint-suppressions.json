@@ -31,7 +31,7 @@
   },
   "app/design.js": {
     "complexity": {
-      "count": 20
+      "count": 19
     },
     "max-depth": {
       "count": 1
@@ -73,11 +73,6 @@
       "count": 1
     }
   },
-  "app/homing.js": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
   "app/importers.js": {
     "complexity": {
       "count": 2
@@ -98,11 +93,6 @@
     },
     "max-depth": {
       "count": 4
-    }
-  },
-  "app/mtest.js": {
-    "no-alert": {
-      "count": 1
     }
   },
   "app/program-photo.js": {
@@ -133,10 +123,7 @@
   },
   "app/setup.js": {
     "complexity": {
-      "count": 3
-    },
-    "prefer-const": {
-      "count": 1
+      "count": 2
     }
   },
   "app/sim-nest.js": {

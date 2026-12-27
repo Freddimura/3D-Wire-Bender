@@ -150,7 +150,10 @@
               ? 0
               : ONE.base,
       slows = v > 0 && near < CAP;
-    if (!slows && near > 0) return;
+    if (!slows && near > 0) {
+      if (v > 0) ONE.f = Math.max(0.25 * near, Math.min(0.25, wr * 0.5)) / v;
+      return;
+    }
     exact(q, i, MOVE.F, s);
     ONE.real = RUN.d;
     ONE.at = RUN.at;

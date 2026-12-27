@@ -288,3 +288,37 @@ test('STEP: a file cut off inside an argument list fails cleanly instead of runn
   assert.equal(r.ok, false);
   assert.equal(typeof r.reason, 'string');
 });
+
+test('STEP parser caps deep nesting, cyclic TRIMMED_CURVE, and zero-length cylinders cleanly', () => {
+  const deep = '('.repeat(80) + '1' + ')'.repeat(80);
+  assert.throws(() => STEP.parseArgs(deep), /nesting is too deep/i);
+
+  const cyclic = stepDoc(`
+#10=CARTESIAN_POINT('',(0.,0.,0.));
+#11=CARTESIAN_POINT('',(10.,0.,0.));
+#20=VERTEX_POINT('',#10);
+#21=VERTEX_POINT('',#11);
+#30=TRIMMED_CURVE('',#31,(#10),(#11),.T.,.CARTESIAN.);
+#31=TRIMMED_CURVE('',#30,(#10),(#11),.T.,.CARTESIAN.);
+#40=EDGE_CURVE('',#20,#21,#30,.T.);
+`);
+  const rCycle = STEP.findWire(cyclic);
+  assert.equal(rCycle.ok, false);
+
+  const zeroCyl = stepDoc(`
+#100=CARTESIAN_POINT('',(0.,0.,0.));
+#110=DIRECTION('',(1.,0.,0.));
+#112=DIRECTION('',(0.,0.,1.));
+#120=AXIS2_PLACEMENT_3D('',#100,#110,#112);
+#130=CYLINDRICAL_SURFACE('',#120,2.);
+#140=CIRCLE('',#120,2.);
+#150=VERTEX_POINT('',#100);
+#160=EDGE_CURVE('',#150,#150,#140,.T.);
+#170=ORIENTED_EDGE('',*,*,#160,.T.);
+#180=EDGE_LOOP('',(#170));
+#190=FACE_BOUND('',#180,.T.);
+#200=ADVANCED_FACE('',(#190),#130,.T.);
+`);
+  const rZero = STEP.findWire(zeroCyl);
+  assert.equal(rZero.ok, false);
+});

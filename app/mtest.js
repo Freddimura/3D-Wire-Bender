@@ -10,7 +10,7 @@
   const I = () => window.WBControl && WBControl.machine;
   /* the states of the loaded program (grbl-sender.js) */
   const { JOB } = WBGrblSender;
-  const msg = (t, o) => (window.WBMsg ? WBMsg(t, o) : alert(t));
+  const msg = (t, o) => (window.WBMsg ? WBMsg(t, o) : console.log(t));
   const AX = [
     {
       k: 'X',
@@ -46,7 +46,33 @@
       what: 'how far the head really turned (mark the quill and the housing; 180 is half a turn)',
     },
   ];
-  const RES = LS.get('wirecam.mtest') || {};
+  const fin = (v) => typeof v === 'number' && Number.isFinite(v);
+  function cleanEntry(o, fields) {
+    if (!o || typeof o !== 'object') return null;
+    const clean = { t: fin(o.t) ? o.t : 0 };
+    for (const f of fields) if (fin(o[f])) clean[f] = o[f];
+    return clean;
+  }
+  function cleanMtest(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const out = {};
+    for (const k of ['Z', 'A']) {
+      const o = raw['lash' + k];
+      if (o && typeof o === 'object' && fin(o.v) && o.v >= 0)
+        out['lash' + k] = cleanEntry(o, ['v']);
+    }
+    const h = raw.home;
+    if (h && typeof h === 'object' && fin(h.spread) && fin(h.n))
+      out.home = { spread: h.spread, n: Math.max(0, Math.round(h.n)), t: fin(h.t) ? h.t : 0 };
+    const fields = ['pass', 'rec', 'd', 'm', 'v', 'old'];
+    for (const a of AX)
+      for (const p of ['steps', 'speed']) {
+        const c = cleanEntry(raw[p + a.k], fields);
+        if (c) out[p + a.k] = c;
+      }
+    return out;
+  }
+  const RES = cleanMtest(LS.get('wirecam.mtest'));
   const keep = () => LS.set('wirecam.mtest', RES);
 
   /* wait for the machine to finish everything sent so far */
@@ -62,11 +88,13 @@
       t0 = Date.now();
     await sleep(250);
     for (;;) {
+      if (!G.connected) throw new Error('Disconnected.');
       if (G.st === 'Alarm') throw new Error('The machine went into alarm.');
       if (
         G.st === 'Idle' &&
         !G.inflight.length &&
         !G.queue.length &&
+        G.lastStatus > t0 + 150 &&
         Date.now() - G.lastStatus < 400
       )
         return;
@@ -130,7 +158,12 @@
     const written = [];
     for (const [k, value] of pairs) {
       const v = fx(value, 3);
-      written.push({ k, v, ok: await sendLine(`$${k}=${v}`) });
+      const ok = await sendLine(`$${k}=${v}`);
+      written.push({ k, v, ok });
+      if (ok) {
+        const note = LS.get('wirecam.mtest.rate');
+        if (note && note.n === k) LS.set('wirecam.mtest.rate', null);
+      }
     }
     /* what counts is what the board holds now, so read it back: GRBL answers $$ after the last setting */
     I().forgetSettings();
@@ -145,9 +178,11 @@
   }
 
   /* ---------- 1. steps per mm / per degree ---------- */
+  const lastStep = {};
   async function runSteps(a) {
     if (!ready()) return;
     const dist = +$('#mtD' + a.k).value || a.dist;
+    if (a.k === 'X' && !(dist > 0)) return msg('Feed test distance must be positive.', { pop: 1 });
     if (
       a.k === 'X' &&
       !(await WBAsk({
@@ -158,6 +193,7 @@
     )
       return;
     if (!fits(a.k, dist)) return;
+    lastStep[a.k] = dist;
     const f0 = window.WBFeed && WBFeed.connected ? WBFeed.fed() : null;
     sendAll(['G91', `G1${a.k}${dist}F${a.k === 'Y' ? 300 : a.k === 'X' ? 1500 : 1800}`, 'G90']);
     try {
@@ -216,7 +252,8 @@
   }
   async function backSteps(a) {
     if (!ready()) return;
-    const d = +$('#mtD' + a.k).value || a.dist;
+    const d = lastStep[a.k] != null ? lastStep[a.k] : +$('#mtD' + a.k).value || a.dist;
+    if (!fits(a.k, -d)) return;
     sendAll(['G91', `G1${a.k}${-d}F${a.k === 'Y' ? 300 : 1800}`, 'G90']);
     try {
       await idle();
@@ -283,12 +320,50 @@
   }
 
   /* ---------- 3. homing repeatability ---------- */
+  function parseHomeRef(ref) {
+    const targets = {};
+    for (const w of ref.toUpperCase().split(/\s+/)) {
+      const m = /^([YZA])(-?\d+(?:\.\d+)?)$/.exec(w);
+      if (!m || targets[m[1]] != null) return null;
+      targets[m[1]] = +m[2];
+    }
+    return targets;
+  }
+  function checkHomeRef(refTargets, G) {
+    const P = (window.WBProgram && WBProgram.profile && WBProgram.profile()) || {};
+    const limits = {
+      lift: +P.lift,
+      zTravel: Math.min(Math.abs(+P.zMin || 155), Math.abs(+P.zMax || 155)),
+      rotLimit: +P.rotLimit,
+    };
+    for (const [k, target] of Object.entries(refTargets)) {
+      const idx = { Y: 1, Z: 2, A: 3 }[k];
+      const pos = (G.mpos[idx] ?? 0) - (G.wco[idx] || 0);
+      const why = WBOperator.testMoveRefusal({
+        axis: k,
+        pos,
+        delta: target - pos,
+        homed: !!G.homed,
+        limits,
+      });
+      if (why) return why;
+    }
+    return '';
+  }
   async function runHome() {
     if (!ready()) return;
     const G = I().state;
     if (G.settings[22] !== '1') return msg('Homing is off on the board ($22=0).', { pop: 1 });
     const n = +$('#mtHN').value || 5,
       ref = $('#mtHRef').value.trim() || 'Y5 Z0 A0';
+    const refTargets = parseHomeRef(ref);
+    if (!refTargets)
+      return msg('Reference position may only contain Y, Z and A numbers (e.g. Y5 Z0 A0).', {
+        pop: 1,
+      });
+    const cleanRef = Object.entries(refTargets)
+      .map(([k, v]) => `${k}${v}`)
+      .join(' ');
     const list = $('#mtHL'),
       vals = []; /* kept as numbers: the list text is rewritten by the German interface */
     list.innerHTML = '';
@@ -297,7 +372,9 @@
       I().forgetHome();
       await window.WBHome();
       if (!(G.homed && G.st === 'Idle')) return msg('Homing did not finish.', { pop: 1 });
-      sendAll(['G90', 'G1 ' + ref + ' F1500']);
+      const why = checkHomeRef(refTargets, G);
+      if (why) return msg(why, { pop: 1 });
+      sendAll(['G90', 'G1 ' + cleanRef + ' F1500']);
       try {
         await idle();
       } catch (e) {
@@ -419,11 +496,16 @@
   }
   async function speedAnswer(ok) {
     const s = SP;
+    if (!s || s.answering) return;
+    s.answering = true;
     $('#mtSQ').hidden = true;
     if (ok) {
       s.pass = s.steps[s.k];
       s.k++;
-      if (s.k < s.steps.length) return speedStep();
+      if (s.k < s.steps.length) {
+        s.answering = false;
+        return speedStep();
+      }
     }
     await restore();
     const rec = Math.round(((s.pass || s.steps[0] * 0.8) * 0.8) / 50) * 50;
@@ -445,23 +527,28 @@
       /* the machine did not report Idle (disconnected or alarm): the settings are put back anyway */
       console.warn('Machine test restore:', e && e.message);
     }
-    putBack();
+    await putBack();
   }
   /* write the max rate from before the speed test back, and forget the note only when GRBL accepted it */
   function putBack() {
     const r = LS.get('wirecam.mtest.rate'),
       C = I(),
       G = C && C.state;
-    if (!r || !G || !G.connected || G.st !== 'Idle') return false;
-    if (G.job && (G.job.state === JOB.RUN || G.job.state === JOB.PAUSED)) return false;
-    return C.send(`$${r.n}=${r.old}`, {
-      quiet: true,
-      cb: (ok) => {
-        if (!ok) return;
-        LS.set('wirecam.mtest.rate', null);
-        C.log(`Speed test: $${r.n} is back at ${r.old}.`, 'info');
-        C.send('$$', { quiet: true });
-      },
+    if (!r || !G || !G.connected || G.st !== 'Idle') return Promise.resolve(false);
+    if (G.job && (G.job.state === JOB.RUN || G.job.state === JOB.PAUSED))
+      return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const sent = C.send(`$${r.n}=${r.old}`, {
+        quiet: true,
+        cb: (ok) => {
+          if (!ok) return resolve(false);
+          LS.set('wirecam.mtest.rate', null);
+          C.log(`Speed test: $${r.n} is back at ${r.old}.`, 'info');
+          C.send('$$', { quiet: true });
+          resolve(true);
+        },
+      });
+      if (!sent) resolve(false);
     });
   }
   /* leaving the test half-way (window closed, timeout, link lost) must not leave the raised rate behind */
@@ -497,9 +584,9 @@
       <label class="f">Measured (${a.u})<input class="ti" id="mtM${a.k}" inputmode="decimal"></label><button class="btn" id="mtW${a.k}" data-mtw="${a.k}" disabled>Write</button><span class="hint" id="mtO${a.k}"></span><span class="hint mtn" id="mtN${a.k}"></span></div>`,
     ).join('')}</details>
   <details><summary><b>2. Backlash of the disc (Z) and the head (A)</b></summary><p class="hint">The axis comes to the same angle from both sides; the difference you read is the play in the drive. Put a dial indicator against a pin (Z) or the head plate (A).</p>
-    ${['Z', 'A'].map((k) => `<div class="mtrow"><b>${k} ${k === 'Z' ? 'Bend disc' : 'Head'}</b><button class="btn" data-mtl="${k}">Run</button><label class="f">Difference (°)<input class="ti" id="mtL${k}" inputmode="decimal" value="${RES['lash' + k] ? RES['lash' + k].v : ''}"></label><span class="hint" id="mtLO${k}"></span><span class="hint mtn" id="mtLN${k}"></span></div>`).join('')}</details>
+    ${['Z', 'A'].map((k) => `<div class="mtrow"><b>${k} ${k === 'Z' ? 'Bend disc' : 'Head'}</b><button class="btn" data-mtl="${k}">Run</button><label class="f">Difference (°)<input class="ti" id="mtL${k}" inputmode="decimal" value="${RES['lash' + k] ? esc(RES['lash' + k].v) : ''}"></label><span class="hint" id="mtLO${k}"></span><span class="hint mtn" id="mtLN${k}"></span></div>`).join('')}</details>
   <details><summary><b>3. Homing repeatability</b></summary><p class="hint">Homes several times and goes to the same reference position each time; you read a dial indicator there. A small spread means the switches are reliable.</p>
-    <div class="mtrow"><label class="f">Homings<input class="ti" id="mtHN" type="number" min="2" max="20" value="5"></label><label class="f">Reference position<input class="ti" id="mtHRef" value="Y5 Z0 A0"></label><button class="btn" id="mtH">Run</button></div><ol class="mtl" id="mtHL"></ol><p class="hint" id="mtHO">${RES.home ? `Last time: spread ${fx(RES.home.spread, 3)} over ${RES.home.n} homings.` : ''}</p></details>
+    <div class="mtrow"><label class="f">Homings<input class="ti" id="mtHN" type="number" min="2" max="20" value="5"></label><label class="f">Reference position<input class="ti" id="mtHRef" value="Y5 Z0 A0"></label><button class="btn" id="mtH">Run</button></div><ol class="mtl" id="mtHL"></ol><p class="hint" id="mtHO">${RES.home ? `Last time: spread ${esc(fx(RES.home.spread, 3))} over ${esc(RES.home.n)} homings.` : ''}</p></details>
   <details><summary><b>4. Top speed per axis</b></summary><p class="hint">Runs the axis at rising speeds (60 % to 160 % of its $110-$113). Stop at the first rough run; the app suggests 80 % of the fastest smooth one. The old value is put back after the test.</p>
     <div class="mtrow"><label class="f">Axis<select class="ti" id="mtSA">${AX.map((a) => `<option value="${a.k}">${a.k} ${a.name}</option>`).join('')}</select></label><button class="btn" id="mtS">Run</button></div><div id="mtSQ" class="mtq" hidden></div><p class="hint" id="mtSO"></p></details></div>`;
     const shut = () => {

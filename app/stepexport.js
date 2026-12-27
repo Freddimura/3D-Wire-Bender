@@ -93,10 +93,10 @@
           reason: `Point ${i + 1} turns the wire straight back on itself (180°).`,
         };
       const r = radii[i];
-      if (!(Rr[i] > rho * 1.0001))
+      if (!(r > rho * 1.0001))
         return {
           ok: false,
-          reason: `The bend at point ${i + 1} has a radius of ${+Rr[i].toFixed(3)} mm. A solid needs more than half the wire diameter (${+rho.toFixed(3)} mm).`,
+          reason: `The bend at point ${i + 1} has a radius of ${+r.toFixed(3)} mm. A solid needs more than half the wire diameter (${+rho.toFixed(3)} mm).`,
         };
       const t = r * Math.tan(th / 2),
         k = norm(cross(a, b)),

@@ -36,6 +36,14 @@
    * @property {Record<string, number>} [meas] measured angles
    */
 
+  const cleanNumMap = (/** @type {unknown} */ obj) => {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return undefined;
+    /** @type {Record<string, number>} */
+    const out = {};
+    for (const [k, v] of Object.entries(obj))
+      if (/^\d{1,4}$/.test(k) && isFinite(Number(v))) out[k] = Number(v);
+    return out;
+  };
   /**
    * The stored log when the app starts: entries with an id, the newest MAX_ENTRIES. No run survives a closed or
    * crashed app, so an entry that is still running was stopped with it (its end is not known).
@@ -45,9 +53,25 @@
   const cleanRunLog = (saved) =>
     Array.isArray(saved)
       ? saved
-          .filter((x) => x && x.id)
+          .filter((x) => x && typeof x === 'object' && x.id)
           .slice(-MAX_ENTRIES)
-          .map((x) => (x.state === RUNNING ? { ...x, state: sender().JOB.STOPPED } : x))
+          .map((x) => ({
+            ...x,
+            wireD: isFinite(Number(x.wireD)) && Number(x.wireD) > 0 ? Number(x.wireD) : null,
+            bends: isFinite(Number(x.bends)) && Number(x.bends) > 0 ? Number(x.bends) : null,
+            batch: typeof x.batch === 'string' ? x.batch.slice(0, 20) : '',
+            resume:
+              x.resume != null && isFinite(Number(x.resume)) && Number(x.resume) > 0
+                ? Number(x.resume)
+                : null,
+            atBend:
+              x.atBend != null && isFinite(Number(x.atBend)) && Number(x.atBend) > 0
+                ? Number(x.atBend)
+                : null,
+            ...(x.meas ? { meas: cleanNumMap(x.meas) } : {}),
+            ...(x.exp ? { exp: cleanNumMap(x.exp) } : {}),
+            state: x.state === RUNNING ? sender().JOB.STOPPED : x.state,
+          }))
       : [];
 
   /**
@@ -224,7 +248,7 @@
           `done about ${new Date(now + avg * left * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
         );
     }
-    if (U) bits.push(`${+round(((U * batch.n) / 1000) * 10) / 10} m of wire`);
+    if (U) bits.push(`${Math.round(((U * batch.n) / 1000) * 10) / 10} m of wire`);
     if (batch.rod && U)
       bits.push(
         `${Math.floor(batch.rod / U)} per rod · ${round(Math.max(0, batch.rod - batch.used))} mm left`,
@@ -232,6 +256,15 @@
     if (feed) bits.push(`feed top-ups ${feed.fixes}${feed.stops ? ' · stops ' + feed.stops : ''}`);
     return bits.join(' · ');
   }
+
+  /** @param {number} t */
+  const whenText = (t) =>
+    new Date(t).toLocaleString([], {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
 
   const API = {
     MAX_ENTRIES,
@@ -246,6 +279,7 @@
     measuredText,
     toCsv,
     productionLine,
+    whenText,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.WBRunLog = API;

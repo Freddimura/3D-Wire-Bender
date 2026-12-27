@@ -204,3 +204,17 @@ test('measurements become bends; inside angles are turned round; the newest 120 
 test('the program name', () => {
   assert.equal(Cal.programName(2, 'Stainless (304)'), 'springback-2-Stainless_304_.nc');
 });
+
+test('testPiece handles an empty plan without throwing', () => {
+  const { testPiece } = require('../app/program-testpiece.js');
+  const prev = globalThis.WBSim;
+  globalThis.WBSim = { ...S, plan: () => ({ moves: [], errors: [] }) };
+  try {
+    const res = testPiece(P, 2, 'Mild steel', 30);
+    assert.equal(res.wire, 0);
+    assert.ok(res.problem.length > 0);
+  } finally {
+    if (prev === undefined) delete globalThis.WBSim;
+    else globalThis.WBSim = prev;
+  }
+});

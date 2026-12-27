@@ -288,3 +288,12 @@ test('centred text in the PDF is in the centre, in both fonts, with and without 
       assert.ok(Math.abs(middle - 100) < 0.01, `${txt}${b ? ' (bold)' : ''}: ${middle} mm`);
     }
 });
+
+test('a very long note caps height instead of collapsing the orthographic scale to 1:1000', () => {
+  const note = Array.from({ length: 240 }, (_, i) => `word${i}`).join(' ');
+  const drawing = sheet({ notes: note });
+  assert.ok(drawing.scale[0] / drawing.scale[1] >= 1 / 2, `scale ${drawing.scale.join(':')}`);
+  const lines = texts(drawing).filter((p) => /^word/.test(p.txt));
+  assert.equal(lines.map((p) => p.txt).join(' '), note);
+  for (const p of lines) assert.ok(p.y < 200 && p.y > 125, `note line y=${p.y}`);
+});

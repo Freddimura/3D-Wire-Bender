@@ -85,4 +85,19 @@ test('reads the port and host options', () => {
   });
   assert.throws(() => parseArgs(['--port', 'abc'], {}), /port must be a number/);
   assert.throws(() => parseArgs(['--open'], {}), /Unknown option/);
+  assert.deepEqual(parseArgs([], { PORT: '0' }), { host: 'localhost', port: 0 });
+  assert.throws(() => parseArgs(['--port='], {}), /port must be a number/);
+});
+
+test('sets framing and referrer security headers and rejects symlinks outside app/', async (t) => {
+  const link = path.join(APP, '__audit_tmp_link__');
+  fs.symlinkSync(path.join(APP, '..', 'package.json'), link);
+  t.after(() => fs.rmSync(link, { force: true }));
+  await withServer(async (port) => {
+    const page = await get(port, '/');
+    assert.equal(page.headers['x-frame-options'], 'DENY');
+    assert.equal(page.headers['referrer-policy'], 'no-referrer');
+    assert.equal(page.headers['content-security-policy'], "frame-ancestors 'none'");
+    assert.equal((await get(port, '/__audit_tmp_link__')).status, 403);
+  });
 });

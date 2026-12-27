@@ -134,3 +134,13 @@ test('example thumbnail: fits the box, the dot on the first point', () => {
   assert.ok(numbers(small).every((v) => v >= 0 && v <= 60));
   assert.ok(K.isoSketch([[0, 0, 0]]).includes('<circle'), 'one point does not divide by zero');
 });
+
+test('machineSVG escapes quotes and HTML characters in aria-label', () => {
+  const svg = K.machineSVG('top', rules.M, S0, P, [], {
+    w: 100,
+    h: 100,
+    win: [-10, 10, -10, 10],
+    label: 'A "quote" & <tag>',
+  });
+  assert.match(svg, /aria-label="A &quot;quote&quot; &amp; &lt;tag&gt;"/);
+});
