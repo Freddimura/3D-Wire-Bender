@@ -301,10 +301,6 @@
     );
     if (ex == null) return false;
     const F = feedCfg();
-    if (F) {
-      F.estopX = ex === 'yes';
-      LS.set('wirecam.feed', F);
-    }
     if (ex === 'yes') {
       if (
         (await ask(
@@ -337,12 +333,23 @@
         ST.sens.X = true;
         const rl = await waitPin('X', false, 60000, 'Release the E-stop');
         if (rl == null) return false;
-        if (!rl) log('The E-stop still reads pressed.', 'warn');
+        if (!rl) {
+          log('The E-stop still reads pressed.', 'warn');
+          return false;
+        }
+        if (F) {
+          F.estopX = true;
+          LS.set('wirecam.feed', F);
+        }
       } else {
         log('The E-stop press was not seen on LIM X: check the wiring.', 'err');
         return false;
       }
     } else {
+      if (F) {
+        F.estopX = false;
+        LS.set('wirecam.feed', F);
+      }
       /* no E-stop on the board: work the polarity out from the Y sensor with steel in front of it */
       if (
         (await ask(
@@ -359,6 +366,14 @@
         if (p.includes('Y')) {
           log('Y reads active with nothing at the sensor: the limit inputs are inverted.', 'warn');
           await flip(5, 'Limit input polarity');
+          p = await fresh();
+          if (p.includes('Y')) {
+            log(
+              'Y still reads active after flipping $5: check the sensor wiring or restart the board.',
+              'err',
+            );
+            return false;
+          }
         }
       }
     }
@@ -424,7 +439,42 @@
         );
       }
     }
-    return true;
+    return !['Y', 'Z', 'A'].some((k) => ST.sens[k] === false);
+  }
+  async function testAxisDir(a) {
+    if (a.k === 'X' && window.WBFeed && WBFeed.connected) {
+      const wq = await ask(
+        'Feed direction: is there wire between the rolls (it will move 5 mm)? The feed wheel tells the direction.',
+        [
+          ['go', 'Yes, feed 5 mm'],
+          ['ask', "No wire: I'll watch instead"],
+        ],
+      );
+      if (wq == null) return null;
+      if (wq === 'go') {
+        const f0 = WBFeed.fed();
+        if (!(await sendP(Settings.jogLine('X', 5)))) return null;
+        await idle();
+        await sleep(300);
+        const df = WBFeed.fed() - f0;
+        log(`Feed wheel: ${fx(df, 1)} mm.`);
+        return df > 2 ? 'ok' : df < -2 ? 'rev' : 'none';
+      }
+    }
+    const go = await ask(
+      `${a.k} · ${a.name}: the app moves it ${a.k}+${a.d}${a.u === '°' ? '°' : ' mm'}. ${a.k === 'X' ? 'Take the wire out first, or 5 mm is fed. ' : ''}Watch it, then say what you saw.`,
+      [['go', 'Move it']],
+    );
+    if (go == null || !(await sendP(Settings.jogLine(a.k, a.d)))) return null;
+    await idle();
+    const r = await ask(`${a.k} · ${a.name}: did it move like this? ${a.want}`, [
+      ['ok', 'Yes'],
+      ['rev', 'The other way'],
+      ['none', "It didn't move"],
+    ]);
+    if (r == null) return null;
+    if (r !== 'none' && a.k !== 'X' && (await sendP(Settings.jogLine(a.k, -a.d)))) await idle();
+    return r;
   }
   async function stepDirections() {
     const G = I().state;
@@ -437,45 +487,8 @@
     let mask = parseInt(settings()[3] || '0', 10) || 0;
     const start = mask;
     for (const a of AX) {
-      let r = null;
-      if (a.k === 'X' && window.WBFeed && WBFeed.connected) {
-        const wq = await ask(
-          'Feed direction: is there wire between the rolls (it will move 5 mm)? The feed wheel tells the direction.',
-          [
-            ['go', 'Yes, feed 5 mm'],
-            ['ask', "No wire: I'll watch instead"],
-          ],
-        );
-        if (wq == null) return false;
-        if (wq === 'go') {
-          const f0 = WBFeed.fed();
-          await sendP(Settings.jogLine('X', 5));
-          await idle();
-          await sleep(300);
-          const df = WBFeed.fed() - f0;
-          r = df > 2 ? 'ok' : df < -2 ? 'rev' : 'none';
-          log(`Feed wheel: ${fx(df, 1)} mm.`);
-          await sendP(Settings.jogLine('X', -5));
-          await idle();
-        }
-      }
-      if (!r) {
-        const go = await ask(
-          `${a.k} · ${a.name}: the app moves it ${a.k}+${a.d}${a.u === '°' ? '°' : ' mm'}. ${a.k === 'X' ? 'Take the wire out first, or 5 mm is fed. ' : ''}Watch it, then say what you saw.`,
-          [['go', 'Move it']],
-        );
-        if (go == null) return false;
-        await sendP(Settings.jogLine(a.k, a.d));
-        await idle();
-        r = await ask(`${a.k} · ${a.name}: did it move like this? ${a.want}`, [
-          ['ok', 'Yes'],
-          ['rev', 'The other way'],
-          ['none', "It didn't move"],
-        ]);
-        if (r == null) return false;
-        await sendP(Settings.jogLine(a.k, -a.d));
-        await idle();
-      }
+      const r = await testAxisDir(a);
+      if (r == null) return false;
       ST.dir[a.k] = r;
       if (r === 'rev') mask ^= a.bit;
       log(
@@ -486,7 +499,13 @@
     if (mask !== start) {
       const ok = await sendP(`$3=${mask}`);
       await readAll();
-      log(`$3 (direction invert) ${start} → ${mask}${ok ? '' : ' refused'}.`, ok ? 'ok' : 'err');
+      const got = parseInt(settings()[3] || '', 10);
+      const saved = ok && got === mask;
+      log(
+        `$3 (direction invert) ${start} → ${mask}${saved ? '' : ' refused or not kept'}.`,
+        saved ? 'ok' : 'err',
+      );
+      if (!saved) return false;
     }
     return !AX.some((a) => ST.dir[a.k] === 'none');
   }
@@ -643,6 +662,14 @@
     if (ST.busy) {
       ST.cancel = true;
       if (ST.ask) answer(null);
+      const C = I(),
+        G = C && C.state;
+      if (G && G.connected) {
+        const { RT } = WBGrblSender;
+        if (G.st === 'Home') C.realtime(RT.SOFT_RESET);
+        else if (G.st === 'Jog') C.realtime(RT.JOG_CANCEL);
+        else if (G.st === 'Run') C.realtime(RT.FEED_HOLD);
+      }
     }
     const ov = $('#suOv');
     if (ov) ov.hidden = true;
@@ -728,6 +755,7 @@
       a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' }));
       a.download = 'grbl_settings_before_setup.txt';
       a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
       return;
     }
     if (t.dataset.sa != null) {
@@ -748,6 +776,8 @@
     if (!snap || !snap.settings) return msg('No saved setup.', { pop: 1 });
     const G = I() && I().state;
     if (!G || !G.connected) return msg('Connect the bender first.', { pop: 1 });
+    if (G.job && (G.job.state === WBGrblSender.JOB.RUN || G.job.state === WBGrblSender.JOB.PAUSED))
+      return msg('Stop the running program first.', { pop: 1 });
     open();
     if (ST.busy) return;
     ST.busy = true;

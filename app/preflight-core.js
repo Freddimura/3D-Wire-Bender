@@ -325,7 +325,7 @@
   function travelLimits(P) {
     const p = P || {},
       num = (/** @type {unknown} */ v, /** @type {number} */ d) =>
-        isFinite(Number(v)) ? Number(v) : d,
+        v != null && v !== '' && isFinite(Number(v)) ? Number(v) : d,
       rot = num(p.rotLimit, 180);
     return {
       Y: [0, num(p.lift, 10)],

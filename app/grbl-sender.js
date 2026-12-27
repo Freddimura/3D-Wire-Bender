@@ -109,6 +109,22 @@
     return `GRBL refused line ${r.ln + 1} (${r.line}) and skipped it. Confirm on the run screen that the part may go on without it, or Stop`;
   }
 
+  /**
+   * Why a part may not carry on ('' = it may): the path check saw the machine leave the planned path and the
+   * operator has not confirmed going on from the run screen. Stop always works.
+   * @param {{dev?: {move?: string, bad?: string[]} | string | boolean} | null | undefined} job
+   * @returns {string}
+   */
+  function devReason(job) {
+    const d = job && job.dev;
+    if (!d) return '';
+    if (typeof d === 'object' && Array.isArray(d.bad) && d.bad.length)
+      return `path check flagged ${d.move || 'a move'} (${d.bad.join('; ')}). Confirm on the run screen or Stop`;
+    return typeof d === 'string'
+      ? d
+      : 'path check paused the part. Confirm on the run screen or Stop';
+  }
+
   /** @param {unknown} s */
   const asciiOnly = (s) =>
     String(s)
@@ -116,18 +132,29 @@
       .replace(/°/g, ' deg')
       .replace(/[^\x20-\x7e]/g, '');
 
+  /** remove closed (...) and ; comments, strip spaces, uppercase @param {string} line */
+  const stripComments = (line) =>
+    String(line)
+      .replace(/\(.*?\)/g, '')
+      .replace(/;.*$/, '')
+      .replace(/\s+/g, '')
+      .toUpperCase();
+
   /** G28 or G30: a rapid of every axis to a stored position, with or without axis words. G28.1 and G30.1 only store one
    * @param {string} line */
-  const goesToStored = (line) =>
-    /^[^$;(]*G0*(28|30)(?!\d|\.0*[1-9])/.test(String(line).replace(/\s+/g, '').toUpperCase());
+  const goesToStored = (line) => /^[^$]*G0*(28|30)(?!\d|\.0*[1-9])/.test(stripComments(line));
 
   /** would this line move an axis? jogs, homing, a stored position (G28, G30), and any line with an axis word that is
-   * not an offset (G92, G10)
+   * not strictly an offset (G92, G10 without a motion word)
    * @param {string} line */
   const movesAxis = (line) => {
-    const t = String(line).replace(/\s+/g, '').toUpperCase();
-    if (goesToStored(t)) return true;
-    return /^\$(J=|H)/.test(t) || (/[XYZA][-+.\d]/.test(t) && !/^\$|G(92|10)(?!\d)/.test(t));
+    const t = stripComments(line);
+    if (!t || (/^\$/.test(t) && !/^\$(J=|H)/.test(t))) return false;
+    if (goesToStored(t) || /^\$(J=|H)/.test(t)) return true;
+    if (!/[XYZA][-+.\d]/.test(t)) return false;
+    const isOffsetOnly =
+      /^(?:N\d+)?G0*(?:92|10)(?!\d|\.\d)/.test(t) && !/G0*[0123](?!\d)|G0*38\.\d/.test(t);
+    return !isOffsetOnly;
   };
 
   /** is this program line a move (G0/G1 or a bare axis word)? @param {string} t */
@@ -221,6 +248,13 @@
       /* when poll() last asked for a report, and the end of the app's own last freeze (see silentFor) */
       this.lastPoll = 0;
       this.thawed = 0;
+      /** @type {any} */
+      this._stopTimer = null;
+      /** @type {any} */
+      this._flushTimer = null;
+      /** @type {any[]} */
+      this._initTimers = [];
+      this._resetSeen = false;
     }
 
     /* ---------- the app around the sender (env) ---------- */
@@ -230,6 +264,20 @@
     /** @param {() => void} fn @param {number} ms */
     later(fn, ms) {
       return this.env.setTimeout ? this.env.setTimeout(fn, ms) : setTimeout(fn, ms);
+    }
+    /** @param {any} id */
+    clearLater(id) {
+      if (id == null) return;
+      if (this.env.clearTimeout) this.env.clearTimeout(id);
+      else clearTimeout(id);
+    }
+    clearTimers() {
+      this.clearLater(this._stopTimer);
+      this._stopTimer = null;
+      this.clearLater(this._flushTimer);
+      this._flushTimer = null;
+      for (const id of this._initTimers) this.clearLater(id);
+      this._initTimers = [];
     }
     /** @param {() => void} fn @param {number} ms */
     every(fn, ms) {
@@ -309,7 +357,9 @@
       if (!this.G.connected) return;
       if (code === RT.CYCLE_START) {
         const w =
-          this.interlock() || (this.jobActive() && (this.jobBlock() || refusedReason(this.G.job)));
+          this.interlock() ||
+          (this.jobActive() &&
+            (this.jobBlock() || refusedReason(this.G.job) || devReason(this.G.job)));
         if (w) {
           this.toast('Resume refused: ' + w);
           this.log('Resume refused: ' + w + '.', 'err');
@@ -352,6 +402,25 @@
       this.pump();
       return true;
     }
+    /**
+     * Ask the feed monitor gate whether to hold the stream or inject correction lines first.
+     * @param {any} j
+     * @param {any} c
+     * @returns {{hold?: boolean, line?: any}}
+     */
+    applyFeedGate(j, c) {
+      const gate = this.feed().gate;
+      if (!gate || j.check) return {};
+      const g = gate(j, c);
+      if (!g) return {};
+      if (g.hold) return { hold: true };
+      if (g.lines && g.lines.length) {
+        const quiet = !this.cfg().verbose;
+        for (const l of g.lines) this.G.queue.push({ line: l, src: 'feed', quiet });
+        return { line: this.G.queue[0] };
+      }
+      return {};
+    }
     /* the next program line, or null while the job waits (feed monitor, step mode) or is finished */
     jobNext() {
       const G = this.G;
@@ -364,24 +433,22 @@
         j.done[c.ln] = 1;
       }
       if (j.idx >= j.cmds.length) {
-        if (j.acked >= j.cmds.length && !G.inflight.some((/** @type {any} */ x) => x.src === 'job'))
+        if (
+          j.acked >= j.cmds.length &&
+          !G.inflight.some((/** @type {any} */ x) => x.src === 'job')
+        ) {
+          const g = this.applyFeedGate(j, { t: '', ln: -1, end: true });
+          if (g.hold) return null;
+          if (g.line) return g.line;
           this.jobDone();
+        }
         return null;
       }
       const c = j.cmds[j.idx];
       /* feed monitor: may hold the stream (waiting to measure a feed) or put correction lines first */
-      const gate = this.feed().gate;
-      if (gate && !j.check) {
-        const g = gate(j, c);
-        if (g) {
-          if (g.hold) return null;
-          if (g.lines && g.lines.length) {
-            for (const l of g.lines)
-              G.queue.push({ line: l, src: 'feed', quiet: !this.cfg().verbose });
-            return G.queue[0];
-          }
-        }
-      }
+      const g = this.applyFeedGate(j, c);
+      if (g.hold) return null;
+      if (g.line) return g.line;
       if (j.stepMode && isMotion(c.t)) {
         if (!(j.gate > 0)) return null;
         j.gate--;
@@ -604,17 +671,22 @@
     onReset(l) {
       const G = this.G;
       const had = G.inflight.length || G.queue.length;
+      this._resetSeen = true;
+      this.clearLater(this._flushTimer);
+      this._flushTimer = null;
       G.welcome = l;
       this.log(l, 'info');
       this.flushBuffers();
       if (had) this.log('GRBL reset: buffered commands were dropped.', 'info');
       G.ver = G.ver || l;
-      this.later(() => {
+      const tid = this.later(() => {
+        if (!G.connected) return;
         this.send('$I', { quiet: true });
         this.send('$G', { quiet: true });
         /* a $$ sent while the board was still starting was lost with everything else */
         if (!Object.keys(G.settings).length) this.send('$$', { quiet: true });
       }, 200);
+      this._initTimers.push(tid);
       this.emit('conn');
     }
     /** [VER:], [OPT:], [PRB:], [GC:] and other messages @param {string} l */
@@ -692,14 +764,15 @@
     /** @param {string[]} parts */
     readStatusFields(parts) {
       const G = this.G;
+      /** @type {number[] | null} */
+      let wpos = null;
       for (const p of parts.slice(1)) {
         const [k, v] = p.split(':');
         if (v == null) continue;
         const nums = v.split(',').map(Number);
         if (k === 'MPos') G.mpos = nums;
-        else if (k === 'WPos') {
-          G.mpos = nums.map((x, i) => x + (G.wco[i] || 0));
-        } else if (k === 'WCO') {
+        else if (k === 'WPos') wpos = nums;
+        else if (k === 'WCO') {
           G.wco = nums;
           G.wcoSeen = true;
         } else if (k === 'FS' || k === 'F') G.fs = nums;
@@ -707,6 +780,7 @@
         else if (k === 'Bf') G.bf = nums;
         else if (k === 'Pn') G.pins = v;
       }
+      if (wpos) G.mpos = wpos.map((x, i) => x + (G.wco[i] || 0));
       if (!parts.some((p) => p.startsWith('Pn:'))) G.pins = '';
     }
     /* after a status report: a stopping job is reset once the board holds still, a finishing one ends once idle */
@@ -718,9 +792,14 @@
         j.state === JOB.STOPPING &&
         (G.st === 'Idle' || (G.st === 'Hold' && G.sub === '0'))
       ) {
+        this._resetSeen = false;
         this.realtime(RT.SOFT_RESET);
         this.endStopped(j);
-        this.later(() => this.flushBuffers(), 50);
+        this.clearLater(this._flushTimer);
+        this._flushTimer = this.later(() => {
+          this._flushTimer = null;
+          if (G.job === j && !this._resetSeen) this.flushBuffers();
+        }, 50);
       }
       if (
         j &&
@@ -728,6 +807,7 @@
         j.state === JOB.RUN &&
         G.st === 'Idle' &&
         !G.inflight.length &&
+        !G.queue.some((/** @type {any} */ x) => x.src === 'feed') &&
         G.lastStatus - j.finishing > 250
       ) {
         j.settled = true;
@@ -769,6 +849,8 @@
     /** @param {any} link */
     opened(link) {
       const G = this.G;
+      this.clearTimers();
+      this._resetSeen = false;
       G.link = link;
       G.connected = true;
       G.connecting = false;
@@ -785,19 +867,23 @@
       G.wcoSeen = false;
       this.emit('all');
       if (!Object.keys(G.settings).length)
-        this.later(() => {
-          if (G.connected) this.send('$$', { quiet: true });
-        }, 1500);
+        this._initTimers.push(
+          this.later(() => {
+            if (G.connected) this.send('$$', { quiet: true });
+          }, 1500),
+        );
       this.log('Connected. Waiting for GRBL…', 'info');
       this.stopEvery(G.poll);
       this.lastPoll = this.now();
       G.poll = this.every(() => this.poll(), POLL_MS);
-      this.later(() => {
-        if (G.connected && !G.ver) {
-          this.send('$I', { quiet: true });
-          this.send('$G', { quiet: true });
-        }
-      }, 1600);
+      this._initTimers.push(
+        this.later(() => {
+          if (G.connected && !G.ver) {
+            this.send('$I', { quiet: true });
+            this.send('$G', { quiet: true });
+          }
+        }, 1600),
+      );
     }
     /* how long the board has not answered while the app was asking. A freeze of the app (a slow drawing, a sleeping
        computer) is not the board's silence, so the count starts again when it ends. Only once until the next
@@ -847,6 +933,7 @@
     disconnected(msg) {
       const G = this.G;
       this.stopEvery(G.poll);
+      this.clearTimers();
       G.connected = false;
       G.connecting = false;
       G.link = null;
@@ -868,21 +955,24 @@
     }
 
     /* ---------- job control ---------- */
-    /* Pause sends a feed hold; on a paused job it resumes with cycle start (refused while an interlock holds) */
+    /* Pause sends a feed hold; on a paused job it resumes with cycle start (refused while an interlock holds).
+       Returns true if the job changed state. */
     pauseJob() {
       const j = this.G.job;
-      if (!j) return;
+      if (!j) return false;
+      let changed = false;
       if (j.state === JOB.RUN) {
         this.realtime(RT.FEED_HOLD);
-        this.jobEvent(j, 'hold');
+        changed = this.jobEvent(j, 'hold');
         this.log('Paused (feed hold).', 'info');
       } else if (j.state === JOB.PAUSED) {
-        if (this.realtime(RT.CYCLE_START) === false) return;
-        this.jobEvent(j, 'resume');
+        if (this.realtime(RT.CYCLE_START) === false) return false;
+        changed = this.jobEvent(j, 'resume');
         this.log('Resumed.', 'info');
         this.pump();
       }
       this.emit('job');
+      return changed;
     }
     /** The operator confirmed carrying on without the lines GRBL refused: Resume may go on. */
     confirmRefused() {
@@ -904,9 +994,11 @@
       this.log('Stopping: feed hold, then reset…', 'info');
       this.realtime(RT.FEED_HOLD);
       G.queue = [];
+      this.clearLater(this._stopTimer);
       this.emit('job');
-      this.later(() => {
-        if (j.state === JOB.STOPPING) {
+      this._stopTimer = this.later(() => {
+        this._stopTimer = null;
+        if (this.G.job === j && j.state === JOB.STOPPING) {
           this.realtime(RT.SOFT_RESET);
           this.flushBuffers();
         }
@@ -925,10 +1017,12 @@
     nextJobState,
     jobBusy,
     refusedReason,
+    devReason,
     isWelcome,
     DROPPED,
     asciiOnly,
     lineOnly,
+    stripComments,
     movesAxis,
     goesToStored,
     isMotion,

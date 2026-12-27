@@ -118,6 +118,7 @@
    * @property {boolean} [runOpen] the run screen is open
    * @property {boolean} [nextPartDue] the next part of a batch starts by itself in a moment
    * @property {boolean} [keyboardJog] arrow-key jogging is switched on
+   * @property {boolean} [homing] the app is homing (target search or $H)
    */
   /**
    * What a key press asks the machine to do. Space holds and Escape stops only while the machine moves (or the next
@@ -132,7 +133,9 @@
     if (ev.key === 'Escape') return escapeAction(ev, ctx);
     if (ev.typing || ev.dialogOpen || ev.repeat) return null;
     if (ev.key === ' ' || ev.key === 'Spacebar')
-      return isMoving(ctx.state) || ctx.nextPartDue ? { action: KEY_ACTIONS.HOLD } : null;
+      return isMoving(ctx.state) || ctx.homing || ctx.nextPartDue
+        ? { action: KEY_ACTIONS.HOLD }
+        : null;
     const jogKey = JOG_KEYS[ev.key];
     if (jogKey && ctx.keyboardJog && ctx.controlShown && !ctx.runOpen)
       return { action: KEY_ACTIONS.JOG, axis: jogKey[0], dir: jogKey[1] };
@@ -140,6 +143,7 @@
   }
   /* Escape: cancel a jog, stop other motion, or close the run screen when nothing moves */
   function escapeAction(ev, ctx) {
+    if (ctx.homing) return { action: KEY_ACTIONS.STOP };
     if (baseState(ctx.state) === MACHINE_STATES.JOG) return { action: KEY_ACTIONS.JOG_CANCEL };
     if (isMoving(ctx.state) || ctx.nextPartDue) return { action: KEY_ACTIONS.STOP };
     if (ctx.runOpen && !ev.dialogOpen) return { action: KEY_ACTIONS.CLOSE_RUN };
@@ -228,7 +232,7 @@
 
   /**
    * What the Hold button of the safety bar does, or null when there is nothing to hold.
-   * @param {{connected: boolean, state?: string, jobState?: string, nextPartDue?: boolean}} s
+   * @param {{connected: boolean, state?: string, jobState?: string, nextPartDue?: boolean, homing?: boolean}} s
    * @returns {string | null} one of HOLD_ACTIONS
    */
   function holdAction(s) {
@@ -237,7 +241,7 @@
     if (s.jobState === JOB_STATES.PAUSED) return HOLD_ACTIONS.RESUME_JOB;
     const st = baseState(s.state);
     if (st === MACHINE_STATES.HOLD) return HOLD_ACTIONS.CYCLE_START;
-    if (isMoving(st)) return HOLD_ACTIONS.FEED_HOLD;
+    if (isMoving(st) || s.homing) return HOLD_ACTIONS.FEED_HOLD;
     if (s.nextPartDue) return HOLD_ACTIONS.CANCEL_NEXT;
     return null;
   }

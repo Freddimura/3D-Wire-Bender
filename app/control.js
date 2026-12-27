@@ -18,8 +18,8 @@
   const AXK = ['X', 'Y', 'Z', 'A', 'B', 'C'];
   /* what the operator's keys and safety buttons mean in each state (operator-core.js) */
   const OP = window.WBOperator;
-  /* the app's own homing run (smartHome): busy, and its last progress line */
-  const HM = { busy: false, say: '' };
+  /* the app's own homing run (smartHome): busy, cancel flag, and its last progress line */
+  const HM = { busy: false, cancel: false, say: '' };
 
   /* ---------- workspace switching ---------- */
   function setWS(w, preview = false) {
@@ -272,10 +272,19 @@
         ok: 'Resume without it',
         cancel: 'Keep paused',
       });
-      if (!go || G.job !== j || j.state !== JOB.PAUSED) return;
+      if (!go || G.job !== j || j.state !== JOB.PAUSED) return false;
       sender.confirmRefused();
     }
-    sender.pauseJob();
+    return !!sender.pauseJob();
+  }
+  function cancelHome(why) {
+    if (!HM.busy) return false;
+    HM.cancel = true;
+    const lm = G.lastMove && String(G.lastMove.line || '').replace(/\s+/g, '');
+    if (G.st === 'Home' || /^\$H/i.test(lm)) realtime(RT.SOFT_RESET);
+    else realtime(G.st === 'Jog' ? RT.JOG_CANCEL : RT.FEED_HOLD);
+    if (why) log(`Homing cancelled: ${why}.`, 'info');
+    return true;
   }
   const stopJob = () => sender.stopJob();
   const feedCalibration = () => Preflight.cleanFeedCalibration(LS.get('wirecam.s100cal'));
@@ -499,6 +508,7 @@
         opt: G.opt || '',
         pins: G.pins || '',
         ov: G.ov.slice(),
+        rabbit: !!Settings.hasHomingOrder({ settings: G.settings, ver: G.ver, welcome: G.welcome }),
       };
     },
     /* send GRBL feed and rapid override bytes (0x90–0x97) only; anything else is refused */
@@ -599,6 +609,7 @@
     /* homing: run it; forget it when an axis may have lost its position (driver alarm, E-stop); why a
        program may not start or resume without it ('' = fine) */
     home: () => smartHome(),
+    cancelHome: (why) => cancelHome(why),
     jobBlock: () => jobBlock(),
     /* a part is running, paused or stopping: Program keeps its plan until it ends (the wb:job event) */
     partRunning: () => jobActive(),
@@ -608,6 +619,7 @@
     simulator: () => onSimulator(),
     forgetHome: () => {
       G.homed = false;
+      for (const k in KEEP) LS.set(KEEP[k].key, null);
     },
     /* the board's $ settings: forget the last read before reading them again with $$ */
     forgetSettings: () => {
@@ -659,8 +671,7 @@
     const v = $('#cmdIn').value.trim();
     if (!v) return;
     if (v === '?' || v === '!' || v === '~') {
-      realtime(v.charCodeAt(0));
-      log('> ' + v + '  (realtime)', 'tx');
+      if (realtime(v.charCodeAt(0)) !== false) log('> ' + v + '  (realtime)', 'tx');
     } else send(v);
     if (hist[hist.length - 1] !== v) {
       hist.push(v);
@@ -1097,7 +1108,8 @@
   };
   $('#cStop').onclick = () => {
     const j = G.job;
-    if (RS.auto || (j && (j.state === JOB.RUN || j.state === JOB.PAUSED))) $('#jStop').click();
+    if (HM.busy) cancelHome('Stop pressed');
+    else if (RS.auto || (j && (j.state === JOB.RUN || j.state === JOB.PAUSED))) $('#jStop').click();
     else {
       realtime(RT.FEED_HOLD);
       log('> !  (feed hold)', 'tx');
@@ -1106,7 +1118,7 @@
   const HOLD_RUN = {
     [OP.HOLD_ACTIONS.PAUSE_JOB]: () => pauseJob(),
     [OP.HOLD_ACTIONS.RESUME_JOB]: () => pauseJob(),
-    [OP.HOLD_ACTIONS.FEED_HOLD]: () => $('#aHold').click(),
+    [OP.HOLD_ACTIONS.FEED_HOLD]: () => (HM.busy ? cancelHome('Hold pressed') : $('#aHold').click()),
     [OP.HOLD_ACTIONS.CYCLE_START]: () => $('#aStart').click(),
     [OP.HOLD_ACTIONS.CANCEL_NEXT]: () => batchCancel(),
   };
@@ -1133,7 +1145,7 @@
     const t0 = Date.now();
     await sleep(250);
     while (Date.now() - t0 < ms) {
-      if (!G.connected) return false;
+      if (!G.connected || (HM.busy && HM.cancel)) return false;
       if (G.st === 'Idle' && G.lastStatus > t0 + 150) return true;
       if (G.st === 'Alarm') return false;
       await sleep(100);
@@ -1171,9 +1183,11 @@
   /* a line that can turn the disc or the head is about to go out: mark that axis as moving at once, so a crash
      before the next status report can't leave a stale "stopped" position behind (the status poll lags by up to 0.7 s) */
   function markAMove(line) {
-    const all = /^\$H/i.test(line) || goesToStored(line);
+    const clean = WBGrblSender.stripComments(line);
+    const all = /^\$H/i.test(clean) || goesToStored(clean);
     for (const k in KEEP) {
-      if (!all && !new RegExp(`^(?!\\$\\d)[^;(]*${k}[-+.\\d]`, 'i').test(line)) continue;
+      if (!all && (/^\s*\$\d/.test(clean) || !new RegExp(`${k}\\s*[-+.\\d]`, 'i').test(clean)))
+        continue;
       const { i, key } = KEEP[k],
         o = LS.get(key),
         a =
@@ -1221,6 +1235,7 @@
     }
     if (!window.WBHoming) return toast('Homing is not available (homing.js did not load)');
     HM.busy = true;
+    HM.cancel = false;
     HM.say = '';
     renderDRO();
     const msg = (t, o) => (window.WBMsg ? WBMsg(t, o) : toast(t));
@@ -1234,6 +1249,7 @@
           jog: async (k, d, F) => (await sendP(`$J=G91G21${k}${d}F${F}`)) && waitIdle(60000),
           pins: freshPins,
           blocked: interlock,
+          cancelled: () => HM.cancel,
           say: (t) => {
             HM.say = t;
             renderBig();
@@ -1249,15 +1265,18 @@
           home: async () => {
             log('> $H  (targets found, axes just past them)', 'tx');
             const ok = await sendP('$H', { quiet: false });
+            if (!ok || HM.cancel) return false;
             const t0 = Date.now();
             while (
-              Date.now() - t0 < 180000 &&
+              Date.now() - t0 < 5000 &&
               G.connected &&
-              !(G.st === 'Idle' && G.homed) &&
-              G.st !== 'Alarm'
+              !HM.cancel &&
+              G.st !== 'Alarm' &&
+              !(G.lastStatus > t0 && G.st !== 'Home')
             )
-              await sleep(150);
-            return ok && G.st !== 'Alarm' && G.homed;
+              await sleep(100);
+            if (G.connected && !HM.cancel && G.st === 'Idle') return (G.homed = true);
+            return false;
           },
         },
         { last },
@@ -1270,7 +1289,7 @@
         throw new Error(`Homing not accepted: ${w}. Clear it, then home again.`);
       }
       G.homed = true;
-      if (Array.isArray(G.mpos))
+      if (Array.isArray(G.mpos) && isFinite(G.mpos[2]) && isFinite(G.mpos[3]))
         keep('wirecam.homeAt', { Z: +G.mpos[2].toFixed(2), A: +G.mpos[3].toFixed(2) });
       saveLastA();
       msg('Homed. Y, Z and A are at their zero.');
@@ -1279,6 +1298,7 @@
       if (e) msg(String(e.message || e), { pop: 1 });
     } finally {
       HM.busy = false;
+      HM.cancel = false;
       HM.say = '';
       renderDRO();
     }
@@ -1338,11 +1358,13 @@
       }))
     )
       return;
+    const w2 = Preflight.notHomedReason(G.settings || {}, !!G.homed);
+    if (w2) return toast('Go to zero refused: ' + w2);
     for (const l of lines) if (!send(l)) break;
   };
   $('#dro').addEventListener('click', (e) => {
     const b = e.target.closest('[data-zero]');
-    if (b && b.dataset.zero === 'X') send('G10 L20 P0 X0');
+    if (b && b.dataset.zero === 'X') setWireZero();
   });
   $$('[data-ov]').forEach((b) => (b.onclick = () => realtime(parseInt(b.dataset.ov, 16))));
   $('#jogSteps').addEventListener('click', (e) => {
@@ -1467,6 +1489,7 @@
           controlShown: document.body.classList.contains('ws-control'),
           runOpen: !!RS.open,
           nextPartDue: !!RS.auto,
+          homing: HM.busy,
           keyboardJog: cfg.keyJog,
         },
       );
@@ -1782,7 +1805,7 @@
           .split(/\r?\n/)
           .map((s) => s.trim())
           .filter(Boolean)
-          .forEach((l) => send(l));
+          .forEach((l) => (/^\$H$/i.test(l) ? smartHome() : send(l)));
     }
     const d = e.target.closest('[data-mdel]');
     if (d) {
@@ -2239,6 +2262,7 @@
     }
   }
   /* readiness card: before a run, what still blocks Start (the pre-flight's blocking items) and the next step as a button */
+  const readyH = { l: '', b: '' };
   function renderReady(j, act) {
     const box = $('#rReady');
     let bad = [];
@@ -2253,7 +2277,7 @@
     $('#rStart').classList.toggle('wait', !!bad.length);
     if (!bad.length) return 0;
     const html = bad.map((x) => `<li>${esc(x.t)}</li>`).join('');
-    if ($('#rReadyL').innerHTML !== html) $('#rReadyL').innerHTML = html;
+    if (readyH.l !== html) $('#rReadyL').innerHTML = readyH.l = html;
     const needHome =
       G.connected &&
       G.st !== 'Door' &&
@@ -2265,7 +2289,7 @@
       : needHome && !HM.busy
         ? '<button class="btn pri" data-rr="home">Home</button>'
         : '';
-    if ($('#rReadyB').innerHTML !== btns) $('#rReadyB').innerHTML = btns;
+    if (readyH.b !== btns) $('#rReadyB').innerHTML = readyH.b = btns;
     return bad.length;
   }
   $('#rReadyB').addEventListener('click', (e) => {
@@ -2692,31 +2716,34 @@
     const L = RunLog.shown(RUNLOG);
     t.innerHTML = L.length
       ? '<thead><tr><th>When</th><th style="text-align:left">Part</th><th>Result</th><th>Time</th><th>Measured</th></tr></thead><tbody>' +
-        L.map(
-          (e) =>
-            `<tr><td>${new Date(e.t0).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td><td style="text-align:left">${esc(e.part || e.file)}<small> ${e.wireD ? 'Ø' + e.wireD + ' ' : ''}${esc(e.material || '')}${e.batch ? ' · part ' + e.batch : ''}${e.resume ? ' · from bend ' + e.resume : ''}${e.cal ? ' · calibration' : ''}</small></td><td class="c ${RunLog.resultOf(e).level}">${RunLog.resultOf(e).text}</td><td class="mono">${e.t1 ? dur((e.t1 - e.t0) / 1000) : '—'}</td><td class="mono">${RunLog.measuredText(e) ?? '—'}</td></tr>`,
-        ).join('') +
+        L.map((e) => {
+          const res = RunLog.resultOf(e),
+            meas = RunLog.measuredText(e);
+          return `<tr><td>${esc(RunLog.whenText(e.t0))}</td><td style="text-align:left">${esc(e.part || e.file)}<small> ${e.wireD ? 'Ø' + esc(e.wireD) + ' ' : ''}${esc(e.material || '')}${e.batch ? ' · part ' + esc(e.batch) : ''}${e.resume ? ' · from bend ' + esc(e.resume) : ''}${e.cal ? ' · calibration' : ''}</small></td><td class="c ${esc(res.level)}">${esc(res.text)}</td><td class="mono">${e.t1 ? dur((e.t1 - e.t0) / 1000) : '—'}</td><td class="mono">${meas != null ? esc(meas) : '—'}</td></tr>`;
+        }).join('') +
         '</tbody>'
       : '<tbody><tr><td class="hint" style="text-align:left">Runs show here once a program has been started.</td></tr></tbody>';
   }
   $('#logCsv').onclick = () => {
     saveFile('wire_bender_run_log.csv', RunLog.toCsv(RUNLOG));
   };
+  let logClearT = 0;
   $('#logClear').onclick = (e) => {
-    if (e.currentTarget.dataset.arm !== '1') {
-      e.currentTarget.dataset.arm = '1';
-      e.currentTarget.textContent = 'Click again to clear';
-      setTimeout(() => {
-        e.target.dataset.arm = '';
-        e.target.textContent = 'Clear log';
-      }, 4000);
+    const btn = e.currentTarget,
+      set = (arm, txt) => {
+        btn.dataset.arm = arm;
+        btn.textContent = txt;
+      };
+    clearTimeout(logClearT);
+    if (btn.dataset.arm !== '1') {
+      set('1', 'Click again to clear');
+      logClearT = setTimeout(() => set('', 'Clear log'), 4000);
       return;
     }
     RUNLOG = [];
     saveLog();
     renderLog();
-    e.currentTarget.dataset.arm = '';
-    e.currentTarget.textContent = 'Clear log';
+    set('', 'Clear log');
   };
   async function saveFile(name, text) {
     if (window.WBSaveFile) {
@@ -2727,18 +2754,21 @@
     a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
     a.download = name;
     a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
   renderLog();
-  $('#rHold').onclick = () => {
+  async function resumeAfterDev(j) {
+    const prevDev = j.dev;
+    j.dev = null;
+    j.locOk = false;
+    j.devN = 0;
+    if (!(await pauseJob()) && G.job === j) j.dev = prevDev;
+  }
+  $('#rHold').onclick = async () => {
     const j = G.job;
     if (batchCancel() || !j) return;
-    if (j.state === JOB.PAUSED && j.dev) {
-      j.dev = null;
-      j.locOk = false;
-      j.devN = 0;
-    }
-    pauseJob();
+    if (j.state === JOB.PAUSED && j.dev) await resumeAfterDev(j);
+    else await pauseJob();
     runRender();
   };
   $('#rStop').onclick = () => {
@@ -2749,13 +2779,15 @@
     if (realtime(RT.CYCLE_START) !== false) log('Resumed after the prompt.', 'info');
     runRender();
   };
-  $('#rDevGo').onclick = () => {
+  $('#rDevGo').onclick = async () => {
     const j = G.job;
     if (!j) return;
-    j.dev = null;
-    j.locOk = false;
-    j.devN = 0;
-    if (j.state === JOB.PAUSED) pauseJob();
+    if (j.state === JOB.PAUSED) await resumeAfterDev(j);
+    else {
+      j.dev = null;
+      j.locOk = false;
+      j.devN = 0;
+    }
     runRender();
   };
   $('#rDevStop').onclick = () => {
@@ -2926,6 +2958,30 @@
       cwClose();
     }
   });
+  function cwJog(axisKey) {
+    const a = AXT.find((x) => x.k === axisKey);
+    if (G.st !== 'Idle') return toast('The machine must be Idle');
+    CW.busy = true;
+    CW.pending = a.k;
+    const sent = send(Settings.jogLine(a.k, a.d), {
+      cb: (ok) => {
+        CW.busy = false;
+        if (!ok && CW.pending === a.k) CW.pending = null;
+        cwRender();
+      },
+    });
+    /* refused before it was sent (an interlock, a running program): nobody answers, and nothing moved */
+    if (!sent) Object.assign(CW, { busy: false, pending: null });
+    cwRender();
+  }
+  function cwAnswer(ans) {
+    const a = AXT.find((x) => x.k === CW.pending);
+    if (!a) return;
+    CW.dir[a.k] = ans;
+    CW.pending = null;
+    if (ans !== 'none' && a.k !== 'X') send(Settings.jogLine(a.k, -a.d), { quiet: true });
+    cwRender();
+  }
   $('#cwBody').addEventListener('click', (e) => {
     const t = e.target;
     if (t.id === 'cwRx') {
@@ -2995,28 +3051,8 @@
           cwRender();
         },
       });
-    } else if (t.dataset.cwj) {
-      const a = AXT.find((x) => x.k === t.dataset.cwj);
-      if (G.st !== 'Idle') return toast('The machine must be Idle');
-      CW.busy = true;
-      CW.pending = a.k;
-      const sent = send(Settings.jogLine(a.k, a.d), {
-        cb: () => {
-          CW.busy = false;
-          cwRender();
-        },
-      });
-      /* refused before it was sent (an interlock, a running program): nobody answers, and nothing moved */
-      if (!sent) Object.assign(CW, { busy: false, pending: null });
-      cwRender();
-    } else if (t.dataset.cwa) {
-      const a = AXT.find((x) => x.k === CW.pending);
-      if (!a) return;
-      CW.dir[a.k] = t.dataset.cwa;
-      CW.pending = null;
-      send(Settings.jogLine(a.k, -a.d), { quiet: true });
-      cwRender();
-    }
+    } else if (t.dataset.cwj) cwJog(t.dataset.cwj);
+    else if (t.dataset.cwa) cwAnswer(t.dataset.cwa);
   });
   setInterval(() => {
     if (!$('#cw').hidden && CW.step !== 1) WBU.redraw($('#cw'), cwRender);

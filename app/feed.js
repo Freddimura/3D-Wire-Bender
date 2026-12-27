@@ -241,6 +241,11 @@
       await link.open(FC.baud);
     } catch (e) {
       FM.connecting = false;
+      try {
+        await link.close();
+      } catch (x) {
+        /* it never opened, so there is nothing to close */
+      }
       msg('Could not connect the feed monitor: ' + (e.message || e), { pop: 1 });
       render();
       return;
@@ -314,6 +319,7 @@
     FM.connecting = false;
     FM.link = null;
     FM.sim = null;
+    FM.rx = '';
     PI.alarm = 0;
     PI.lid = -1;
     PI.led = -1;
@@ -507,74 +513,79 @@
     if (C) C.realtime(BYTE.STATUS);
     write('?');
   }
+  function checkPendingFeed(j, st, C, G, idle, g90) {
+    const p = st.pend;
+    if (!p.ackT || !idle(p.ackT)) {
+      ask();
+      return HOLD;
+    }
+    if (FM.t < G.lastStatus || !settled()) {
+      write('?');
+      return HOLD;
+    }
+    st.pend = null;
+    const meas = fed() - p.f0,
+      check = core.feedCheck(p.len, meas, FC),
+      e = check.error;
+    record(e, p, j);
+    if (window.WBFeedDebug)
+      C.log(
+        `feed dbg f0=${p.f0.toFixed(2)} f1=${fed().toFixed(2)} len=${p.len.toFixed(2)} st=${G.st} ls=${G.lastStatus - p.ackT} fmt=${FM.t - G.lastStatus}`,
+        'info',
+      );
+    if (check.kind === FEED.OK) return null;
+    if (check.kind === FEED.TOP_UP) {
+      st.fix++;
+      FM.fixes++;
+      C.log(
+        `Feed: ${fx(meas, 2)} of ${fx(p.len, 2)} mm measured, topping up ${fx(e, 2)} mm.`,
+        'info',
+      );
+      return { lines: [`G91G1X${fx(e, 3)}F${FC.fixF}`, g90(), `G92X${fx(p.x1, 3)}`] };
+    }
+    if (check.kind === FEED.TOO_LONG) {
+      st.over++;
+      FM.over++;
+      C.log(
+        `Feed: ${fx(-e, 2)} mm too long on line ${p.ln + 1} (the wire can't go back). The part is flagged.`,
+        'err',
+      );
+      if (st.over === 1)
+        msg(
+          `This part got ${fx(-e, 2)} mm too much wire on one feed. Check the part; recalibrate $100 if it keeps happening.`,
+        );
+      return null;
+    }
+    FM.stops++;
+    C.log(
+      `Feed: ${fx(meas, 2)} mm measured for a ${fx(p.len, 2)} mm feed (off by ${fx(e, 2)} mm). Stopped: the wire slipped or jammed.`,
+      'err',
+    );
+    pauseFor(
+      PAUSE.JAM,
+      j,
+      `The wheel measured ${fx(meas, 1)} mm for a ${fx(p.len, 1)} mm feed. The wire slipped or jammed. Check the rolls, the clamps and the wire path, then continue (or stop the part).`,
+    );
+    return HOLD;
+  }
   function gate(j, c) {
     if (!active(j)) return null;
     const C = I(),
       G = C.state;
     if (!j.fb || j.fb.t0 !== j.t0)
-      j.fb = { t0: j.t0, pend: null, pre: null, over: 0, fix: 0, x: null };
+      j.fb = { t0: j.t0, pend: null, pre: null, over: 0, fix: 0, x: null, lastF: null };
     const st = j.fb;
     const idle = (after) => G.st === 'Idle' && !G.inflight.length && G.lastStatus > after + 60;
+    const g90 = () => (st.lastF ? `G90F${st.lastF}` : 'G90');
     jointOut();
     /* the part must not span the rod joint, and 3D parts are not made from a loose tail */
-    if (j.idx === 0 && !st.pre && checkJoint(j, st)) return HOLD;
+    if (c && !c.end && j.idx === 0 && !st.pre && checkJoint(j, st)) return HOLD;
     if (st.pre && st.pre.why && !st.pre.cut) return feedScrap(j, st.pre, idle);
     /* a feed was sent: wait until it has run, then compare the wheel with the command */
     if (st.pend && !loopOn()) st.pend = null;
     if (st.pend) {
-      const p = st.pend;
-      if (!p.ackT || !idle(p.ackT)) {
-        ask();
-        return HOLD;
-      }
-      if (FM.t < G.lastStatus || !settled()) {
-        write('?');
-        return HOLD;
-      }
-      st.pend = null;
-      const meas = fed() - p.f0,
-        check = core.feedCheck(p.len, meas, FC),
-        e = check.error;
-      record(e, p, j);
-      if (window.WBFeedDebug)
-        C.log(
-          `feed dbg f0=${p.f0.toFixed(2)} f1=${fed().toFixed(2)} len=${p.len.toFixed(2)} st=${G.st} ls=${G.lastStatus - p.ackT} fmt=${FM.t - G.lastStatus}`,
-          'info',
-        );
-      if (check.kind === FEED.OK) {
-        /* within the tolerance: nothing to do */
-      } else if (check.kind === FEED.TOP_UP) {
-        st.fix++;
-        FM.fixes++;
-        C.log(
-          `Feed: ${fx(meas, 2)} of ${fx(p.len, 2)} mm measured, topping up ${fx(e, 2)} mm.`,
-          'info',
-        );
-        return { lines: [`G91G1X${fx(e, 3)}F${FC.fixF}`, 'G90', `G92X${fx(p.x1, 3)}`] };
-      } else if (check.kind === FEED.TOO_LONG) {
-        st.over++;
-        FM.over++;
-        C.log(
-          `Feed: ${fx(-e, 2)} mm too long on line ${p.ln + 1} (the wire can't go back). The part is flagged.`,
-          'err',
-        );
-        if (st.over === 1)
-          msg(
-            `This part got ${fx(-e, 2)} mm too much wire on one feed. Check the part; recalibrate $100 if it keeps happening.`,
-          );
-      } else {
-        FM.stops++;
-        C.log(
-          `Feed: ${fx(meas, 2)} mm measured for a ${fx(p.len, 2)} mm feed (off by ${fx(e, 2)} mm). Stopped: the wire slipped or jammed.`,
-          'err',
-        );
-        pauseFor(
-          PAUSE.JAM,
-          j,
-          `The wheel measured ${fx(meas, 1)} mm for a ${fx(p.len, 1)} mm feed. The wire slipped or jammed. Check the rolls, the clamps and the wire path, then continue (or stop the part).`,
-        );
-        return HOLD;
-      }
+      const res = checkPendingFeed(j, st, C, G, idle, g90);
+      if (res) return res;
     }
     /* rod change: pause while the joint is between the two roll pairs, before it reaches the front pair */
     if (RT.pauseNext) {
@@ -588,6 +599,9 @@
       pauseFor(PAUSE.ROD, j);
       return HOLD;
     }
+    if (!c || c.end) return null;
+    const fm = /F(\d+(?:\.\d+)?)/i.exec(c.t);
+    if (fm && +fm[1] > 0) st.lastF = fm[1];
     /* program X: from G92 X… lines and our own feeds (the WCO in a status report can lag behind a G92) */
     const g92 = /^(N\d+)?G92(?!\.)X(-?\d*\.?\d+)/.exec(c.t);
     if (g92) {
@@ -619,15 +633,17 @@
     if (askInside(j, st, partLength(j) - wx)) return HOLD;
     const change = len > 0.005 ? core.rodChange(rodState(), len, FC) : null;
     if (change && 'pause' in change) {
+      if (st.prb && st.prb.ln === c.ln) st.prb = null;
       pauseFor(change.pause, j);
       return HOLD;
     }
     if (change) {
+      if (st.prb && st.prb.ln === c.ln) st.prb = null;
       const at = G.mpos.map((v, i) => (i ? v - (G.wco[i] || 0) : wx));
       RT.pauseNext = true;
       RT.pauseT = 0;
       st.x = wx + change.split;
-      return { lines: [`G91G1${core.lineStart(c.t, change.split, at)}F${FC.fixF * 4}`, 'G90'] };
+      return { lines: [`G91G1${core.lineStart(c.t, change.split, at)}F${FC.fixF * 4}`, g90()] };
     }
     /* v2.8: the feed that should meet the rod's tail goes as G38.5, so GRBL stops exactly at the tail */
     if (st.prb && st.prb.ln === c.ln) {
@@ -703,14 +719,14 @@
   /* the Pico sends an E line 50 times a second: silence means its buttons, alarms and lid are no longer watched */
   const STALE_MS = 1500;
   const stale = () => FM.connected && Date.now() - FM.t > STALE_MS;
-  let staleTick = Date.now();
+  let staleTick = Date.now(),
+    staleThawed = 0;
   setInterval(() => {
-    /* after the page itself was busy, let the queued E lines arrive before judging the Pico */
-    const now = Date.now(),
-      late = now - staleTick > 1000;
+    /* after the page itself was busy, let the queued E lines arrive once before judging the Pico */
+    const now = Date.now();
+    if (now - staleTick > 1000 && staleThawed <= FM.t) staleThawed = now;
     staleTick = now;
-    if (late) return;
-    const s = stale();
+    const s = FM.connected && now - Math.max(FM.t, staleThawed) > STALE_MS;
     if (s === PI.stale) return;
     PI.stale = s;
     const C = I();
@@ -743,6 +759,7 @@
     if (!C || !C.state.connected) return false;
     /* the lid or a driver alarm in the seconds before the next part of a batch: it does not start */
     C.cancelNextPart();
+    if (C.cancelHome && C.cancelHome(why)) return true;
     const G = C.state,
       j = G.job,
       STOP = WBOperator.STOP_ACTIONS;
@@ -807,9 +824,10 @@
       return;
     }
     if (j && j.state === JOB.PAUSED) {
-      C.pauseJob();
-      C.log('Cycle start button: resumed.', 'info');
-      ledSync();
+      Promise.resolve(C.pauseJob()).then((ok) => {
+        if (ok) C.log('Cycle start button: resumed.', 'info');
+        ledSync();
+      });
       return;
     }
     if (/^Hold/.test(G.st || '') || G.st === 'Door') {
@@ -867,9 +885,9 @@
     const C = I();
     renderSoon();
     if (on) {
-      const j = G.job;
-      if (j && (j.state === JOB.RUN || j.state === JOB.PAUSED)) C.stopJob();
+      /* send a single soft reset; onReset() flushes buffers and ends any active job without a duplicate 0x18 */
       C.realtime(BYTE.SOFT_RESET);
+      if (C.cancelHome) C.cancelHome('E-stop pressed');
       C.forgetHome();
       if (PZ) {
         const ov = $('#fmOv');
@@ -1105,14 +1123,14 @@
       if (e.type === 'checkbox') e.checked = !!FC[k];
       else e.value = k === 'invert' ? (FC.invert ? '1' : '') : FC[k];
       e.onchange = () => {
-        FC[k] =
-          e.type === 'checkbox'
-            ? e.checked
-            : k === 'invert'
-              ? !!e.value
-              : num
-                ? +e.value || FDEF[k]
-                : e.value;
+        if (e.type === 'checkbox') FC[k] = e.checked;
+        else if (k === 'invert') FC[k] = !!e.value;
+        else if (num) {
+          const v = +e.value;
+          const ok = Number.isFinite(v) && (k === 'rodLen' ? v >= 0 : v > 0);
+          FC[k] = ok ? v : FDEF[k];
+          e.value = FC[k];
+        } else FC[k] = e.value;
         save();
         render();
       };
@@ -1163,10 +1181,15 @@
     if (I().bridgeOK()) refPorts();
     $('#fmConn').onclick = () => (FM.connected ? disconnect() : connect());
     $('#fmZero').onclick = () => {
+      const C = I();
+      if (C && C.partRunning()) return msg('Stop the running program before zeroing.', { pop: 1 });
       write('Z');
       if (FM.sim) FM.sim.c = 0;
       RT.Fs = null;
       RT.joint = null;
+      RT.rodStart = 0;
+      RT.newRod = false;
+      RT.nextTail = null;
     };
     $('#fmSimIns2').onclick = () => {
       if (FM.sim) {
@@ -1227,25 +1250,34 @@
     const c0 = FM.counts;
     if (!C.send(`G91G1X${L}F${FC.fixF * 4}`)) return;
     C.send('G90');
-    /* true once the feed has finished; false if the link dropped or the move never ended */
+    /* true once the feed has finished; false if the link dropped, alarmed, or the move never ended */
     const wait = () =>
       new Promise((r) => {
         const t0 = Date.now(),
           t = setInterval(() => {
-            const lostIt = !G.connected || !FM.connected || Date.now() - t0 > 180000;
+            const lostIt =
+              !G.connected || !FM.connected || G.st === 'Alarm' || Date.now() - t0 > 180000;
             if (lostIt) {
               clearInterval(t);
               r(false);
-            } else if (G.st === 'Idle' && !G.inflight.length && !G.queue.length) {
+            } else if (
+              G.st === 'Idle' &&
+              G.lastStatus > t0 + 150 &&
+              !G.inflight.length &&
+              !G.queue.length
+            ) {
               clearInterval(t);
               setTimeout(() => r(true), 300);
             }
           }, 200);
       });
     if (!(await wait()))
-      return msg('The calibration feed did not finish (connection lost). Nothing was changed.', {
-        pop: 1,
-      });
+      return msg(
+        'The calibration feed did not finish (connection lost or alarm). Nothing was changed.',
+        {
+          pop: 1,
+        },
+      );
     write('?');
     await new Promise((r) => setTimeout(r, 200));
     const m = +String(
@@ -1348,5 +1380,8 @@
     if (window.WBControl && WBControl.machine) mount();
     else setTimeout(boot, 200);
   };
+  window.addEventListener('pagehide', () => {
+    if (FM.link) FM.link.close();
+  });
   boot();
 })();

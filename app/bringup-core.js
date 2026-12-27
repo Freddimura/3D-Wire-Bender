@@ -394,7 +394,8 @@
   const AUTO = {
     connected: (seen, snap) => !!snap.connected,
     firmware: (seen, snap) => !!snap.connected && !!snap.ver,
-    buffer: (seen, snap) => !!snap.connected && isNum(rxBuffer(snap.opt)),
+    buffer: (seen, snap) =>
+      !!snap.connected && (isNum(rxBuffer(snap.opt)) || (!!snap.opt && !!snap.rabbit)),
     estop: (seen) => seen.estopOn && seen.estopOff,
     lid: (seen) => seen.lidOpen && seen.lidClosed,
     drivers: (seen) => seen.alarmMask === ALL_DRIVERS,

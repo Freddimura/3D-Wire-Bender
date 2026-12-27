@@ -284,7 +284,9 @@ def main():
     # the Pico in the middle of an update
     watchdog = None if service else WDT(timeout=WATCHDOG_MS)
     while True:
-        while poll.poll(0):
+        for _ in range(16):
+            if not poll.poll(0):
+                break
             ch = sys.stdin.read(1)
             if ch:
                 mon.command(ch)
